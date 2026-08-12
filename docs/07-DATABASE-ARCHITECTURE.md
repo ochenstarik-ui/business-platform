@@ -138,19 +138,26 @@ CREATE TABLE users (
 CREATE UNIQUE INDEX idx_users_email_tenant ON users(tenant_id, email) WHERE deleted_at IS NULL;
 
 -- Таблица Заказов
+-- Сторона заказа задаётся типизированной ссылкой на CRM Contact или Company.
+-- Отдельной таблицы customers не существует (см. 06-SOURCE-OF-TRUTH.md).
 CREATE TABLE orders (
     id VARCHAR(26) PRIMARY KEY,
-    tenant_id VARCHAR(26) REFERENCES tenants(id),
-    customer_id VARCHAR(26) REFERENCES customers(id),
-    total_amount INTEGER NOT NULL,
-    currency_code VARCHAR(3) NOT NULL,
+    tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id),
+    customer_type VARCHAR(16) NOT NULL CHECK (customer_type IN ('contact', 'company')),
+    customer_id VARCHAR(26) NOT NULL,
+    total_amount BIGINT NOT NULL,
+    currency_code CHAR(3) NOT NULL,
     status VARCHAR(50) NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP WITH TIME ZONE
 );
 CREATE INDEX idx_orders_tenant_status ON orders(tenant_id, status);
+CREATE INDEX idx_orders_tenant_customer ON orders(tenant_id, customer_type, customer_id);
 ```
+
+> Полиморфная ссылка `customer_type + customer_id` не закрывается обычным внешним ключом. Ссылочная целостность обеспечивается на уровне приложения и проверяется reconciliation job (инвариант REF-01 в `pilot1/PILOT-1-INVARIANTS.md`).
 
 ## 15. ERD Диаграмма ядра (Core ERD)
 
@@ -177,20 +184,24 @@ erDiagram
         string id PK
         string tenant_id FK
         string name
-        int price
+        bigint price_minor
+        string currency_code
     }
     ORDER {
         string id PK
         string tenant_id FK
-        string customer_id FK
-        int total_amount
+        string customer_type "contact | company"
+        string customer_id
+        bigint total_amount_minor
+        string currency_code
         string status
     }
     STOCK_LEDGER {
         string id PK
         string tenant_id FK
-        string product_id FK
-        int quantity
+        string product_variant_id FK
+        string warehouse_id FK
+        int quantity "signed"
     }
 
     TENANT ||--o{ USER : has
@@ -200,6 +211,8 @@ erDiagram
     TENANT ||--o{ STOCK_LEDGER : tracks
     PRODUCT ||--o{ STOCK_LEDGER : "recorded in"
 ```
+
+> Диаграмма показывает только ядро. Полная модель Pilot 1 с транзакционными границами — `pilot1/PILOT-1-ERD.md`.
 
 ## 16. Производительность (Performance Considerations)
 

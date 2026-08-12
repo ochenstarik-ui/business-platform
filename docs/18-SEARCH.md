@@ -74,10 +74,10 @@ graph TD
     API --> Auth[Auth & Permission Guard]
     Auth --> SearchService[Search Service]
     
-    SearchService -->|Fallback/Primary| PG[(PostgreSQL FTS\nSearchIndex Table)]
+    SearchService -->|Fallback/Primary| PG[(PostgreSQL FTS<br/>SearchIndex Table)]
     SearchService -->|Enterprise| MS[(Meilisearch)]
     
-    EventBus((Event Bus)) -->|Entity.Created\nEntity.Updated| IndexWorker[Indexer Worker]
+    EventBus((Event Bus)) -->|Entity.Created<br/>Entity.Updated| IndexWorker[Indexer Worker]
     IndexWorker --> PG
     IndexWorker --> MS
     

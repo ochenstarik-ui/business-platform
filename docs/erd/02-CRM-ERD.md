@@ -2,6 +2,8 @@
 
 Описывает структуру данных для CRM: контакты, компании, лиды, сделки и связанные активности.
 
+> **Соглашения ERD.** `uuid` в диаграммах обозначает суррогатный первичный ключ; физически это ULID в `VARCHAR(26)` (`07-DATABASE-ARCHITECTURE.md`, §2.1). Денежные поля обозначены как `bigint *_minor` и всегда сопровождаются `currency_code` (ISO 4217). Тип `decimal` для денег запрещён. Все tenant-owned таблицы содержат `tenant_id`, даже если он опущен на диаграмме ради читаемости дочерних сущностей.
+
 ```mermaid
 erDiagram
     COMPANY ||--o{ CONTACT : employs
@@ -39,6 +41,7 @@ erDiagram
 
     CONTACT {
         uuid id PK
+        uuid tenant_id FK
         uuid company_id FK
         string first_name
         string last_name
@@ -49,17 +52,21 @@ erDiagram
 
     LEAD {
         uuid id PK
+        uuid tenant_id FK
         string title
         string status
-        decimal estimated_value
+        bigint estimated_value_minor
+        string currency_code
         uuid assignee_id FK
     }
 
     DEAL {
         uuid id PK
+        uuid tenant_id FK
         uuid stage_id FK
         string name
-        decimal amount
+        bigint amount_minor
+        string currency_code
         date expected_close_date
         string status "Open, Won, Lost"
     }

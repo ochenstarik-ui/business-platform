@@ -54,7 +54,7 @@ graph TD
         LinFS[(Ext4 - Case Sensitive)]
     end
     
-    BackupArchive((Unified Backup Archive \n- pg_dump \n- UTF-8 Files \n- Lowercase IDs))
+    BackupArchive((Unified Backup Archive <br/>- pg_dump <br/>- UTF-8 Files <br/>- Lowercase IDs))
     
     WinApp -->|Export| BackupArchive
     WinDB -.->|Logical Dump| BackupArchive

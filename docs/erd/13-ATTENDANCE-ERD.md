@@ -1,3 +1,9 @@
+# 13-ATTENDANCE-ERD: Контроль доступа и учёт рабочего времени
+
+> **[FUTURE]** Подсистема не входит в Pilot 1 (`01-SCOPE.md`, §3).
+
+Описывает структуру данных для СКУД, устройств доступа и табельного учёта.
+
 ```mermaid
 erDiagram
     EmployeeDeviceIdentity }|--|| Employee : identifies

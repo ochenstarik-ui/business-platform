@@ -6,6 +6,25 @@
 **Главная философия**: Единый источник правды — это **регистр движений (ledger)**. 
 Остатки НИКОГДА не хранятся в виде простого поля `product.quantity`. Все остатки вычисляются агрегацией записей из `StockLedger`.
 
+### Два независимых регистра
+
+Резерв **не является физическим движением товара**, поэтому ведётся отдельным регистром:
+
+| Регистр | Что фиксирует | На что влияет |
+|---|---|---|
+| `StockLedger` | физическое перемещение единиц: приёмка, отгрузка, перемещение, корректировка, списание, возврат | `quantity_on_hand` |
+| `ReservationLedger` | обязательство отгрузить единицы под конкретный заказ | `quantity_reserved` |
+
+Смешивать регистры запрещено. Если записать резерв проводкой в `StockLedger`, сумма регистра перестанет равняться фактическому остатку, и критерий приёмки AC-004 («сумма Stock Ledger воспроизводит текущий остаток») станет невыполнимым.
+
+**Инварианты:**
+
+- `INV-01`: `quantity_on_hand = SUM(StockLedger.quantity)` по паре `product_variant_id × warehouse_id`.
+- `INV-02`: `quantity_reserved = SUM(ReservationLedger.quantity)` по той же паре; результат всегда `>= 0`.
+- `INV-03`: `quantity_available = quantity_on_hand − quantity_reserved`.
+
+Полный перечень инвариантов и способ их проверки — `pilot1/PILOT-1-INVARIANTS.md`.
+
 ## Базовая модель данных
 
 ### Склады и топология
@@ -13,40 +32,52 @@
 - **WarehouseLocation**: Иерархическая структура зон хранения (zone / aisle / rack / shelf).
 - **Bin (Ячейка)**: Конкретное место хранения (привязка к определенным товарам).
 
-### Stock Ledger (Регистр движений)
+### Stock Ledger (Регистр физических движений)
 Append-only таблица (только добавление) всех движений товара.
 - **Fields**: `id`, `tenant_id`, `created_at`.
-- **movement_type**: `receipt`, `shipment`, `transfer_in`, `transfer_out`, `adjustment`, `count_correction`, `write_off`, `reservation`, `reservation_release`, `return_in`, `return_out`, `production_in`, `production_out`.
+- **movement_type**: `receipt`, `shipment`, `transfer_in`, `transfer_out`, `adjustment`, `count_correction`, `write_off`, `return_in`, `return_out`, `production_in`, `production_out`.
 - **Relations**: `product_variant_id`, `warehouse_id`, `location_id`.
 - **quantity**: Положительное значение = приход, отрицательное = расход.
 - **References**: `reference_type` (order, purchase_order, transfer, adjustment, production), `reference_id`.
 - **Tracking**: `lot_id`, `serial_number_id`.
-- **Financial**: `cost_per_unit` (тип Money).
+- **Financial**: `cost_per_unit` (Money: `BIGINT` в минимальных единицах + `currency_code`).
 - **Audit**: `created_by`.
 
+Типы `reservation` и `reservation_release` в этом регистре **отсутствуют** — они принадлежат `ReservationLedger`.
+
+### Reservation Ledger (Регистр резервов)
+Append-only таблица обязательств по отгрузке.
+- **Fields**: `id`, `tenant_id`, `created_at`, `created_by`.
+- **entry_type**: `reservation` (`quantity > 0`), `reservation_release` (`quantity < 0`).
+- **Relations**: `product_variant_id`, `warehouse_id`.
+- **References**: `order_id` обязателен — резерв всегда существует под конкретный заказ.
+- Резерв не изменяет `quantity_on_hand` и не порождает записей в `StockLedger`.
+
 ### Stock Balance (Остатки)
-Материализованное представление или кэшируемая таблица для быстрого доступа.
+Проекция обоих регистров: материализованное представление или кэшируемая таблица для быстрого доступа. Проекция никогда не является источником истины и может быть полностью пересобрана из регистров.
 - `product_variant_id`, `warehouse_id`.
-- `quantity_on_hand`: Фактический остаток на складе.
-- `quantity_reserved`: Зарезервировано под заказы.
+- `quantity_on_hand`: Фактический остаток на складе (проекция `StockLedger`).
+- `quantity_reserved`: Зарезервировано под заказы (проекция `ReservationLedger`).
 - `quantity_available`: Доступно для продажи (`on_hand - reserved`).
-- `quantity_incoming`: Ожидается к поступлению (открытые Purchase Orders).
+- `quantity_incoming`: Ожидается к поступлению (открытые Purchase Orders). **[FUTURE]** — требует модуля Procurement, вне Pilot 1.
 - `last_movement_at`: Время последнего движения.
 
 ## Складские документы
-Основания для создания записей в Ledger.
-- **GoodsReceipt**: Приемка товаров (на основании Purchase Order).
+Основания для создания записей в регистрах.
+- **GoodsReceipt**: Приемка товаров. В Pilot 1 создаётся вручную и не требует Purchase Order; ссылка на Purchase Order добавляется вместе с модулем Procurement.
 - **Shipment**: Отгрузка товаров (на основании Order).
-- **Transfer**: Перемещение между складами или ячейками.
+- **Transfer**: Перемещение между складами или ячейками. **[FUTURE]**
 - **Adjustment**: Ручная корректировка с указанием причины.
-- **InventoryCount**: Инвентаризация (генерирует `count_correction`).
-- **WriteOff**: Списание брака или просрочки.
+- **InventoryCount**: Инвентаризация (генерирует `count_correction`). **[FUTURE]**
+- **WriteOff**: Списание брака или просрочки. **[FUTURE]**
 
 ## Система резервирования
-- При подтверждении заказа товар резервируется (создается движение типа `reservation`).
+- При подтверждении заказа создаётся запись `reservation` в `ReservationLedger`; `quantity_on_hand` при этом не меняется.
 - **Reservation**: `order_id`, `product_variant_id`, `warehouse_id`, `quantity`, `reserved_at`.
-- Снятие резерва (`reservation_release`) происходит при финальной отгрузке (Shipment) или отмене заказа.
-- **Backorder**: Система позволяет продавать товар при `quantity_available = 0`, переводя заказ в статус backorder.
+- Проверка доступности и запись резерва выполняются в одной транзакции с блокировкой строки баланса (`SELECT ... FOR UPDATE`), иначе два параллельных подтверждения зарезервируют один и тот же остаток.
+- Снятие резерва (`reservation_release`) происходит при отгрузке (Shipment) или отмене заказа. При отгрузке release и расходная проводка `shipment` выполняются в одной транзакции.
+- **Дефицит**: если `quantity_available` меньше требуемого, подтверждение заказа **отклоняется** с перечнем недостающих позиций (BF-02, шаг 3).
+- **Backorder** **[FUTURE]**: продажа при `quantity_available = 0` с переводом заказа в состояние backorder. В Pilot 1 не поддерживается, поскольку противоречит правилу отклонения дефицита.
 
 ## Прослеживаемость (Traceability)
 
@@ -110,19 +141,29 @@ erDiagram
         string sku
     }
     StockLedger {
-        uuid id PK
+        ulid id PK
+        ulid tenant_id FK
         string movement_type
-        uuid product_variant_id FK
-        uuid warehouse_id FK
-        int quantity
+        ulid product_variant_id FK
+        ulid warehouse_id FK
+        int quantity "signed"
         string reference_type
-        uuid reference_id
+        ulid reference_id
+    }
+    ReservationLedger {
+        ulid id PK
+        ulid tenant_id FK
+        string entry_type "reservation | reservation_release"
+        ulid product_variant_id FK
+        ulid warehouse_id FK
+        ulid order_id FK
+        int quantity "signed"
     }
     StockBalance {
-        uuid product_variant_id FK
-        uuid warehouse_id FK
-        int quantity_on_hand
-        int quantity_reserved
+        ulid product_variant_id FK
+        ulid warehouse_id FK
+        int quantity_on_hand "projection of StockLedger"
+        int quantity_reserved "projection of ReservationLedger"
     }
     Lot {
         uuid id PK
@@ -137,7 +178,9 @@ erDiagram
 
     Warehouse ||--o{ WarehouseLocation : "has"
     Warehouse ||--o{ StockLedger : "records"
+    Warehouse ||--o{ ReservationLedger : "records"
     ProductVariant ||--o{ StockLedger : "moves"
+    ProductVariant ||--o{ ReservationLedger : "reserved in"
     Warehouse ||--o{ StockBalance : "maintains"
     ProductVariant ||--o{ StockBalance : "tracked in"
     Lot ||--o{ StockLedger : "referenced by"
@@ -149,16 +192,17 @@ erDiagram
 ```mermaid
 flowchart TD
     subgraph Inbound
-        PO[Purchase Order] --> GR[Goods Receipt]
-        GR --> |+ Receipt| SL[(Stock Ledger)]
+        PO["Purchase Order (FUTURE)"] -.-> GR[Goods Receipt]
+        MAN[Manual receipt] --> GR
+        GR --> |+ receipt| SL[(Stock Ledger)]
     end
     
     subgraph Outbound
         ORD[Sales Order] --> RES[Reservation]
-        RES --> |- Reservation| SL
+        RES --> |+ reservation| RL[(Reservation Ledger)]
         ORD --> SHP[Shipment]
-        SHP --> |+ Release Res| SL
-        SHP --> |- Shipment| SL
+        SHP --> |- reservation_release| RL
+        SHP --> |- shipment| SL
     end
     
     subgraph Internal
@@ -169,5 +213,8 @@ flowchart TD
         TR --> | + Transfer In| SL
     end
     
-    SL --> |Materialized View| SB[Stock Balance On-Hand/Reserved]
+    SL --> |projection| SB["Stock Balance: on_hand"]
+    RL --> |projection| SBR["Stock Balance: reserved"]
+    SB --> AV["available = on_hand - reserved"]
+    SBR --> AV
 ```

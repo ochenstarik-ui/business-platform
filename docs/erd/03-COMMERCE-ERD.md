@@ -2,6 +2,12 @@
 
 Описывает структуру каталога товаров, ценообразования, корзины, заказов и платежей.
 
+> **Соглашения ERD.** `uuid` обозначает суррогатный первичный ключ; физически это ULID в `VARCHAR(26)`. Денежные поля — `bigint *_minor` плюс `currency_code` (ISO 4217); `decimal` для денег запрещён. Все tenant-owned таблицы содержат `tenant_id`.
+>
+> **Сторона заказа.** `ORDER` ссылается на CRM `Contact` или `Company` парой `customer_type` + `customer_id`. Отдельной таблицы `CUSTOMER` в модели нет (`06-SOURCE-OF-TRUTH.md`), поэтому обычный внешний ключ здесь неприменим.
+>
+> **Статусы.** Значения `status` на диаграмме иллюстративны. Нормативный набор состояний Pilot 1 задан в `pilot1/PILOT-1-STATE-MACHINES.md`.
+
 ```mermaid
 erDiagram
     PRODUCT_CATEGORY ||--o{ PRODUCT : categorizes
@@ -43,6 +49,7 @@ erDiagram
 
     PRODUCT_VARIANT {
         uuid id PK
+        uuid tenant_id FK
         uuid product_id FK
         string sku
         string barcode
@@ -51,30 +58,39 @@ erDiagram
 
     ORDER {
         uuid id PK
-        uuid customer_id FK
+        uuid tenant_id FK
+        string customer_type "contact | company"
+        uuid customer_id "polymorphic, no FK"
         string order_number
-        string status "Pending, Processing, Completed, Cancelled"
-        decimal total_amount
-        decimal tax_amount
-        decimal discount_amount
+        string status "see PILOT-1-STATE-MACHINES"
+        bigint total_amount_minor
+        bigint tax_amount_minor
+        bigint discount_amount_minor
+        string currency_code
         timestamp created_at
     }
 
     ORDER_LINE {
         uuid id PK
+        uuid tenant_id FK
         uuid order_id FK
         uuid variant_id FK
+        string name_snapshot
+        string sku_snapshot
         integer quantity
-        decimal unit_price
-        decimal total_line_price
+        bigint unit_price_minor
+        bigint total_line_price_minor
+        string currency_code
     }
 
     PAYMENT {
         uuid id PK
+        uuid tenant_id FK
         uuid order_id FK
         string method
         string status
         string transaction_id
-        decimal amount
+        bigint amount_minor
+        string currency_code
     }
 ```

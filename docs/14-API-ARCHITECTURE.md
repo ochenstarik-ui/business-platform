@@ -23,6 +23,8 @@
 
 **Базовый URL:** `/api/v1/{resource}`
 
+Этот префикс является каноническим для всей документации и для `api/openapi.yaml`. Сокращённая запись вида `/v1/orders` в текстах означает тот же путь `/api/v1/orders`.
+
 **Стратегия версионирования:**
 - **URL версионирование:** Мажорная версия указывается прямо в URL (`/api/v1/`, `/api/v2/`). Мы избегаем версионирования через заголовки, так как URL-версионирование проще в маршрутизации и отладке.
 - **Политика поддержки:** Платформа гарантирует одновременную поддержку минимум 2 последних мажорных версий API.
@@ -47,9 +49,10 @@ API использует строгую оболочку (envelope) для ст�
 ```json
 {
   "data": {
-    "id": "ord_123abc",
-    "status": "processing",
-    "total": 5000.00
+    "id": "01J8XG5Q3K7M2N4P6R8T0V2W4Y",
+    "status": "confirmed",
+    "total_amount": 500000,
+    "currency_code": "RUB"
   },
   "meta": { 
     "request_id": "req_987xyz", 
@@ -63,8 +66,8 @@ API использует строгую оболочку (envelope) для ст�
 ```json
 {
   "data": [
-    { "id": "ord_123abc", "status": "processing" },
-    { "id": "ord_124def", "status": "completed" }
+    { "id": "01J8XG5Q3K7M2N4P6R8T0V2W4Y", "status": "confirmed" },
+    { "id": "01J8XG7B1D9F3H5K7M9P1R3T5V", "status": "completed" }
   ],
   "meta": {
     "total": 1250,
@@ -92,6 +95,15 @@ API использует строгую оболочку (envelope) для ст�
   }
 }
 ```
+
+## Представление денег в API
+
+Денежные величины передаются **парой полей** и никогда не как дробное число:
+
+- `*_amount` — целое число в минимальных единицах валюты (`BIGINT`, например `500000` = 5000,00 ₽);
+- `currency_code` — код ISO 4217 (`RUB`, `USD`).
+
+Значения с плавающей точкой (`5000.00`) в запросах и ответах запрещены: они теряют точность при сериализации в JSON и расходятся с моделью хранения (`07-DATABASE-ARCHITECTURE.md`, §2.5). Форматирование для отображения — задача клиента.
 
 ## HTTP Статусы (Status Codes)
 
@@ -227,19 +239,25 @@ graph TD
 |---|---|---|
 | **Core** | `/users` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `GET /me` |
 | **Core** | `/roles` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id` |
-| **CRM** | `/customers` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `DELETE /:id` |
+| **CRM** | `/contacts` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `DELETE /:id` |
+| **CRM** | `/companies` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `DELETE /:id` |
+| **CRM** | `/deals` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `POST /:id/transition` |
 | **CRM** | `/leads` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `POST /:id/convert` |
-| **Orders** | `/orders` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `POST /:id/cancel` |
+| **Orders** | `/orders` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `POST /:id/confirm`, `POST /:id/cancel` |
 | **Products** | `/products` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id` |
 | **Products** | `/categories` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id` |
 | **Inventory** | `/warehouses` | `GET /`, `POST /`, `GET /:id`, `PATCH /:id` |
-| **Inventory** | `/stock-movements`| `GET /`, `POST /` |
+| **Inventory** | `/stock-ledger` | `GET /` |
+| **Inventory** | `/goods-receipts` | `GET /`, `POST /`, `GET /:id` |
+| **Inventory** | `/shipments` | `GET /`, `POST /`, `GET /:id` |
 | **Finance** | `/payments` | `GET /`, `POST /`, `GET /:id`, `POST /:id/refund` |
 | **Finance** | `/invoices` | `GET /`, `POST /`, `GET /:id`, `POST /:id/send` |
 | **Integrations**| `/webhooks` | `GET /`, `POST /`, `GET /:id`, `DELETE /:id` |
 | **Integrations**| `/api-keys` | `GET /`, `POST /`, `DELETE /:id` |
 
-*(Таблица является ознакомительной, полный список генерируется автоматически в OpenAPI спецификации).*
+Ресурса `/customers` не существует: сторона заказа адресуется через CRM `/contacts` и `/companies` (`06-SOURCE-OF-TRUTH.md`).
+
+*(Таблица является ознакомительной. Нормативный контракт Pilot 1 — `api/openapi.yaml`; ресурсы `/leads` и `/invoices` в Pilot 1 не входят.)*
 
 ## Metadata API
 

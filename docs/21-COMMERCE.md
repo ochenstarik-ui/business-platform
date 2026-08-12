@@ -85,6 +85,8 @@ Commerce Engine — это не просто изолированный инте
 
 ### Диаграмма: Конечный автомат статусов заказа (Order State Machine)
 
+> **[FUTURE]** Ниже — целевая машина состояний полноценного e-commerce заказа. В Pilot 1 реализуется сокращённый набор (`draft → confirmed → paid → fulfillment → completed`, плюс `cancelled` и `returned`); нормативная версия — `pilot1/PILOT-1-STATE-MACHINES.md`. Состояния `pending`, `on_hold`, `partially_shipped`, `delivered` и `refunded` в пилот не входят.
+
 ```mermaid
 stateDiagram-v2
     [*] --> draft: Create (e.g. from quote)

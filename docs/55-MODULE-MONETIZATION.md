@@ -196,11 +196,11 @@ Aрхитектурно Bundle — это предустановленный н�
 
 ```mermaid
 graph TD
-    CORE["⚙️ Core Platform"] --> PC["📦 Product Catalog\n(Internal)"]
-    CORE --> OE["🛒 Order Engine\n(Internal)"]
-    CORE --> CE["👤 Customer Engine\n(Internal)"]
-    CORE --> PE["💳 Payment Engine\n(Internal)"]
-    CORE --> EE["👥 Employee Engine\n(Internal)"]
+    CORE["⚙️ Core Platform"] --> PC["📦 Product Catalog<br/>(Internal)"]
+    CORE --> OE["🛒 Order Engine<br/>(Internal)"]
+    CORE --> CE["👤 Customer Engine<br/>(Internal)"]
+    CORE --> PE["💳 Payment Engine<br/>(Internal)"]
+    CORE --> EE["👥 Employee Engine<br/>(Internal)"]
 
     PC --> INVENTORY["🏭 Inventory"]
     PC --> POS["🖥️ POS"]

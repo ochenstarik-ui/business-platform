@@ -67,7 +67,7 @@
 
 ### 6. `money` (Деньги)
 * **Description**: Денежная сумма с указанием валюты.
-* **Storage**: Композитный тип в JSONB: `{ amount: integer, currency: string }` (хранение в центах/копейках).
+* **Storage**: Композитный тип в JSONB: `{ amount_minor: integer, currency_code: string }`, где `amount_minor` — целое число в минимальных единицах валюты (копейки, центы), а `currency_code` — код ISO 4217. Для системных полей ядра вместо JSONB используются отдельные колонки `*_amount BIGINT` + `currency_code CHAR(3)` (`07-DATABASE-ARCHITECTURE.md`, §2.5).
 * **Validation**: `min_amount`, `max_amount`, `allowed_currencies`.
 * **Filter operators**: `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_empty` (операции применяются к `amount`, если совпадает `currency`).
 * **Sortable**: Да (при группировке по валюте или приведении к базовой валюте).
@@ -305,8 +305,9 @@
 * **Special notes**: Виджет выбора с поиском по ИНН/названию.
 
 ### 30. `customer` (Клиент)
-* **Description**: Ссылка на Клиента.
-* **Storage**: `ULID` (FK to `customers`).
+* **Description**: Ссылка на сторону сделки/заказа.
+* **Storage**: Пара `customer_type` (`contact` | `company`) + `ULID`. Таблицы `customers` не существует: клиент — это роль CRM `Contact` или `Company` (`06-SOURCE-OF-TRUTH.md`), поэтому обычный внешний ключ неприменим.
+* **Special notes**: Виджет выбора ищет одновременно по контактам и компаниям.
 
 ### 31. `product` (Товар)
 * **Description**: Ссылка на Товар/Услугу каталога.

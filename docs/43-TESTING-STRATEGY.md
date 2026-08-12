@@ -57,9 +57,10 @@
 
 ## 9. Нагрузочное тестирование (Performance testing)
 - **Инструмент**: k6 для нагрузочного тестирования HTTP endpoints.
-- **Baseline**: 100 concurrent users, p95 < 500ms.
-- **Stress test**: 1000 concurrent users, отсутствие падений сервисов.
-- **Database query benchmarks**: Время выполнения запросов к БД для любых страниц < 100ms.
+- **Цели и профиль нагрузки**: определяются таблицей NFR-P-001…NFR-P-008 в `46-NON-FUNCTIONAL-REQUIREMENTS.md`; дублировать здесь числовые пороги запрещено.
+- **Эталонное окружение и dataset**: раздел 2 того же документа. Результат без указания версии, dataset, длительности и commit SHA не засчитывается.
+- **Stress test**: нагрузка сверх целевого профиля до отказа — фиксируется точка деградации, а не абсолютный порог.
+- **Database query benchmarks**: универсального порога нет. Отслеживаются slow queries; пороги алертов задаются по конкретной операции (см. `46-NON-FUNCTIONAL-REQUIREMENTS.md`, §3).
 
 ## 10. Тестирование миграций (Migration testing)
 - Обязательное тестирование каждой миграции `up` и `down`.
@@ -73,8 +74,8 @@
 
 ## 12. Обязательные сценарии (Must pass before release)
 Ни один релиз не может быть отправлен в production, если падают следующие тесты:
-1. **Full order flow**: Customer → Product → Cart → Order → Payment → Stock movement.
-2. **CRM flow**: Lead → Contact → Deal → Task → Won deal.
+1. **Full order flow (BF-02)**: Order → Confirm/Reservation → Payment → Shipment → Stock и Finance ledger entries.
+2. **CRM flow (BF-01)**: Contact/Company → Deal → Task → Won deal → Order.
 3. **Permission check**: Проверка того, что пользователь не может получить доступ к данным вне своего Scope.
 4. **Tenant isolation**: Строгая проверка того, что Tenant A не может увидеть данные Tenant B.
 5. **Automation**: Срабатывание триггера запускает все ассоциированные действия в правильном порядке.

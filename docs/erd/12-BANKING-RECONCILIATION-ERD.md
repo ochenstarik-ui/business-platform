@@ -4,6 +4,10 @@
 
 Ниже представлена ER-диаграмма (Mermaid ERD), описывающая структуру базы данных для подсистем Banking Integration, Payment Reconciliation и Business Cards.
 
+> **[FUTURE]** Подсистема не входит в Pilot 1 (`01-SCOPE.md`, §3).
+>
+> **Соглашения ERD.** `uuid` обозначает суррогатный первичный ключ (физически ULID в `VARCHAR(26)`). Денежные поля — `bigint *_minor` плюс `currency_code`; `decimal` для денег запрещён. `confidence_score` деньгами не является и остаётся `numeric`. Все tenant-owned таблицы содержат `tenant_id`.
+
 ## 2. Диаграмма сущностей (Mermaid ERD)
 
 ```mermaid
@@ -18,7 +22,7 @@ erDiagram
         uuid bank_account_id FK
         string bank_transaction_id "External ID"
         datetime transaction_date
-        decimal amount
+        bigint amount_minor
         string counterparty_inn
         string counterparty_name
         text description
@@ -40,7 +44,7 @@ erDiagram
         uuid business_card_id FK
         uuid bank_transaction_id FK
         datetime auth_date
-        decimal amount
+        bigint amount_minor
         string merchant_name
     }
 
@@ -49,7 +53,7 @@ erDiagram
     Receipt {
         uuid id PK
         string file_url
-        decimal total_amount
+        bigint total_amount_minor
         datetime receipt_date
         string ocr_status
     }
@@ -59,15 +63,15 @@ erDiagram
         uuid id PK
         uuid employee_id FK
         string status
-        decimal total_amount
+        bigint total_amount_minor
     }
 
     %% Business Documents (Invoices, etc.)
     Invoice {
         uuid id PK
         string invoice_number
-        decimal total_amount
-        decimal paid_amount
+        bigint total_amount_minor
+        bigint paid_amount_minor
         string status "UNPAID, PARTIAL, PAID"
     }
 
@@ -77,10 +81,10 @@ erDiagram
         uuid bank_transaction_id FK
         uuid invoice_id FK
         uuid expense_id FK
-        decimal allocated_amount
+        bigint allocated_amount_minor
         datetime allocated_at
         string matched_by "AUTO, MANUAL"
-        decimal confidence_score "e.g., 0.99"
+        numeric confidence_score "e.g., 0.99"
     }
 
     %% Relationships for Reconciliation (One-to-many, Many-to-one)

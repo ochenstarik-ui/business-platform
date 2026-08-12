@@ -2,6 +2,10 @@
 
 Описывает структуру счетов, транзакций, бюджетирования и взаиморасчетов.
 
+> **Соглашения ERD.** `uuid` обозначает суррогатный первичный ключ; физически это ULID в `VARCHAR(26)`. Денежные поля — `bigint *_minor` плюс `currency_code` (ISO 4217); `decimal` для денег запрещён. Все tenant-owned таблицы содержат `tenant_id`.
+>
+> **Балансы.** `ACCOUNT.current_balance_minor` — проекция, вычисляемая из `TRANSACTION_LINE`, а не независимо редактируемое поле. Финансовая проводка неизменяема: исправление выполняется компенсирующей проводкой (`29-FINANCE.md`).
+
 ```mermaid
 erDiagram
     ACCOUNT ||--o{ BANK_ACCOUNT : sub_type
@@ -29,8 +33,8 @@ erDiagram
         uuid tenant_id FK
         string name
         string type "Asset, Liability, Equity, Revenue, Expense"
-        string currency
-        decimal current_balance
+        string currency_code
+        bigint current_balance_minor "projection"
     }
 
     TRANSACTION {
@@ -45,9 +49,11 @@ erDiagram
 
     TRANSACTION_LINE {
         uuid id PK
+        uuid tenant_id FK
         uuid transaction_id FK
         uuid account_id FK
-        decimal amount
+        bigint amount_minor
+        string currency_code
         string entry_type "Debit, Credit"
     }
 
@@ -61,10 +67,12 @@ erDiagram
 
     DEBT {
         uuid id PK
+        uuid tenant_id FK
         uuid counterparty_id FK
         string debt_type "Receivable, Payable"
-        decimal principal_amount
-        decimal outstanding_amount
+        bigint principal_amount_minor
+        bigint outstanding_amount_minor
+        string currency_code
         date due_date
         string status
     }

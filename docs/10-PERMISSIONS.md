@@ -31,6 +31,20 @@
 * **Employee**: Базовый доступ для работы со своими записями.
 * **Guest**: Ограниченный доступ на чтение для внешних пользователей (клиентов, подрядчиков).
 
+### Роли Pilot 1
+
+Мастер-спецификация определяет пять прикладных ролей пилота. Они поставляются как предустановленные роли поверх базовых:
+
+| Роль Pilot 1 | Базируется на | Ключевое ограничение |
+|---|---|---|
+| Owner/Admin | Org Admin | без ограничений внутри tenant |
+| Sales Manager | Manager | CRM и Orders; не управляет ролями и системными настройками |
+| Warehouse Manager | Manager | Inventory; не изменяет оплаты и финансовые счета |
+| Finance Manager | Manager | Payments и Finance Ledger; не изменяет складские движения |
+| Auditor/Read-only | Employee | только чтение, включая audit trail; любые операции записи запрещены |
+
+Нормативная матрица «роль × ресурс × действие × data scope» — `pilot1/PILOT-1-RBAC-MATRIX.md`. Она является источником истины для REQ-CORE-002 и закрывает блокер BL-003.
+
 ### Пользовательские роли (Custom roles)
 Пользователи с правами `Org Admin` могут создавать неограниченное количество `Custom roles`. 
 Поддерживается:
@@ -91,6 +105,7 @@
 * **Warehouse Staff**: Полный доступ к модулю `Inventory`, полный запрет на модуль `CRM`.
 * **Accountant**: Полный доступ к модулю `Finance`, права `read-only` в модуле `CRM` только для сущности `Payment`.
 * **External API client**: Токен выпущен со scope `orders:read`, имеет доступ только к `GET /api/v1/orders`.
+* **Auditor/Read-only**: Права `read` со scope `all` на CRM, Orders, Inventory и Finance; ни одного `create/update/delete`; доступ к `GET /api/v1/audit-log`.
 
 ## Модель данных прав (Permission Data Model)
 
@@ -173,11 +188,13 @@ classDiagram
         Inherited or specific attributes
     }
 
-    SystemRole <|-- OrgAdmin
-    OrgAdmin <|-- Manager
-    Manager <|-- Employee
-    Employee <|-- Guest
+    OrgAdmin <|-- SystemRole
+    Manager <|-- OrgAdmin
+    Employee <|-- Manager
+    Guest <|-- Employee
     
     Manager <|-- CustomRole : Inherits from Manager
     Employee <|-- CustomRole : Inherits from Employee
 ```
+
+Стрелка `A <|-- B` читается как «B наследует права A». Направление именно такое: `Guest` — минимальный набор прав, `Employee` расширяет его, `Manager` расширяет `Employee`, и так далее до `Super Admin`. Обратное направление означало бы, что внешний гость получает права сотрудника.
