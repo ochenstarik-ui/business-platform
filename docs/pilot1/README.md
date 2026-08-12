@@ -12,6 +12,8 @@
 | [PILOT-1-ERROR-CATALOG.md](PILOT-1-ERROR-CATALOG.md) | коды ошибок API как часть публичного контракта | REQ-API-001 |
 | [PILOT-1-CSV-IMPORT.md](PILOT-1-CSV-IMPORT.md) | формат, валидация и дедупликация импорта | REQ-IMP-001 |
 | [PILOT-1-PERFORMANCE-PLAN.md](PILOT-1-PERFORMANCE-PLAN.md) | dataset, сценарии k6, порядок прогона | REQ-NFR-002, BL-004, AC-008 |
+| [PILOT-1-DEVELOPMENT-PLAN.md](PILOT-1-DEVELOPMENT-PLAN.md) | этапы, задачи с ID и зависимостями, критический путь, риски, метрики | декомпозиция `99-PILOT-1-DELIVERY-PLAN.md` |
+| [PILOT-1-CODEBASE-LAYOUT.md](PILOT-1-CODEBASE-LAYOUT.md) | структура монорепо, границы модулей, транзакции, миграции, окружение | ADR-007 |
 
 Исполнимый контракт API — [`../../api/openapi.yaml`](../../api/openapi.yaml).
 
@@ -23,6 +25,8 @@
 4. `PILOT-1-INVARIANTS.md` — что обязано оставаться истинным.
 5. `../../api/openapi.yaml` — как это вызывается снаружи.
 6. `PILOT-1-RBAC-MATRIX.md` — кому это разрешено.
+7. `PILOT-1-CODEBASE-LAYOUT.md` — где это лежит в коде.
+8. `PILOT-1-DEVELOPMENT-PLAN.md` — в каком порядке это делается.
 
 ## Что эти документы не заменяют
 

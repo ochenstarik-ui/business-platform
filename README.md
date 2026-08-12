@@ -30,10 +30,11 @@
 5. [docs/47-MVP.md](docs/47-MVP.md) — границы MVP/Pilot 1.
 6. [docs/48-ROADMAP.md](docs/48-ROADMAP.md) — delivery roadmap и future horizons.
 7. [docs/99-PILOT-1-DELIVERY-PLAN.md](docs/99-PILOT-1-DELIVERY-PLAN.md) — этапы, команда и stage gates.
-8. [docs/DOCUMENT-MAP-v2.md](docs/DOCUMENT-MAP-v2.md) — нормативные и future-state документы.
-9. [docs/03-ARCHITECTURE-OVERVIEW.md](docs/03-ARCHITECTURE-OVERVIEW.md) — целевая архитектура.
-10. [docs/50-ADR-INDEX.md](docs/50-ADR-INDEX.md) — принятые архитектурные решения.
-11. [VALIDATION-REPORT.md](VALIDATION-REPORT.md) — результат проверки комплекта.
+8. [docs/pilot1/PILOT-1-DEVELOPMENT-PLAN.md](docs/pilot1/PILOT-1-DEVELOPMENT-PLAN.md) — план разработки: задачи, зависимости, критический путь, риски.
+9. [docs/DOCUMENT-MAP-v2.md](docs/DOCUMENT-MAP-v2.md) — нормативные и future-state документы.
+10. [docs/03-ARCHITECTURE-OVERVIEW.md](docs/03-ARCHITECTURE-OVERVIEW.md) — целевая архитектура.
+11. [docs/50-ADR-INDEX.md](docs/50-ADR-INDEX.md) — принятые архитектурные решения.
+12. [VALIDATION-REPORT.md](VALIDATION-REPORT.md) — результат проверки комплекта.
 
 ## Структура репозитория
 

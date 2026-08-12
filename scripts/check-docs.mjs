@@ -118,6 +118,8 @@ const REQUIRED = [
   'docs/pilot1/PILOT-1-ERROR-CATALOG.md',
   'docs/pilot1/PILOT-1-CSV-IMPORT.md',
   'docs/pilot1/PILOT-1-PERFORMANCE-PLAN.md',
+  'docs/pilot1/PILOT-1-DEVELOPMENT-PLAN.md',
+  'docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md',
 ];
 for (const required of REQUIRED) {
   if (!existsSync(join(ROOT, required))) {
