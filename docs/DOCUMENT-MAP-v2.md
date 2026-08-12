@@ -8,7 +8,11 @@
 - `REQUIREMENTS-COVERAGE.md` — требования, контракты и проверки.
 - `01-SCOPE.md`, `46-NON-FUNCTIONAL-REQUIREMENTS.md`, `47-MVP.md`, `48-ROADMAP.md`.
 - `99-PILOT-1-DELIVERY-PLAN.md`.
+- `pilot1/` — ERD, машины состояний, RBAC-матрица, инварианты, каталоги событий и ошибок, спецификация CSV-импорта, план нагрузочного тестирования.
+- `../api/openapi.yaml` — исполнимый REST-контракт.
 - ADR-001–ADR-008.
+
+При расхождении reference-документа из `docs/` с файлом из `docs/pilot1/` действует `docs/pilot1/`.
 
 ## Архитектурные документы, применимые к Pilot 1
 
@@ -16,7 +20,9 @@
 - 21–24, 29–30: Commerce, CRM, Inventory, Finance, Tasks.
 - 36–43: frontend, design system, jobs, cache, observability, backup, deployment и testing.
 - 51–52: configuration и field types — только в объёме, необходимом Pilot 1.
-- ERD 01–05 и ADR-001–ADR-008 — reference; перед build создаётся отдельный Pilot ERD.
+- ERD 01–05 и ADR-001–ADR-008 — reference. Нормативный ERD первой поставки — `pilot1/PILOT-1-ERD.md`.
+
+Нумерация ERD не сплошная: файлов `06` и `07` не существует. Пропуск исторический и не означает утраченных документов.
 
 ## Future-state reference
 

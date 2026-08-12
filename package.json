@@ -1,0 +1,19 @@
+{
+  "name": "business-platform-spec",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Спецификация Business Platform: мастер-документ Pilot 1, архитектурная документация и контракты API",
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check-docs.mjs && npm run lint:api",
+    "check:docs": "node scripts/check-docs.mjs",
+    "lint:api": "redocly lint api/openapi.yaml",
+    "preview:api": "redocly preview-docs api/openapi.yaml"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^1.25.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

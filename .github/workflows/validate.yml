@@ -1,0 +1,39 @@
+name: Validate specification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Docs and API contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check documentation consistency
+        run: npm run check:docs
+
+      - name: Lint OpenAPI contract
+        run: npm run lint:api
+
+      - name: Fail on non-UTF-8 Markdown
+        run: |
+          set -e
+          status=0
+          while IFS= read -r -d '' file; do
+            if ! iconv -f UTF-8 -t UTF-8 "$file" > /dev/null 2>&1; then
+              echo "Not valid UTF-8: $file"
+              status=1
+            fi
+          done < <(find . -name '*.md' -not -path './node_modules/*' -print0)
+          exit $status

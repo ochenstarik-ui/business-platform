@@ -1,0 +1,25 @@
+node_modules/
+package-lock.json
+npm-debug.log*
+
+# Артефакты прогонов, а не исходники
+reports/**/*.json
+reports/**/*.csv
+.redocly.lint-cache
+
+# Локальное окружение
+.env
+.env.*
+!.env.example
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Конфликтные копии облачной синхронизации
+*копия с компьютера*
+*conflicted copy*

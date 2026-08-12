@@ -25,13 +25,36 @@
 
 1. [BUSINESS-PLATFORM-SPECIFICATION.md](BUSINESS-PLATFORM-SPECIFICATION.md) — обязательный scope и правила Pilot 1.
 2. [REQUIREMENTS-COVERAGE.md](REQUIREMENTS-COVERAGE.md) — трассировка требований, контрактов и тестов.
-3. [docs/47-MVP.md](docs/47-MVP.md) — границы MVP/Pilot 1.
-4. [docs/48-ROADMAP.md](docs/48-ROADMAP.md) — delivery roadmap и future horizons.
-5. [docs/99-PILOT-1-DELIVERY-PLAN.md](docs/99-PILOT-1-DELIVERY-PLAN.md) — этапы, команда и stage gates.
-6. [docs/DOCUMENT-MAP-v2.md](docs/DOCUMENT-MAP-v2.md) — нормативные и future-state документы.
-7. [docs/03-ARCHITECTURE-OVERVIEW.md](docs/03-ARCHITECTURE-OVERVIEW.md) — целевая архитектура.
-8. [docs/50-ADR-INDEX.md](docs/50-ADR-INDEX.md) — принятые архитектурные решения.
-9. [VALIDATION-REPORT.md](VALIDATION-REPORT.md) — результат проверки комплекта.
+3. [docs/pilot1/README.md](docs/pilot1/README.md) — нормативные контракты Pilot 1: ERD, машины состояний, RBAC, инварианты, события, ошибки, импорт, нагрузка.
+4. [api/openapi.yaml](api/openapi.yaml) — исполнимый REST-контракт Pilot 1.
+5. [docs/47-MVP.md](docs/47-MVP.md) — границы MVP/Pilot 1.
+6. [docs/48-ROADMAP.md](docs/48-ROADMAP.md) — delivery roadmap и future horizons.
+7. [docs/99-PILOT-1-DELIVERY-PLAN.md](docs/99-PILOT-1-DELIVERY-PLAN.md) — этапы, команда и stage gates.
+8. [docs/DOCUMENT-MAP-v2.md](docs/DOCUMENT-MAP-v2.md) — нормативные и future-state документы.
+9. [docs/03-ARCHITECTURE-OVERVIEW.md](docs/03-ARCHITECTURE-OVERVIEW.md) — целевая архитектура.
+10. [docs/50-ADR-INDEX.md](docs/50-ADR-INDEX.md) — принятые архитектурные решения.
+11. [VALIDATION-REPORT.md](VALIDATION-REPORT.md) — результат проверки комплекта.
+
+## Структура репозитория
+
+```
+BUSINESS-PLATFORM-SPECIFICATION.md   мастер-спецификация Pilot 1
+REQUIREMENTS-COVERAGE.md             трассировка требований
+api/openapi.yaml                     исполнимый REST-контракт Pilot 1
+docs/pilot1/                         нормативные контракты первой поставки
+docs/00..99-*.md                     целевая архитектура платформы
+docs/adr/                            принятые архитектурные решения
+docs/erd/                            reference-ERD по доменам
+scripts/check-docs.mjs               проверка согласованности комплекта
+```
+
+## Проверка комплекта
+
+```bash
+npm run check
+```
+
+Скрипт проверяет внутренние ссылки, синхронность ADR-индекса, отсутствие запрещённых типов для денег и наличие всех обязательных артефактов. То же выполняется в CI на каждый push и pull request.
 
 ## Архитектурный baseline
 

@@ -1,0 +1,1611 @@
+openapi: 3.1.0
+info:
+  title: Business Platform API
+  version: 1.0.0-pilot1
+  summary: REST-контракт обязательного объёма Pilot 1
+  description: |
+    Нормативный контракт Pilot 1 (REQ-API-001, блокер BL-002).
+
+    Покрывает два сквозных процесса мастер-спецификации:
+
+    * BF-01 — `Contact/Company → Deal → Order`;
+    * BF-02 — `Order → Payment → Reservation → Shipment → Finance/Stock ledgers`.
+
+    Соглашения:
+
+    * все ответы обёрнуты в конверт `data` / `meta` / `errors`;
+    * деньги передаются целым числом в минимальных единицах валюты плюс `currency_code` (ISO 4217); дробные значения запрещены;
+    * идентификаторы — ULID (26 символов, Crockford base32);
+    * `tenant_id` в запросах не передаётся: он берётся из контекста аутентификации;
+    * запись чужого tenant возвращает `404`, а не `403`;
+    * все мутирующие команды принимают заголовок `Idempotency-Key`.
+
+    Коды ошибок — `docs/pilot1/PILOT-1-ERROR-CATALOG.md`.
+    Переходы состояний — `docs/pilot1/PILOT-1-STATE-MACHINES.md`.
+  contact:
+    name: Product Owner
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+
+servers:
+  - url: https://{host}/api/v1
+    description: Pilot 1 environment
+    variables:
+      host:
+        default: api.example.com
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Core
+    description: Tenants, users, roles, audit
+  - name: CRM
+    description: Contacts, companies, deals, tasks
+  - name: Catalog
+    description: Products, variants, categories
+  - name: Orders
+    description: Заказы и их машина состояний
+  - name: Inventory
+    description: Склады, приёмки, остатки, отгрузки, возвраты
+  - name: Finance
+    description: Счета учёта, оплаты, Cash Flow
+  - name: Import
+    description: CSV-импорт справочников
+
+paths:
+  /tenants:
+    post:
+      tags: [Core]
+      operationId: provisionTenant
+      summary: Создать tenant и первого администратора
+      description: Требование REQ-CORE-001. Выполняется platform administrator.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantProvisionRequest'
+      responses:
+        '201':
+          description: Tenant создан
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Tenant'
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /users:
+    get:
+      tags: [Core]
+      operationId: listUsers
+      summary: Список пользователей tenant
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Core]
+      operationId: inviteUser
+      summary: Пригласить пользователя
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInviteRequest' }
+      responses:
+        '201':
+          description: Приглашение создано
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /audit-log:
+    get:
+      tags: [Core]
+      operationId: listAuditLog
+      summary: Журнал критических операций
+      description: Требование REQ-CORE-003. Доступен Owner/Admin и Auditor.
+      parameters:
+        - name: entity_type
+          in: query
+          schema: { type: string }
+        - name: entity_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - name: occurred_at_gte
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AuditEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /contacts:
+    get:
+      tags: [CRM]
+      operationId: listContacts
+      summary: Список контактов
+      parameters:
+        - name: query
+          in: query
+          description: Поиск по имени, email или телефону
+          schema: { type: string }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Contact' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [CRM]
+      operationId: createContact
+      summary: Создать контакт
+      description: Требование REQ-CRM-001. Дубликат по email/телефону в пределах tenant отклоняется.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactWriteRequest' }
+      responses:
+        '201':
+          description: Контакт создан
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Contact' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /contacts/{contactId}:
+    parameters:
+      - $ref: '#/components/parameters/ContactId'
+    get:
+      tags: [CRM]
+      operationId: getContact
+      summary: Получить контакт
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Contact' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [CRM]
+      operationId: updateContact
+      summary: Изменить контакт
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContactWriteRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Contact' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [CRM]
+      operationId: deleteContact
+      summary: Удалить контакт (soft delete)
+      responses:
+        '204': { description: Удалён }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /companies:
+    get:
+      tags: [CRM]
+      operationId: listCompanies
+      summary: Список компаний
+      parameters:
+        - name: query
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Company' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [CRM]
+      operationId: createCompany
+      summary: Создать компанию
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyWriteRequest' }
+      responses:
+        '201':
+          description: Компания создана
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Company' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /deals:
+    get:
+      tags: [CRM]
+      operationId: listDeals
+      summary: Список сделок
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, won, lost] }
+        - name: stage_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Deal' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [CRM]
+      operationId: createDeal
+      summary: Создать сделку
+      description: Требование REQ-CRM-002.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DealWriteRequest' }
+      responses:
+        '201':
+          description: Сделка создана
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Deal' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /deals/{dealId}/transition:
+    parameters:
+      - $ref: '#/components/parameters/DealId'
+    post:
+      tags: [CRM]
+      operationId: transitionDeal
+      summary: Перевести сделку на другую стадию
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_stage_id]
+              properties:
+                to_stage_id: { $ref: '#/components/schemas/Ulid' }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Стадия изменена
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Deal' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Стадия не принадлежит воронке сделки
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /tasks:
+    get:
+      tags: [CRM]
+      operationId: listTasks
+      summary: Список задач
+      parameters:
+        - name: entity_type
+          in: query
+          schema: { type: string, enum: [deal, contact, company, order] }
+        - name: entity_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Task' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [CRM]
+      operationId: createTask
+      summary: Создать задачу
+      description: Требование REQ-CRM-003.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskWriteRequest' }
+      responses:
+        '201':
+          description: Задача создана
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Task' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /products:
+    get:
+      tags: [Catalog]
+      operationId: listProducts
+      summary: Список товаров
+      parameters:
+        - name: query
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Product' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Catalog]
+      operationId: createProduct
+      summary: Создать товар
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductWriteRequest' }
+      responses:
+        '201':
+          description: Товар создан
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Product' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /orders:
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: Список заказов
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/OrderStatus' }
+        - name: customer_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - name: created_at_gte
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Order' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Создать заказ в состоянии draft
+      description: Требование REQ-ORD-001. При указании `deal_id` сохраняется связь `Contact/Company → Deal → Order`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderWriteRequest' }
+      responses:
+        '201':
+          description: Заказ создан
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Order' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Получить заказ
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /orders/{orderId}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Orders]
+      operationId: confirmOrder
+      summary: Подтвердить заказ и зарезервировать товар
+      description: |
+        Требования REQ-ORD-003 и REQ-INV-002. Переход `draft → confirmed`.
+
+        При недостаточном доступном остатке подтверждение отклоняется с кодом
+        `INSUFFICIENT_STOCK` и перечнем дефицита; резерв при этом не создаётся.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                warehouse_id:
+                  $ref: '#/components/schemas/Ulid'
+      responses:
+        '200':
+          description: Заказ подтверждён, резерв создан
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Дефицит остатка или недопустимый переход
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              examples:
+                insufficientStock:
+                  summary: INSUFFICIENT_STOCK
+                  value:
+                    errors:
+                      - code: INSUFFICIENT_STOCK
+                        message: Недостаточно товара для подтверждения заказа
+                        details:
+                          shortages:
+                            - product_variant_id: 01J8XG5Q3K7M2N4P6R8T0V2W4Y
+                              sku: TSH-RED-M
+                              requested: 10
+                              available: 3
+                    meta:
+                      request_id: req_432rst
+
+  /orders/{orderId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Orders]
+      operationId: cancelOrder
+      summary: Отменить заказ до отгрузки
+      description: Снимает резерв; при наличии оплаты создаёт компенсирующую финансовую проводку.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Заказ отменён
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Заказ уже отгружен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /warehouses:
+    get:
+      tags: [Inventory]
+      operationId: listWarehouses
+      summary: Список складов
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Warehouse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /stock-balances:
+    get:
+      tags: [Inventory]
+      operationId: listStockBalances
+      summary: Остатки по вариантам и складам
+      description: Проекция регистров. `available` всегда равен `on_hand - reserved` (инвариант INV-03).
+      parameters:
+        - name: warehouse_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - name: product_variant_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/StockBalance' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /stock-ledger:
+    get:
+      tags: [Inventory]
+      operationId: listStockLedger
+      summary: Проводки регистра физических движений
+      description: Только чтение. Регистр append-only, изменение записей невозможно (инвариант INV-06).
+      parameters:
+        - name: warehouse_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - name: product_variant_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/StockLedgerEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /goods-receipts:
+    post:
+      tags: [Inventory]
+      operationId: createGoodsReceipt
+      summary: Оформить приёмку товара
+      description: Требование REQ-INV-001. Создаёт приходные проводки Stock Ledger.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoodsReceiptWriteRequest' }
+      responses:
+        '201':
+          description: Приёмка проведена
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/GoodsReceipt' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /shipments:
+    post:
+      tags: [Inventory]
+      operationId: createShipment
+      summary: Подтвердить отгрузку заказа
+      description: |
+        Требование REQ-INV-003. В одной транзакции снимает резерв, создаёт расходную
+        проводку Stock Ledger и переводит заказ в `completed`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShipmentWriteRequest' }
+      responses:
+        '201':
+          description: Отгрузка проведена
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Shipment' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /returns:
+    post:
+      tags: [Inventory]
+      operationId: createReturn
+      summary: Принять возврат по отгруженному заказу
+      description: Требование REQ-INV-004. Создаёт приходную проводку склада и компенсирующую финансовую проводку.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnWriteRequest' }
+      responses:
+        '201':
+          description: Возврат принят
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Return' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /accounts:
+    get:
+      tags: [Finance]
+      operationId: listAccounts
+      summary: Счета учёта денежных средств
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Account' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /payments:
+    post:
+      tags: [Finance]
+      operationId: registerPayment
+      summary: Зарегистрировать оплату по заказу
+      description: |
+        Требование REQ-FIN-001. Успешная оплата создаёт неизменяемую запись Finance Ledger.
+
+        Повторная регистрация с тем же `provider_reference` возвращает `409 PAYMENT_ALREADY_SETTLED`
+        и не создаёт второй проводки (инвариант IDEM-02).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentWriteRequest' }
+      responses:
+        '201':
+          description: Оплата зарегистрирована
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Payment' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Несовпадение суммы или валюты
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /reports/cash-flow:
+    get:
+      tags: [Finance]
+      operationId: getCashFlowReport
+      summary: Базовый отчёт Cash Flow
+      description: Требование REQ-FIN-002. Отчёт полностью воспроизводим из Finance Ledger (инвариант FIN-02).
+      parameters:
+        - name: date_from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: account_id
+          in: query
+          schema: { $ref: '#/components/schemas/Ulid' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CashFlowReport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /import-jobs:
+    post:
+      tags: [Import]
+      operationId: createImportJob
+      summary: Загрузить CSV для импорта контактов или товаров
+      description: |
+        Требование REQ-IMP-001. Загрузка создаёт задание в состоянии `preview`;
+        фактический импорт запускается отдельным подтверждением.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [target, file]
+              properties:
+                target:
+                  type: string
+                  enum: [contacts, products]
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '202':
+          description: Задание принято, доступен preview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ImportJob' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '413':
+          description: Файл превышает допустимый размер
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /import-jobs/{importJobId}:
+    parameters:
+      - name: importJobId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Ulid' }
+    get:
+      tags: [Import]
+      operationId: getImportJob
+      summary: Состояние задания импорта и отчёт об ошибках
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ImportJob' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT сессии UI или Personal Access Token. Tenant определяется токеном.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Ключ идемпотентности команды. Повтор с тем же ключом и тем же телом возвращает
+        результат первой операции. Повтор с тем же ключом и другим телом даёт
+        `409 IDEMPOTENCY_KEY_REUSED`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    ContactId:
+      name: contactId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Ulid' }
+    DealId:
+      name: dealId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Ulid' }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Ulid' }
+
+  responses:
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Ресурс не найден или принадлежит другому tenant
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Конфликт состояния или уникальности
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unprocessable:
+      description: Бизнес-правило не позволяет выполнить операцию
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+      examples: ['01J8XG5Q3K7M2N4P6R8T0V2W4Y']
+
+    CurrencyCode:
+      type: string
+      pattern: '^[A-Z]{3}$'
+      description: Код валюты ISO 4217.
+      examples: ['RUB']
+
+    MoneyAmount:
+      type: integer
+      format: int64
+      description: |
+        Сумма в минимальных единицах валюты (копейки, центы). Значение 500000
+        при `currency_code: RUB` означает 5000,00 ₽. Дробные значения запрещены.
+      examples: [500000]
+
+    Meta:
+      type: object
+      properties:
+        request_id: { type: string }
+        took_ms: { type: integer }
+
+    ListMeta:
+      allOf:
+        - $ref: '#/components/schemas/Meta'
+        - type: object
+          properties:
+            total: { type: integer }
+            page: { type: integer }
+            per_page: { type: integer }
+            total_pages: { type: integer }
+
+    Envelope:
+      type: object
+      required: [data]
+      properties:
+        data: {}
+        meta: { $ref: '#/components/schemas/Meta' }
+        errors:
+          type: ['null', array]
+          items: { $ref: '#/components/schemas/Error' }
+
+    ListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: {}
+        meta: { $ref: '#/components/schemas/ListMeta' }
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Код из docs/pilot1/PILOT-1-ERROR-CATALOG.md
+        message: { type: string }
+        field: { type: ['null', string] }
+        details: { type: object, additionalProperties: true }
+
+    ErrorResponse:
+      type: object
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Error' }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    CustomerRef:
+      type: object
+      required: [customer_type, customer_id]
+      description: |
+        Сторона заказа или сделки. Customer — роль CRM Contact или Company;
+        отдельной сущности Customer не существует.
+      properties:
+        customer_type:
+          type: string
+          enum: [contact, company]
+        customer_id: { $ref: '#/components/schemas/Ulid' }
+
+    Timestamps:
+      type: object
+      properties:
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Tenant:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, name, base_currency_code]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            name: { type: string }
+            base_currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+            timezone: { type: string, examples: ['Europe/Moscow'] }
+
+    TenantProvisionRequest:
+      type: object
+      required: [name, base_currency_code, admin_email]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        base_currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+        timezone: { type: string, default: 'UTC' }
+        admin_email: { type: string, format: email }
+
+    User:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, email, status, roles]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            email: { type: string, format: email }
+            full_name: { type: ['null', string] }
+            status: { type: string, enum: [invited, active, disabled] }
+            roles:
+              type: array
+              items:
+                type: string
+                enum: [owner_admin, sales_manager, warehouse_manager, finance_manager, auditor]
+
+    UserInviteRequest:
+      type: object
+      required: [email, roles]
+      properties:
+        email: { type: string, format: email }
+        full_name: { type: string }
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [owner_admin, sales_manager, warehouse_manager, finance_manager, auditor]
+
+    AuditEntry:
+      type: object
+      required: [id, entity_type, entity_id, action, actor_id, occurred_at]
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        entity_type: { type: string }
+        entity_id: { $ref: '#/components/schemas/Ulid' }
+        action: { type: string, enum: [create, update, delete, execute] }
+        actor_id: { $ref: '#/components/schemas/Ulid' }
+        occurred_at: { type: string, format: date-time }
+        before: { type: ['null', object], additionalProperties: true }
+        after: { type: ['null', object], additionalProperties: true }
+
+    Contact:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, first_name, last_name]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            company_id: { type: ['null', string] }
+            first_name: { type: string, minLength: 1, maxLength: 100 }
+            last_name: { type: string, minLength: 1, maxLength: 100 }
+            email: { type: ['null', string], format: email }
+            phone: { type: ['null', string], maxLength: 32 }
+            custom_fields: { type: object, additionalProperties: true }
+
+    ContactWriteRequest:
+      type: object
+      required: [first_name, last_name]
+      properties:
+        company_id: { $ref: '#/components/schemas/Ulid' }
+        first_name: { type: string, minLength: 1, maxLength: 100 }
+        last_name: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email }
+        phone: { type: string, maxLength: 32 }
+        custom_fields: { type: object, additionalProperties: true }
+
+    Company:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, name]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            name: { type: string, minLength: 1, maxLength: 255 }
+            tax_number: { type: ['null', string], maxLength: 32 }
+            custom_fields: { type: object, additionalProperties: true }
+
+    CompanyWriteRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        tax_number: { type: string, maxLength: 32 }
+        custom_fields: { type: object, additionalProperties: true }
+
+    Deal:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - $ref: '#/components/schemas/CustomerRef'
+        - type: object
+          required: [id, title, stage_id, status, amount, currency_code]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            title: { type: string }
+            pipeline_id: { $ref: '#/components/schemas/Ulid' }
+            stage_id: { $ref: '#/components/schemas/Ulid' }
+            status: { type: string, enum: [open, won, lost] }
+            amount: { $ref: '#/components/schemas/MoneyAmount' }
+            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+            owner_id: { $ref: '#/components/schemas/Ulid' }
+            expected_close_date: { type: ['null', string], format: date }
+
+    DealWriteRequest:
+      allOf:
+        - $ref: '#/components/schemas/CustomerRef'
+        - type: object
+          required: [title, stage_id, amount, currency_code]
+          properties:
+            title: { type: string, minLength: 1, maxLength: 255 }
+            stage_id: { $ref: '#/components/schemas/Ulid' }
+            amount: { $ref: '#/components/schemas/MoneyAmount' }
+            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+            owner_id: { $ref: '#/components/schemas/Ulid' }
+            expected_close_date: { type: string, format: date }
+
+    Task:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, title, status, entity_type, entity_id]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            title: { type: string }
+            status: { type: string, enum: [open, in_progress, done, cancelled] }
+            entity_type: { type: string, enum: [deal, contact, company, order] }
+            entity_id: { $ref: '#/components/schemas/Ulid' }
+            assignee_id: { $ref: '#/components/schemas/Ulid' }
+            due_date: { type: ['null', string], format: date }
+
+    TaskWriteRequest:
+      type: object
+      required: [title, entity_type, entity_id]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 255 }
+        entity_type: { type: string, enum: [deal, contact, company, order] }
+        entity_id: { $ref: '#/components/schemas/Ulid' }
+        assignee_id: { $ref: '#/components/schemas/Ulid' }
+        due_date: { type: string, format: date }
+
+    Product:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, name, status, variants]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            name: { type: string }
+            category_id: { type: ['null', string] }
+            status: { type: string, enum: [draft, active, archived] }
+            variants:
+              type: array
+              items: { $ref: '#/components/schemas/ProductVariant' }
+
+    ProductVariant:
+      type: object
+      required: [id, sku, price, currency_code]
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        sku: { type: string, minLength: 1, maxLength: 64 }
+        barcode: { type: ['null', string], maxLength: 64 }
+        price: { $ref: '#/components/schemas/MoneyAmount' }
+        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+
+    ProductWriteRequest:
+      type: object
+      required: [name, variants]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        category_id: { $ref: '#/components/schemas/Ulid' }
+        status: { type: string, enum: [draft, active, archived], default: draft }
+        variants:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, price, currency_code]
+            properties:
+              sku: { type: string, minLength: 1, maxLength: 64 }
+              barcode: { type: string, maxLength: 64 }
+              price: { $ref: '#/components/schemas/MoneyAmount' }
+              currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+
+    OrderStatus:
+      type: string
+      enum: [draft, confirmed, paid, fulfillment, completed, cancelled, returned]
+      description: Набор состояний определён в docs/pilot1/PILOT-1-STATE-MACHINES.md.
+
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - $ref: '#/components/schemas/CustomerRef'
+        - type: object
+          required: [id, order_number, status, total_amount, currency_code, items, version]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            order_number: { type: string }
+            deal_id: { type: ['null', string] }
+            warehouse_id: { $ref: '#/components/schemas/Ulid' }
+            status: { $ref: '#/components/schemas/OrderStatus' }
+            total_amount: { $ref: '#/components/schemas/MoneyAmount' }
+            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+            version:
+              type: integer
+              description: Оптимистичная блокировка. Устаревшее значение даёт 409.
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/OrderItem' }
+
+    OrderItem:
+      type: object
+      required: [id, product_variant_id, name_snapshot, sku_snapshot, quantity, unit_price, line_total, currency_code]
+      description: |
+        Название, sku и цена фиксируются на момент подтверждения заказа и не меняются
+        при последующем изменении товара (REQ-ORD-002).
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        product_variant_id: { $ref: '#/components/schemas/Ulid' }
+        name_snapshot: { type: string }
+        sku_snapshot: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        unit_price: { $ref: '#/components/schemas/MoneyAmount' }
+        line_total: { $ref: '#/components/schemas/MoneyAmount' }
+        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+
+    OrderWriteRequest:
+      allOf:
+        - $ref: '#/components/schemas/CustomerRef'
+        - type: object
+          required: [items]
+          properties:
+            deal_id: { $ref: '#/components/schemas/Ulid' }
+            warehouse_id: { $ref: '#/components/schemas/Ulid' }
+            items:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [product_variant_id, quantity]
+                properties:
+                  product_variant_id: { $ref: '#/components/schemas/Ulid' }
+                  quantity: { type: integer, minimum: 1 }
+
+    Warehouse:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        name: { type: string }
+        type: { type: string, enum: [main, transit, virtual] }
+
+    StockBalance:
+      type: object
+      required: [product_variant_id, warehouse_id, on_hand, reserved, available]
+      properties:
+        product_variant_id: { $ref: '#/components/schemas/Ulid' }
+        warehouse_id: { $ref: '#/components/schemas/Ulid' }
+        on_hand:
+          type: integer
+          description: Проекция Stock Ledger (инвариант INV-01).
+        reserved:
+          type: integer
+          minimum: 0
+          description: Проекция Reservation Ledger (инвариант INV-02).
+        available:
+          type: integer
+          description: on_hand - reserved (инвариант INV-03).
+
+    StockLedgerEntry:
+      type: object
+      required: [id, product_variant_id, warehouse_id, movement_type, quantity, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        product_variant_id: { $ref: '#/components/schemas/Ulid' }
+        warehouse_id: { $ref: '#/components/schemas/Ulid' }
+        movement_type:
+          type: string
+          enum: [receipt, shipment, adjustment, return_in, return_out]
+          description: Резервы в этот регистр не записываются.
+        quantity:
+          type: integer
+          description: Положительное значение — приход, отрицательное — расход.
+        reference_type: { type: ['null', string] }
+        reference_id: { type: ['null', string] }
+        created_at: { type: string, format: date-time }
+
+    GoodsReceipt:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, warehouse_id, status, lines]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            warehouse_id: { $ref: '#/components/schemas/Ulid' }
+            status: { type: string, enum: [draft, posted] }
+            lines:
+              type: array
+              items: { $ref: '#/components/schemas/StockLine' }
+
+    GoodsReceiptWriteRequest:
+      type: object
+      required: [warehouse_id, lines]
+      properties:
+        warehouse_id: { $ref: '#/components/schemas/Ulid' }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/StockLine' }
+
+    StockLine:
+      type: object
+      required: [product_variant_id, quantity]
+      properties:
+        product_variant_id: { $ref: '#/components/schemas/Ulid' }
+        quantity: { type: integer, minimum: 1 }
+
+    Shipment:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, order_id, warehouse_id, status]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            order_id: { $ref: '#/components/schemas/Ulid' }
+            warehouse_id: { $ref: '#/components/schemas/Ulid' }
+            status: { type: string, enum: [draft, shipped, cancelled] }
+            shipped_at: { type: ['null', string], format: date-time }
+
+    ShipmentWriteRequest:
+      type: object
+      required: [order_id]
+      properties:
+        order_id: { $ref: '#/components/schemas/Ulid' }
+        warehouse_id: { $ref: '#/components/schemas/Ulid' }
+
+    Return:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, order_id, status]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            order_id: { $ref: '#/components/schemas/Ulid' }
+            status: { type: string, enum: [requested, accepted, rejected] }
+            reason: { type: ['null', string] }
+
+    ReturnWriteRequest:
+      type: object
+      required: [order_id, lines]
+      properties:
+        order_id: { $ref: '#/components/schemas/Ulid' }
+        reason: { type: string, maxLength: 500 }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/StockLine' }
+
+    Account:
+      type: object
+      required: [id, name, type, currency_code]
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        name: { type: string }
+        type: { type: string, enum: [cash, bank, acquiring] }
+        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+
+    Payment:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, order_id, account_id, status, amount, currency_code, method]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            order_id: { $ref: '#/components/schemas/Ulid' }
+            account_id: { $ref: '#/components/schemas/Ulid' }
+            status: { type: string, enum: [pending, succeeded, failed, refunded] }
+            method: { type: string, enum: [card, cash, bank_transfer] }
+            amount: { $ref: '#/components/schemas/MoneyAmount' }
+            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+            provider_reference: { type: ['null', string] }
+
+    PaymentWriteRequest:
+      type: object
+      required: [order_id, account_id, method, amount, currency_code]
+      properties:
+        order_id: { $ref: '#/components/schemas/Ulid' }
+        account_id: { $ref: '#/components/schemas/Ulid' }
+        method: { type: string, enum: [card, cash, bank_transfer] }
+        amount: { $ref: '#/components/schemas/MoneyAmount' }
+        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+        provider_reference:
+          type: string
+          description: Идентификатор платежа у провайдера. Уникален в пределах tenant.
+
+    CashFlowReport:
+      type: object
+      required: [date_from, date_to, currency_code, inflow, outflow, net, lines]
+      properties:
+        date_from: { type: string, format: date }
+        date_to: { type: string, format: date }
+        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
+        inflow: { $ref: '#/components/schemas/MoneyAmount' }
+        outflow: { $ref: '#/components/schemas/MoneyAmount' }
+        net: { $ref: '#/components/schemas/MoneyAmount' }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [account_id, inflow, outflow]
+            properties:
+              account_id: { $ref: '#/components/schemas/Ulid' }
+              inflow: { $ref: '#/components/schemas/MoneyAmount' }
+              outflow: { $ref: '#/components/schemas/MoneyAmount' }
+
+    ImportJob:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          required: [id, target, status]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            target: { type: string, enum: [contacts, products] }
+            status: { type: string, enum: [preview, running, completed, failed] }
+            total_rows: { type: integer }
+            succeeded: { type: integer }
+            failed: { type: integer }
+            errors:
+              type: array
+              description: Построчный отчёт об отклонённых записях.
+              items:
+                type: object
+                properties:
+                  row: { type: integer }
+                  column: { type: ['null', string] }
+                  code: { type: string }
+                  message: { type: string }
