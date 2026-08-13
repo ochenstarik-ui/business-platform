@@ -1,6 +1,6 @@
 # Business Platform — мастер-спецификация
 
-**Версия:** 3.0  
+**Версия:** 3.1
 **Статус:** Normative  
 **Дата:** 2026-08-13  
 **Владелец:** Product Owner  
@@ -36,6 +36,7 @@ Business Platform — модульная операционная платфор
 | Event Engine | `12-EVENT-ENGINE` | Included |
 | API и интеграции | `14-API-ARCHITECTURE`, `15-INTEGRATION-ARCHITECTURE` | Included / Deferred |
 | Файлы, уведомления, поиск | `16`, `17`, `18` | Included |
+| Design System и Branding Architecture | `37-DESIGN-SYSTEM`, `BRANDING-ARCHITECTURE` | Included |
 | Configuration Engine | `51-CONFIGURATION-ENGINE`, `52-FIELD-TYPES-REFERENCE` | Deferred |
 | Automation Engine | `13-AUTOMATION-ENGINE` | Deferred |
 | Module System и Lifecycle | `34`, `54` | Deferred |
@@ -89,6 +90,7 @@ Business Platform — модульная операционная платфор
 | Sync Engine, offline-режим | `59`, `65` | Deferred |
 | Device Management | `64-DEVICE-MANAGEMENT` | Deferred |
 | Access Control, Attendance, биометрия | `81`–`85` | Deferred |
+| Hardware Integration Framework | `84-ACCESS-DEVICE-CONNECTORS` | Deferred |
 
 ### Развёртывание
 
@@ -110,7 +112,8 @@ Business Platform — модульная операционная платфор
 - domain events доставляются at-least-once, потребители идемпотентны;
 - Local Node и клиентские приложения не являются источником истины;
 - Windows и Linux поддерживаются равноправно, различаются только OS-адаптеры;
-- базовый API — REST v1 + OpenAPI 3.1; Job/Event Infrastructure — transactional outbox + BullMQ.
+- базовый API — REST v1 + OpenAPI 3.1; Job/Event Infrastructure — transactional outbox + BullMQ;
+- основной визуальный язык — Light/Warm Beige + natural Green, Gold accent и Graphite text; компоненты используют semantic tokens.
 
 Машиночитаемый свод решений — `architecture-decisions.yaml`.
 

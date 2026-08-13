@@ -37,3 +37,49 @@ Tax Engine автоматически применяет нужный алгор
 Снапшот гарантирует, что если налоговая инспекция запросит данные через 3 года, система сможет точно воспроизвести состояние расчетов на тот момент, даже если позже задним числом были внесены какие-то системные изменения или исправлены баги в самом движке.
 
 Снапшоты хранятся в отдельных агрегированных таблицах или в формате JSONB-архивов в PostgreSQL.
+
+## 5. Rule selection и priority
+
+Для tax fact выбираются rules, у которых совпадают jurisdiction, regime, tax type, applicability predicate и effective interval. Порядок:
+
+1. explicit legal exception;
+2. tenant-approved override, если pack разрешает;
+3. более специфичное правило (product/category/counterparty/operation);
+4. большее `priority`;
+5. более новая published pack version только для операций после её activation.
+
+Если после сортировки остаются два несовместимых правила одинаковой специфичности/priority, calculation завершается `TAX_RULE_AMBIGUOUS`, auto-post запрещён.
+
+## 6. Tax period lifecycle
+
+`OPEN → PREPARING_CLOSE → REVIEW → CLOSED → REOPENED_BY_EXCEPTION`.
+
+- close проверяет unmatched banking items, missing supporting documents, unresolved tax errors и draft adjustments;
+- `CLOSED` запрещает изменение исходных tax entries/snapshot;
+- reopen требует отдельного permission, reason и maker-checker, если это допускает jurisdiction pack;
+- если rollback юридически недопустим, создаётся adjustment в следующем открытом периоде.
+
+## 7. Manual override и adjustment
+
+Override содержит original/computed value, replacement, legal reason code, comment, supporting document, actor/approver и scope. Он не меняет TaxRule глобально. Adjustment ссылается на original tax entry/snapshot и создаёт debit/credit compensation; hard delete запрещён.
+
+## 8. Tax API
+
+- `GET /api/v1/tax/jurisdictions|regimes|packs`;
+- `POST /api/v1/tax/calculations/preview` — расчёт без posting;
+- `POST /api/v1/tax/documents/{id}/post` — idempotent posting;
+- `GET /api/v1/tax/periods`, `POST .../{id}/prepare-close|close|reopen`;
+- `POST /api/v1/tax/entries/{id}/adjustments|overrides`;
+- `GET /api/v1/tax/snapshots/{id}` — metadata и controlled export.
+
+Errors: `TAX_PACK_NOT_ACTIVE`, `TAX_RULE_NOT_FOUND`, `TAX_RULE_AMBIGUOUS`, `TAX_PERIOD_CLOSED`, `TAX_SUPPORTING_DOCUMENT_REQUIRED`, `TAX_OVERRIDE_FORBIDDEN`, `TAX_SNAPSHOT_MISMATCH`.
+
+Permissions: `tax.read`, `tax.calculate`, `tax.post`, `tax.override`, `tax.adjust`, `tax.period.close`, `tax.period.reopen`, `tax.pack.manage`, `tax.snapshot.export`.
+
+## 9. Acceptance criteria
+
+- **Given** две TaxRate versions, **When** operation tax date попадает в старый interval, **Then** применяется старая ставка независимо от текущей даты.
+- **Given** закрытый период, **When** пользователь пытается изменить entry, **Then** операция отклоняется `TAX_PERIOD_CLOSED` и предлагается adjustment flow.
+- **Given** snapshot и та же engine/pack version, **When** calculation воспроизводится, **Then** totals и entry hashes совпадают.
+- **Given** manual override, **When** audit запрошен, **Then** видны computed/original/replacement, legal reason, evidence, actor и approver.
+- **Given** country-specific rule, **When** Core package собирается без Tax Pack, **Then** в Core отсутствуют country codes/rates и rule не исполняется.

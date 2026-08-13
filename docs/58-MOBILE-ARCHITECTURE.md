@@ -40,6 +40,14 @@ Business Platform включает единое мобильное прилож�
 - **Multi-page scanning**: Пакетное сканирование нескольких страниц и объединение в единый PDF-файл или TIFF.
 - **Оптимизация изображений**: Сжатие, бинаризация (B&W filter) перед отправкой на сервер.
 
+### 2.5 Messenger, Tasks и Notifications
+
+- **Messenger:** channels/threads, mentions, attachments, delivery/read state и offline outbox.
+- **Tasks:** личные/командные списки, assignee/status/due date, связь с CRM/Order и offline-safe commands.
+- **Notifications:** push/in-app notifications, deep links, user preferences и permission recovery.
+
+Эти возможности обязательны для Target Architecture мобильного клиента, но остаются `Pilot 1: Deferred` вместе с native mobile application.
+
 ## 3. Компонентная схема приложения
 
 ```mermaid

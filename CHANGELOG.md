@@ -2,6 +2,21 @@
 
 Формат: обратный хронологический порядок. Изменения версии 2 сохранены в `CHANGELOG-v2.md`.
 
+## 3.1 — 2026-08-13
+
+Follow-up к consolidation v3 после повторной сверки с исходным заданием:
+
+- принят ADR-014: основной UI — Light с natural Green primary, Gold accent, Graphite text и Warm Beige background; Dark Theme дополнительная;
+- `37-DESIGN-SYSTEM` полностью обновлён: semantic tokens, contrast rules, полный component catalog и domain UI patterns;
+- добавлены `BRANDING-ARCHITECTURE.md`, `assets/brand/` и machine-readable brand manifest; техническое имя остаётся Business Platform;
+- Banking/Reconciliation/Business Cards получили lifecycle, normalization, scoring, allocation, reversal/refund/chargeback, API/errors/permissions и acceptance criteria;
+- Document Intelligence/OCR получили provider abstraction, local/cloud/worker routing, field confidence, matching, review и auto-post safety;
+- Tax получил implementation contracts для jurisdiction/regime/pack/rule/rate, effective dates, priority, period close, adjustment, snapshots и reproducibility без country hard-code в Core;
+- Attendance/Access получили raw/normalized lifecycle, duplicate/drift/midnight/correction/offline/health contracts;
+- принят ADR-015: Access Device Connector стал adapter category единого Hardware Integration Framework;
+- Mobile Target scope явно дополнен Messenger, Tasks и Notifications;
+- Pilot 1 не расширен.
+
 ## 3.0 — 2026-08-13
 
 Сквозная консолидация комплекта. Полный разбор каждого противоречия — `CONSISTENCY-REPORT-v3.md`.

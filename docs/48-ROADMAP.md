@@ -30,7 +30,7 @@ flowchart LR
 | Этап | Ориентир | Результат |
 |---|---:|---|
 | Discovery | 2–3 недели | design partners, scope, OpenAPI skeleton, UX/state machines |
-| Foundation | 4–6 недель | Core platform и доказанная tenant isolation |
+| Foundation | 4–6 недель | Core platform, semantic Light theme/UI shell и доказанная tenant isolation |
 | Increment A | 4–6 недель | BF-01 до Won Deal |
 | Increment B | 5–7 недель | Order, receipt, reservation и shortage handling |
 | Increment C | 4–6 недель | payment, shipment, returns и ledgers |

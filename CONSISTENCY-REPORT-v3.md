@@ -9,7 +9,7 @@
 
 Прежний `VALIDATION-REPORT` фиксировал «0 broken links» и тем самым создавал ложное ощущение согласованности. Отсутствие битых ссылок ничего не говорит о логической непротиворечивости.
 
-Ключевое изменение процесса: восемь найденных противоречий закрыты не только правкой текста, но и **автоматической проверкой**, которая не даст им вернуться. Реестр решений `architecture-decisions.yaml` стал машиночитаемым источником, с которым сверяются документы.
+Ключевое изменение процесса: первоначальные восемь семантических противоречий закрыты не только правкой текста, но и **автоматической проверкой**, которая не даст им вернуться. Follow-up закрыл ещё пять групп implementation gaps. Реестр решений `architecture-decisions.yaml` стал машиночитаемым источником, с которым сверяются документы.
 
 ---
 
@@ -199,15 +199,39 @@
 | 11 | Единая шкала приоритетов | 1 | — (структурная правка) |
 | 12 | Ручные метаданные | 1 | сверка блока статистики |
 
-## Что осталось за рамками прохода
+## Follow-up: пропуски первоначального прохода
 
-Сознательно не сделано, поскольку выходит за пределы консолидации и требует отдельного решения владельца продукта:
+Повторная сверка с исходным заданием выявила, что три обязательных блока были ошибочно объявлены «за рамками»: новый design baseline, implementation-level contracts отложенных доменов и Hardware Integration Framework. Это было не нейтральное решение, а неполное выполнение нормативного задания.
 
-- **Смена визуального языка дизайн-системы.** Замена палитры — новое продуктовое решение, а не устранение противоречия. Требует отдельного ADR и не должна проходить в потоке правок. `37-DESIGN-SYSTEM` пока сохраняет действующую тёмную тему.
-- **Углубление Banking, Tax, OCR и Attendance до уровня реализации.** В этом проходе они приведены к общей Job/Event Infrastructure, получили владельцев сущностей, позиции в каталоге и статус нормативности. Спецификация уровня реализации пишется перед соответствующим инкрементом: сейчас она была бы написана под невыбранный банк, невыбранного OCR-провайдера и неопределённую юрисдикцию.
-- **Hardware Integration Framework** как обобщение Access Device Connector. Требует отдельного ADR и появления реального оборудования с SDK.
+### 13. Design System и Branding
 
-Ни один из этих пунктов не создаёт противоречия в текущем комплекте — все они относятся к подсистемам со статусом `Pilot 1: Deferred`.
+**Противоречие:** `37-DESIGN-SYSTEM` сохранял `Dark Mode by Default` и Indigo `#6366F1/#4F46E5`, хотя утверждён новый Light + Green/Gold/Graphite/Warm Beige язык.
+
+**Исправление:** документ полностью обновлён; введены обязательные semantic tokens, accessible combinations, полный component/domain-pattern catalog и raw-colour governance. Созданы `BRANDING-ARCHITECTURE.md`, `assets/brand/` и manifest. Решение закреплено ADR-014 и правилом `legacy-indigo-primary`.
+
+### 14. Banking и reconciliation
+
+**Пробел:** документы `72`–`74` были только foundation и не определяли lifecycle, import state, normalization, candidate scoring, allocations, unmatched review, reversal/refund/chargeback и API/error/permission contracts.
+
+**Исправление:** добавлены состояния, инварианты, API, audit, Given/When/Then; `BankTransaction` остаётся у Banking, `Expense` — у Finance.
+
+### 15. Document Intelligence и Tax
+
+**Пробел:** не были нормативно описаны provider routing/confidence/human-review safety и Tax entities/rule priority/period close/reproducibility.
+
+**Исправление:** документы `61`–`63` и `75`–`80` получили implementation contracts без hard-code provider/страны. Они остаются `Pilot 1: Deferred`.
+
+### 16. Attendance и Hardware Integration Framework
+
+**Пробел:** Access Device Connector был отдельным framework, не хватало raw/normalized lifecycle, drift, duplicate, midnight shift, corrections, health и diagnostics.
+
+**Исправление:** `84` превращён в общий Hardware Integration Framework; `81`–`83` получили lifecycle и acceptance. Решение закреплено ADR-015; vendor adapter не выбран.
+
+### 17. Mobile target coverage
+
+**Пробел:** Mobile явно описывал CRM/Warehouse/Delivery/Document Capture, но не Messenger/Tasks/Notifications.
+
+**Исправление:** обязательный Target scope дополнен без включения native mobile в Pilot 1.
 
 ## Объём Pilot 1 не изменился
 

@@ -115,6 +115,31 @@ decisions:
     value: react_typescript
     source: ADR-006
 
+  design.default_theme:
+    value: light
+    source: ADR-014
+
+  design.brand_palette:
+    primary: natural_green
+    accent: gold
+    neutral: black_graphite
+    background: warm_beige
+    component_colors: semantic_tokens_only
+    source: ADR-014
+
+  branding.product_name:
+    value: Business Platform
+    status: technical_name_until_owner_decision
+    asset_manifest: assets/brand/brand-assets.json
+    source: ADR-014
+
+  hardware.integration:
+    value: unified_hardware_integration_framework
+    adapter_runtime: [desktop_local_worker, local_node_gateway]
+    vendor_adapters: implement_on_real_hardware
+    source: ADR-015
+    pilot1: deferred
+
   desktop.runtime:
     value: tauri
     source: ADR-010

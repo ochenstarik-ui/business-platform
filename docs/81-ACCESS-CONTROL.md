@@ -51,3 +51,22 @@
 - `AccessGrantedEvent` — доступ разрешен.
 - `AccessDeniedEvent` — доступ запрещен (с указанием причины).
 - `ZoneStatusChangedEvent` — изменение режима работы зоны.
+
+## 5. Access event lifecycle
+
+Hardware Framework создаёт raw/normalized event; Access Control применяет identity mapping и policy:
+
+`RECEIVED → NORMALIZED → IDENTITY_MAPPED → POLICY_EVALUATED → GRANTED | DENIED | REVIEW_REQUIRED → APPLIED`.
+
+Неизвестный credential/employee, duplicate ambiguity или untrusted device time направляются в review; событие не привязывается к случайному Employee. Access decision сохраняет policy/version, zone/door, credential, reason code, device/server timestamps и correlation id.
+
+## 6. Safety и offline
+
+Offline device policy имеет ограниченный signed cache прав и срок действия. Изменение/отзыв прав распространяется при первой связи; критический revoke может переводить устройство в fail-secure режим согласно объектовой safety policy. Cloud не обещает открыть дверь, если hardware acknowledgement отсутствует.
+
+## 7. API и permissions
+
+- `GET/POST /api/v1/access/zones|doors|policies|profiles`;
+- `GET /api/v1/access/events`, `POST .../events/{id}/resolve-identity`;
+- permissions: `access.configure`, `access.profile.assign`, `access.event.read`, `access.event.review`, `access.override`;
+- manual override требует reason, expiry и audit; permanent bypass запрещён без policy object.

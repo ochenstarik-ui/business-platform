@@ -51,7 +51,7 @@
 
 ### Входят в Pilot 1
 
-`00-PROJECT-VISION`, `01-SCOPE`, `02-GLOSSARY`, `03-ARCHITECTURE-OVERVIEW`, `04-DOMAIN-MODEL`, `05-CONTEXT-MAP`, `06-SOURCE-OF-TRUTH`, `07-DATABASE-ARCHITECTURE`, `08-MULTITENANCY`, `09-SECURITY-ARCHITECTURE`, `10-PERMISSIONS`, `11-ENTITY-ENGINE`, `12-EVENT-ENGINE`, `14-API-ARCHITECTURE`, `16-FILES-MEDIA`, `17-NOTIFICATIONS`, `18-SEARCH`, `21-COMMERCE`, `22-CRM`, `24-INVENTORY`, `29-FINANCE`, `30-TASKS-PROJECTS`, `36-FRONTEND-ARCHITECTURE`, `37-DESIGN-SYSTEM`, `38-BACKGROUND-JOBS`, `39-CACHE`, `40-OBSERVABILITY`, `41-BACKUP-RECOVERY`, `42-DEPLOYMENT`, `43-TESTING-STRATEGY`, `46-NON-FUNCTIONAL-REQUIREMENTS`, `47-MVP`, `48-ROADMAP`, `50-ADR-INDEX`.
+`00-PROJECT-VISION`, `01-SCOPE`, `02-GLOSSARY`, `03-ARCHITECTURE-OVERVIEW`, `04-DOMAIN-MODEL`, `05-CONTEXT-MAP`, `06-SOURCE-OF-TRUTH`, `07-DATABASE-ARCHITECTURE`, `08-MULTITENANCY`, `09-SECURITY-ARCHITECTURE`, `10-PERMISSIONS`, `11-ENTITY-ENGINE`, `12-EVENT-ENGINE`, `14-API-ARCHITECTURE`, `16-FILES-MEDIA`, `17-NOTIFICATIONS`, `18-SEARCH`, `21-COMMERCE`, `22-CRM`, `24-INVENTORY`, `29-FINANCE`, `30-TASKS-PROJECTS`, `36-FRONTEND-ARCHITECTURE`, `37-DESIGN-SYSTEM`, `BRANDING-ARCHITECTURE`, `38-BACKGROUND-JOBS`, `39-CACHE`, `40-OBSERVABILITY`, `41-BACKUP-RECOVERY`, `42-DEPLOYMENT`, `43-TESTING-STRATEGY`, `46-NON-FUNCTIONAL-REQUIREMENTS`, `47-MVP`, `48-ROADMAP`, `50-ADR-INDEX`.
 
 Уровень: **Normative Target Architecture**, `Pilot 1: Included`.
 
@@ -83,9 +83,9 @@
 
 ## ADR
 
-`docs/adr/ADR-001`…`ADR-013` — **Normative Target Architecture**. ADR фиксируют технические решения и действуют независимо от того, в каком выпуске реализуется затронутая функция.
+`docs/adr/ADR-001`…`ADR-015` — **Normative Target Architecture**. ADR фиксируют технические решения и действуют независимо от того, в каком выпуске реализуется затронутая функция.
 
-ADR-009…ADR-013 (Entitlement, Tauri, Flutter, Document Intelligence, Sync) относятся к подсистемам со статусом `Pilot 1: Deferred`. Принятый ADR **не** включает подсистему в первую поставку: объём определяется мастер-спецификацией.
+ADR-009…ADR-013 и ADR-015 (Entitlement, Tauri, Flutter, Document Intelligence, Sync, Hardware Framework) относятся к подсистемам со статусом `Pilot 1: Deferred`. ADR-014 задаёт включённый design baseline. Принятый ADR **не** включает отложенную подсистему в первую поставку: объём определяется мастер-спецификацией.
 
 ## ERD
 

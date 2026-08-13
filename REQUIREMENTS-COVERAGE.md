@@ -29,6 +29,8 @@
 | REQ-NFR-001 | Tenant isolation на app и RLS уровнях | All | Core/DB | инварианты TEN-01…TEN-04 | automated cross-tenant suite | Contracted |
 | REQ-NFR-002 | Pilot performance profile | All | Platform | `docs/pilot1/PILOT-1-PERFORMANCE-PLAN.md` | p50/p95/error rate | Contracted |
 | REQ-NFR-003 | Backup/restore rehearsal | All | Operations | runbook `docs/41-BACKUP-RECOVERY.md` | restore evidence | Specified |
+| REQ-UI-001 | Pilot UI использует Light Green/Gold/Graphite/Beige semantic theme | All | Design System | `docs/37-DESIGN-SYSTEM.md`, ADR-014 | token contrast + visual regression | Specified |
+| REQ-UI-002 | Компоненты не используют raw colours вне theme definitions | All | Design System | semantic token contract | lint + code review | Specified |
 
 > `Contracted` означает готовность технического контракта, а не подтверждение сценария пользователями. Продуктовая валидация BF-01/BF-02 с design partners остаётся открытым блокером BL-001.
 ## Definition of Ready для реализации требования
