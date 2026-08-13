@@ -90,3 +90,56 @@ CREATE TABLE document_learning_aliases (
 );
 CREATE INDEX idx_doc_learning_tenant_supplier ON document_learning_aliases(tenant_id, supplier_id);
 ```
+
+## 8. Provider abstraction и маршрутизация
+
+`IDocumentRecognitionProvider` принимает immutable `DocumentVersion` reference и policy context, возвращает provider job id, pages, extracted fields/lines, geometry, confidence и diagnostics. Реализации:
+
+- **Cloud OCR:** tenant разрешил передачу, region/data-processing policy соблюдена;
+- **Local OCR:** self-hosted engine для on-premise/privacy workloads;
+- **Desktop Runtime / Local Worker:** временный worker на пользовательском компьютере;
+- **Local Node worker:** постоянно доступный edge worker без владения бизнес-данными.
+
+Compute Job Router выбирает capability, locality, confidentiality, file size и SLA. Оркестрация использует общую `Job/Event Infrastructure` (transactional outbox + Redis/BullMQ, retry, DLQ); отдельный broker не создаётся. Provider timeout/retry не должен повторно создавать recognition result.
+
+## 9. Confidence model
+
+- `document_confidence` — агрегат для triage, но не заменяет field checks;
+- `field_confidence` — 0..1 для каждого значения с page/bounding box/provider evidence;
+- `line_confidence` — отдельно для каждой строки и её полей;
+- `supplier_match_score` и `product_match_score` — отдельные explainable scores, не OCR confidence;
+- score хранится вместе с model/provider/version и thresholds, действовавшими при решении.
+
+Отсутствующий confidence имеет состояние `UNKNOWN`, а не числовой ноль. UI не скрывает low-confidence обязательные поля за высоким overall score.
+
+## 10. Matching и обучение
+
+Supplier matching использует tax id/registration number, bank details, normalized name/address и tenant alias. Product matching использует supplier SKU, barcode, normalized description, unit, pack conversion, price history и tenant alias. Auto-map разрешён только при единственном кандидате выше threshold и достаточном margin до второго кандидата.
+
+Correction создаёт immutable `CorrectionRecord` с old/new value, reason, reviewer и evidence. Alias/learning suggestion активируется только после policy-defined количества подтверждений; глобальное обучение не смешивает tenant data.
+
+## 11. Document lifecycle
+
+`RECEIVED → HASHED → CLASSIFIED → RECOGNITION_QUEUED → RECOGNIZING → EXTRACTED → MATCHING → REVIEW_REQUIRED | READY_TO_POST → POSTED | REJECTED | FAILED`.
+
+Повторная обработка создаёт новый `RecognitionRun`; исходный файл и прежние результаты не переписываются. Duplicate detection использует content hash, source identity, supplier/number/date/total fingerprint и near-duplicate review.
+
+## 12. Human review и auto-post safety
+
+Reviewer видит immutable original и extracted data side-by-side, field geometry, confidence, mapping explanations и math validation. Posting разрешён только если обязательные поля валидны, supplier/products mapped, math/tax/currency checks пройдены, duplicate отсутствует/разрешён, maker-checker соблюдён и destination period открыт.
+
+Auto-post по умолчанию выключен. Tenant rule не может отключить hard safety checks; превышение monetary/risk threshold всегда требует человека.
+
+## 13. API, errors, permissions и audit
+
+- `POST /api/v1/documents/{id}/recognition-runs`, `GET .../{runId}`, `POST .../correct`, `/approve`, `/reject`, `/post`;
+- errors: `OCR_PROVIDER_UNAVAILABLE`, `OCR_POLICY_DENIED`, `DOCUMENT_DUPLICATE`, `CONFIDENCE_BELOW_POLICY`, `MAPPING_AMBIGUOUS`, `MATH_VALIDATION_FAILED`, `POSTING_PERIOD_CLOSED`;
+- permissions: `document.read`, `document.recognize`, `document.review`, `document.post`, `document.original.download`, `document.policy.manage`;
+- audit фиксирует immutable document/version hash, provider/model version, route, scores, corrections, reviewer, decision policy и resulting business document id.
+
+## 14. Acceptance criteria
+
+- **Given** cloud processing запрещён tenant policy, **When** run создаётся, **Then** router выбирает compatible local/edge worker или возвращает `OCR_POLICY_DENIED` без отправки файла в cloud.
+- **Given** повтор того же job id, **When** provider callback приходит снова, **Then** второй RecognitionRun/result не создаётся.
+- **Given** обязательное поле low-confidence, **When** overall confidence высокий, **Then** auto-post остаётся запрещён.
+- **Given** correction, **When** документ открыт позднее, **Then** доступны original value, corrected value, reason и reviewer.

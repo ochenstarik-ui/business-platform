@@ -45,3 +45,23 @@
 
 ## 5. Аудит
 Все загруженные чеки сохраняются в объектном хранилище (S3). Несоответствия сумм или подозрительные транзакции подсвечиваются комплаенс-контролерам.
+
+## 6. Card transaction matching
+
+Card transaction использует тот же immutable `BankTransaction`, дополненный masked card identity и authorization/settlement references. Matching учитывает employee-card assignment на дату операции, amount/currency, merchant, authorization date, settlement delta и receipt total. Полный PAN/CVV не хранится.
+
+`ReceiptMatch`: `SUGGESTED → IN_REVIEW → CONFIRMED | REJECTED | REVERSED`. Один receipt не может подтверждать две активные card transactions; один expense может включать несколько подтверждённых transactions/receipts.
+
+## 7. Expense lifecycle
+
+`DRAFT → SUBMITTED → APPROVED | REJECTED → POSTED → REVERSED`.
+
+Expense принадлежит Finance; Business Cards создаёт/обогащает draft. Posting требует cost category, employee, supporting document или documented exception и maker-checker approval выше лимита. Refund/chargeback связываются с original expense и создают компенсирующие записи.
+
+## 8. API, permissions и acceptance
+
+- `GET /api/v1/cards/transactions`, `POST .../{id}/attach-receipt`, `POST /api/v1/expenses/{id}/submit|approve|reverse`;
+- permissions: `cards.read`, `cards.match`, `expense.submit`, `expense.approve`, `expense.post`, `expense.reverse`;
+- **Given** receipt и card transaction с допустимыми date/amount/employee factors, **When** score выше threshold, **Then** создаётся suggestion, но posting не происходит без policy approval;
+- **Given** refund, **When** он импортирован, **Then** исходный expense не удаляется и создаётся linked compensation;
+- **Given** сотрудник не владел картой на дату операции, **When** matcher оценивает кандидата, **Then** automatic confirmation запрещено.

@@ -34,3 +34,20 @@ Business Platform изначально проектируется как меж�
 
 ## 4. Развертывание
 При создании нового тенанта (Tenant) пользователь выбирает страну юрисдикции. Платформа динамически подключает соответствующий Tax Pack и инициализирует конфигурацию компании.
+
+## 5. Package lifecycle и trust
+
+`DRAFT → VALIDATED → SIGNED → PUBLISHED → ACTIVE → DEPRECATED → RETIRED`.
+
+Tax Pack содержит manifest с jurisdiction, compatible engine/API versions, dependencies, checksum/signature, effective dates и migration notes. Активация новой версии выполняет dry-run на tenant sample/snapshots и не пересчитывает закрытые документы автоматически.
+
+Изменение TaxRegime/Pack требует explicit effective date. Несовместимая версия блокируется до migration. Retired pack остаётся доступен для воспроизведения исторических snapshots.
+
+## 6. Validation
+
+- schema/rule syntax и referential integrity;
+- отсутствие overlapping rates/rules без явного priority;
+- deterministic test fixtures из pack;
+- forbidden Core dependencies;
+- digital signature/trusted publisher;
+- report template sandboxing и отсутствие executable arbitrary code без отдельного security model.

@@ -66,4 +66,18 @@ Tenant может настроить правила, при которых до�
 3. Supplier Mapped (контрагент успешно сопоставлен).
 4. All Line Items Mapped (все товары сопоставлены).
 5. Math Validation Passed (математика сходится до копейки).
-6. Сумма документа < 10 000 руб (опциональный лимит).
+6. Сумма документа ниже tenant policy threshold в базовой валюте; Core не содержит лимит или валюту конкретной страны.
+
+Даже при выполнении tenant rules auto-approval/auto-post запрещены при duplicate suspicion, неизвестном confidence обязательного поля, неоднозначном supplier/product matching, закрытом периоде или requirement maker-checker. Подробный lifecycle, provider routing и audit определены в `61-DOCUMENT-INTELLIGENCE.md`.
+
+## 6. Field contract
+
+Каждое extracted field содержит canonical field name, raw text, normalized value/type, page, bounding box/polygon, confidence 0..1 или `UNKNOWN`, provider/model version и validation messages. Line item дополнительно содержит supplier SKU, quantity/unit, unit price/amount в minor units, tax evidence и mapping candidates.
+
+## 7. Failure handling
+
+- transient provider/network error → exponential retry;
+- unsupported/encrypted/corrupt file → terminal failure с user-facing reason;
+- low confidence/mapping ambiguity → `REVIEW_REQUIRED`, не retry storm;
+- provider callback проверяется signature, tenant/run identity и idempotency key;
+- exhausted retry → DLQ и operational alert; пользователь может инициировать новый run после устранения причины.

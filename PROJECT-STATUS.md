@@ -1,6 +1,6 @@
 # Business Platform — Project Status
 
-**Версия:** 3.0  
+**Версия:** 3.1
 **Дата:** 2026-08-13  
 **Текущая фаза:** Pilot 1 — Specification Baseline (консолидирован)  
 **Статус:** Ready for Pilot 1 implementation с двумя оговорками — сценарии не подтверждены пользователями, нагрузочные цели не подтверждены прогоном. Обоснование — `ARCHITECTURE-REVIEW.md`, §9.
@@ -13,15 +13,17 @@
 - [x] Modular Monolith, PostgreSQL, multi-tenancy/RLS, REST, React.
 - [x] Event Engine с transactional outbox, retry, idempotency и DLQ.
 - [x] Документы по security, testing, observability, backup и deployment.
-- [x] ADR-001–ADR-013 приведены в единый актуальный индекс.
+- [x] ADR-001–ADR-015 приведены в единый актуальный индекс.
 - [x] Pilot 1 отделён от future-state платформы.
 - [x] Зафиксированы первая вертикаль и два сквозных flow.
 - [x] Добавлены мастер-спецификация, coverage matrix и delivery plan.
 - [x] Подготовлены нормативные контракты Pilot 1: ERD, машины состояний, RBAC-матрица, инварианты, каталоги событий и ошибок, спецификация импорта, план нагрузочного тестирования.
 - [x] Опубликован исполнимый контракт `api/openapi.yaml` (OpenAPI 3.1, проходит redocly lint).
-- [x] Проведена сквозная консолидация комплекта: устранены 12 расхождений между документами (`CONSISTENCY-REPORT-v3.md`).
+- [x] Проведена сквозная консолидация комплекта и follow-up: закрыты 17 противоречий/implementation gaps (`CONSISTENCY-REPORT-v3.md`).
 - [x] Введены два уровня нормативности: Target Architecture и Pilot 1 Baseline.
 - [x] Создан машиночитаемый реестр решений `architecture-decisions.yaml` и семантические проверки в CI.
+- [x] Design System переведён на Light + Green/Gold/Graphite/Warm Beige; добавлены Branding Architecture и assets manifest.
+- [x] Banking, OCR, Tax, Attendance и Hardware Integration Framework доведены до implementation-level Target contracts без расширения Pilot 1.
 
 ## До начала feature-разработки
 
@@ -60,6 +62,8 @@ BL-002 и BL-003 перешли из состояния «артефакта н�
 | Desktop/mobile/offline | после подтверждения web-пилота |
 | Fiscal/tax | внешняя интеграция; не входит в Pilot 1 |
 | GDPR audit | минимизация PII + псевдонимизация/анонимизация при законном запросе |
+| Design baseline | Light, natural Green primary, Gold accent, Graphite text, Warm Beige background |
+| Hardware | единый Hardware Integration Framework; vendor adapters после реального SDK/оборудования |
 
 ## Следующий контрольный этап
 

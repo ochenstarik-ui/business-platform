@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "brandVersion": "1.0.0",
+  "productName": "Business Platform",
+  "status": "approved-raster-package",
+  "approvedAt": "2026-08-14",
+  "source": "owner-provided logo",
+  "safeArea": "7% of normalized square canvas",
+  "assets": {
+    "logoMaster": {
+      "path": "assets/brand/logo-master.jpg",
+      "mimeType": "image/jpeg",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "b86228aaa0a131d54a6bc4c43bad875a5350776bbf1ae74e2eed0da1883ed7eb"
+    },
+    "logoMonochrome": {
+      "path": "assets/brand/logo-monochrome.png",
+      "mimeType": "image/png",
+      "width": 1151,
+      "height": 1151,
+      "sha256": "2be2fea34805d00f134a1bf2ff1da0bcc842b14d6797b59d8d7efbd743a5cd69"
+    },
+    "logoIcon": {
+      "path": "assets/brand/logo-icon.png",
+      "mimeType": "image/png",
+      "width": 1151,
+      "height": 1151,
+      "sha256": "ce49ca5dcd822c7264aa30957d9599be0b825d347378f4b840aa7a4492af82d6"
+    },
+    "favicon": {
+      "path": "assets/brand/favicon.png",
+      "icoPath": "assets/brand/favicon.ico",
+      "mimeType": "image/png",
+      "width": 256,
+      "height": 256,
+      "sha256": "eedc7540ab9ee4f447c3837f0a92dd44a5f40fc31460abb252e711f6eff620be",
+      "icoSha256": "f890bfd625bf883307e5bb2171a14a780df2b7c5b1ed521303eee34c6caf7635"
+    },
+    "applicationIcon": {
+      "path": "assets/brand/application-icon.png",
+      "mimeType": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "5dcdc4d47377b9513bfb566eb52aae50f7a0566f46136183f4dd40c1709a957c"
+    },
+    "logoOnDark": {
+      "path": "assets/brand/logo-on-dark.png",
+      "mimeType": "image/png",
+      "width": 1600,
+      "height": 1600,
+      "backgroundToken": "#101510",
+      "sha256": "672b673c6416e13fe06a5981cc7d4bacc21812259f0acf078793453b5fa542d0"
+    },
+    "logoOnLight": {
+      "path": "assets/brand/logo-on-light.png",
+      "mimeType": "image/png",
+      "width": 1600,
+      "height": 1600,
+      "backgroundToken": "#F7F1E3",
+      "sha256": "ef1e86549b0413e2ab29eeb1481c3c6a19a0af407c8a200402f0d0ef972227f8"
+    }
+  }
+}

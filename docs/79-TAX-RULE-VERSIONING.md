@@ -38,3 +38,15 @@ WHERE type = 'VAT'
 
 ## 4. Неизменяемость документов
 Если ставка налога была изменена, ранее проведенные закрытые документы не пересчитываются. Ставка фиксируется (де-нормализуется) в самом документе (сохраняется в `invoice_lines.tax_rate_applied`). Это обеспечивает надежность аудита и устойчивость к багам в конфигурации.
+
+## 5. Versioning constraints
+
+- effective intervals для одного logical rate/rule не пересекаются, если нет explicit priority;
+- опубликованная версия immutable; исправление создаёт новую version;
+- transaction сохраняет rule/rate ids, versions и calculation hash, а не только итоговую ставку;
+- backdated activation требует impact preview и approval;
+- engine upgrade не меняет исторический результат без explicit recalculation case и adjustment.
+
+## 6. Rollback limitations
+
+Rollback означает остановку будущего применения версии, но не удаление уже созданных tax facts. Если версия была юридически неверна, система строит affected-set report и создаёт/предлагает adjustments согласно Tax Pack policy.

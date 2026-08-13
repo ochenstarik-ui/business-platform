@@ -50,3 +50,19 @@
 
 ## 4. Обработка аномалий
 Если `check_out` отсутствует, движок может применить авто-закрытие смены (Auto-close) по прошествии максимальной длины смены (например, 14 часов), генерируя предупреждение (Alert).
+
+Auto-close создаёт calculated revision с anomaly flag и не подделывает raw ClockOut. Любое значение maximum shift/rounding/grace является versioned tenant policy с effective dates.
+
+## 5. Deterministic calculation
+
+Calculation input: accepted attendance events, shift/timezone, policy version, approved corrections и leave/holiday facts. Output содержит regular/overtime/break/late/absence durations, anomalies, input hashes и policy version. Повтор с теми же input hashes детерминирован.
+
+Overlapping sessions, alternating duplicates, missing In/Out и ambiguous midnight assignment не исправляются молча. Они создают anomaly и требуют policy-defined review.
+
+## 6. Recalculation и locking
+
+Новое событие/correction создаёт новую `WorkTimeCalculation` revision. Approved/locked timesheet не переписывается; изменение после lock проходит reopening/adjustment workflow и audit. Rounding применяется после pairing и никогда не изменяет raw timestamps.
+
+## 7. Diagnostics
+
+Для каждой итоговой минуты доступна explainability chain: events → session → policy rules → calculation revision → timesheet line. Adapter/device diagnostics не смешиваются с payroll calculations, но связаны correlation id.

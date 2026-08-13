@@ -31,3 +31,17 @@
 - **Drill-down**: Возможность "провалиться" из итоговой цифры налога вплоть до конкретного документа (`Invoice` или `BankTransaction`), сформировавшего сумму.
 - **Аналитика аномалий**: Система автоматически подсвечивает сомнительные операции (например, крупные расходы без подтверждающих документов `Receipt` или `Invoice`), которые могут вызвать вопросы при налоговой проверке.
 - **Сверка (Reconciliation Status)**: Отображение статуса разнесенных банковских выписок. Период нельзя закрыть, если есть неразнесенные (`UNMATCHED`) транзакции.
+
+## 4. Register entry contract
+
+Entry содержит tenant, jurisdiction/regime, tax type, period, signed amount in minor units, currency, source fact/document, recognition event, rule/rate versions, supporting-document links, posting/adjustment chain и calculation hash. Entry immutable после posting.
+
+## 5. Period close output
+
+Close создаёт `TaxSnapshot`, control totals, unresolved-exception manifest, pack/engine versions и evidence index. Snapshot подписывается checksum и хранится по retention policy. Report drill-down всегда достигает исходного immutable Document/BankTransaction/Finance entry.
+
+## 6. Acceptance criteria
+
+- **Given** missing required supporting document, **When** close запускается, **Then** period остаётся в review и показывает blocking entry.
+- **Given** adjustment, **When** register total рассчитывается, **Then** original и adjustment видны отдельно, итог учитывает оба.
+- **Given** snapshot export через годы, **When** пользователь имеет permission, **Then** export включает pack/rule versions и проверяемые hashes.

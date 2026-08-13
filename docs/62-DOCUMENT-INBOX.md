@@ -71,3 +71,11 @@ CREATE INDEX idx_inbox_tenant_status ON document_inbox(tenant_id, status);
 ## 6. Пользовательский интерфейс (UI Inbox)
 
 UI Inbox представляет собой список документов с превью (Thumbnails) и быстрыми фильтрами по статусам (в первую очередь `Needs Review`). Поддерживается массовое выделение (Bulk Actions) для удаления спама или массового утверждения.
+
+## 7. Inbox review contract
+
+Inbox является workflow-представлением над `Document`, `RecognitionRun` и assignment, но не вторым владельцем файла. Queue item содержит source, received time, classification, lifecycle state, assignee, SLA, duplicate/confidence/risk flags и correlation id.
+
+Разрешены bulk assign, retry recognition, mark duplicate и reject с reason. Bulk posting запрещён, если хотя бы один документ не проходит hard safety checks. Claim/assignment использует optimistic concurrency, чтобы два reviewer не подтвердили один документ одновременно.
+
+События `DocumentReceived`, `DocumentDuplicateSuspected`, `RecognitionCompleted`, `DocumentReviewRequested`, `DocumentApproved`, `DocumentRejected`, `DocumentPosted` доставляются через общую Job/Event Infrastructure.

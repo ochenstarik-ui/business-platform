@@ -108,6 +108,8 @@ const REQUIRED = [
   'docs/47-MVP.md',
   'docs/48-ROADMAP.md',
   'docs/50-ADR-INDEX.md',
+  'docs/BRANDING-ARCHITECTURE.md',
+  'assets/brand/brand-assets.json',
   'docs/99-PILOT-1-DELIVERY-PLAN.md',
   'docs/pilot1/README.md',
   'docs/pilot1/PILOT-1-ERD.md',
@@ -127,6 +129,28 @@ for (const required of REQUIRED) {
   }
 }
 
+/* 6.1 Brand manifest: placeholder допустим, повреждённый контракт — нет. */
+const brandManifestPath = join(ROOT, 'assets', 'brand', 'brand-assets.json');
+if (existsSync(brandManifestPath)) {
+  try {
+    const manifest = JSON.parse(readFileSync(brandManifestPath, 'utf8'));
+    const requiredKeys = [
+      'logoMaster', 'logoMonochrome', 'logoIcon', 'favicon',
+      'applicationIcon', 'logoOnDark', 'logoOnLight',
+    ];
+    if (manifest.productName !== 'Business Platform') {
+      fail('assets/brand/brand-assets.json', 'productName должен оставаться Business Platform до отдельного решения владельца');
+    }
+    for (const key of requiredKeys) {
+      if (!(key in (manifest.assets ?? {}))) {
+        fail('assets/brand/brand-assets.json', `нет обязательного asset key: ${key}`);
+      }
+    }
+  } catch (error) {
+    fail('assets/brand/brand-assets.json', `невалидный JSON: ${error.message}`);
+  }
+}
+
 /* 6a. Семантические проверки по Architecture Decision Registry.
  *
  * Ловит не битую ссылку, а вернувшееся старое решение: документ, который снова
@@ -136,6 +160,38 @@ const registryPath = join(ROOT, 'architecture-decisions.yaml');
 const registryText = existsSync(registryPath) ? readFileSync(registryPath, 'utf8') : '';
 if (!registryText) {
   fail('architecture-decisions.yaml', 'реестр архитектурных решений отсутствует');
+}
+
+/* Реестр должен содержать действующий critical baseline, а ключевые документы —
+ * подтверждать его. Это не полноценный YAML parser: намеренно проверяются только
+ * стабильные decision keys/values, изменение которых требует ADR и правки теста. */
+const registryChecks = [
+  [/api\.primary:[\s\S]*?value:\s*rest\b/, 'api.primary должен быть rest'],
+  [/jobs\.primary:[\s\S]*?value:\s*bullmq\b/, 'jobs.primary должен быть bullmq'],
+  [/server\.windows:[\s\S]*?value:\s*supported\b/, 'server.windows должен быть supported'],
+  [/server\.linux:[\s\S]*?value:\s*supported\b/, 'server.linux должен быть supported'],
+  [/money\.storage:[\s\S]*?value:\s*bigint_minor_units\b/, 'money.storage должен быть bigint_minor_units'],
+  [/local_node\.data_ownership:[\s\S]*?value:\s*non_authoritative\b/, 'Local Node должен быть non_authoritative'],
+  [/design\.default_theme:[\s\S]*?value:\s*light\b/, 'default design theme должен быть light'],
+  [/hardware\.integration:[\s\S]*?value:\s*unified_hardware_integration_framework\b/, 'hardware integration должен использовать единый framework'],
+];
+for (const [pattern, message] of registryChecks) {
+  if (!pattern.test(registryText)) fail('architecture-decisions.yaml', message);
+}
+
+const documentDecisionChecks = [
+  ['docs/14-API-ARCHITECTURE.md', /REST API v1|REST API/i, 'документ не подтверждает REST baseline'],
+  ['docs/12-EVENT-ENGINE.md', /BullMQ/, 'документ не подтверждает BullMQ baseline'],
+  ['docs/42-DEPLOYMENT.md', /Windows[\s\S]*Linux|Linux[\s\S]*Windows/, 'документ не подтверждает Windows/Linux parity'],
+  ['docs/07-DATABASE-ARCHITECTURE.md', /BIGINT/, 'документ не подтверждает BIGINT money storage'],
+  ['docs/06-SOURCE-OF-TRUTH.md', /Customer[^\n]*CRM|Customer\/Contact[^\n]*CRM/i, 'документ не подтверждает CRM ownership для Customer'],
+  ['docs/86-BUSINESS-PLATFORM-LOCAL-NODE.md', /не является источником истины/i, 'документ не подтверждает non-authoritative Local Node'],
+  ['docs/37-DESIGN-SYSTEM.md', /Primary\s+—\s+Green|natural Green/i, 'документ не подтверждает Green/light design baseline'],
+  ['docs/84-ACCESS-DEVICE-CONNECTORS.md', /Hardware Integration Framework/, 'документ не подтверждает единый Hardware Integration Framework'],
+];
+for (const [path, pattern, message] of documentDecisionChecks) {
+  const absolute = join(ROOT, path);
+  if (!existsSync(absolute) || !pattern.test(readFileSync(absolute, 'utf8'))) fail(path, message);
 }
 
 /*
@@ -183,6 +239,12 @@ const SEMANTIC_RULES = [
     pattern: /REFERENCES\s+customers|FK\s+to\s+`?customers`?/i,
     message: 'ссылка на таблицу customers противоречит source_of_truth.customer',
     allow: ['architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md'],
+  },
+  {
+    id: 'legacy-indigo-primary',
+    pattern: /Dark Mode by Default|#6366F1|#4F46E5/i,
+    message: 'устаревший Indigo/dark-first baseline; основная тема — light, primary — natural green',
+    allow: ['CONSISTENCY-REPORT-v3.md', 'CHANGELOG.md'],
   },
 ];
 
@@ -246,6 +308,7 @@ const stats = {
   pilot: countIn('docs/pilot1/'),
   root: mdFiles.filter((f) => !rel(f).includes('/')).length,
   openapi: existsSync(join(ROOT, 'api/openapi.yaml')) ? 1 : 0,
+  requirements: seen.size,
 };
 
 const statsBlock = [
@@ -260,6 +323,7 @@ const statsBlock = [
   `| Из них ERD | ${stats.erd} |`,
   `| Из них контракты Pilot 1 | ${stats.pilot} |`,
   `| Спецификаций OpenAPI | ${stats.openapi} |`,
+  `| Уникальных требований REQ-* | ${stats.requirements} |`,
   '',
   '<!-- stats:end -->',
 ].join('\n');

@@ -34,6 +34,7 @@
 7. [docs/99-PILOT-1-DELIVERY-PLAN.md](docs/99-PILOT-1-DELIVERY-PLAN.md) — этапы, команда и stage gates.
 8. [docs/pilot1/PILOT-1-DEVELOPMENT-PLAN.md](docs/pilot1/PILOT-1-DEVELOPMENT-PLAN.md) — план разработки: задачи, зависимости, критический путь, риски.
 9. [docs/DOCUMENT-MAP.md](docs/DOCUMENT-MAP.md) — классификация каждого документа по нормативности и вхождению в Pilot 1.
+10. [docs/37-DESIGN-SYSTEM.md](docs/37-DESIGN-SYSTEM.md) и [Branding Architecture](docs/BRANDING-ARCHITECTURE.md) — визуальный baseline и brand assets.
 10. [docs/03-ARCHITECTURE-OVERVIEW.md](docs/03-ARCHITECTURE-OVERVIEW.md) — целевая архитектура.
 11. [docs/50-ADR-INDEX.md](docs/50-ADR-INDEX.md) — принятые архитектурные решения.
 12. [VALIDATION-REPORT.md](VALIDATION-REPORT.md) — результат проверки комплекта.

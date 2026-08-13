@@ -34,4 +34,28 @@ Tax Engine проектируется с учетом SaaS-архитектур�
 
 ## 5. Единое Ядро (Unified Core)
 
-Все базовые справочники: Контрагенты (`Customer`, `Vendor`), Продукты (`Product`), Банковские счета (`BankAccount`) — являются общими для всех модулей и предоставляются модулем Unified Core. Tax Engine ссылается на них, но не дублирует.
+Базовые справочники имеют единственного владельца согласно `06-SOURCE-OF-TRUTH`: `Customer` — роль CRM Contact/Company, Product — Commerce Catalog, BankAccount — Banking. Tax Engine ссылается на них, но не дублирует.
+
+## 6. Границы налогового домена
+
+Core предоставляет нейтральные факты операций и extension points. Налоговые правила конкретной страны существуют только в версионируемом Tax Pack. Core не содержит названий местных деклараций, ставок, кодов льгот или календарей регулятора.
+
+Основные сущности:
+
+- `TaxJurisdiction` — территория и компетентный орган;
+- `TaxRegime` — выбранный tenant режим в юрисдикции с effective dates;
+- `TaxPack` — подписанный versioned package правил/схем/отчётов;
+- `TaxRule` — условие, recognition event, calculation/action и priority;
+- `TaxRate` — тип/значение/основание/effective interval;
+- `TaxPeriod` — operational close lifecycle;
+- `TaxSnapshot` — immutable reproducibility package;
+- `TaxAdjustment` — компенсирующее исправление;
+- `SupportingDocumentLink` — evidence без дублирования Document.
+
+## 7. Recognition events
+
+Tax Engine потребляет нейтральные события `InvoicePosted`, `PaymentCaptured`, `ShipmentCompleted`, `ExpensePosted`, `BankTransactionReconciled`, `AssetEventRecorded` и создаёт tax facts. Выбор события признания зависит от TaxRegime/TaxRule (cash/accrual/other), а не от hard-coded ветвления в Commerce/Finance.
+
+## 8. Безопасность и воспроизводимость
+
+Каждый расчёт сохраняет TaxPack/version, rules/rates, source facts, effective timestamps, rounding policy, manual overrides и supporting documents. Пересчёт из snapshot должен давать тот же результат. Закрытый период не переписывается; исправление создаёт adjustment в допустимом периоде.

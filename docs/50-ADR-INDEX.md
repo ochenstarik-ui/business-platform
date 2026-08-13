@@ -20,10 +20,12 @@
 | ADR-011 | Flutter mobile framework | Accepted, future horizon | [ADR-011](adr/ADR-011-mobile-framework.md) |
 | ADR-012 | Hybrid Document Intelligence/OCR pipeline | Accepted, future horizon | [ADR-012](adr/ADR-012-document-intelligence.md) |
 | ADR-013 | Changesets + Sync Cursor | Accepted, future horizon | [ADR-013](adr/ADR-013-sync-strategy.md) |
+| ADR-014 | Light Green/Gold/Graphite/Beige design and brand baseline | Accepted | [ADR-014](adr/ADR-014-design-brand-baseline.md) |
+| ADR-015 | Unified Hardware Integration Framework | Accepted, future horizon | [ADR-015](adr/ADR-015-hardware-integration-framework.md) |
 
 ## Применимость к Pilot 1
 
-ADR-001–ADR-008 непосредственно определяют baseline Pilot 1. ADR-009–ADR-013 сохраняют future-state решения, но не расширяют scope пилота и не требуют реализации до отдельного stage gate.
+ADR-001–ADR-008 и ADR-014 непосредственно определяют baseline Pilot 1. ADR-009–ADR-013 и ADR-015 сохраняют Target Architecture решения, но не расширяют scope пилота и не требуют реализации до отдельного stage gate.
 
 ## Правило ведения ADR
 
