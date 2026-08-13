@@ -1,5 +1,10 @@
 # Event Engine (Движок событий)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## 1. Философия модели событий (Event Model Philosophy)
 
 Движок событий (Event Engine) лежит в основе архитектуры Business Platform. Главный принцип системы: **все значимые изменения состояния (state changes) порождают доменные события (Domain Events)**.

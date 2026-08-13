@@ -1,5 +1,10 @@
 # Архитектура подсистемы Commerce Engine
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## 1. Обзор подсистемы
 
 Commerce Engine — это не просто изолированный интернет-магазин, а мощное транзакционное ядро платформы (platform subsystem). Сущности коммерции (Товары, Заказы, Прайс-листы) переиспользуются насквозь через все модули Business Platform (Склад/Inventory, Касса/POS, CRM, Аналитика). 

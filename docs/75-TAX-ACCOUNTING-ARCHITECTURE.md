@@ -1,5 +1,10 @@
 # Архитектура Налогового и Управленческого Учета (Tax & Accounting Architecture)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор (Tax Engine Overview)
 
 В платформе Business Platform реализовано четкое разделение между операционным доменом (Sales, Purchasing, Inventory, HR) и налогово-бухгалтерским доменом (Tax & Accounting Engine).

@@ -1,5 +1,10 @@
 # Подсистема Files & Media
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Подсистема управления файлами и медиа-контентом предоставляет централизованное API для загрузки, хранения, обработки и доставки файлов для всех модулей Business Platform.
 
 ## 1. Уровень абстракции хранилища (Storage Abstraction Layer)

@@ -1,5 +1,10 @@
 # Domain Model
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Документ перечисляет доменные сущности платформы по bounded contexts. Он описывает **смысл** сущностей; физическое хранение определяется в `07-DATABASE-ARCHITECTURE.md`, а обязательный объём первой поставки — в `pilot1/PILOT-1-ERD.md`.
 
 **Легенда объёма:**

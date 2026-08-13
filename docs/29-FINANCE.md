@@ -1,5 +1,10 @@
 # Спецификация подсистемы Finance
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## Обзор и архитектурные принципы
 
 Подсистема **Finance** предназначена для ведения **управленческого учета** (management accounting), а не налогового или фискального.

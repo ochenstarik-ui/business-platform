@@ -1,5 +1,10 @@
 # Интеллектуальная Обработка Документов (Document Intelligence Service)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор (Overview)
 
 Document Intelligence Service — это микросервис в составе Business Platform, отвечающий за семантический анализ, классификацию документов, сопоставление сущностей (поставщиков, товаров) и машинное обучение на основе исправлений пользователей (Learning from corrections).

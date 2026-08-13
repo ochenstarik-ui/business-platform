@@ -1,5 +1,10 @@
 # Единый Источник Истины (Source of Truth)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## Введение
 Ключевой принцип масштабируемой системы — наличие Единого Источника Истины (Single Source of Truth, SSOT) для каждой бизнес-сущности. Дублирование мастер-данных ведет к рассинхронизации, конфликтам и сложностям в поддержке.
 В Business Platform каждая сущность **строго принадлежит одному модулю (Bounded Context)**. Все остальные модули, которым требуются эти данные, являются **потребителями (Consumers)**. Они не имеют права напрямую редактировать таблицы этих сущностей, а взаимодействуют только через API владельца или доменные события.
@@ -23,6 +28,13 @@
 | **Message** | Collaboration | Все модули | Events, API |
 | **CalendarEvent** | Collaboration | CRM, Tasks | Events, API |
 | **MailMessage** | Communications | CRM, Automation | Events, Polymorphic Relation |
+| **Employee** | Identity & Access | HR, Attendance, Finance, Tasks | Synchronous API |
+| **Document** | Platform Core (Files) | Document Intelligence, Finance, Banking, CRM | Polymorphic Relation |
+| **BankTransaction** | Banking | Finance, Analytics | Events, API |
+| **Expense** | Finance | Banking, Analytics, Tax | Events, API |
+| **AttendanceEvent** | Attendance | HR, Analytics | Events |
+
+Владелец сущности единственен. Если два модуля претендуют на одну сущность, это дефект модели, а не деталь реализации: расхождение проявится в виде двух источников одного и того же числа.
 
 ## Детальный Разбор Ключевых Сущностей
 
@@ -50,6 +62,24 @@
 - **Использование в других модулях:**
   - *Inventory:* Слушает событие `OrderCreated` для резервирования остатков.
   - *Finance:* Слушает события заказа для генерации инвойса или ожидания платежа. Когда Finance подтверждает оплату, Commerce обновляет статус.
+
+### Document (Документ) и производные распознавания
+- **Владелец:** Platform Core, модуль Files. `Document` — это загруженный файл с метаданными и полиморфной привязкой.
+- **Разграничение с Document Intelligence:** OCR-модуль **не владеет** документом. Он владеет результатами обработки: `DocumentRecognition`, `RecognitionField`, `DocumentReview`. Оригинал неизменяем и принадлежит Files.
+- **Разграничение с Business Drive:** Drive — пользовательский интерфейс над тем же хранилищем, а не второе хранилище.
+
+### BankTransaction (Банковская транзакция)
+- **Владелец:** Модуль Banking.
+- Сырая выписка неизменяема и не редактируется пользователем. Связь с `Payment`, `Invoice` или `Expense` выражается отдельной сущностью `PaymentAllocation`, принадлежащей Banking.
+- Finance **не** создаёт и не изменяет `BankTransaction`; он потребляет события сверки.
+
+### Expense (Расход)
+- **Владелец:** Модуль Finance.
+- Banking может предложить сопоставление расхода с картовой транзакцией, но создание и изменение расхода остаётся за Finance.
+
+### Employee (Сотрудник)
+- **Владелец:** Identity & Access (Core). Базовый справочник сотрудников входит в Core Platform.
+- HR расширяет сотрудника своими атрибутами, Attendance ссылается на него в событиях прохода, Finance — в расчётах. Ни один из них не создаёт параллельный справочник.
 
 ### Полиморфные и Общие Сущности
 Сущности, такие как **Task**, **File**, **Comment**, **AuditLog**, могут относиться к любому объекту системы.

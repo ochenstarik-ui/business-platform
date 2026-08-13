@@ -1,5 +1,10 @@
 # Подсистема Search
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Подсистема глобального поиска обеспечивает быстрый, релевантный и безопасный поиск по всем сущностям Business Platform с учетом прав доступа пользователя.
 
 ## 1. Область и типы поиска (Search Scope & Types)

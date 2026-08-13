@@ -1,5 +1,10 @@
 # Scope Document v2
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## 1. Уровни scope
 
 Проект разделён на два уровня:

@@ -1,5 +1,10 @@
 # Business Mail & Communications Architecture
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Overview
 The Business Mail module centralizes external and internal communications. It provides email synchronization, deep integration with CRM and Project modules, automated Document Intelligence routing, and Telephony/Contact Center logging.
 

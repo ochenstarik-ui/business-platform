@@ -1,5 +1,10 @@
 # Стратегия тестирования (Testing Strategy)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## 1. Философия тестирования
 - **Тесты как объекты первого класса (First-class citizens)**: Тестовый код имеет такую же ценность и стандарты качества, как и production код.
 - **TDD (Test-Driven Development)**: Поощряется для написания сложной бизнес-логики (Domain Logic), валидаторов и форматеров.

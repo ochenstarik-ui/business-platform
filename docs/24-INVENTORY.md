@@ -1,5 +1,10 @@
 # Спецификация подсистемы Inventory / WMS
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## Обзор и архитектурные принципы
 
 Подсистема Inventory предназначена для управления складскими запасами (Warehouse Management System). 

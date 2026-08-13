@@ -1,5 +1,10 @@
 # 56 — Module Catalog UI
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 > **Связанные документы:** [53-ENTITLEMENT-ENGINE](./53-ENTITLEMENT-ENGINE.md) · [54-MODULE-LIFECYCLE](./54-MODULE-LIFECYCLE.md) · [55-MODULE-MONETIZATION](./55-MODULE-MONETIZATION.md)
 
 ## 1. Доступ

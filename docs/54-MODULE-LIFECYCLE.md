@@ -1,5 +1,10 @@
 # 54 — Module Lifecycle
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 > **Связанные документы:** [34-MODULE-SYSTEM](./34-MODULE-SYSTEM.md) · [53-ENTITLEMENT-ENGINE](./53-ENTITLEMENT-ENGINE.md) · [55-MODULE-MONETIZATION](./55-MODULE-MONETIZATION.md)
 
 ## 1. Назначение

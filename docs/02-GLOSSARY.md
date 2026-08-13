@@ -1,5 +1,10 @@
 # Единый глоссарий (Glossary)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 В этом документе собраны ключевые термины, используемые при проектировании и разработке платформы Business Platform. 
 
 ## Platform & Architecture (Платформа)

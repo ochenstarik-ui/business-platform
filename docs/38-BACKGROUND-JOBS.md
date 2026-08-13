@@ -1,5 +1,10 @@
 # Подсистема Background Jobs
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Подсистема фоновых задач (Background Jobs) предназначена для асинхронного выполнения длительных, ресурсоемких или отложенных операций.
 
 ## 1. Выбор технологии очереди (Job Queue)

@@ -26,6 +26,16 @@ jobs:
       - name: Lint OpenAPI contract
         run: npm run lint:api
 
+      - name: Normative status banners are up to date
+        run: |
+          npm run status:apply
+          if ! git diff --quiet; then
+            echo "Баннеры нормативного статуса разошлись с картой документов."
+            echo "Выполните 'npm run status:apply' и закоммитьте результат."
+            git --no-pager diff --stat
+            exit 1
+          fi
+
       - name: Fail on non-UTF-8 Markdown
         run: |
           set -e

@@ -1,5 +1,10 @@
 # Non-Functional Requirements v2
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## 1. Правила измерения
 
 Каждый performance/SLO результат указывает версию приложения, dataset, сценарий, длительность теста, hardware profile и commit SHA. Требование не считается выполненным без воспроизводимого теста.

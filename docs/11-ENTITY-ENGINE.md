@@ -1,5 +1,10 @@
 # Движок Сущностей (Entity Engine)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Данный документ описывает ядро Business Platform — **Entity Engine**. Это механизм, который позволяет пользователям платформы (tenant-ам) создавать собственные бизнес-сущности, поля, связи, настраивать правила валидации, формулы и представления (views) без написания кода (No-Code подход). Вся остальная система (CRM, ERP, HRM) опирается на этот слой.
 
 ## Назначение Entity Engine
@@ -7,7 +12,7 @@
 Entity Engine обеспечивает:
 * Динамическое создание пользовательских объектов (Custom Entities) поверх стандартных таблиц базы данных.
 * Возможность добавления любых кастомных полей (Custom Fields) к системным сущностям (`Product`, `Customer`, `Order`).
-* Единый интерфейс API (REST/GraphQL) для работы со всеми типами сущностей.
+* Единый REST API (OpenAPI 3.1) для работы со всеми типами сущностей — системными и пользовательскими. GraphQL-слой возможен в будущем как BFF, но в baseline не входит (ADR-005).
 * Настройку UI, фильтров и валидаций.
 
 ## Стратегия хранения кастомных полей
@@ -139,7 +144,7 @@ RESTful API автоматически генерируется для всех 
 
 ## Система событий (Events Emitted)
 
-Entity Engine интегрирован с Event Bus (напр. Kafka / Redis PubSub):
+Entity Engine публикует события через общую Job/Event Infrastructure платформы (transactional outbox + BullMQ, ADR-004):
 * `entity.created`, `entity.updated`, `entity.deleted` (с payload: полная запись).
 * `entity.field_changed` (с указанием `old_value` и `new_value`).
 * События метаданных: `entity_type.created`, `field_definition.created`.

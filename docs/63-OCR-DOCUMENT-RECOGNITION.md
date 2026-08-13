@@ -1,5 +1,10 @@
 # Пайплайн Распознавания (OCR & Recognition)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор (Overview)
 
 В данном документе описывается пайплайн извлечения текста (Optical Character Recognition - OCR) и структурирования данных из изображений и PDF-файлов.

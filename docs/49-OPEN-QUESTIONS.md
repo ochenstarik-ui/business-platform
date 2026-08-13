@@ -1,23 +1,60 @@
 # 49 — Open Questions
 
-> **v2 status note (2026-08-13):** вопросы исходной версии сохранены для истории. Решения, влияющие на Pilot 1, зафиксированы ниже и имеют приоритет над прежним `Open` в сводной таблице.
+<!-- normative:start -->
+> **Historical** · **Pilot 1: Not applicable**  
+> Сохранено для истории; действующим требованием не является.
+<!-- normative:end -->
 
-## Решения v2 для Pilot 1
 
-| ID | Решение v2 | Статус |
-|---|---|---|
-| OQ-001 | Multi-site CMS не входит в Pilot 1 | Deferred |
-| OQ-002 | POS/фискализация не входят в Pilot 1; страна и fiscal adapter выбираются отдельным discovery | Deferred |
-| OQ-007 | Appointment не входит в товарный Pilot 1 | Deferred |
-| OQ-009 | Audit минимизирует PII; законный запрос выполняется псевдонимизацией/анонимизацией при сохранении факта операции | Decided |
-| OQ-017 | Telegram не входит в Pilot 1 | Deferred |
-| OQ-020 | Первая вертикаль: малый товарный бизнес/e-commerce | Decided |
 
-Критических открытых решений для scope Pilot 1 нет. Блокеры discovery перечислены в `PROJECT-STATUS.md`.
 
-Этот документ содержит все открытые архитектурные вопросы, требующие решения до или в процессе разработки. Для каждого вопроса предложен рекомендуемый вариант.
 
-> **Правило:** не останавливать работу из-за некритичных вопросов. Приступать к разработке можно после решения вопросов с приоритетом **Critical** и **High**.
+
+Документ фиксирует архитектурные вопросы, поставленные на раннем этапе, и их текущее состояние.
+
+**Ни один вопрос не имеет статуса `Open`.** Раньше таблица наверху объявляла часть вопросов решёнными, а разделы ниже продолжали показывать `Status: Open` — разработчик, открывший документ с середины, получал неверный ответ. Теперь статус каждого вопроса указан в его собственном разделе и совпадает со сводной таблицей.
+
+## Словарь статусов
+
+| Статус | Значение |
+|---|---|
+| **Decided** | решение принято и зафиксировано в нормативном документе или ADR |
+| **Deferred** | решение сознательно отложено вместе с соответствующим модулем; вопрос вернётся, когда модуль войдёт в план |
+| **Open** | решение требуется, но не принято; блокирует зависимую работу |
+| **Rejected** | вопрос снят: предложенная функция не входит в продукт |
+
+`Deferred` — не то же самое, что `Open`. Отложенный вопрос никого не блокирует, потому что зависящая от него функция также отложена.
+
+## Сводная таблица
+
+| ID | Вопрос | Статус | Где зафиксировано решение |
+|---|---|---|---|
+| OQ-001 | Multi-site CMS в MVP | Deferred | CMS вне Pilot 1 (`01-SCOPE` §3) |
+| OQ-002 | Фискальная интеграция POS | Deferred | POS вне Pilot 1; страна и fiscal adapter — отдельный discovery |
+| OQ-003 | Провайдер телефонии | Deferred | Telephony вне Pilot 1 |
+| OQ-004 | White-label для реселлеров | Deferred | `ARCHITECTURE-REVIEW` §6 |
+| OQ-005 | Горизонт AI/ML функций | Deferred | Document Intelligence и AI вне Pilot 1 |
+| OQ-006 | Трекинг времени в MVP | Deferred | Attendance вне Pilot 1 |
+| OQ-007 | Модуль записи и расписания | Deferred | вне товарной вертикали Pilot 1 |
+| OQ-008 | Customer Portal | Deferred | внешние порталы вне Pilot 1 |
+| OQ-009 | GDPR Right to be Forgotten в Audit Log | Decided | минимизация PII + псевдонимизация при законном запросе (`46-NFR` §5) |
+| OQ-010 | Трудозатраты в себестоимости | Deferred | Production вне Pilot 1 |
+| OQ-011 | Native mobile apps | Decided | Flutter (ADR-011); Target Required, Pilot 1 Deferred |
+| OQ-012 | SMS Gateway | Deferred | из каналов в Pilot 1 только email |
+| OQ-013 | Отдельная read-БД для аналитики | Deferred | Analytics Builder вне Pilot 1 |
+| OQ-014 | Multi-currency в POS | Deferred | одна базовая валюта tenant (`01-SCOPE` §5), POS вне Pilot 1 |
+| OQ-015 | B2B approval workflow заказов | Deferred | Automation вне Pilot 1 |
+| OQ-016 | Rich text в custom fields | Decided | тип поля определён в `52-FIELD-TYPES-REFERENCE` |
+| OQ-017 | Telegram Bot: один на всё или на тенанта | Deferred | Communications вне Pilot 1 |
+| OQ-018 | Мобильные представления в MVP | Decided | web admin адаптивен; native-клиенты отложены |
+| OQ-019 | Приоритет импортёров из других платформ | Decided | в Pilot 1 только CSV Contacts/Products (`REQ-IMP-001`) |
+| OQ-020 | Целевые вертикали первого релиза | Decided | малый товарный бизнес/e-commerce |
+
+Открытых вопросов, блокирующих Pilot 1, нет. Блокеры первой поставки перечислены в `PROJECT-STATUS.md` и носят не архитектурный, а продуктовый и операционный характер.
+
+## Как читать разделы ниже
+
+Разделы сохраняют исходную формулировку вопроса, контекст и рекомендацию — они полезны, когда отложенный модуль вернётся в план. Поле `Priority` отражает приоритет на момент постановки вопроса и не является текущим приоритетом работ.
 
 ---
 
@@ -25,7 +62,7 @@
 
 **Priority:** High  
 **Module:** CMS  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Поддерживать ли несколько сайтов (multi-site) на одного тенанта с самого начала?
 
@@ -41,7 +78,7 @@
 
 **Priority:** Critical  
 **Module:** POS  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Какой фискальный стандарт реализовать в POS в первую очередь?
 
@@ -59,7 +96,7 @@
 
 **Priority:** Medium  
 **Module:** Communications  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** С какой IP-телефонии начать интеграцию?
 
@@ -71,7 +108,7 @@
 
 **Priority:** Low  
 **Module:** Platform Core / Licensing  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Планируется ли программа для реселлеров, которые перепродают Business Platform под своим брендом?
 
@@ -85,7 +122,7 @@
 
 **Priority:** Low  
 **Module:** Analytics / CRM / Commerce  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Когда начинать AI-функции (прогнозирование, рекомендации, чат-бот)?
 
@@ -102,7 +139,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Tasks & Projects  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Включать ли time tracking в Tasks MVP?
 
@@ -114,7 +151,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** High  
 **Module:** CRM / Tasks  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Нужен ли отдельный модуль расписания (записи к мастеру/врачу/консультанту)? Особенно критично для салонов красоты, стоматологий, образования.
 
@@ -133,7 +170,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Commerce / CRM  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Когда реализовывать портал клиента (личный кабинет), где он видит свои заказы, счета, может подать заявку?
 
@@ -145,7 +182,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** High  
 **Module:** Platform Core / Security  
-**Status:** Open
+**Status:** Decided
 
 **Вопрос:** Audit Log содержит персональные данные (имена, email, IP адреса). При запросе на удаление — как поступить?
 
@@ -157,7 +194,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Low  
 **Module:** Production  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Включать ли учёт трудозатрат (labor cost) в расчёт себестоимости производства?
 
@@ -169,7 +206,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Frontend  
-**Status:** Open
+**Status:** Decided
 
 **Вопрос:** Когда начинать нативные iOS/Android приложения?
 
@@ -184,7 +221,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Notifications / Marketing  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Какой SMS-провайдер интегрировать первым?
 
@@ -196,7 +233,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Analytics  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Нужна ли отдельная БД для аналитики (read replica или отдельная analytics DB)?
 
@@ -213,7 +250,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** POS  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** POS MVP — поддержка нескольких валют или только одна?
 
@@ -225,7 +262,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Low  
 **Module:** Commerce  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Нужен ли approval workflow для крупных B2B заказов (руководитель должен подтвердить)?
 
@@ -237,7 +274,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Entity Engine  
-**Status:** Open
+**Status:** Decided
 
 **Вопрос:** Должны ли custom fields поддерживать тип `rich_text` (форматированный текст)?
 
@@ -249,7 +286,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** High  
 **Module:** Communications  
-**Status:** Open
+**Status:** Deferred
 
 **Вопрос:** Создавать один Telegram Bot для всей платформы (с routing по тенантам) или позволять каждому тенанту подключить свой bot?
 
@@ -263,7 +300,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Frontend  
-**Status:** Open
+**Status:** Decided
 
 **Вопрос:** Все ли модули должны быть мобильно-оптимизированы в MVP?
 
@@ -280,7 +317,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Medium  
 **Module:** Platform Core / Integration  
-**Status:** Open
+**Status:** Decided
 
 **Вопрос:** Создавать ли официальные импортёры из Bitrix24, AmoCRM, 1С, Shopify?
 
@@ -292,7 +329,7 @@ AI — Phase 14+ или отдельный AI-модуль.
 
 **Priority:** Critical  
 **Module:** CRM / CMS / Commerce  
-**Status:** Open
+**Status:** Decided
 
 **Вопрос:** На какие отрасли фокусироваться в v1.0 при маркетинге и тестировании?
 

@@ -1,5 +1,10 @@
 # Спецификация подсистемы CRM
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## Обзор и архитектурные принципы
 
 Подсистема **CRM** (Customer Relationship Management) является ключевым компонентом Business Platform. Она построена поверх **Core** и **Entity Engine**, что обеспечивает максимальную гибкость и возможность кастомизации. 

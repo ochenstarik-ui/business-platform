@@ -1,5 +1,10 @@
 # Business Platform: Local Node Hardware Profiles
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## Классы узлов
 Для оптимизации затрат на оборудование Business Platform поддерживает различные аппаратные профили Mini PC в зависимости от нагрузки и выполняемых задач (Workload Priority).
 

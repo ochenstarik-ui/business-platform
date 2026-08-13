@@ -1,5 +1,10 @@
 # 55 — Module Monetization & Packaging
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 > **Связанные документы:** [53-ENTITLEMENT-ENGINE](./53-ENTITLEMENT-ENGINE.md) · [54-MODULE-LIFECYCLE](./54-MODULE-LIFECYCLE.md) · [34-MODULE-SYSTEM](./34-MODULE-SYSTEM.md) · [45-LICENSING](./45-LICENSING.md)
 
 ## 1. Core Platform — состав
@@ -59,10 +64,26 @@ Core Platform включает следующие технические воз�
 | `hr` | HR | Расширенный HR, отпуска, KPI, найм |
 | `messenger` | Messenger | Корпоративный чат, каналы, треды |
 | `drive` | Drive | Файловое хранилище, совместный доступ |
+| `mail` | Business Mail | Почтовые ящики, привязка писем к сущностям CRM |
+| `knowledge-base` | Knowledge Base | Пространства, категории, статьи базы знаний |
+| `document-intelligence` | Document Intelligence | Document Inbox, OCR, извлечение полей, human review |
 | `telephony` | Telephony | Внутренняя и внешняя телефония, АТС |
 | `local_node` | Local Node / Edge | Развертывание локальных серверов (Mini PC) в филиалах |
 
 **Список расширяемый** через Module Marketplace.
+
+### 2.1 Add-on внутри модулей
+
+Часть подсистем продаётся не отдельным модулем, а расширением существующего: иначе клиент вынужден покупать целый модуль ради одной возможности.
+
+| Add-on | Внутри модуля | Что даёт |
+|---|---|---|
+| `banking.advanced-reconciliation` | `banking` | автосопоставление со скорингом кандидатов, частичные оплаты, распределение «многие ко многим» |
+| `tax.packs` | `tax` | подключаемые пакеты правил конкретной юрисдикции |
+| `attendance.access-control` | `attendance` | СКУД: зоны, точки прохода, политики доступа, биометрия |
+| `local_node.ai-profile` | `local_node` | локальные OCR и распознавание на узле с GPU |
+
+Правило каталога: позиция существует тогда, когда возможность можно включить и выключить независимо. Если этого сделать нельзя, она входит в состав модуля и отдельной строкой не продаётся.
 
 ## 3. Start Small → Grow
 
@@ -136,7 +157,8 @@ Core Platform включает следующие технические воз�
 | `email-marketing` | Email-маркетинг | Marketing |
 | `sms` | SMS уведомления | Core, Marketing |
 | `advanced-drive-connectors` | Advanced Drive Connectors | Drive, Core |
-| `document-intelligence` | Document Intelligence | CRM, Finance, Procurement |
+
+Document Intelligence вынесен из этого списка в самостоятельный модуль (§2): он владеет собственными сущностями — Document Inbox, результатами распознавания и очередью ручной проверки, — а add-on по определению их не заводит.
 
 ## 6. Bundles
 

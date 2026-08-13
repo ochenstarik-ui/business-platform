@@ -1,5 +1,10 @@
 # Business Calendar Architecture
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Overview
 The Business Calendar is a universal, platform-wide service designed to manage time, events, meetings, and resource availability. It acts as a unified hub that seamlessly integrates with all business modules (CRM, Project Management, HR, Procurement) and synchronizes with external calendar providers.
 

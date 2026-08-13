@@ -1,5 +1,10 @@
 # Project Vision: Business Platform
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 ## Vision Statement
 **Business Platform** — это единая операционная система для бизнеса. Современная, масштабируемая и расширяемая SaaS-платформа, которая покрывает 100% потребностей компаний в управлении процессами, продажами, финансами и присутствием в интернете.
 

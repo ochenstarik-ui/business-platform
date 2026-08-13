@@ -7,6 +7,7 @@
   "scripts": {
     "check": "node scripts/check-docs.mjs && npm run lint:api",
     "check:docs": "node scripts/check-docs.mjs",
+    "status:apply": "node scripts/apply-normative-status.mjs",
     "lint:api": "redocly lint api/openapi.yaml",
     "preview:api": "redocly preview-docs api/openapi.yaml"
   },

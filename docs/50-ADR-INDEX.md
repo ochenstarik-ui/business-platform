@@ -1,5 +1,10 @@
 # Architecture Decision Records (ADR) Index
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 | ADR | Фактическое решение | Status | Файл |
 |---|---|---|---|
 | ADR-001 | PostgreSQL как основная реляционная БД | Accepted | [ADR-001](adr/ADR-001-database.md) |

@@ -1,5 +1,10 @@
 # 53 — Entitlement Engine
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 > **Связанные документы:** [34-MODULE-SYSTEM](./34-MODULE-SYSTEM.md) · [45-LICENSING](./45-LICENSING.md) · [10-PERMISSIONS](./10-PERMISSIONS.md) · [54-MODULE-LIFECYCLE](./54-MODULE-LIFECYCLE.md) · [ERD: 09-ENTITLEMENT-ERD](./erd/09-ENTITLEMENT-ERD.md)
 
 ## 1. Назначение

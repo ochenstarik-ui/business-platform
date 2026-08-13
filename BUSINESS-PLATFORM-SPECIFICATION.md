@@ -1,15 +1,126 @@
-# Business Platform v2 — мастер-спецификация
+# Business Platform — мастер-спецификация
 
-**Версия:** 2.0  
-**Статус:** Baseline for Pilot 1  
+**Версия:** 3.0  
+**Статус:** Normative  
 **Дата:** 2026-08-13  
 **Владелец:** Product Owner  
 
-## 1. Назначение
+## 0. Как читать документ
 
-Business Platform — модульная операционная платформа для малого и среднего бизнеса с едиными данными о клиентах, товарах, заказах, оплатах и остатках.
+Спецификация имеет два уровня, и смешивать их нельзя:
 
-Версия v2 отделяет долгосрочную платформенную концепцию от первого проверяемого релиза. Документы `00–98` описывают целевую архитектуру и последующие модули, но обязательный объём Pilot 1 определяется только этим документом, `docs/47-MVP.md` и `docs/48-ROADMAP.md`.
+- **Часть A — Целевая Business Platform.** Полная бизнес-экосистема. Всё перечисленное в части A — **утверждённое требование продукта**, а не набор возможных идей.
+- **Часть B — Объём первой поставки (Pilot 1).** Что именно реализуется первым.
+
+Функция из части A, отсутствующая в части B, имеет статус `Target Architecture: Required` + `Pilot 1: Deferred`. Это значит «будет реализовано позже», а не «возможно, не понадобится». Документы `docs/51–98` описывают подсистемы части A и несут баннер нормативного статуса; сводная классификация — в `docs/DOCUMENT-MAP.md`.
+
+---
+
+# ЧАСТЬ A — ЦЕЛЕВАЯ BUSINESS PLATFORM
+
+## A.1 Назначение
+
+Business Platform — модульная операционная платформа для малого и среднего бизнеса с едиными данными о клиентах, товарах, заказах, оплатах и остатках. Цель — заменить набор разрозненных систем одной, где клиент, товар и заказ существуют в единственном экземпляре.
+
+## A.2 Состав целевой платформы
+
+Все перечисленные подсистемы обязательны для целевой платформы. Столбец «Pilot 1» показывает очерёдность, а не необходимость.
+
+### Ядро и платформенные механизмы
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Мультитенантность и изоляция | `08-MULTITENANCY` | Included |
+| Безопасность и права | `09-SECURITY-ARCHITECTURE`, `10-PERMISSIONS` | Included |
+| Entity Engine | `11-ENTITY-ENGINE` | Included |
+| Event Engine | `12-EVENT-ENGINE` | Included |
+| API и интеграции | `14-API-ARCHITECTURE`, `15-INTEGRATION-ARCHITECTURE` | Included / Deferred |
+| Файлы, уведомления, поиск | `16`, `17`, `18` | Included |
+| Configuration Engine | `51-CONFIGURATION-ENGINE`, `52-FIELD-TYPES-REFERENCE` | Deferred |
+| Automation Engine | `13-AUTOMATION-ENGINE` | Deferred |
+| Module System и Lifecycle | `34`, `54` | Deferred |
+| Entitlement Engine и монетизация | `53`, `55`, `56`, `45-LICENSING` | Deferred |
+| Marketplace | `35-MARKETPLACE` | Deferred |
+
+### Бизнес-модули
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| CRM и CRM Builder | `22`, `23` | Included / Deferred |
+| Commerce и каталог | `21-COMMERCE` | Included |
+| Inventory | `24-INVENTORY` | Included |
+| Finance | `29-FINANCE` | Included |
+| Tasks & Projects | `30-TASKS-PROJECTS` | Included |
+| Procurement, Production | `25`, `26` | Deferred |
+| POS, Delivery | `27`, `28` | Deferred |
+| Marketing, Communications | `31`, `32` | Deferred |
+| Analytics | `33-ANALYTICS` | Deferred |
+| CMS и Page Builder | `19`, `20` | Deferred |
+
+### Финансовый контур
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Banking Integration | `72-BANKING-INTEGRATION` | Deferred |
+| Payment Reconciliation | `73-PAYMENT-RECONCILIATION` | Deferred |
+| Business Cards | `74-BUSINESS-CARDS` | Deferred |
+| Tax Engine, Tax Packs, налоговые регистры | `75`–`80` | Deferred |
+
+### Документы и распознавание
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Document Intelligence | `61-DOCUMENT-INTELLIGENCE` | Deferred |
+| Document Inbox | `62-DOCUMENT-INBOX` | Deferred |
+| OCR | `63-OCR-DOCUMENT-RECOGNITION` | Deferred |
+
+### Совместная работа
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Messenger, Drive, Calendar, Mail, Knowledge Base | `67`–`71` | Deferred |
+
+### Клиенты и периферия
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Desktop Application и Desktop Runtime | `57-DESKTOP-ARCHITECTURE` | Deferred |
+| Mobile (iOS, Android) | `58-MOBILE-ARCHITECTURE` | Deferred |
+| Sync Engine, offline-режим | `59`, `65` | Deferred |
+| Device Management | `64-DEVICE-MANAGEMENT` | Deferred |
+| Access Control, Attendance, биометрия | `81`–`85` | Deferred |
+
+### Развёртывание
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Server Deployment на Windows и Linux | `93`–`98` | Included в объёме SaaS |
+| Local Node | `86`–`92` | Deferred |
+
+## A.3 Инварианты целевой платформы
+
+Действуют во всех подсистемах и на всех этапах, а не только в Pilot 1:
+
+- `tenant_id` обязателен для tenant-owned записей; межтенантный доступ запрещён;
+- у каждой бизнес-сущности ровно один модуль-владелец (`06-SOURCE-OF-TRUTH`);
+- `Customer` — роль CRM `Contact`/`Company`, а не отдельная сущность;
+- деньги хранятся как `BIGINT` в минимальных единицах плюс ISO 4217 `currency_code`;
+- остаток изменяется только проводкой регистра, резерв ведётся отдельным регистром;
+- финансовая запись неизменяема, исправление выполняется компенсирующей проводкой;
+- domain events доставляются at-least-once, потребители идемпотентны;
+- Local Node и клиентские приложения не являются источником истины;
+- Windows и Linux поддерживаются равноправно, различаются только OS-адаптеры;
+- базовый API — REST v1 + OpenAPI 3.1; Job/Event Infrastructure — transactional outbox + BullMQ.
+
+Машиночитаемый свод решений — `architecture-decisions.yaml`.
+
+---
+
+# ЧАСТЬ B — ОБЪЁМ ПЕРВОЙ ПОСТАВКИ (PILOT 1)
+
+## 1. Назначение части B
+
+Часть B определяет обязательный объём ближайшей поставки. Требование, отсутствующее здесь и в `REQUIREMENTS-COVERAGE.md`, в Pilot 1 не реализуется — независимо от того, насколько подробно оно описано в части A.
 
 ## 2. Продуктовый фокус Pilot 1
 
@@ -74,9 +185,11 @@ Business Platform — модульная операционная платфор
 - Admin web application на русском языке; английская локализация архитектурно поддерживается, но не блокирует пилот.
 - CSV-импорт Contacts и Products с preview, валидацией и отчётом об ошибках.
 
-### Отложено
+### Отложено за пределы Pilot 1
 
-CMS, Page Builder, Procurement automation, Analytics Builder, advanced workflows, POS, Production, Delivery, Marketing, Communications, Marketplace, desktop/mobile clients, OCR, tax modules, access control devices и Local Node.
+CMS, Page Builder, Procurement automation, Analytics Builder, Automation Engine, POS, Production, Delivery, Marketing, Communications, Marketplace, desktop- и mobile-клиенты, Document Intelligence/OCR, Banking, Tax, Access Control и Attendance, Collaboration Suite, Local Node.
+
+Все перечисленное имеет статус `Target Architecture: Required` + `Pilot 1: Deferred` и описано в части A. Отсутствие в Pilot 1 не означает отсутствия в продукте.
 
 ## 6. Ключевые бизнес-правила
 
@@ -114,17 +227,19 @@ CMS, Page Builder, Procurement automation, Analytics Builder, advanced workflows
 
 ## 9. Архитектурный baseline
 
+Относится ко всей платформе, а не только к Pilot 1. Источник — `architecture-decisions.yaml`.
+
 - Backend: Node.js LTS + TypeScript, modular monolith.
 - Database: PostgreSQL 16, shared schema, `tenant_id`, RLS.
-- Cache/queue: Redis + BullMQ.
+- Job/Event Infrastructure: transactional outbox + Redis и BullMQ, retry, DLQ, идемпотентные потребители. Отдельного брокера сообщений в baseline нет.
 - Frontend: React + TypeScript.
-- API: REST v1 + OpenAPI 3.1; GraphQL не входит в Pilot 1.
-- Events: transactional outbox, retry, DLQ, idempotent consumers.
-- Storage: S3-compatible.
+- API: REST v1 + OpenAPI 3.1. GraphQL — возможный будущий BFF-слой, в baseline не входит.
+- Storage: S3-совместимое хранилище.
+- Операционные системы сервера: Windows и Linux, равноправно.
 
 ## 10. Управление изменениями
 
-Новое требование входит в Pilot 1 только если:
+Новое требование входит в **Pilot 1** только если:
 
 1. связано с BF-01 или BF-02;
 2. имеет идентификатор `REQ-*`;
@@ -132,4 +247,6 @@ CMS, Page Builder, Procurement automation, Analytics Builder, advanced workflows
 4. отражено в `REQUIREMENTS-COVERAGE.md`;
 5. получило решение Product Owner о включении и влиянии на срок.
 
-Остальные архитектурные документы являются reference/future-state и не расширяют объём Pilot 1 автоматически.
+Требование целевой платформы, не входящее в Pilot 1, добавляется в часть A вместе с документом подсистемы и статусом `Pilot 1: Deferred`. Такое добавление не расширяет объём первой поставки и не требует пересчёта сроков пилота.
+
+Отсутствие подсистемы в части B не даёт основания считать её необязательной: это ошибка чтения, которую и устраняет разделение на две части.

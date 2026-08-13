@@ -1,5 +1,10 @@
 # 66 - Competitor Feature Gap Analysis
 
+<!-- normative:start -->
+> **Reference** · **Pilot 1: Not applicable**  
+> Пояснительный материал; обязательств не создаёт.
+<!-- normative:end -->
+
 ## 1. Introduction
 This document conducts a gap analysis against leading solutions (Frontpad, Bitrix24, MoySklad) to identify useful business scenarios that are either missing or under-described in the current Business Platform architecture. The goal is to ensure completeness of the platform's vision without directly copying competitor architectures.
 

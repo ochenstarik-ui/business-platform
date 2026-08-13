@@ -1,5 +1,10 @@
 # Business Platform: Local Node Operations
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## Жизненный цикл сервисов (Auto Start)
 Локальный узел должен обеспечивать максимальную отказоустойчивость:
 - **Linux**: Контейнеры настраиваются с флагом `restart: always`. Служба Docker прописывается в автозагрузку `systemd`.

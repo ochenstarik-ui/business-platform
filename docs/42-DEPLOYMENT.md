@@ -1,5 +1,10 @@
 # Архитектура развертывания (Deployment Architecture)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Этот документ описывает стратегии и архитектуру развертывания платформы Business Platform для различных сред и масштабов бизнеса.
 
 ## 1. Режимы развертывания (Deployment Modes)
@@ -9,6 +14,29 @@
 2. **On-premise:** Self-hosted решение на собственной инфраструктуре заказчика.
 3. **VPS (Single Server):** Упрощенный вариант развертывания на одном сервере для небольших on-premise инсталляций.
 4. **Cloud Agnostic:** Платформа совместима с любыми крупными облачными провайдерами (AWS, GCP, Azure, Yandex Cloud, Hetzner).
+
+### 1.1 Паритет операционных систем
+
+**Business Platform Server официально и равноправно поддерживает Windows и Linux.** Выбор операционной системы — решение развёртывания, а не архитектурное ограничение: Windows не является платформой второго сорта, Linux не является обязательной production-ОС.
+
+Паритет означает единый продукт на обеих платформах:
+
+| Аспект | Гарантия |
+|---|---|
+| Продукт | один; отдельных «версий для ОС» не существует |
+| Кодовая база | одна |
+| Архитектура БД | одна (PostgreSQL) |
+| Модель миграций | одна |
+| Состав модулей | одинаковый |
+| API | одинаковый |
+| Admin UI | одинаковый |
+| Цикл обновлений | одинаковый |
+
+Различаются только **OS-specific adapters**: способ регистрации службы (Windows SCM против systemd), формат путей файловой системы, установщик и механизм автозапуска. Бизнес-логика адаптеров не содержит.
+
+Детали: [94-SERVER-WINDOWS-INSTALLATION.md](./94-SERVER-WINDOWS-INSTALLATION.md), [95-SERVER-LINUX-INSTALLATION.md](./95-SERVER-LINUX-INSTALLATION.md), миграция между платформами — [98-SERVER-CROSS-PLATFORM-MIGRATION.md](./98-SERVER-CROSS-PLATFORM-MIGRATION.md).
+
+Паритет относится к **Business Platform Server**. Local Node — отдельный класс узла со своим профилем хранения и правилами владения данными (см. [86-BUSINESS-PLATFORM-LOCAL-NODE.md](./86-BUSINESS-PLATFORM-LOCAL-NODE.md)).
 
 ## 2. Рекомендуемая Production Архитектура (SaaS / Large On-premise)
 
@@ -56,13 +84,21 @@ graph TD
     end
 ```
 
-## 3. Контейнеризация
+## 3. Способы поставки
 
-Вся платформа поставляется в виде Docker-образов.
-- **Docker:** Единый стандарт для упаковки всех сервисов (Backend, Workers, Frontend SSR).
-- **Docker Compose:** Используется для локальной разработки (Development) и развертываний на одиночных серверах (VPS Mode).
-- **Kubernetes (K8s):** Стандарт для масштабных SaaS и Enterprise On-premise развертываний. Мы предоставляем официальные **Helm Charts**.
-- **Multi-stage Dockerfile:** Образы собираются через multi-stage процесс для получения минимального размера production image (установка только `devDependencies` на этапе билда и копирование артефактов в чистый образ с production `dependencies`).
+Платформа поставляется двумя равноправными способами: контейнерами и нативным установщиком. Артефакт собирается из одной кодовой базы, состав модулей и версия совпадают.
+
+**Контейнеры (Linux, а также Windows с Docker Desktop/WSL2):**
+- **Docker:** упаковка всех сервисов (Backend, Workers, Frontend SSR).
+- **Docker Compose:** локальная разработка и одиночные серверы (VPS Mode).
+- **Kubernetes (K8s):** масштабные SaaS и Enterprise On-premise развертывания, официальные **Helm Charts**.
+- **Multi-stage Dockerfile:** минимальный production-образ (сборка с `devDependencies`, копирование артефактов в чистый образ).
+
+**Нативная установка (Windows и Linux без контейнеров):**
+- **Windows:** UI-установщик, регистрация процессов как Windows Services через SCM — [94-SERVER-WINDOWS-INSTALLATION.md](./94-SERVER-WINDOWS-INSTALLATION.md).
+- **Linux:** автоматизированные скрипты и systemd-юниты — [95-SERVER-LINUX-INSTALLATION.md](./95-SERVER-LINUX-INSTALLATION.md).
+
+Нативная установка не является «упрощённым режимом»: она даёт тот же набор модулей и тот же API. Для Local Node на Windows она предпочтительна, поскольку проброс USB/COM-портов через WSL2 нестабилен (см. [87-LOCAL-NODE-WINDOWS.md](./87-LOCAL-NODE-WINDOWS.md)).
 
 ## 4. Среды (Environment Tiers)
 
@@ -82,7 +118,7 @@ graph TD
 - **CPU:** 4 cores
 - **RAM:** 8 GB
 - **Storage:** 50 GB SSD + внешнее объектное хранилище (S3/MinIO) для файлов.
-- **OS:** Ubuntu 22.04 LTS (кросс-платформенно, но предпочтительно Linux. Платформа *не разворачивается* на Windows Server).
+- **OS:** Windows Server / Windows 10-11 Pro **или** Linux (Ubuntu 22.04 LTS и совместимые). Обе платформы поддерживаются равноправно — см. §1.1.
 
 **Рекомендуемые требования (Production HA):**
 - **API Servers:** 2 × 2 CPU, 4 GB RAM.

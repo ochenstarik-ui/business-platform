@@ -1,5 +1,10 @@
 # Установка Business Platform Server на Windows
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Паритет и статус Windows
 
 В Business Platform операционная система Windows является платформой "первого класса". Это означает, что **Business Platform Server** работает на Windows Server (или Windows 10/11 Pro для малых инсталляций) с той же производительностью, стабильностью и функциональностью, что и на Linux. 

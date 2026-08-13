@@ -1,5 +1,10 @@
 # Архитектура Сверки Платежей (Payment Reconciliation)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор
 
 Модуль Payment Reconciliation отвечает за связывание сырых банковских транзакций (`BankTransaction`) с бизнес-документами (инвойсы `Invoice`, платежи `Payment`, расходы `Expense`). 

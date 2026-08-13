@@ -1,5 +1,10 @@
 # Установка Business Platform Server на Linux
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Паритет и статус Linux
 
 Business Platform обеспечивает абсолютный паритет возможностей между развертываниями на Windows и Linux. Единая архитектура на TypeScript/Node.js и PostgreSQL обеспечивает нативную работу на современных дистрибутивах (Ubuntu, Debian, RHEL/AlmaLinux). Инструментарий администрирования — **Common Admin Panel** — стирает различия в ОС, предоставляя единый веб-интерфейс для конфигурации, мониторинга и чтения логов.

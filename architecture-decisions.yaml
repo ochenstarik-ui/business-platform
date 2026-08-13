@@ -1,0 +1,258 @@
+# Architecture Decision Registry
+#
+# Машиночитаемый свод действующих архитектурных решений.
+# Скрипт scripts/check-docs.mjs сверяет с ним нормативные документы: если в тексте
+# появляется решение, противоречащее реестру, CI падает.
+#
+# Реестр — производная от Accepted ADR, а не независимый источник. Каждая запись
+# ссылается на ADR или документ, где решение принято. Расхождение реестра и ADR
+# считается дефектом реестра.
+#
+# Изменение записи допускается только вместе с новым ADR.
+
+version: 3
+updated: 2026-08-13
+
+decisions:
+  architecture.style:
+    value: modular_monolith
+    source: ADR-007
+    rationale: Границы контекстов при единой кодовой базе; выделение сервисов — по потребности в независимом масштабировании.
+
+  database.primary:
+    value: postgresql
+    source: ADR-001
+
+  database.multitenancy:
+    value: shared_schema_tenant_id_rls
+    source: ADR-002
+
+  database.custom_fields:
+    value: jsonb
+    source: ADR-003
+
+  identifiers.primary_key:
+    value: ulid
+    storage: varchar_26
+    source: 07-DATABASE-ARCHITECTURE §2.1
+    note: >
+      В ERD-диаграммах тип обозначается как `uuid` по ограничениям нотации Mermaid.
+      Это обозначение суррогатного ключа, а не решение использовать UUID v4.
+
+  money.storage:
+    value: bigint_minor_units
+    companion_field: currency_code_iso4217
+    source: 07-DATABASE-ARCHITECTURE §2.5
+    forbidden: [decimal, numeric, float, real, double]
+
+  api.primary:
+    value: rest
+    spec: openapi_3_1
+    base_path: /api/v1
+    source: ADR-005
+
+  api.graphql:
+    value: future_bff
+    status: not_in_baseline
+    source: ADR-005
+    note: Возможный будущий BFF-слой. Формулировки вида «REST/GraphQL» запрещены — они создают впечатление, что обязательны оба.
+
+  events.pattern:
+    value: transactional_outbox
+    source: ADR-004
+
+  jobs.primary:
+    value: bullmq
+    backing_store: redis
+    features: [retries, dead_letter_queue, idempotent_consumers]
+    source: ADR-004
+
+  jobs.future_scaling:
+    value: [kafka, redpanda]
+    status: future_option
+    source: ADR-004
+    note: >
+      Допустимы как вариант масштабирования при потребности в replay и сотнях тысяч
+      событий в секунду. RabbitMQ, Kafka и Redpanda не должны упоминаться как
+      действующий production-брокер без нового ADR.
+
+  jobs.neutral_term:
+    value: "Job/Event Infrastructure"
+    note: Использовать там, где конкретная реализация несущественна.
+
+  server.linux:
+    value: supported
+    tier: first_class
+    source: 93-SERVER-DEPLOYMENT-ARCHITECTURE, 95-SERVER-LINUX-INSTALLATION
+
+  server.windows:
+    value: supported
+    tier: first_class
+    source: 93-SERVER-DEPLOYMENT-ARCHITECTURE, 94-SERVER-WINDOWS-INSTALLATION
+    note: >
+      Выбор ОС — deployment choice. Windows не является платформой второго сорта,
+      Linux не является обязательной production-ОС. Утверждения вида «платформа не
+      разворачивается на Windows» противоречат реестру.
+
+  server.parity:
+    value: full
+    scope:
+      - one_product
+      - one_codebase
+      - one_database_architecture
+      - one_migration_model
+      - same_modules
+      - same_api
+      - same_admin_ui
+      - same_update_cycle
+    exception: os_specific_adapters
+    applies_to: business_platform_server
+    note: >
+      Паритет относится к Business Platform Server. Local Node — отдельный класс узла
+      с собственным профилем хранения (см. local_node.data_ownership).
+
+  frontend.framework:
+    value: react_typescript
+    source: ADR-006
+
+  desktop.runtime:
+    value: tauri
+    source: ADR-010
+    pilot1: deferred
+
+  mobile.framework:
+    value: flutter
+    source: ADR-011
+    pilot1: deferred
+
+  sync.strategy:
+    value: changesets_sync_cursor
+    source: ADR-013
+    pilot1: deferred
+
+  document_intelligence.pipeline:
+    value: hybrid_local_cloud_ocr
+    source: ADR-012
+    pilot1: deferred
+
+  local_node.data_ownership:
+    value: non_authoritative
+    allowed_local_storage:
+      - cache
+      - offline_queue
+      - sync_state
+      - temporary_jobs
+      - device_state
+    note: >
+      Local Node не создаёт независимую authoritative business database.
+      Владелец бизнес-данных определяется 06-SOURCE-OF-TRUTH.
+
+  source_of_truth.customer:
+    value: crm
+    model: role_of_contact_or_company
+    reference: customer_type + customer_id
+    note: Отдельной таблицы customers не существует.
+
+  source_of_truth.owners:
+    product: commerce_catalog
+    order: commerce
+    payment: finance
+    bank_transaction: banking
+    expense: finance
+    document: platform_core_files
+    employee: identity_and_access
+    attendance_event: attendance
+    stock_movement: inventory
+    message: collaboration
+    calendar_event: collaboration
+
+  inventory.reservation_register:
+    value: separate_from_stock_ledger
+    source: 24-INVENTORY, PILOT-1-INVARIANTS INV-01..INV-03
+    note: >
+      Резерв не является физическим движением товара. Запись резерва в Stock Ledger
+      нарушает равенство суммы регистра и фактического остатка.
+
+  scope.pilot1:
+    included:
+      - core
+      - crm_lite
+      - catalog
+      - orders
+      - inventory_lite
+      - finance_lite
+      - rest_api
+      - web_admin
+      - csv_import
+    deferred:
+      - cms
+      - page_builder
+      - procurement
+      - production
+      - pos
+      - delivery
+      - marketing
+      - communications
+      - analytics_builder
+      - marketplace
+      - desktop
+      - mobile
+      - document_intelligence
+      - banking
+      - tax
+      - attendance
+      - access_control
+      - local_node
+      - collaboration_suite
+    note: >
+      `deferred` означает «не входит в первую поставку», а не «не входит в продукт».
+      Статус в целевой архитектуре задаётся отдельно (см. normative_levels).
+
+normative_levels:
+  - id: normative_target
+    label: "Normative Target Architecture"
+    meaning: Утверждённое требование целевой платформы. Обязательно к реализации, срок определяется roadmap.
+  - id: normative_pilot
+    label: "Normative Pilot"
+    meaning: Обязательный контракт первой поставки. Имеет приоритет для Pilot-специфичного поведения.
+  - id: reference
+    label: "Reference"
+    meaning: Пояснительный материал. Не создаёт обязательств сам по себе.
+  - id: historical
+    label: "Historical"
+    meaning: Сохранено для истории. Не является действующим требованием.
+
+document_priority:
+  scope_conflicts:
+    - master_specification
+    - pilot_contracts
+    - domain_specification
+    - reference
+  technical_conflicts:
+    - accepted_adr
+    - architecture_decision_registry
+    - domain_specification
+    - reference
+  note: >
+    Предмет спора определяет шкалу. ADR решает технические вопросы и не может
+    расширить объём поставки; Master Specification определяет объём и не может
+    отменить принятое техническое решение. Расхождение ADR и реестра — дефект
+    реестра, проверяется автоматически.
+
+forbidden_statements:
+  - id: windows-unsupported
+    pattern: "не разворачивается на Windows"
+    reason: Противоречит server.windows = supported
+  - id: rabbitmq-baseline
+    pattern: "RabbitMQ"
+    reason: Не является выбранным брокером; допустим только в разделе рассмотренных альтернатив ADR-004
+    allowed_in: [docs/adr/ADR-004-event-system.md]
+  - id: rest-graphql-both
+    pattern: "REST/GraphQL"
+    reason: Создаёт впечатление, что обязательны оба API. Базовым является REST.
+  - id: decimal-money
+    pattern: "decimal <money field>"
+    reason: Противоречит money.storage = bigint_minor_units
+  - id: customers-table
+    pattern: "REFERENCES customers"
+    reason: Противоречит source_of_truth.customer

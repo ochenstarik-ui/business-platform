@@ -1,5 +1,10 @@
 # 45 — Licensing Architecture
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 > **Связанные документы:** [03-ARCHITECTURE-OVERVIEW](./03-ARCHITECTURE-OVERVIEW.md) · [08-MULTITENANCY](./08-MULTITENANCY.md) · [34-MODULE-SYSTEM](./34-MODULE-SYSTEM.md)
 
 ---

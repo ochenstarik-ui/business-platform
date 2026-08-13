@@ -1,5 +1,10 @@
 # Архитектура подсистемы CMS (Content Management System)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор подсистемы
 
 CMS в Business Platform спроектирована как полноценная интегрированная подсистема платформы (full platform subsystem), а не просто изолированный инструмент для создания веб-страниц. 

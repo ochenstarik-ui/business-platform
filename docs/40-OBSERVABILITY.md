@@ -1,5 +1,10 @@
 # Наблюдаемость (Observability)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Данный документ определяет стандарты наблюдаемости (Observability) для Business Platform, построенные на "трех столпах": Логи (Logs), Метрики (Metrics) и Трассировки (Traces).
 
 ## 1. Архитектура стэка наблюдаемости

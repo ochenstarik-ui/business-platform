@@ -1,5 +1,10 @@
 # Automation Engine (Движок автоматизации)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор Automation Engine
 
 **Automation Engine** — это мощный визуальный конструктор рабочих процессов (workflow builder), встроенный в ядро Business Platform. Он позволяет пользователям и администраторам автоматизировать рутинные бизнес-задачи без написания кода (No-Code).

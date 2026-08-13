@@ -1,5 +1,10 @@
 # Notification Service
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Подсистема Notification Service отвечает за маршрутизацию, генерацию и доставку системных и пользовательских уведомлений по множеству каналов связи.
 
 ## 1. Сущность Notification

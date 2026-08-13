@@ -1,5 +1,10 @@
 # Архитектура Безопасности (Security Architecture)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 В данном документе описывается архитектура безопасности Business Platform, стратегии аутентификации, авторизации и защиты от распространенных векторов атак.
 
 ## 1. Аутентификация (Authentication)

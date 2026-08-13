@@ -1,5 +1,10 @@
 # Business Platform: Local Node Security
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## Сервисные аккаунты (Service Accounts)
 Взаимодействие между Local Node и Cloud Core осуществляется строго от лица специализированных сервисных аккаунтов, а не пользователей.
 - При регистрации (Node Registration) для узла генерируется уникальный `node_id` и асимметричные ключи.

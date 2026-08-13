@@ -1,5 +1,10 @@
 # Design System
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Единая дизайн-система Business Platform определяет визуальный язык, стандарты доступности и каталог UI-компонентов для использования во всех приложениях (Admin, POS, Storefront, Courier).
 
 ## 1. Философия дизайна

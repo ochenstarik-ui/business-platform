@@ -1,5 +1,10 @@
 # Архитектура Мобильного Приложения (Mobile Architecture)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Обзор архитектуры
 
 Business Platform включает единое мобильное приложение для iOS и Android, спроектированное для покрытия ключевых бизнес-процессов: CRM, складского учета (Warehouse) и логистики (Delivery). Мобильное приложение взаимодействует с модульным монолитом Business Platform через REST API и WebSocket, разделяя общие базовые сущности платформы (User, Product, Customer, Order).

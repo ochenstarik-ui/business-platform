@@ -1,5 +1,10 @@
 # 68 - Business Drive Architecture
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Overview
 The Business Drive module provides a centralized, unified file management interface and storage abstraction for the entire Business Platform. It acts as the single source of truth for documents, media, and attachments, eliminating siloed file systems across CRM, Finance, and other modules by introducing a universal, highly capable file layer.
 

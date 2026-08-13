@@ -1,9 +1,11 @@
-# Business Platform v2 — Project Status
+# Business Platform — Project Status
 
-**Версия:** 2.0  
+**Версия:** 3.0  
 **Дата:** 2026-08-13  
-**Текущая фаза:** Pilot 1 — Specification Baseline  
-**Статус:** условно готово к discovery; не готово к полномасштабной feature-разработке
+**Текущая фаза:** Pilot 1 — Specification Baseline (консолидирован)  
+**Статус:** Ready for Pilot 1 implementation с двумя оговорками — сценарии не подтверждены пользователями, нагрузочные цели не подтверждены прогоном. Обоснование — `ARCHITECTURE-REVIEW.md`, §9.
+
+Этап Foundation можно начинать: он не зависит от результатов discovery. Инкременты A–C начинаются после Discovery Gate.
 
 ## Готово
 
@@ -17,6 +19,9 @@
 - [x] Добавлены мастер-спецификация, coverage matrix и delivery plan.
 - [x] Подготовлены нормативные контракты Pilot 1: ERD, машины состояний, RBAC-матрица, инварианты, каталоги событий и ошибок, спецификация импорта, план нагрузочного тестирования.
 - [x] Опубликован исполнимый контракт `api/openapi.yaml` (OpenAPI 3.1, проходит redocly lint).
+- [x] Проведена сквозная консолидация комплекта: устранены 12 расхождений между документами (`CONSISTENCY-REPORT-v3.md`).
+- [x] Введены два уровня нормативности: Target Architecture и Pilot 1 Baseline.
+- [x] Создан машиночитаемый реестр решений `architecture-decisions.yaml` и семантические проверки в CI.
 
 ## До начала feature-разработки
 

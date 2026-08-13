@@ -9,7 +9,7 @@
  * Запуск: node scripts/check-docs.mjs
  */
 
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -127,6 +127,90 @@ for (const required of REQUIRED) {
   }
 }
 
+/* 6a. Семантические проверки по Architecture Decision Registry.
+ *
+ * Ловит не битую ссылку, а вернувшееся старое решение: документ, который снова
+ * называет Windows неподдерживаемой ОС или RabbitMQ выбранным брокером.
+ */
+const registryPath = join(ROOT, 'architecture-decisions.yaml');
+const registryText = existsSync(registryPath) ? readFileSync(registryPath, 'utf8') : '';
+if (!registryText) {
+  fail('architecture-decisions.yaml', 'реестр архитектурных решений отсутствует');
+}
+
+/*
+ * Документы, которые описывают сами правила и потому обязаны цитировать
+ * запрещённые формулировки. Без этого исключения отчёт о консолидации нарушал бы
+ * правила, о введении которых сообщает.
+ */
+const RULE_DOCUMENTATION = [
+  'architecture-decisions.yaml',
+  'CONSISTENCY-REPORT-v3.md',
+  'VALIDATION-REPORT.md',
+  'CHANGELOG.md',
+];
+
+const SEMANTIC_RULES = [
+  {
+    // Звёздочки markdown-выделения не должны прятать утверждение от проверки.
+    id: 'windows-unsupported',
+    pattern: /(?:не|НЕ)[\s*_]+разворачивается[\s*_]+на[\s*_]+Windows|does\s+not\s+run\s+on\s+Windows|Windows[\s*_]+не[\s*_]+поддерживается/i,
+    message: 'утверждение о неподдержке Windows противоречит server.windows = supported',
+    allow: ['architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md'],
+  },
+  {
+    id: 'rabbitmq-baseline',
+    pattern: /RabbitMQ/,
+    message: 'RabbitMQ не является выбранным брокером (jobs.primary = bullmq)',
+    allow: ['docs/adr/ADR-004-event-system.md', 'architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md', 'CHANGELOG.md'],
+  },
+  {
+    // Kafka/Redpanda допустимы только там, где явно названы будущим вариантом масштабирования.
+    id: 'broker-baseline',
+    pattern: /Kafka|Redpanda/,
+    exempt: /future|будущ|масштабиров|альтернатив|рассмотрен|scaling|at\s+scale|migration|decided|отложен|не\s+входит/i,
+    message: 'внешний брокер упомянут вне контекста будущего масштабирования; baseline — BullMQ поверх Redis',
+    allow: ['docs/adr/ADR-004-event-system.md'],
+  },
+  {
+    id: 'rest-graphql-both',
+    pattern: /REST\s*\/\s*GraphQL|GraphQL\s*\/\s*REST/,
+    message: 'формулировка «REST/GraphQL» подразумевает обязательность обоих API; baseline — REST',
+    allow: ['architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md'],
+  },
+  {
+    id: 'customers-table',
+    pattern: /REFERENCES\s+customers|FK\s+to\s+`?customers`?/i,
+    message: 'ссылка на таблицу customers противоречит source_of_truth.customer',
+    allow: ['architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md'],
+  },
+];
+
+for (const file of [...mdFiles, ...(registryText ? [] : [])]) {
+  const relPath = rel(file);
+  const text = readFileSync(file, 'utf8');
+  const lines = text.split('\n');
+  if (RULE_DOCUMENTATION.includes(relPath)) continue;
+  for (const rule of SEMANTIC_RULES) {
+    if (rule.allow.includes(relPath)) continue;
+    lines.forEach((line, i) => {
+      if (!rule.pattern.test(line)) return;
+      if (rule.exempt && rule.exempt.test(line)) return;
+      fail(relPath, `строка ${i + 1}: [${rule.id}] ${rule.message}`);
+    });
+  }
+}
+
+/* 6b. Реестр не расходится с ADR-индексом. */
+if (registryText) {
+  const indexText = readFileSync(join(ROOT, 'docs', '50-ADR-INDEX.md'), 'utf8');
+  for (const match of registryText.matchAll(/source:\s*(ADR-\d{3})/g)) {
+    if (!indexText.includes(match[1])) {
+      fail('architecture-decisions.yaml', `реестр ссылается на ${match[1]}, которого нет в ADR-индексе`);
+    }
+  }
+}
+
 /* 7. Идентификаторы требований уникальны и покрыты. */
 const coverage = readFileSync(join(ROOT, 'REQUIREMENTS-COVERAGE.md'), 'utf8');
 const reqIds = [...coverage.matchAll(/\bREQ-[A-Z]+-\d{3}\b/g)].map((m) => m[0]);
@@ -143,6 +227,58 @@ for (const file of mdFiles) {
   const withoutFences = text.replace(/```[\s\S]*?```/g, '');
   if (!/^#\s+\S/m.test(withoutFences)) {
     fail(rel(file), 'нет заголовка H1');
+  }
+}
+
+/* 9. Метаданные комплекта считаются, а не проставляются руками.
+ *
+ * Ручной счётчик расходится с реальностью на первом же добавленном файле —
+ * именно это и произошло с прежним отчётом (142 против фактических 145).
+ */
+const countIn = (prefix, ext = '.md') =>
+  allFiles.filter((f) => rel(f).startsWith(prefix) && f.endsWith(ext)).length;
+
+const stats = {
+  markdown: mdFiles.length,
+  docs: countIn('docs/'),
+  adr: countIn('docs/adr/'),
+  erd: countIn('docs/erd/'),
+  pilot: countIn('docs/pilot1/'),
+  root: mdFiles.filter((f) => !rel(f).includes('/')).length,
+  openapi: existsSync(join(ROOT, 'api/openapi.yaml')) ? 1 : 0,
+};
+
+const statsBlock = [
+  '<!-- stats:start -->',
+  '',
+  '| Показатель | Значение |',
+  '|---|---|',
+  `| Markdown-файлов всего | ${stats.markdown} |`,
+  `| В корне репозитория | ${stats.root} |`,
+  `| В \`docs/\` (включая подкаталоги) | ${stats.docs} |`,
+  `| Из них ADR | ${stats.adr} |`,
+  `| Из них ERD | ${stats.erd} |`,
+  `| Из них контракты Pilot 1 | ${stats.pilot} |`,
+  `| Спецификаций OpenAPI | ${stats.openapi} |`,
+  '',
+  '<!-- stats:end -->',
+].join('\n');
+
+const reportPath = join(ROOT, 'VALIDATION-REPORT.md');
+const writeStats = process.argv.includes('--write-stats');
+if (existsSync(reportPath)) {
+  const report = readFileSync(reportPath, 'utf8');
+  const marked = /<!-- stats:start -->[\s\S]*?<!-- stats:end -->/;
+  if (!marked.test(report)) {
+    fail('VALIDATION-REPORT.md', 'нет блока <!-- stats:start --> … <!-- stats:end --> для автогенерации метаданных');
+  } else if (writeStats) {
+    writeFileSync(reportPath, report.replace(marked, statsBlock), 'utf8');
+    console.log('Метаданные комплекта обновлены в VALIDATION-REPORT.md');
+  } else if (!report.includes(statsBlock)) {
+    fail(
+      'VALIDATION-REPORT.md',
+      'метаданные комплекта устарели — выполните `npm run check:docs -- --write-stats`',
+    );
   }
 }
 

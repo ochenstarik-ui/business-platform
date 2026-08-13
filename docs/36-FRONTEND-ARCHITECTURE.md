@@ -1,5 +1,10 @@
 # Frontend Architecture
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 В данном документе описана архитектура клиентских приложений Business Platform.
 
 ## 1. Выбор фреймворка: React 19 + TypeScript

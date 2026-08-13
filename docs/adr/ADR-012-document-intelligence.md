@@ -23,7 +23,9 @@ Original documents (PDFs, Images) are critical legal artifacts.
 - **Derived Files:** Any processed files (e.g., thumbnails, binarized images) will be stored in a separate temporary bucket/cache and can be regenerated on the fly.
 
 ### 3. Asynchronous Processing
-OCR will be fully asynchronous. Uploading a document will immediately yield a `202 Accepted` response. The actual processing will be orchestrated via a message broker (RabbitMQ/Kafka) to handle traffic spikes.
+OCR will be fully asynchronous. Uploading a document will immediately yield a `202 Accepted` response. Processing is orchestrated through the platform's shared **Job/Event Infrastructure** defined in ADR-004 — transactional outbox plus BullMQ on Redis, with retries and a dead letter queue. Document Intelligence introduces no separate message broker: a dedicated broker for one module would fragment operational tooling and duplicate the retry and DLQ semantics that already exist.
+
+Should ingestion volume ever exceed what BullMQ handles comfortably, the migration path is the one ADR-004 already names (Kafka or Redpanda) and applies to the whole platform, not to this module alone.
 
 ## Consequences
 

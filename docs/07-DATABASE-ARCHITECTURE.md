@@ -1,5 +1,10 @@
 # Архитектура Базы Данных (Database Architecture)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 Документ описывает принципы проектирования, стратегии хранения данных и архитектуру базы данных для Business Platform.
 
 ## 1. Выбор СУБД: PostgreSQL

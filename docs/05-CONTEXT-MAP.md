@@ -1,5 +1,10 @@
 # Контекстная Карта (Context Map)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Included**  
+> Документ определяет обязательное поведение первой поставки.
+<!-- normative:end -->
+
 В данном документе описывается разделение Business Platform на Ограниченные Контексты (Bounded Contexts) в соответствии с принципами Domain-Driven Design (DDD). Контекстная карта помогает понять, какие модули существуют, за что они отвечают и как взаимодействуют друг с другом.
 
 ## Ограниченные Контексты (Bounded Contexts)

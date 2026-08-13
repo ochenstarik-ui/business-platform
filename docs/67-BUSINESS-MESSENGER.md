@@ -1,5 +1,10 @@
 # 67 - Business Messenger Architecture
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 ## 1. Overview
 The Business Messenger is a core, real-time communication spine of the Business Platform. It acts not just as a typical corporate chat, but as the unified collaboration layer deeply integrated with all business objects. 
 

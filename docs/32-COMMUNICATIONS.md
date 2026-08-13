@@ -1,5 +1,10 @@
 # Подсистема Communications (Communication Center)
 
+<!-- normative:start -->
+> **Normative Target Architecture: Required** · **Pilot 1: Deferred**  
+> Функция обязательна для целевой платформы и отложена за пределы первой поставки. «Отложено» не означает «необязательно».
+<!-- normative:end -->
+
 Подсистема Communications представляет собой единый омниканальный центр обработки сообщений (Communication Center) для эффективного взаимодействия с клиентами. Архитектура построена по принципу единого окна (Unified inbox), агрегируя диалоги из разных каналов связи.
 
 ## 1. Единый инбокс (Unified Inbox)
