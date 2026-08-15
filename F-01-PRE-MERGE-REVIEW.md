@@ -1,0 +1,125 @@
+# F-01 Pre-Merge Review — REQUEST CHANGES
+
+**Задача:** F-01 — Монорепо, TypeScript strict, линтеры, `eslint-plugin-boundaries`, Vitest (`docs/pilot1/PILOT-1-DEVELOPMENT-PLAN.md`, §3).
+**Ветка:** `antigravity/F-01-typescript-strict-vitest` (3 коммита: claim → реализация → in_review).
+**Рецензент:** opencode (независимая приёмка, исполнитель — antigravity).
+**Дата:** 2026-08-15.
+
+Хронология: на момент начала ревью ветки не существовало ни локально, ни в origin, доска была пуста; в процессе ревью ветка была опубликована в origin. Отчёт отражает фактическое состояние ветки на момент проверки. Все команды ниже реально выполнены, выводы взяты из их вывода.
+
+## Вердикт
+
+**REQUEST CHANGES.** Три дефекта P0: на чистом клоне (без предварительной сборки) границы модулей молча не проверяются, `npm run check` падает на typecheck, тесты границ падают 4 из 4. Критерий «готово» F-01 — «нарушение границы модуля роняет сборку» — выполняется только после `npm run build`, то есть не выполняется в сценарии чистого клона, который и описан в `docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md` §7 («от `git clone` до зелёных тестов»).
+
+## Проблемы
+
+### P0-1. Границы модулей не работают без предварительной сборки
+
+Все workspace-пакеты объявляют `main`/`exports` на `./dist/index.js` (пример: `packages/modules/crm/package.json:6-13`). На чистом клоне `dist/` нет, `eslint-plugin-boundaries` не может разрешить импорт workspace-пакета и **молча пропускает его как внешний**, поэтому правило `boundaries/dependencies` не срабатывает.
+
+Воспроизведение (выполнено):
+
+```bash
+git checkout antigravity/F-01-typescript-strict-vitest
+npm ci
+# добавить в packages/modules/orders/src/index.ts:
+#   import { CrmService } from '@business-platform/module-crm';
+npm run lint        # exit 0 — нарушение не замечено
+npm run build
+npm run lint        # exit 1 — boundaries/dependencies: no policy ... "orders" ... to ... "crm"
+```
+
+Зафиксированное сообщение после сборки:
+
+```
+packages/modules/orders/src/index.ts
+  2:28  error  There is no policy allowing dependencies from elements of type "module"
+               and captured values: moduleName="orders" to elements of type "module"
+               and captured values: moduleName="crm"  boundaries/dependencies
+```
+
+Конфигурация зон в `eslint.config.js:44-77` и политики `eslint.config.js:90-160` корректны: после сборки правило реально ловит нарушения module→module, core→module, ui→module. Дефект именно в порядке: линтер границ зависит от артефактов сборки. Это прямое нарушение `docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md` §2: «Нарушение импорта — ошибка сборки, а не замечание на ревью».
+
+Рекомендация: разрешать импорты workspace-пакетов в исходники независимо от сборки (tsconfig `paths` + `eslint-import-resolver-typescript`, либо `exports` с условием на `src/index.ts`), и зафиксировать это тестом на чистом состоянии.
+
+### P0-2. `npm run typecheck` падает на чистом клоне (TS6310)
+
+`package.json:15` — `"typecheck": "tsc --build --noEmit"`. На чистом клоне (после `npm ci`, без `dist/` и `*.tsbuildinfo`) команда завершается с кодом 2 и 40 ошибками вида:
+
+```
+packages/modules/orders/tsconfig.json(8,5): error TS6310: Referenced project
+'.../packages/core' may not disable emit.
+```
+
+(полный список: packages/db, все packages/modules/*, apps/api, apps/worker, apps/admin, tools/seed). После `npm run build` та же команда проходит — значит, команда работоспособна только при уже существующих артефактах. Следствие: `npm run check` (`package.json:18`) на чистом клоне красный на шаге typecheck, ещё до lint и тестов — проверено, `CHECK_EXIT=2`.
+
+Рекомендация: для composite-проектов использовать `tsc --build` (инкрементальная сборка и есть typecheck) либо отдельный solution-tsconfig без `composite`/с `noEmit`; проверить, что команда зелёная сразу после `npm ci`.
+
+### P0-3. Тесты границ неработоспособны на чистом клоне и нестабильны
+
+`tests/boundaries.test.ts` — 4 теста, на чистом клоне падают все:
+
+- строки 32, 55, 78: `AssertionError: expected 0 to be greater than 0` — sabotage-тесты (core→module, module→module, ui→module) не получают ни одной ошибки `boundaries/dependencies`. Корень тот же, что в P0-1: линтуемому файлу не во что разрешить импорт без `dist/`.
+- строка 9: `Error: Test timed out in 5000ms` — прогон ESLint API по всем workspace занимает ~11 с при дефолтном `testTimeout` 5000 мс; даже после сборки тест проходит за 4674 мс, то есть впритык к таймауту и нестабилен.
+
+После `npm run build` все 16 тестов зелёные — но «зелёные тесты после ручной сборки» не равны «проверено» в смысле AGENTS.md §9 и критерия F-02 «путь от `clone` до зелёных тестов < 30 минут».
+
+Рекомендация: починить резолвинг (P0-1), поднять `testTimeout` для этого файла (например, 60 с) и запускать тесты в CI без предварительного build.
+
+### P1-4. Запись в доске утверждает «verified», хотя `npm run check` красный
+
+`agents/assignments.yaml:39` — note: «Monorepo layout matching PILOT-1-CODEBASE-LAYOUT, strict TypeScript, ESLint boundaries and Vitest test suite implemented and verified». На чистом клоне `npm run check` падает (P0-2, P0-3). Это нарушение AGENTS.md §9: «Не объявляйте проверку пройденной, пока она не прошла».
+
+### P1-5. Уязвимости зависимостей после чистой установки
+
+`npm ci` на ветке: 424 пакета, `npm audit` — 14 уязвимостей (12 moderate, 2 high). Не блокер F-01, но вход для F-03 («CI: … аудит зависимостей», критерий «пайплайн красный при любом нарушении»): нужно решить, какой порог audit считается красным.
+
+### P2-6. Отклонение от layout: нет Turborepo
+
+`docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md` §1: «Turborepo + npm workspaces». Реализованы только npm workspaces (`package.json:7-12`); зависимости `turbo` и `turbo.json` нет, `.turbo/` присутствует лишь в `.gitignore:7`. Либо добавить Turborepo, либо оформить отклонение решением владельца (AGENTS.md §9 — не сужать задачу молча).
+
+### P3-7. Нет теста на чужие таблицы в SQL
+
+`docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md` §2 требует отдельный тест «в SQL-запросах модуля не встречаются имена таблиц чужих контекстов». SQL в ветке ещё нет, поэтому отсутствие теста допустимо; зафиксировать как обязательный элемент F-04/F-05.
+
+## Что проверено и замечаний не имеет
+
+| Пункт чек-листа | Результат |
+|---|---|
+| 1. Структура каталогов по PILOT-1-CODEBASE-LAYOUT §1 | все каталоги на месте: apps/{api,worker,admin}, packages/{core,contracts,db,ui,config}, packages/modules/{crm,catalog,orders,inventory,finance,tasks,import}, tools/{k6,seed}; слои внутри crm: domain/application |
+| 2. TS strict во всех workspace | `tsconfig.base.json:9-21` — strict + exactOptionalPropertyTypes + noUncheckedIndexedAccess и др.; все 17 tsconfig наследуют base; root `tsconfig.json` ссылается на все 17 проектов |
+| 3. Конфигурация boundaries | зоны и политики корректны; после build нарушение ловится (см. P0-1) |
+| 4. Подмена импорта | выполнена; без build падает… ничего (`npm run lint` exit 0), с build падает `npm run lint` (exit 1, см. P0-1) |
+| 5. Чистая установка | `npm ci` после удаления node_modules — успешно, 424 пакета, 35 с |
+| 6. Прогоны | `npm run lint` (чистая кодовая база) — 0 ошибок; `npm run build` — exit 0; unit-тесты core (id, money) — 12/12; `npm run check` на чистом клоне — падает (P0-2); check-docs (153 файла), tasks validate (62 задачи, 1 запись), redocly lint — проходят |
+| 7. Циклические зависимости / утечки | граф импортов: apps → modules → core, cycles нет; core не импортирует модули; infrastructure-слоя ещё нет, domain (contact.ts) использует только брендированные типы core |
+| 8. Windows-независимость | в отслеживаемых источниках нет абсолютных Windows-путей (git grep); скрипты — только `tsc`/`eslint`/`vitest`/`node scripts/*.mjs`, переносимы; CI-воркфлоу ветка не трогает (это F-03) |
+| 9. Гигиена diff | 71 файл; node_modules, dist, coverage, .env, секреты в diff отсутствуют; `.gitignore` покрывает dist/, *.tsbuildinfo, coverage/, .env*, .turbo/; package-lock.json добавлен (6981 строка) |
+| Процесс | claim-коммит до реализации (428063c → b7eebc1 → f201eab), имя ветки ASCII с префиксом агента, ID задачи в коммитах, состояние in_review — соответствует AGENTS.md §7-8 |
+
+Отмечено в процессе: общая рабочая копия репозитория во время ревью была переключена с ветки F-01 на main внешним процессом (reflog: `checkout: moving from review-f01 to main`). Ревью продолжено в изолированном git worktree, чтобы не конфликтовать с параллельными агентами; на содержимое ветки это не влияет, но сам инцидент — аргумент в пользу worktree/отдельных клонов при параллельной работе (AGENTS.md §7).
+
+## Команды воспроизведения
+
+```bash
+git fetch origin
+git worktree add /tmp/f01-review origin/antigravity/F-01-typescript-strict-vitest
+cd /tmp/f01-review
+npm ci
+npm run typecheck   # P0-2: exit 2, 40x TS6310
+npm run test        # P0-3: 4 failed (boundaries.test.ts)
+npm run check       # exit 2 на шаге typecheck
+# P0-1:
+echo "import { CrmService } from '@business-platform/module-crm'; export const s = new CrmService();" >> packages/modules/orders/src/index.ts
+npm run lint        # exit 0 — нарушение пропущено
+npm run build && npm run lint   # exit 1 — нарушение поймано
+```
+
+## Итог и следующая раздача
+
+**REQUEST CHANGES.** Обязательные исправления: P0-1 (резолвинг границ без сборки), P0-2 (typecheck на чистом клоне), P0-3 (таймаут и независимость тестов границ от артефактов), плюс корректировка note в `agents/assignments.yaml` после повторной проверки. P2-6 требует явного решения владельца: Turborepo или зафиксированное отклонение.
+
+После принятия F-01 безопасная раздача:
+
+- **F-02** (docker compose: PostgreSQL, Redis, MinIO, mail stub; критерий «clone → зелёные тесты < 30 минут») и **F-03** (CI: lint, typecheck, unit, integration, build, аудит зависимостей) зависят только от F-01. Обе правят корень монорепо и конфигурацию проверок, поэтому по правилу групп несовместимости (AGENTS.md §8) отдать их **одному агенту последовательно**: сначала F-03 (красный пайплайн сразу зафиксирует P1-5 и защитит от регрессии P0-дефектов), затем F-02.
+- **F-04** (миграции: tenants/users/sessions, RLS) не начинать до F-02: нужен поднимаемый PostgreSQL, а группа `db-schema` ведётся отдельным агентом.
