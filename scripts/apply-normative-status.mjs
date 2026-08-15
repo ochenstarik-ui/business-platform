@@ -102,7 +102,10 @@ for (const [name, text] of plan) {
     missing.push(name);
     continue;
   }
-  const original = readFileSync(file, 'utf8');
+  // Переводы строк нормализуются до LF перед обработкой. Иначе результат
+  // зависит от платформы: на CRLF-копии правила вида \n{3,} не срабатывают,
+  // и CI на Linux видит изменения там, где локальный запуск их не показал.
+  const original = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const existing = new RegExp(`${START}[\\s\\S]*?${END}\\n*`);
   const stripped = original.replace(existing, '');
   const h1 = stripped.match(/^#\s+.+$/m);
@@ -115,7 +118,7 @@ for (const [name, text] of plan) {
   // запуски и ручные правки накапливают пустые строки между баннером и текстом.
   const tail = stripped.slice(at).replace(/^\n+/, '');
   const updated = `${stripped.slice(0, at)}\n\n${text}\n\n${tail}`.replace(/\n{3,}/g, '\n\n');
-  if (updated !== original) {
+  if (updated !== readFileSync(file, 'utf8')) {
     writeFileSync(file, updated, 'utf8');
     written += 1;
   }

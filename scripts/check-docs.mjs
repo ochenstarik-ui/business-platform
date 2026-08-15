@@ -40,6 +40,20 @@ for (const file of mdFiles) {
   }
 }
 
+/* 1a. Переводы строк только LF.
+ *
+ * `.gitattributes` нормализует их в репозитории, но рабочая копия может остаться
+ * с CRLF — и тогда скрипты, работающие с шаблонами вроде \n{3,}, ведут себя
+ * по-разному на Windows и в CI. Проверка ловит расхождение до того, как оно
+ * превратится в загадочно падающий пайплайн.
+ */
+for (const file of mdFiles) {
+  const text = readFileSync(file, 'utf8');
+  if (text.includes('\r\n')) {
+    fail(rel(file), 'содержит CRLF — репозиторий использует только LF (см. .gitattributes)');
+  }
+}
+
 /* 2. Внутренние ссылки. */
 const LINK = /\[[^\]]*\]\(([^)]+)\)/g;
 for (const file of mdFiles) {
