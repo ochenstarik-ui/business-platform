@@ -1,4 +1,4 @@
-# Scope Document v2
+# Scope Document
 
 <!-- normative:start -->
 > **Normative Target Architecture: Required** · **Pilot 1: Included**  

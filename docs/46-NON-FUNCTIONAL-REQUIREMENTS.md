@@ -1,4 +1,4 @@
-# Non-Functional Requirements v2
+# Non-Functional Requirements
 
 <!-- normative:start -->
 > **Normative Target Architecture: Required** · **Pilot 1: Included**  
