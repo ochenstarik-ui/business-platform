@@ -1,9 +1,5 @@
 /**
- * Сценарии нагрузочного тестирования k6.
- * Согласно PILOT-1-CODEBASE-LAYOUT.md §1.
+ * @business-platform/tool-k6
+ * Утилита нагрузочного тестирования.
  */
-
-export const k6Config = {
-  vus: 10,
-  duration: '30s',
-};
+export const K6_TOOL_NAME = '@business-platform/tool-k6';

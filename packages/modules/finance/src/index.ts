@@ -1,15 +1,5 @@
-import type { UlidString, Money } from '@business-platform/core';
-
-export interface Account {
-  readonly id: UlidString;
-  readonly tenantId: UlidString;
-  readonly name: string;
-  readonly currency: string;
-  readonly balance: Money;
-}
-
-export class FinanceService {
-  findAccountById(_id: UlidString): Account | null {
-    return null;
-  }
-}
+/**
+ * @business-platform/module-finance
+ * Модуль финансов и оплат (задачи C-01..C-07).
+ */
+export const FINANCE_MODULE_NAME = '@business-platform/module-finance';

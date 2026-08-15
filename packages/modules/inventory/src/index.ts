@@ -1,19 +1,5 @@
-import type { UlidString, RequestContext } from '@business-platform/core';
-
-export interface StockBalance {
-  readonly sku: string;
-  readonly warehouseId: UlidString;
-  readonly onHand: number;
-  readonly reserved: number;
-}
-
-export class InventoryService {
-  getStockBalance(_ctx: RequestContext, sku: string, warehouseId: UlidString): StockBalance {
-    return {
-      sku,
-      warehouseId,
-      onHand: 0,
-      reserved: 0,
-    };
-  }
-}
+/**
+ * @business-platform/module-inventory
+ * Модуль складского учета (задачи B-04..B-09).
+ */
+export const INVENTORY_MODULE_NAME = '@business-platform/module-inventory';

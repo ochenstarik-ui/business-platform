@@ -1,15 +1,5 @@
-import type { UlidString, Money } from '@business-platform/core';
-
-export interface Product {
-  readonly id: UlidString;
-  readonly tenantId: UlidString;
-  readonly name: string;
-  readonly sku: string;
-  readonly price: Money;
-}
-
-export class CatalogService {
-  findProductBySku(_sku: string): Product | null {
-    return null;
-  }
-}
+/**
+ * @business-platform/module-catalog
+ * Модуль каталога товаров (задачи B-01..B-03).
+ */
+export const CATALOG_MODULE_NAME = '@business-platform/module-catalog';

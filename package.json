@@ -11,8 +11,8 @@
     "tools/*"
   ],
   "scripts": {
-    "build": "tsc --build",
-    "typecheck": "tsc --build --noEmit",
+    "build": "turbo run build",
+    "typecheck": "tsc --build",
     "lint": "eslint .",
     "test": "vitest run",
     "check": "node scripts/check-docs.mjs && node scripts/tasks.mjs validate && npm run lint:api && npm run typecheck && npm run lint && npm run test",
@@ -26,17 +26,19 @@
     "@eslint/js": "^9.20.0",
     "@redocly/cli": "^1.25.0",
     "@types/node": "^22.13.4",
-    "@typescript-eslint/eslint-plugin": "^8.24.0",
-    "@typescript-eslint/parser": "^8.24.0",
+    "@typescript-eslint/eslint-plugin": "8.24.1",
+    "@typescript-eslint/parser": "8.24.1",
     "eslint": "^9.20.1",
     "eslint-import-resolver-typescript": "^3.8.3",
     "eslint-plugin-boundaries": "^7.2.0",
     "globals": "^15.15.0",
+    "turbo": "^2.4.4",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.24.0",
+    "typescript-eslint": "8.24.1",
     "vitest": "^4.1.10"
   },
   "engines": {
-    "node": ">=20"
-  }
+    "node": ">=20.0.0"
+  },
+  "packageManager": "npm@11.14.1"
 }

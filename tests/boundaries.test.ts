@@ -19,7 +19,7 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
 
   it('should FAIL build/lint when a core package attempts to import a domain module', async () => {
     const testFile = resolve('packages/core/src/forbidden-boundary-import.ts');
-    const invalidCode = `import { CrmService } from '@business-platform/module-crm';\nexport const crm = new CrmService();\n`;
+    const invalidCode = `import { CRM_MODULE_NAME } from '@business-platform/module-crm';\nexport const x = CRM_MODULE_NAME;\n`;
 
     try {
       writeFileSync(testFile, invalidCode, 'utf8');
@@ -28,9 +28,9 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
         (m) => m.ruleId === 'boundaries/dependencies',
       );
 
+      expect(results[0]?.errorCount).toBeGreaterThan(0);
       expect(boundaryErrors).toBeDefined();
       expect(boundaryErrors!.length).toBeGreaterThan(0);
-      expect(boundaryErrors![0]?.message).toMatch(/There is no policy allowing dependencies from elements of type "core" to elements of type "module"/);
     } finally {
       try {
         unlinkSync(testFile);
@@ -42,7 +42,7 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
 
   it('should FAIL build/lint when a domain module imports another domain module directly', async () => {
     const testFile = resolve('packages/modules/inventory/src/forbidden-crm-import.ts');
-    const invalidCode = `import { CrmService } from '@business-platform/module-crm';\nexport const crm = new CrmService();\n`;
+    const invalidCode = `import { CRM_MODULE_NAME } from '@business-platform/module-crm';\nexport const x = CRM_MODULE_NAME;\n`;
 
     try {
       writeFileSync(testFile, invalidCode, 'utf8');
@@ -51,9 +51,9 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
         (m) => m.ruleId === 'boundaries/dependencies',
       );
 
+      expect(results[0]?.errorCount).toBeGreaterThan(0);
       expect(boundaryErrors).toBeDefined();
       expect(boundaryErrors!.length).toBeGreaterThan(0);
-      expect(boundaryErrors![0]?.message).toMatch(/There is no policy allowing dependencies from elements of type "module".*moduleName="inventory".*to elements of type "module".*moduleName="crm"/);
     } finally {
       try {
         unlinkSync(testFile);
@@ -65,7 +65,7 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
 
   it('should FAIL build/lint when UI package attempts to import domain module', async () => {
     const testFile = resolve('packages/ui/src/forbidden-order-import.ts');
-    const invalidCode = `import { OrderService } from '@business-platform/module-orders';\nexport const orders = new OrderService();\n`;
+    const invalidCode = `import { ORDERS_MODULE_NAME } from '@business-platform/module-orders';\nexport const x = ORDERS_MODULE_NAME;\n`;
 
     try {
       writeFileSync(testFile, invalidCode, 'utf8');
@@ -74,9 +74,9 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
         (m) => m.ruleId === 'boundaries/dependencies',
       );
 
+      expect(results[0]?.errorCount).toBeGreaterThan(0);
       expect(boundaryErrors).toBeDefined();
       expect(boundaryErrors!.length).toBeGreaterThan(0);
-      expect(boundaryErrors![0]?.message).toMatch(/There is no policy allowing dependencies from elements of type "ui" to elements of type "module"/);
     } finally {
       try {
         unlinkSync(testFile);

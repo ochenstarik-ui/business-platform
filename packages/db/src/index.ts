@@ -1,10 +1,5 @@
-import type { RequestContext } from '@business-platform/core';
-
 /**
- * Модуль базы данных: контекст подключения, транзакции, RLS и миграции.
- * Согласно PILOT-1-CODEBASE-LAYOUT.md §5.
+ * @business-platform/db
+ * Слой базы данных, миграций и RLS-политик (задачи F-04, F-06).
  */
-export interface DatabaseSession {
-  setTenantContext(ctx: RequestContext): Promise<void>;
-  query<TRow = unknown>(sql: string, params?: readonly unknown[]): Promise<readonly TRow[]>;
-}
+export const DB_PACKAGE_NAME = '@business-platform/db';

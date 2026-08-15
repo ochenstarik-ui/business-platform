@@ -1,14 +1,5 @@
-import type { UlidString } from '@business-platform/core';
-
-export interface Task {
-  readonly id: UlidString;
-  readonly tenantId: UlidString;
-  readonly title: string;
-  readonly isCompleted: boolean;
-}
-
-export class TaskService {
-  findTaskById(_id: UlidString): Task | null {
-    return null;
-  }
-}
+/**
+ * @business-platform/module-tasks
+ * Модуль задач и заметок (задача A-05).
+ */
+export const TASKS_MODULE_NAME = '@business-platform/module-tasks';

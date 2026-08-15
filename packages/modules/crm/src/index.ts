@@ -1,7 +1,5 @@
 /**
- * Публичный фасад модуля CRM.
- * Согласно PILOT-1-CODEBASE-LAYOUT.md §2 (единственный публичный файл index.ts).
+ * @business-platform/module-crm
+ * Модуль CRM (задачи A-01..A-09).
  */
-
-export type { Contact } from './domain/contact.js';
-export { CrmService } from './application/crm-service.js';
+export const CRM_MODULE_NAME = '@business-platform/module-crm';

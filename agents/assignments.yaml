@@ -35,7 +35,5 @@ assignments:
     state: in_review
     branch: antigravity/F-01-typescript-strict-vitest
     claimed_at: 2026-08-15
-    pr: null
-    note: Monorepo layout matching PILOT-1-CODEBASE-LAYOUT, strict TypeScript, ESLint boundaries and Vitest test suite implemented and verified.
-
-
+    pr: https://github.com/ochenstarik-ui/business-platform/pull/1
+    note: Monorepo layout matching PILOT-1-CODEBASE-LAYOUT, Turborepo, strict TypeScript, ESLint boundaries and Vitest test suite verified.

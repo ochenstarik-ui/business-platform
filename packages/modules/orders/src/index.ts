@@ -1,17 +1,5 @@
-import type { UlidString, Money } from '@business-platform/core';
-
-export type OrderStatus = 'draft' | 'confirmed' | 'paid' | 'fulfillment' | 'delivered' | 'cancelled' | 'returned';
-
-export interface Order {
-  readonly id: UlidString;
-  readonly tenantId: UlidString;
-  readonly customerId: UlidString;
-  readonly status: OrderStatus;
-  readonly totalAmount: Money;
-}
-
-export class OrderService {
-  findOrderById(_id: UlidString): Order | null {
-    return null;
-  }
-}
+/**
+ * @business-platform/module-orders
+ * Модуль управления заказами (задачи B-06..B-08).
+ */
+export const ORDERS_MODULE_NAME = '@business-platform/module-orders';
