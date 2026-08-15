@@ -28,6 +28,7 @@
 | `ARCHITECTURE-REVIEW.md` | Reference | n/a |
 | `CHANGELOG.md`, `CHANGELOG-v2.md` | Historical | n/a |
 | `CONTRIBUTING.md` | Reference | n/a |
+| `AGENTS.md` | Reference | n/a |
 
 ## Контракты Pilot 1
 

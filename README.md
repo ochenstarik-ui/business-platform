@@ -44,6 +44,8 @@
 ```
 BUSINESS-PLATFORM-SPECIFICATION.md   мастер-спецификация: часть A и часть B
 architecture-decisions.yaml          машиночитаемый реестр решений
+AGENTS.md                            правила работы для ИИ-агентов
+assets/brand/                        логотип, иконки, манифест с контрольными суммами
 REQUIREMENTS-COVERAGE.md             трассировка требований
 CONSISTENCY-REPORT-v3.md             отчёт консолидации: что и почему исправлено
 api/openapi.yaml                     исполнимый REST-контракт Pilot 1

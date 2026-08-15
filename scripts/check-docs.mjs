@@ -245,6 +245,7 @@ const RULE_DOCUMENTATION = [
   'CONSISTENCY-REPORT-v3.md',
   'VALIDATION-REPORT.md',
   'CHANGELOG.md',
+  'AGENTS.md',
 ];
 
 const SEMANTIC_RULES = [

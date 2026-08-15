@@ -7,6 +7,17 @@
   "source": "owner-provided logo",
   "safeArea": "7% of normalized square canvas",
   "assets": {
+    "logoMarkVector": {
+      "path": "assets/brand/logo-mark.svg",
+      "mimeType": "image/svg+xml",
+      "viewBox": "0 0 2302 2302",
+      "colorMode": "monochrome-currentColor",
+      "derivedFrom": "assets/brand/logo-icon.png",
+      "derivation": "automated contour trace of the alpha silhouette",
+      "silhouetteIoU": 0.954,
+      "approvalStatus": "derived-pending-designer-review",
+      "sha256": "f401bea287893bba52074375b07424a5bc7021da6eb8db410ab9614e76c09a8e"
+    },
     "logoMaster": {
       "path": "assets/brand/logo-master.jpg",
       "mimeType": "image/jpeg",
