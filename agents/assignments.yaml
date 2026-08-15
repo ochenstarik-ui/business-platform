@@ -29,5 +29,11 @@
 version: 1
 updated: 2026-08-15
 
-# Работа не начата: план ждёт Discovery Gate (см. PROJECT-STATUS.md).
-assignments: []
+assignments:
+  - task: F-01
+    agent: antigravity
+    state: in_review
+    branch: antigravity/F-01-typescript-strict-vitest
+    claimed_at: 2026-08-15
+    pr: https://github.com/ochenstarik-ui/business-platform/pull/2
+    note: Monorepo layout matching PILOT-1-CODEBASE-LAYOUT, Turborepo, strict TypeScript with src resolution, ESLint boundaries and Vitest test suite verified on clean clone.

@@ -1,0 +1,25 @@
+{
+  "name": "@business-platform/app-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@business-platform/core": "*",
+    "@business-platform/contracts": "*",
+    "@business-platform/db": "*",
+    "@business-platform/module-crm": "*",
+    "@business-platform/module-catalog": "*",
+    "@business-platform/module-orders": "*",
+    "@business-platform/module-inventory": "*",
+    "@business-platform/module-finance": "*",
+    "@business-platform/module-tasks": "*",
+    "@business-platform/module-import": "*"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.js"
+  }
+}

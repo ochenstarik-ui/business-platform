@@ -69,13 +69,34 @@ npm run tasks dispatch    # предложить набор для паралл�
 
 Диспетчер читает граф зависимостей из плана разработки и учитывает группы несовместимости — задачи, правящие одни и те же файлы, не выдаются разным исполнителям одновременно. Роли и правила приёмки — [`docs/pilot1/PILOT-1-AGENT-OPERATING-MODEL.md`](docs/pilot1/PILOT-1-AGENT-OPERATING-MODEL.md).
 
+## Разработка и запуск (Monorepo)
+
+Кодовая база организована в виде монорепозитория (npm workspaces) согласно [`docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md`](docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md):
+
+```bash
+npm install        # чистая установка зависимостей с package-lock.json
+npm run build      # сборка TypeScript всех пакетов и приложений (tsc --build)
+npm run typecheck  # строгая проверка типов (strict mode)
+npm run lint       # проверка стилей и архитектурных границ модулей (eslint-plugin-boundaries)
+npm run test       # запуск Vitest unit и boundary тестов
+npm run check      # полный цикл верификации спецификации, типов, линтера и тестов
+```
+
+Структура пакетов:
+- `packages/core` — ядро (ULID, Money BigInt, RequestContext, PlatformError, Result, DomainEvent);
+- `packages/modules/*` — изолированные доменные модули (CRM, Catalog, Orders, Inventory, Finance, Tasks, Import);
+- `packages/contracts`, `packages/db`, `packages/ui`, `packages/config` — инфраструктурные и контрактные пакеты;
+- `apps/api`, `apps/worker`, `apps/admin` — приложения бэкенда, фоновых воркеров и SPA админки;
+- `tools/seed`, `tools/k6` — утилиты сидирования и нагрузочного тестирования.
+
 ## Проверка комплекта
 
 ```bash
 npm run check
 ```
 
-Скрипт проверяет внутренние ссылки, кодировку, синхронность ADR-индекса, отсутствие запрещённых типов для денег, наличие обязательных артефактов и — главное — соответствие текстов реестру архитектурных решений. То же выполняется в CI на каждый push и pull request.
+Скрипт проверяет внутренние ссылки, кодировку, синхронность ADR-индекса, отсутствие запрещённых типов для денег, наличие обязательных артефактов, соответствие реестру архитектурных решений, а также выполняет сборку, тайпчекинг, линтинг границ модулей и запуск Vitest. То же выполняется в CI на каждый push и pull request.
+
 
 ## Архитектурный baseline
 

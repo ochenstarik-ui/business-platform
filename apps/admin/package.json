@@ -1,0 +1,17 @@
+{
+  "name": "@business-platform/app-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@business-platform/core": "*",
+    "@business-platform/contracts": "*",
+    "@business-platform/ui": "*"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit"
+  }
+}
