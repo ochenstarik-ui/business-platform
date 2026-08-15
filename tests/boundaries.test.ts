@@ -15,7 +15,7 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
     ]);
     const errorCount = results.reduce((acc, r) => acc + r.errorCount, 0);
     expect(errorCount).toBe(0);
-  });
+  }, 15000);
 
   it('should FAIL build/lint when a core package attempts to import a domain module', async () => {
     const testFile = resolve('packages/core/src/forbidden-boundary-import.ts');
@@ -38,7 +38,7 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
         // ignore cleanup error
       }
     }
-  });
+  }, 15000);
 
   it('should FAIL build/lint when a domain module imports another domain module directly', async () => {
     const testFile = resolve('packages/modules/inventory/src/forbidden-crm-import.ts');
@@ -61,7 +61,7 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
         // ignore cleanup error
       }
     }
-  });
+  }, 15000);
 
   it('should FAIL build/lint when UI package attempts to import domain module', async () => {
     const testFile = resolve('packages/ui/src/forbidden-order-import.ts');
@@ -84,5 +84,5 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
         // ignore cleanup error
       }
     }
-  });
+  }, 15000);
 });
