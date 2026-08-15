@@ -10,6 +10,7 @@
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -158,6 +159,32 @@ if (existsSync(brandManifestPath)) {
     for (const key of requiredKeys) {
       if (!(key in (manifest.assets ?? {}))) {
         fail('assets/brand/brand-assets.json', `нет обязательного asset key: ${key}`);
+      }
+    }
+
+    // Контрольная сумма, которую никто не сверяет, — украшение. Файл бренда
+    // может быть подменён или пережат, и манифест продолжит утверждать обратное.
+    const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+    for (const [key, asset] of Object.entries(manifest.assets ?? {})) {
+      const pairs = [
+        [asset.path, asset.sha256],
+        [asset.icoPath, asset.icoSha256],
+      ];
+      for (const [relPath, expected] of pairs) {
+        if (!relPath) continue;
+        const absolute = join(ROOT, relPath);
+        if (!existsSync(absolute)) {
+          fail('assets/brand/brand-assets.json', `${key}: файл отсутствует — ${relPath}`);
+          continue;
+        }
+        if (!expected) {
+          fail('assets/brand/brand-assets.json', `${key}: нет контрольной суммы для ${relPath}`);
+          continue;
+        }
+        const actual = digest(absolute);
+        if (actual !== expected) {
+          fail(relPath, `${key}: sha256 не совпадает с манифестом (ожидалось ${expected.slice(0, 12)}…, получено ${actual.slice(0, 12)}…)`);
+        }
       }
     }
   } catch (error) {
