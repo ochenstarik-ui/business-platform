@@ -123,3 +123,47 @@ npm run build && npm run lint   # exit 1 — нарушение поймано
 
 - **F-02** (docker compose: PostgreSQL, Redis, MinIO, mail stub; критерий «clone → зелёные тесты < 30 минут») и **F-03** (CI: lint, typecheck, unit, integration, build, аудит зависимостей) зависят только от F-01. Обе правят корень монорепо и конфигурацию проверок, поэтому по правилу групп несовместимости (AGENTS.md §8) отдать их **одному агенту последовательно**: сначала F-03 (красный пайплайн сразу зафиксирует P1-5 и защитит от регрессии P0-дефектов), затем F-02.
 - **F-04** (миграции: tenants/users/sessions, RLS) не начинать до F-02: нужен поднимаемый PostgreSQL, а группа `db-schema` ведётся отдельным агентом.
+
+## Повторная проверка после cf30b2c
+
+**Дата:** 2026-08-15. **Проверяемый коммит:** `cf30b2c fix(monorepo): address F-01 review comments` (HEAD `origin/antigravity/F-01-typescript-strict-vitest`). Предыдущий раздел описывает коммит `f201eab` и не редактируется; всё, что ниже, — результаты прогона на `cf30b2c` в отдельном git worktree (общая рабочая копия не переключалась).
+
+### Выполненные команды и результат
+
+```bash
+git fetch origin --prune
+git worktree add --detach <tmp>/f01-recheck cf30b2c
+npm ci --no-audit --no-fund   # exit 0, 429 пакетов, 27 с, предупреждений EBADENGINE нет
+npm run typecheck             # exit 0 (tsc --build, без --noEmit — TS6310 больше нет)
+npm run lint                  # exit 0 на чистой кодовой базе
+npm run test                  # exit 0, 5/5 — но только если перед этим typecheck собрал dist/
+npm run build                 # exit 0: turbo run build, 17/17 пакетов
+npm run check                 # exit 0 с чистого состояния (см. оговорку ниже)
+git diff --check origin/main  # exit 0
+```
+
+Отрицательные boundary-сценарии запускались трижды (core→module, module→module, ui→module): файл-нарушитель создавался, выполнялся `npm run lint`, файл удалялся.
+
+### Что исправлено относительно f201eab
+
+- **P0-2 закрыт.** `package.json:15` теперь `tsc --build` без `--noEmit`; на чистом клоне typecheck exit 0, ошибок TS6310 нет.
+- **P2-6 закрыт.** Turborepo добавлен (`turbo.json`, зависимость `turbo ^2.4.4`); `npm run build` собирает все 17 workspace через turbo.
+- **Преждевременный код удалён.** `packages/core/src/types/{money,id,errors,events,context,result}.ts`, тесты money/id, `crm-service.ts`, `contact.ts` удалены; `git grep` по `createMoney|generateUlid|UlidString|RequestContext|CrmService|OrderService` в packages/apps/tools — 0 совпадений. Скелеты пакетов ссылаются на будущие задачи (F-04, F-05, F-10, F-12, B-02).
+- **Lock-файл воспроизводим**, `npm ci` проходит чисто; **EBADENGINE отсутствует** (engines уточнён, добавлен `packageManager`).
+- **Гигиена diff**: в `origin/main...cf30b2c` нет dist/, coverage/, .turbo/, .env, секретов; `.gitignore` покрывает `dist/`, `.turbo/`, `coverage/`; `git diff --check` чист.
+- Поле `pr` в доске заполнено (но см. новую проблему N-2 ниже).
+
+### Что НЕ исправлено
+
+- **P0-1 остаётся: границы по-прежнему не работают до сборки.** Все workspace-пакеты всё ещё указывают `main`/`exports` на `./dist/` (пример: `packages/modules/crm/package.json:6-13`), `eslint.config.js` не менялся. Сразу после `npm ci` без сборки `npm run lint` пропускает все три нарушения (exit 0 во всех трёх сценариях; `npx eslint <файл> --format json` — пустой массив messages). После `npm run build` то же нарушение ловится: `boundaries/dependencies ... moduleName="inventory" ... to ... moduleName="crm"`, exit 1. Требование повторной приёмки — «каждое нарушение обнаруживается штатным lint непосредственно после npm ci, без предварительного npm run build» — не выполнено.
+- **P0-3 остаётся: `npm run test` без предварительной сборки красный.** На чистом клоне `npx vitest run` — 3 failed из 5 (все три sabotage-теста: `AssertionError: expected 0 to be greater than 0`, корень — P0-1). `npm run check` проходит только потому, что шаг typecheck (`tsc --build`) создаёт `dist/` до lint и test; порядок шагов маскирует дефект, а не устраняет его. Отдельный запуск `npm run lint` или `npm run test` сразу после клона — красный/слепой.
+
+### Новая проблема
+
+**N-2 (P1). Ссылка на PR в доске неверна.** `agents/assignments.yaml:38` указывает `pr: https://github.com/ochenstarik-ui/business-platform/pull/1`, однако PR #1 — это слитый PR консолидации документации (`codex/consolidation-v3-followup`, MERGED, `gh pr list --state all`). PR для ветки F-01 не создан. Запись в доске ссылается на чужой PR — нарушение AGENTS.md §9 (факт подменён).
+
+### Вердикт повторной проверки
+
+**REQUEST CHANGES.** Воспроизводимый дефект сохранён: отрицательные boundary-сценарии не обнаруживаются штатным lint сразу после `npm ci` без сборки (команды воспроизведения выше). Прогресс существенный (typecheck, Turborepo, удаление преждевременного кода, чистый diff), но критерий приёмки F-01 «нарушение границы модуля роняет сборку» для сценария чистого клона не выполнен, и запись в доске содержит неверную ссылку на PR.
+
+Рекомендация исполнителю: устранить корень P0-1 (разрешение workspace-импортов в исходники без артефактов сборки — например, tsconfig `paths` + `eslint-import-resolver-typescript`, либо `exports`, указывающий на `src/index.ts`), после чего три sabotage-сценария и `npm run test` обязаны проходить сразу после `npm ci`; открыть реальный PR ветки F-01 и исправить ссылку в `agents/assignments.yaml`. Статус F-01 не менять до мержа.
