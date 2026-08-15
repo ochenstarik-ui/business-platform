@@ -14,6 +14,7 @@
 | [PILOT-1-PERFORMANCE-PLAN.md](PILOT-1-PERFORMANCE-PLAN.md) | dataset, сценарии k6, порядок прогона | REQ-NFR-002, BL-004, AC-008 |
 | [PILOT-1-DEVELOPMENT-PLAN.md](PILOT-1-DEVELOPMENT-PLAN.md) | этапы, задачи с ID и зависимостями, критический путь, риски, метрики | декомпозиция `99-PILOT-1-DELIVERY-PLAN.md` |
 | [PILOT-1-CODEBASE-LAYOUT.md](PILOT-1-CODEBASE-LAYOUT.md) | структура монорепо, границы модулей, транзакции, миграции, окружение | ADR-007 |
+| [PILOT-1-AGENT-OPERATING-MODEL.md](PILOT-1-AGENT-OPERATING-MODEL.md) | роли агентов, параллельная раздача задач, приёмка, слияния | `agents/roster.yaml` |
 
 Исполнимый контракт API — [`../../api/openapi.yaml`](../../api/openapi.yaml).
 

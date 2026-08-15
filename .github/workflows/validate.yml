@@ -23,6 +23,9 @@ jobs:
       - name: Check documentation consistency
         run: npm run check:docs
 
+      - name: Validate agent task board
+        run: node scripts/tasks.mjs validate
+
       - name: Lint OpenAPI contract
         run: npm run lint:api
 

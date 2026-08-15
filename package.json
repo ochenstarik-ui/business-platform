@@ -5,9 +5,10 @@
   "description": "Спецификация Business Platform: мастер-документ Pilot 1, архитектурная документация и контракты API",
   "type": "module",
   "scripts": {
-    "check": "node scripts/check-docs.mjs && npm run lint:api",
+    "check": "node scripts/check-docs.mjs && node scripts/tasks.mjs validate && npm run lint:api",
     "check:docs": "node scripts/check-docs.mjs",
     "status:apply": "node scripts/apply-normative-status.mjs",
+    "tasks": "node scripts/tasks.mjs",
     "lint:api": "redocly lint api/openapi.yaml",
     "preview:api": "redocly preview-docs api/openapi.yaml"
   },

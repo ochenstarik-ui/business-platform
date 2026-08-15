@@ -45,6 +45,7 @@
 BUSINESS-PLATFORM-SPECIFICATION.md   мастер-спецификация: часть A и часть B
 architecture-decisions.yaml          машиночитаемый реестр решений
 AGENTS.md                            правила работы для ИИ-агентов
+agents/                              состав агентов и доска задач
 assets/brand/                        логотип, иконки, манифест с контрольными суммами
 REQUIREMENTS-COVERAGE.md             трассировка требований
 CONSISTENCY-REPORT-v3.md             отчёт консолидации: что и почему исправлено
@@ -56,7 +57,17 @@ docs/adr/                            принятые архитектурные
 docs/erd/                            reference-ERD по доменам
 scripts/check-docs.mjs               проверка согласованности комплекта
 scripts/apply-normative-status.mjs   простановка баннеров нормативного статуса
+scripts/tasks.mjs                    раздача задач плана нескольким агентам
 ```
+
+## Параллельная работа агентов
+
+```bash
+npm run tasks list        # какие задачи доступны прямо сейчас
+npm run tasks dispatch    # предложить набор для параллельной работы
+```
+
+Диспетчер читает граф зависимостей из плана разработки и учитывает группы несовместимости — задачи, правящие одни и те же файлы, не выдаются разным исполнителям одновременно. Роли и правила приёмки — [`docs/pilot1/PILOT-1-AGENT-OPERATING-MODEL.md`](docs/pilot1/PILOT-1-AGENT-OPERATING-MODEL.md).
 
 ## Проверка комплекта
 

@@ -1,0 +1,33 @@
+# Доска задач: кто что взял и в каком состоянии.
+#
+# Единственный источник истины о занятости. Агент, берущий задачу, добавляет
+# запись сюда **до** начала работы и коммитит её отдельным маленьким коммитом —
+# иначе двое возьмут одно и то же и узнают об этом только на merge.
+#
+# Состояния:
+#   claimed     — задача взята, работа не начата
+#   in_progress — работа идёт
+#   in_review   — PR открыт, ждёт независимой приёмки
+#   done        — принято и влито в main
+#   blocked     — работа остановлена; поле note обязательно
+#
+# Команды:
+#   node scripts/tasks.mjs list       что можно брать прямо сейчас
+#   node scripts/tasks.mjs dispatch   предложить параллельный набор по агентам
+#   node scripts/tasks.mjs board      текущее состояние
+#   node scripts/tasks.mjs validate   проверка (выполняется в CI)
+#
+# Формат записи:
+#   - task: F-04
+#     agent: codex
+#     state: in_progress
+#     branch: codex/F-04-migrations
+#     claimed_at: 2026-08-15
+#     pr: null
+#     note: null
+
+version: 1
+updated: 2026-08-15
+
+# Работа не начата: план ждёт Discovery Gate (см. PROJECT-STATUS.md).
+assignments: []

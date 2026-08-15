@@ -1,0 +1,81 @@
+# Реестр агентов и правила параллельной раздачи задач.
+#
+# Файл читают люди и `scripts/tasks.mjs`. Роль определяет не «кто умнее»,
+# а что агенту разрешено мержить и чью работу он принимает.
+#
+# Изменение ролей — решение владельца проекта, а не самих агентов.
+
+version: 1
+updated: 2026-08-15
+
+roles:
+  implementer:
+    description: Выполняет задачи плана разработки, открывает PR в свою ветку.
+    may_claim_tasks: true
+    may_merge_own_work: false
+  reviewer:
+    description: >
+      Независимая приёмка. Проверяет инварианты рассуждением и прогоном, а не
+      доверяет зелёным тестам исполнителя. Не берёт задачи, которые сам же принимает.
+    may_claim_tasks: false
+    may_merge_own_work: false
+  orchestrator:
+    description: >
+      Раздаёт задачи исполнителям, следит за очередью и конфликтами.
+      Сам код не пишет; может иметь несколько исполняющих движков.
+    may_claim_tasks: false
+    may_merge_own_work: false
+
+agents:
+  - id: codex
+    role: implementer
+    tier: primary
+    branch_prefix: codex/
+    notes: Один из двух основных исполнителей.
+
+  - id: antigravity
+    role: implementer
+    tier: primary
+    branch_prefix: antigravity/
+    notes: Один из двух основных исполнителей.
+
+  - id: claude
+    role: reviewer
+    independent: true
+    branch_prefix: claude/
+    notes: >
+      Независимый оценщик. Не берёт задачи плана, чтобы не принимать собственную
+      работу. Правки инфраструктуры проверки и документации допускаются —
+      они не являются задачами плана.
+
+  - id: hermes
+    role: orchestrator
+    engines: [opencode, nvidia, codex, antigravity, deepseek]
+    notes: >
+      Оркестратор с несколькими движками. Раздаёт задачи и собирает результат;
+      конкретный движок выбирается им самим и на правила приёмки не влияет.
+
+# Задачи из одной группы нельзя вести одновременно разными агентами:
+# они правят одни и те же файлы и гарантированно дадут конфликт слияния
+# либо, что хуже, тихо разойдутся в схеме.
+exclusion_groups:
+  - id: db-schema
+    reason: общие миграции и порядок их применения
+    tasks: [F-04, F-06, B-04, B-05, B-08, C-02, C-04, C-05]
+
+  - id: platform-core
+    reason: общий request context и его проброс во все слои
+    tasks: [F-05, F-10, F-11, F-12]
+
+  - id: frontend-shell
+    reason: общий каркас приложения, роутинг и слой API-клиента
+    tasks: [F-16, A-06, B-10, C-08]
+
+  - id: ci-pipeline
+    reason: один файл workflow
+    tasks: [F-03, H-02, H-09]
+
+# Ограничение одновременных задач на одного исполнителя.
+# Больше одной — растёт вероятность, что незакрытая задача блокирует чужую ветку.
+limits:
+  max_active_tasks_per_agent: 2
