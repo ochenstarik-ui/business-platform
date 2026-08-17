@@ -167,3 +167,78 @@ git diff --check origin/main  # exit 0
 **REQUEST CHANGES.** Воспроизводимый дефект сохранён: отрицательные boundary-сценарии не обнаруживаются штатным lint сразу после `npm ci` без сборки (команды воспроизведения выше). Прогресс существенный (typecheck, Turborepo, удаление преждевременного кода, чистый diff), но критерий приёмки F-01 «нарушение границы модуля роняет сборку» для сценария чистого клона не выполнен, и запись в доске содержит неверную ссылку на PR.
 
 Рекомендация исполнителю: устранить корень P0-1 (разрешение workspace-импортов в исходники без артефактов сборки — например, tsconfig `paths` + `eslint-import-resolver-typescript`, либо `exports`, указывающий на `src/index.ts`), после чего три sabotage-сценария и `npm run test` обязаны проходить сразу после `npm ci`; открыть реальный PR ветки F-01 и исправить ссылку в `agents/assignments.yaml`. Статус F-01 не менять до мержа.
+
+## Финальная проверка после 29898fa
+
+**Дата:** 2026-08-15. **Проверяемый коммит:** `29898fa fix(boundaries): resolve workspace imports in src and enforce clean clone boundary tests (F-01)` (HEAD `origin/antigravity/F-01-typescript-strict-vitest`). **PR:** `https://github.com/ochenstarik-ui/business-platform/pull/2`. Проверка в отдельном чистом worktree (detached HEAD 29898fa), общая рабочая копия не переключалась. Исторические выводы разделов выше не редактируются.
+
+### Состояние PR #2
+
+`gh pr view 2`: state **OPEN**, head `antigravity/F-01-typescript-strict-vitest`, base `main`, `mergeable: MERGEABLE`, `mergeStateStatus: UNSTABLE` (причина — упавший CI-чек, см. новый дефект ниже).
+
+### Что исправлено относительно cf30b2c
+
+- **P0-1 закрыт.** `tsconfig.base.json` получил `baseUrl` + `paths` на `src/index.ts` всех 17 workspace; `eslint.config.js:41` — `import/resolver.typescript.project: ['./tsconfig.base.json', './tsconfig.json']`. Все три отрицательных сценария теперь ловятся штатным lint **сразу после `npm ci`, без `dist/`** (вывод ниже).
+- **P0-3 закрыт.** `tests/boundaries.test.ts` — явный таймаут 15000 мс на все четыре теста; `test:boundaries` и `test` проходят без предварительной сборки.
+- **Маскировка порядком устранена.** `package.json:19` — новый порядок `check`: `lint → test:boundaries → typecheck → build → test`; границы проверяются до любой сборки.
+- **N-2 закрыта.** `agents/assignments.yaml:38` ссылается на PR #2; PR существует и принадлежит ветке F-01.
+
+### Выполненные команды (предписанный порядок) и результат
+
+```bash
+git fetch origin --prune
+git worktree add --detach <tmp>/f01-final 29898fa
+npm ci --no-audit --no-fund    # exit 0, 429 пакетов, EBADENGINE нет
+npm run lint                   # exit 0 (чистая кодовая база, dist отсутствует)
+npm run test:boundaries        # exit 0, 4/4 (dist отсутствует)
+npm run test                   # exit 0, 5/5 (dist отсутствует)
+npm run typecheck              # exit 0
+npm run build                  # exit 0, turbo 17/17
+npm run check                  # exit 0
+git diff --check origin/main   # exit 0
+```
+
+Отрицательные сценарии выполнены до typecheck/build (файл-нарушитель создавался, `npm run lint`, файл удалялся; во всех трёх случаях exit 1, правило `boundaries/dependencies`):
+
+```text
+core -> module:
+  packages/core/src/sabotage-core-to-module.ts
+  1:33 error There is no policy allowing dependencies from elements of type "core"
+       to elements of type "module" ... moduleName="crm"  boundaries/dependencies
+module -> module:
+  packages/modules/inventory/src/sabotage-module-to-module.ts
+  1:33 error ... from elements of type "module" ... moduleName="inventory"
+       to elements of type "module" ... moduleName="crm"  boundaries/dependencies
+ui -> module:
+  packages/ui/src/sabotage-ui-to-module.ts
+  1:36 error ... from elements of type "ui" to elements of type "module"
+       ... moduleName="orders"  boundaries/dependencies
+```
+
+### Новый дефект
+
+**CI-1 (P1). CI на PR #2 красный: lock-файл не воспроизводится npm-версией CI.** Чек `Docs and API contract` упал: https://github.com/ochenstarik-ui/business-platform/actions/runs/31896222368 (шаг «Normative status banners are up to date», exit 1).
+
+Механизм: `.github/workflows/validate.yml:21` выполняет `npm install --no-audit --no-fund` на Node 22. setup-node не включает corepack, поэтому `packageManager: npm@11.14.1` (`package.json:43`) игнорируется, и установка идёт npm 10.x из поставки Node 22. Закоммиченный `package-lock.json` создан npm 11 и содержит поля `libc` у платформенно-специфичных optional-зависимостей; npm 10 их снимает. В итоге lock-файл меняется, и последующий `git diff --quiet` падает.
+
+Воспроизведение локально (совпадение с CI полное, включая 18+/72-):
+
+```bash
+npx -y npm@10 install --no-audit --no-fund
+git diff --stat
+#  package-lock.json | 90 +++++-------------------
+#  1 file changed, 18 insertions(+), 72 deletions(-)
+```
+
+Ветка F-01 ввела и lock-файл, и `packageManager`, поэтому дефект относится к F-01, даже сам воркфлоу — территория будущего F-03. `mergeStateStatus: UNSTABLE` — прямое следствие этого чека.
+
+Варианты исправления (любой один):
+1. `npm ci --no-audit --no-fund` вместо `npm install` в `validate.yml` — `npm ci` не переписывает lock-файл; минимальная правка;
+2. включить corepack в CI (`corepack enable` до установки), чтобы соблюдался `packageManager`;
+3. перегенерировать lock-файл той мажорной версией npm, которая фактически работает в CI.
+
+### Вердикт финальной проверки
+
+**REQUEST CHANGES.** Все дефекты предыдущих раундов (P0-1, P0-2, P0-3, P2-6, N-2) исправлены и проверены; чистый прогон в предписанном порядке полностью зелёный, отрицательные boundary-сценарии обнаруживаются без сборки. Однако воспроизведён новый дефект CI-1: CI PR #2 красный из-за невоспроизводимости lock-файла под npm 10 в CI. До его устранения PR не готов к мержу.
+
+F-01 остаётся `in_review`; статус `done` не ставился, мерж не выполнялся. Итоговый комментарий в PR #2 не оставлял — по условию приёмки комментарий оставляется при вердикте ACCEPT; findings зафиксированы здесь и в пуше ветки `opencode`.
