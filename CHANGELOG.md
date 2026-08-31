@@ -2,6 +2,32 @@
 
 Формат: обратный хронологический порядок. Изменения версии 2 сохранены в `CHANGELOG-v2.md`.
 
+## 3.2 — 2026-08-31
+
+Встроена концепция AI Gateway / BYOAI и агентной команды (внутреннее рабочее название материалов — «Крона»). Название продукта осталось Business Platform.
+
+### AI-слой целевой архитектуры
+
+- `docs/100-AI-GATEWAY.md` — единый провайдер-независимый слой ИИ: BYOAI, Agent Runtime Registry, Provider Adapters (включая OpenAI-compatible), Capability Registry, Router (manual/AUTO/privacy/fallback), Quality Profiles, Health Monitoring, Usage/Budget Accounting, Secret Store, запрет vendor lock-in.
+- `docs/101-AI-AGENT-FRAMEWORK.md` — агент ≠ LLM, Business Orchestrator, Project Decomposer, Task Engine, Project Context/Memory (pgvector), Project Isolation, Tool Registry/MCP, Guardian, Reviewer, evidence policy.
+- `docs/102-AI-BUSINESS-TEAM.md` — постоянные ИИ-сотрудники проекта (Бизнес-аналитик и Бизнес-маркетолог) как агентный слой поверх модулей Marketing/Analytics: onboarding, полный аудит, Connector API, SWOT/Health Score, контент-календарь, approval, feedback loop.
+- `docs/adr/ADR-016-ai-gateway-byoai.md` — решение о провайдер-независимом AI Gateway и BYOAI как базовой модели поставки.
+
+### Разводка по комплекту
+
+- `50-ADR-INDEX.md` — добавлен ADR-016.
+- `architecture-decisions.yaml` — версия 4; добавлены решения `ai.gateway`, `ai.model_binding`, `ai.agent_llm_separation`, `ai.credentials`, `ai.licensing_separation`, `ai.routing`, `ai.backend_stack`.
+- `DOCUMENT-MAP.md` — новая группа «ИИ и агенты»; ADR-диапазон расширен до ADR-016.
+- `02-GLOSSARY.md` — раздел «AI & Agents».
+- `48-ROADMAP.md` — AI Gateway и AI Business Team отнесены к Horizon 2, расширение агентов — к Horizon 3.
+- `03-ARCHITECTURE-OVERVIEW.md`, `README.md` — AI-слой отмечен как целевая архитектура вне Pilot 1.
+
+### Отклонённые предложения исходных материалов
+
+- Backend остаётся Node.js + TypeScript (ADR-007), а не FastAPI/Python; Python — только для отдельных ML-компонентов.
+- Мобильный клиент остаётся Flutter (ADR-011), а не Tauri.
+- Название продукта остаётся Business Platform (CI сверяет `branding.product_name`); «Крона» — внутренний кодовый термин.
+
 ## 3.1 — 2026-08-15
 
 Параллельная работа нескольких агентов и векторный знак.

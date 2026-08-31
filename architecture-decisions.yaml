@@ -10,8 +10,8 @@
 #
 # Изменение записи допускается только вместе с новым ADR.
 
-version: 3
-updated: 2026-08-13
+version: 4
+updated: 2026-08-31
 
 decisions:
   architecture.style:
@@ -159,6 +159,56 @@ decisions:
     value: hybrid_local_cloud_ocr
     source: ADR-012
     pilot1: deferred
+
+  ai.gateway:
+    value: single_internal_gateway
+    source: ADR-016
+    pilot1: deferred
+    note: >
+      Все обращения к моделям идут только через AI Gateway. Прямые вызовы
+      провайдеров из бизнес-модулей запрещены.
+
+  ai.model_binding:
+    value: byoai
+    source: ADR-016
+    pilot1: deferred
+    note: >
+      Bring Your Own AI — базовый режим поставки. Inference оплачивает клиент.
+      Managed AI и Enterprise Local — резерв, не входят в baseline.
+
+  ai.agent_llm_separation:
+    value: agent_is_not_llm
+    source: ADR-016
+    note: >
+      Агент — сущность платформы (роль, контекст, память, skills, tools,
+      permissions, workflows). LLM подставляется и заменяется без изменения агента.
+
+  ai.credentials:
+    value: client_side_secret_store_only
+    source: ADR-016
+    forbidden_locations: [prompt, markdown, project_memory, logs, cli, frontend_local_storage, licensing_server]
+    note: AI-ключи хранятся только на стороне клиента; licensing server их не получает.
+
+  ai.licensing_separation:
+    value: independent_from_ai_gateway
+    source: ADR-016, 45-LICENSING
+    note: Лицензирование модулей и AI routing — независимые подсистемы.
+
+  ai.routing:
+    value: capability_based
+    modes: [manual, auto, privacy, fallback]
+    source: ADR-016
+    note: >
+      Router выбирает модель по объявленным capabilities задачи, а не по имени
+      провайдера. Vendor lock-in критичных функций запрещён.
+
+  ai.backend_stack:
+    value: node_typescript
+    source: ADR-016, ADR-007
+    note: >
+      Backend AI-слоя — общий стек платформы (Node.js + TypeScript). Предложение
+      исходных материалов о FastAPI/Python как основном backend не принято;
+      Python допустим только для отдельных ML-компонентов (03-ARCHITECTURE-OVERVIEW).
 
   local_node.data_ownership:
     value: non_authoritative

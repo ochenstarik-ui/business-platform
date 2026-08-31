@@ -19,7 +19,7 @@
 
 **Входит:** Core, CRM Lite, Catalog, Orders, Inventory Lite, Finance Lite, REST/OpenAPI, CSV import и web admin.
 
-**Отложено за пределы первой поставки:** CMS и Page Builder, Procurement, Production, POS, Delivery, Marketing, Communications, Analytics Builder, Marketplace, desktop- и mobile-клиенты, Document Intelligence, Banking, Tax Engine, Access Control и Attendance, Collaboration Suite, Local Node.
+**Отложено за пределы первой поставки:** CMS и Page Builder, Procurement, Production, POS, Delivery, Marketing, Communications, Analytics Builder, Marketplace, desktop- и mobile-клиенты, Document Intelligence, Banking, Tax Engine, Access Control и Attendance, Collaboration Suite, Local Node, AI Gateway (BYOAI) и AI-агенты.
 
 Всё перечисленное входит в **целевую архитектуру** и обязательно к реализации — вопрос очерёдности, а не необходимости.
 
@@ -52,6 +52,7 @@ CONSISTENCY-REPORT-v3.md             отчёт консолидации: что
 api/openapi.yaml                     исполнимый REST-контракт Pilot 1
 docs/pilot1/                         нормативные контракты первой поставки
 docs/00..98-*.md                     целевая архитектура платформы
+docs/100..102-AI-*.md                AI Gateway (BYOAI), Agent Framework, AI Business Team
 docs/DOCUMENT-MAP.md                 классификация документов
 docs/adr/                            принятые архитектурные решения
 docs/erd/                            reference-ERD по доменам
