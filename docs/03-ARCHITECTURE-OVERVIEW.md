@@ -173,6 +173,6 @@ sequenceDiagram
 *В будущем здесь будут ссылки на полные Architecture Decision Records.*
 
 1. **ADR-001:** Использование Modular Monolith вместо Microservices.
-2. **ADR-002:** Единая база данных с логическим разделением Tenant (через колонку `tenant_id`) вместо Row-Level Security или Separate Databases.
+2. **ADR-002:** Единая база данных с логическим разделением Tenant по колонке `tenant_id` **и** Row-Level Security (RLS) как независимым уровнем защиты, без Separate Databases (`architecture-decisions.yaml` → `database.multitenancy: shared_schema_tenant_id_rls`).
 3. **ADR-003:** Асинхронное взаимодействие модулей через In-Memory Event Bus (в рамках одного инстанса) и Redis (для меж-инстансного взаимодействия) при масштабировании.
 4. **ADR-004:** Приоритет API-First разработки (OpenAPI/Swagger).

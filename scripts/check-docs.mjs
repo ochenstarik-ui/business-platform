@@ -288,6 +288,14 @@ const SEMANTIC_RULES = [
     message: 'устаревший Indigo/dark-first baseline; основная тема — light, primary — natural green',
     allow: ['CONSISTENCY-REPORT-v3.md', 'CHANGELOG.md'],
   },
+  {
+    // tenant_id и RLS — оба механизма (database.multitenancy = shared_schema_tenant_id_rls).
+    // Формулировка «tenant_id вместо RLS» противоречит ADR-002.
+    id: 'tenant-id-instead-of-rls',
+    pattern: /вмест[оа]\s+Row-Level\s+Security|вмест[оа]\s+RLS|instead\s+of\s+(?:Row-Level\s+Security|RLS)/i,
+    message: 'tenant_id не заменяет RLS: baseline требует оба механизма (ADR-002, database.multitenancy)',
+    allow: ['architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md'],
+  },
 ];
 
 for (const file of [...mdFiles, ...(registryText ? [] : [])]) {

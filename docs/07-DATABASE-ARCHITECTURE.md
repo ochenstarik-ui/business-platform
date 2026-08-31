@@ -24,7 +24,7 @@
 
 1. **Первичные ключи (Primary Keys):**
    - Используются **ULID** (Universally Unique Lexicographically Sortable Identifier).
-   - Хранятся как `VARCHAR(26)` или конвертируются в `UUID` для экономии места.
+   - Хранятся как `VARCHAR(26)` — это baseline (`architecture-decisions.yaml` → `identifiers.primary_key`, `storage: varchar_26`). Обозначение `uuid` встречается только в ERD из-за ограничений нотации Mermaid и не является решением хранить ключ как UUID.
    - Обоснование: ULID сортируются по времени, что решает проблему фрагментации индексов (в отличие от случайных UUID v4) и позволяет использовать их для сортировки `ORDER BY id`.
 2. **Временные метки (Timestamps):**
    - Все таблицы содержат поля: `created_at`, `updated_at`.
