@@ -315,6 +315,43 @@ if (registryText) {
   }
 }
 
+/* 6c. Каждый нумерованный документ с нормативным баннером сопровождается
+ * скриптом статусов.
+ *
+ * Ловит рассинхрон, когда новый docs/NN-*.md добавлен и несёт баннер, но забыт
+ * в apply-normative-status.mjs — тогда `status:apply` его не поддерживает, и
+ * баннер со временем расходится с картой документов. Именно этот класс дефекта
+ * прежде проходил незамеченным. Проверяются только нумерованные документы
+ * верхнего уровня: именованные (BRANDING-ARCHITECTURE, DOCUMENT-MAP-v2) имеют
+ * собственный статус вне общего списка. */
+const statusScriptPath = join(ROOT, 'scripts', 'apply-normative-status.mjs');
+if (existsSync(statusScriptPath)) {
+  const statusText = readFileSync(statusScriptPath, 'utf8');
+  for (const name of readdirSync(join(ROOT, 'docs'))) {
+    if (!/^\d+-.+\.md$/.test(name)) continue;
+    const full = join(ROOT, 'docs', name);
+    if (!readFileSync(full, 'utf8').includes('<!-- normative:start -->')) continue;
+    const stem = name.replace(/\.md$/, '');
+    if (!statusText.includes(`'${stem}'`)) {
+      fail('scripts/apply-normative-status.mjs', `${stem} несёт нормативный баннер, но не указан в списках apply-normative-status.mjs`);
+    }
+  }
+}
+
+/* 6d. Цепочки Supersedes между ADR ссылаются на существующие файлы. */
+if (existsSync(adrDir)) {
+  const adrFiles = readdirSync(adrDir).filter((f) => f.endsWith('.md'));
+  const adrNumbers = new Set(adrFiles.map((f) => (f.match(/ADR-\d{3}/) || [])[0]).filter(Boolean));
+  for (const f of adrFiles) {
+    const text = readFileSync(join(adrDir, f), 'utf8');
+    for (const match of text.matchAll(/Supersed(?:es|ed by)[:\s*]+(ADR-\d{3})/gi)) {
+      if (!adrNumbers.has(match[1])) {
+        fail(`docs/adr/${f}`, `Supersedes ссылается на несуществующий ${match[1]}`);
+      }
+    }
+  }
+}
+
 /* 7. Идентификаторы требований уникальны и покрыты. */
 const coverage = readFileSync(join(ROOT, 'REQUIREMENTS-COVERAGE.md'), 'utf8');
 const reqIds = [...coverage.matchAll(/\bREQ-[A-Z]+-\d{3}\b/g)].map((m) => m[0]);

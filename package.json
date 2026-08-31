@@ -1,5 +1,5 @@
 {
-  "name": "business-platform-spec",
+  "name": "business-platform",
   "version": "3.1.0",
   "private": true,
   "description": "Спецификация Business Platform: мастер-документ Pilot 1, архитектурная документация и контракты API",

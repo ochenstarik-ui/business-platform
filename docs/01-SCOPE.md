@@ -38,6 +38,7 @@
 - Marketplace, SDK и модульная монетизация;
 - desktop/mobile applications;
 - Document Intelligence/OCR/AI;
+- AI Gateway (BYOAI) и AI-агенты (`100`–`102`);
 - Banking, Tax Engine, Tax Packs и регламентированная отчётность;
 - Access Control, Attendance, Biometrics и hardware connectors;
 - Local Node и distributed on-premise topology.
