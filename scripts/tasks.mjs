@@ -332,9 +332,57 @@ export function validateBoard({ tasks, roster, board }) {
   return problems;
 }
 
+/**
+ * Целостность самого графа плана, независимо от доски: дублирующиеся ID,
+ * ссылки на несуществующие задачи и циклы зависимостей. Доска (`validateBoard`)
+ * этого не ловит, потому что читает план как готовую Map, где дубли уже слиты,
+ * а битую ссылку молча трактует как «зависимость ещё не принята».
+ */
+export function validatePlanGraph(planText, tasks) {
+  const problems = [];
+
+  const counts = new Map();
+  for (const line of planText.split('\n')) {
+    const m = /^\|\s*([A-Z]-\d{2})\s*\|/.exec(line.trim());
+    if (m) counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+  }
+  for (const [id, n] of counts) {
+    if (n > 1) problems.push(`план: задача ${id} определена ${n} раза`);
+  }
+
+  for (const task of tasks.values()) {
+    for (const dep of task.deps) {
+      if (!tasks.has(dep)) problems.push(`план: ${task.id} зависит от несуществующей задачи ${dep}`);
+    }
+  }
+
+  const WHITE = 0, GRAY = 1, BLACK = 2;
+  const color = new Map();
+  const cycles = new Set();
+  const dfs = (id, stack) => {
+    color.set(id, GRAY);
+    stack.push(id);
+    for (const dep of tasks.get(id)?.deps ?? []) {
+      if (!tasks.has(dep)) continue;
+      const c = color.get(dep) ?? WHITE;
+      if (c === GRAY) cycles.add(stack.slice(stack.indexOf(dep)).concat(dep).join(' → '));
+      else if (c === WHITE) dfs(dep, stack);
+    }
+    stack.pop();
+    color.set(id, BLACK);
+  };
+  for (const id of tasks.keys()) if ((color.get(id) ?? WHITE) === WHITE) dfs(id, []);
+  for (const cycle of cycles) problems.push(`план: цикл зависимостей ${cycle}`);
+
+  return problems;
+}
+
 function cmdValidate() {
   const model = load();
-  const problems = validateBoard(model);
+  const problems = [
+    ...validatePlanGraph(readFileSync(PLAN, 'utf8'), model.tasks),
+    ...validateBoard(model),
+  ];
   if (!problems.length) {
     console.log(`OK: доска согласована, задач в плане ${model.tasks.size}, записей ${model.board.length}.`);
     return;
