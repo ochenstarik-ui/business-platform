@@ -104,3 +104,27 @@
 | **Soft Delete** | Пометка записи как удаленной без физического стирания из БД (`deleted_at`). |
 | **ULID** | Уникальный лексикографически сортируемый идентификатор (альтернатива UUID). |
 | **Money type** | Способ хранения денег (обычно в минимальных единицах валюты, напр., в центах) для избежания ошибок округления. |
+
+## AI & Agents (ИИ и агенты)
+| Термин | Описание |
+|---|---|
+| **AI Gateway** | Единый внутренний слой для работы с любыми моделями ИИ. Бизнес-модули не обращаются к провайдерам напрямую (`100-AI-GATEWAY`). |
+| **BYOAI (Bring Your Own AI)** | Базовая модель поставки: клиент подключает собственный ИИ и оплачивает inference напрямую провайдеру. |
+| **Provider Adapter** | Адаптер провайдера с единым интерфейсом (chat, stream, tools, embeddings, usage). OpenAI-compatible — универсальный адаптер. |
+| **Agent Runtime Registry** | Реестр типов AI-ресурсов: `LLM_PROVIDER`, `LOCAL_INFERENCE`, `EXTERNAL_AGENT_RUNTIME`, `TOOL_PROVIDER`, `EMBEDDING_PROVIDER`, `IMAGE_PROVIDER`, `AUDIO_PROVIDER`. |
+| **Capability Registry** | Профиль возможностей модели (text, reasoning, vision, tools, structured_output, long_context, ...), по которому Router подбирает модель. |
+| **Router** | Компонент AI Gateway, выбирающий модель под задачу в режимах manual / AUTO / privacy / fallback. |
+| **Privacy Routing** | Правила отправки данных по чувствительности (LOCAL ONLY / CLOUD ALLOWED / LOCAL PREFERRED). |
+| **Fallback** | Переключение на резервную модель при недоступности основной. |
+| **Quality Profile** | Профиль качества/стоимости для агента или модуля: FAST / BALANCED / BEST_QUALITY / LOCAL_ONLY / CHEAPEST / CUSTOM. |
+| **Secret Store** | Отдельное хранилище AI-ключей на стороне клиента; ключи не попадают в prompt, логи, память и на licensing server. |
+| **Business Orchestrator** | Координатор агентов: выбор агента и модели, декомпозиция, retries, fallback, review, permissions, сборка результата. |
+| **Agent (ИИ-агент)** | Роль платформы (System Prompt, Project Context, память, skills, tools, permissions, workflows). Агент ≠ LLM. |
+| **Project Context** | Постоянная память проекта (OWNER_FACTS, BUSINESS_FACTS, DECISIONS, STRATEGY, EVIDENCE, ...); векторная память на pgvector. |
+| **Project Decomposer** | Часть оркестратора: превращает цель в SPEC → Tickets → Dependencies → Workers → Review → Result. |
+| **Guardian** | Проверка опасных действий независимо от выбранной LLM (ALLOW / ASK / BLOCK). |
+| **Reviewer** | Независимая проверка результата, предпочтительно другой моделью, чтобы снизить самоподтверждение. |
+| **Evidence Layer** | Модель фактов с источником, датой, уверенностью и агентом-сборщиком; различает факт/гипотезу/вывод/рекомендацию/прогноз. |
+| **business-analyst / business-marketer** | Постоянные ИИ-сотрудники проекта в модуле «Маркетинг и аналитика» (`102-AI-BUSINESS-TEAM`). |
+| **Connector API** | Общий слой адаптеров внешних площадок (VK, Telegram, MAX, WhatsApp, Maps, Ads, CRM, Marketplace). |
+| **MCP (Model Context Protocol)** | Один из стандартных способов подключения инструментов и внешних сервисов к агентам. |

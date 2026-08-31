@@ -288,6 +288,14 @@ const SEMANTIC_RULES = [
     message: 'устаревший Indigo/dark-first baseline; основная тема — light, primary — natural green',
     allow: ['CONSISTENCY-REPORT-v3.md', 'CHANGELOG.md'],
   },
+  {
+    // tenant_id и RLS — оба механизма (database.multitenancy = shared_schema_tenant_id_rls).
+    // Формулировка «tenant_id вместо RLS» противоречит ADR-002.
+    id: 'tenant-id-instead-of-rls',
+    pattern: /вмест[оа]\s+Row-Level\s+Security|вмест[оа]\s+RLS|instead\s+of\s+(?:Row-Level\s+Security|RLS)/i,
+    message: 'tenant_id не заменяет RLS: baseline требует оба механизма (ADR-002, database.multitenancy)',
+    allow: ['architecture-decisions.yaml', 'CONSISTENCY-REPORT-v3.md'],
+  },
 ];
 
 for (const file of [...mdFiles, ...(registryText ? [] : [])]) {
@@ -311,6 +319,43 @@ if (registryText) {
   for (const match of registryText.matchAll(/source:\s*(ADR-\d{3})/g)) {
     if (!indexText.includes(match[1])) {
       fail('architecture-decisions.yaml', `реестр ссылается на ${match[1]}, которого нет в ADR-индексе`);
+    }
+  }
+}
+
+/* 6c. Каждый нумерованный документ с нормативным баннером сопровождается
+ * скриптом статусов.
+ *
+ * Ловит рассинхрон, когда новый docs/NN-*.md добавлен и несёт баннер, но забыт
+ * в apply-normative-status.mjs — тогда `status:apply` его не поддерживает, и
+ * баннер со временем расходится с картой документов. Именно этот класс дефекта
+ * прежде проходил незамеченным. Проверяются только нумерованные документы
+ * верхнего уровня: именованные (BRANDING-ARCHITECTURE, DOCUMENT-MAP-v2) имеют
+ * собственный статус вне общего списка. */
+const statusScriptPath = join(ROOT, 'scripts', 'apply-normative-status.mjs');
+if (existsSync(statusScriptPath)) {
+  const statusText = readFileSync(statusScriptPath, 'utf8');
+  for (const name of readdirSync(join(ROOT, 'docs'))) {
+    if (!/^\d+-.+\.md$/.test(name)) continue;
+    const full = join(ROOT, 'docs', name);
+    if (!readFileSync(full, 'utf8').includes('<!-- normative:start -->')) continue;
+    const stem = name.replace(/\.md$/, '');
+    if (!statusText.includes(`'${stem}'`)) {
+      fail('scripts/apply-normative-status.mjs', `${stem} несёт нормативный баннер, но не указан в списках apply-normative-status.mjs`);
+    }
+  }
+}
+
+/* 6d. Цепочки Supersedes между ADR ссылаются на существующие файлы. */
+if (existsSync(adrDir)) {
+  const adrFiles = readdirSync(adrDir).filter((f) => f.endsWith('.md'));
+  const adrNumbers = new Set(adrFiles.map((f) => (f.match(/ADR-\d{3}/) || [])[0]).filter(Boolean));
+  for (const f of adrFiles) {
+    const text = readFileSync(join(adrDir, f), 'utf8');
+    for (const match of text.matchAll(/Supersed(?:es|ed by)[:\s*]+(ADR-\d{3})/gi)) {
+      if (!adrNumbers.has(match[1])) {
+        fail(`docs/adr/${f}`, `Supersedes ссылается на несуществующий ${match[1]}`);
+      }
     }
   }
 }

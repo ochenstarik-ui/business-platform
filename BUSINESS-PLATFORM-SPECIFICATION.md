@@ -58,6 +58,14 @@ Business Platform — модульная операционная платфор
 | Analytics | `33-ANALYTICS` | Deferred |
 | CMS и Page Builder | `19`, `20` | Deferred |
 
+### ИИ и агенты
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| AI Gateway и BYOAI | `100-AI-GATEWAY` | Deferred |
+| Agent Framework и оркестрация | `101-AI-AGENT-FRAMEWORK` | Deferred |
+| AI Business Team (аналитик, маркетолог) | `102-AI-BUSINESS-TEAM` | Deferred |
+
 ### Финансовый контур
 
 | Подсистема | Документ | Pilot 1 |

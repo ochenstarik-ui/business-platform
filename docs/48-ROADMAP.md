@@ -60,12 +60,14 @@ Core, CRM Lite, Catalog/Orders, Inventory Lite, Finance Lite, REST/OpenAPI и we
 - собственный CMS/Page Builder при доказанной необходимости;
 - POS и fiscal adapters для выбранной страны;
 - Delivery и Marketing;
+- **AI Gateway (BYOAI)** как платформенная основа и **AI Business Team** (Бизнес-аналитик и Бизнес-маркетолог) для модуля Marketing (`100-AI-GATEWAY`, `101-AI-AGENT-FRAMEWORK`, `102-AI-BUSINESS-TEAM`);
 - advanced Finance/Analytics.
 
 ### Horizon 3 — Экосистема
 
 - Module SDK и Marketplace;
 - desktop/mobile/offline clients;
+- расширение AI-агентов на другие модули, Provider Plugins и External Agent Runtimes;
 - Collaboration, Drive, Calendar и Mail;
 - Document Intelligence/OCR.
 
