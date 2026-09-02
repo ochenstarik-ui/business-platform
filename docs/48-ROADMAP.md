@@ -68,6 +68,7 @@ Core, CRM Lite, Catalog/Orders, Inventory Lite, Finance Lite, REST/OpenAPI и we
 - Module SDK и Marketplace;
 - desktop/mobile/offline clients;
 - расширение AI-агентов на другие модули, Provider Plugins и External Agent Runtimes;
+- CRM-слои и модули (ADR-017): Approval Engine, Process Designer, Customer 360/Entity Timeline, Unified Inbox, Service Desk, Entity/Module Builder, Sales Intelligence (`103`–`108`);
 - Collaboration, Drive, Calendar и Mail;
 - Document Intelligence/OCR.
 

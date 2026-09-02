@@ -23,10 +23,11 @@
 | ADR-014 | Light Green/Gold/Graphite/Beige design and brand baseline | Accepted | [ADR-014](adr/ADR-014-design-brand-baseline.md) |
 | ADR-015 | Unified Hardware Integration Framework | Accepted, future horizon | [ADR-015](adr/ADR-015-hardware-integration-framework.md) |
 | ADR-016 | Провайдер-независимый AI Gateway + BYOAI | Accepted, future horizon | [ADR-016](adr/ADR-016-ai-gateway-byoai.md) |
+| ADR-017 | Зрелые CRM-механики как общие платформенные слои | Accepted, future horizon | [ADR-017](adr/ADR-017-crm-platform-layers.md) |
 
 ## Применимость к Pilot 1
 
-ADR-001–ADR-008 и ADR-014 непосредственно определяют baseline Pilot 1. ADR-009–ADR-013, ADR-015 и ADR-016 сохраняют Target Architecture решения, но не расширяют scope пилота и не требуют реализации до отдельного stage gate.
+ADR-001–ADR-008 и ADR-014 непосредственно определяют baseline Pilot 1. ADR-009–ADR-013, ADR-015, ADR-016 и ADR-017 сохраняют Target Architecture решения, но не расширяют scope пилота и не требуют реализации до отдельного stage gate.
 
 ## Правило ведения ADR
 

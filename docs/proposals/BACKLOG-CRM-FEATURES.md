@@ -13,6 +13,10 @@
 
 Приоритет здесь — предполагаемый (из источника), а не утверждённый.
 
+## Продвинуто в Target Architecture (ADR-017, 2026-09-02)
+
+Решением владельца следующие пункты включены в целевую архитектуру (статус `Pilot 1: Deferred`) и больше не являются backlog: Approval Engine (`103`), Customer 360/Entity Timeline (`104`), Unified Inbox (`105`), Help Desk/SLA/Customer Portal (`106`), Entity/Module Builder + AI Module Builder (`107`), Sales Playbooks/Deal Workspace/AI Sales Analyst/Conversation Intelligence (`108`), Process Designer (`13-AUTOMATION-ENGINE` §11). Остаются в backlog (ждут отдельных решений): **CPQ/Price Books, Forecasts/Quotas, Work Orders/Service Management, Consent Center, Booking/Appointments, eSign**.
+
 ## Уже покрыто архитектурой «Кроны»
 
 Custom Fields, Layout/Form editor, JSONB-модель расширяемых данных, AI Gateway/Agent Framework, Business Analyst/Marketer, Project Context, BYOAI — повторять не нужно. Расширение сверх этого — не только менять поля существующих сущностей, но **создавать новые сущности/модули** (см. Entity/Module Builder ниже).

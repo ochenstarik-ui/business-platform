@@ -64,6 +64,7 @@
 | Контент и витрины | `19-CMS`, `20-PAGE-BUILDER` |
 | Бизнес-модули | `23-CRM-BUILDER`, `25-PROCUREMENT`, `26-PRODUCTION`, `27-POS`, `28-DELIVERY`, `31-MARKETING`, `32-COMMUNICATIONS`, `33-ANALYTICS` |
 | ИИ и агенты | `100-AI-GATEWAY`, `101-AI-AGENT-FRAMEWORK`, `102-AI-BUSINESS-TEAM` |
+| CRM-слои и модули (ADR-017) | `103-APPROVAL-ENGINE`, `104-CUSTOMER-360`, `105-UNIFIED-INBOX`, `106-SERVICE-DESK`, `107-ENTITY-MODULE-BUILDER`, `108-SALES-INTELLIGENCE` |
 | Клиенты и синхронизация | `57-DESKTOP-ARCHITECTURE`, `58-MOBILE-ARCHITECTURE`, `59-SYNC-ENGINE`, `60-COMPUTE-JOB-ROUTING`, `64-DEVICE-MANAGEMENT`, `65-OFFLINE-ARCHITECTURE` |
 | Документы и распознавание | `61-DOCUMENT-INTELLIGENCE`, `62-DOCUMENT-INBOX`, `63-OCR-DOCUMENT-RECOGNITION` |
 | Совместная работа | `67-BUSINESS-MESSENGER`, `68-BUSINESS-DRIVE`, `69-BUSINESS-CALENDAR`, `70-BUSINESS-MAIL`, `71-KNOWLEDGE-BASE` |
@@ -87,9 +88,9 @@
 
 ## ADR
 
-`docs/adr/ADR-001`…`ADR-016` — **Normative Target Architecture**. ADR фиксируют технические решения и действуют независимо от того, в каком выпуске реализуется затронутая функция.
+`docs/adr/ADR-001`…`ADR-017` — **Normative Target Architecture**. ADR фиксируют технические решения и действуют независимо от того, в каком выпуске реализуется затронутая функция.
 
-ADR-009…ADR-013, ADR-015 и ADR-016 (Entitlement, Tauri, Flutter, Document Intelligence, Sync, Hardware Framework, AI Gateway/BYOAI) относятся к подсистемам со статусом `Pilot 1: Deferred`. ADR-014 задаёт включённый design baseline. Принятый ADR **не** включает отложенную подсистему в первую поставку: объём определяется мастер-спецификацией.
+ADR-009…ADR-013, ADR-015, ADR-016 и ADR-017 (Entitlement, Tauri, Flutter, Document Intelligence, Sync, Hardware Framework, AI Gateway/BYOAI, CRM-слои) относятся к подсистемам со статусом `Pilot 1: Deferred`. ADR-014 задаёт включённый design baseline. Принятый ADR **не** включает отложенную подсистему в первую поставку: объём определяется мастер-спецификацией.
 
 ## ERD
 
