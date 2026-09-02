@@ -2,6 +2,19 @@
 
 Формат: обратный хронологический порядок. Изменения версии 2 сохранены в `CHANGELOG-v2.md`.
 
+## 3.2 — 2026-09-02
+
+Консолидация baseline и трекинг двух внешних анализов (аудит репозитория и разбор SugarCRM/Vtiger).
+
+### Синхронизация версии
+
+- `package.json` → `3.2.0`; `PROJECT-STATUS.md` → версия 3.2, фаза «Foundation Ready / Feature Contracts Require Finalization». Устранён version drift 3.1/3.2: три источника описывают одно состояние.
+- `PROJECT-STATUS.md` больше не утверждает «все контракты Pilot 1 закрыты»; добавлен список открытых контрактных и governance-решений со ссылками на ревью и proposals.
+
+### Backlog функций (SugarCRM/Vtiger)
+
+- `docs/proposals/BACKLOG-CRM-FEATURES.md` (Reference) — зрелые CRM-механики к рассмотрению (Entity/Module Builder, Process Designer, Approval Engine, Customer 360, Unified Inbox, Help Desk/SLA, Customer Portal, CPQ, Work Orders, Conversation Intelligence и др.) с приоритетами и архитектурными правилами (общие платформенные слои; AI не обходит бизнес-логику). Не расширяет Target Architecture до отдельных решений — уважает governance-freeze аудита.
+
 ## 3.2 — 2026-08-31
 
 Встроена концепция AI Gateway / BYOAI и агентной команды (внутреннее рабочее название материалов — «Крона»). Название продукта осталось Business Platform.

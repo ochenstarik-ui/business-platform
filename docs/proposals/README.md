@@ -15,3 +15,9 @@
 | [PA-03](PA-03-import-authorization.md) | Права импорта относительно прав на целевые сущности | Product + Security | Proposed |
 
 Ещё не оформлены (см. findings): PA-01 (полнота API), PA-04 часть 2 (машиночитаемые gates), PA-07 (сериализация денег), PA-08 (идемпотентность/конкурентность), PA-09 (события vs транзакция), PA-10 часть 2 (коды ошибок в OpenAPI).
+
+## Backlog
+
+| Документ | Тема | Статус |
+|---|---|---|
+| [BACKLOG-CRM-FEATURES](BACKLOG-CRM-FEATURES.md) | Зрелые CRM-механики из SugarCRM/Vtiger (кандидаты, не Target Architecture) | Backlog |
