@@ -66,6 +66,17 @@ Business Platform — модульная операционная платфор
 | Agent Framework и оркестрация | `101-AI-AGENT-FRAMEWORK` | Deferred |
 | AI Business Team (аналитик, маркетолог) | `102-AI-BUSINESS-TEAM` | Deferred |
 
+### CRM-слои и модули (ADR-017)
+
+| Подсистема | Документ | Pilot 1 |
+|---|---|---|
+| Approval Engine | `103-APPROVAL-ENGINE` | Deferred |
+| Customer 360 и Entity Timeline | `104-CUSTOMER-360` | Deferred |
+| Unified Inbox | `105-UNIFIED-INBOX` | Deferred |
+| Service Desk (Help Desk/SLA/Portal) | `106-SERVICE-DESK` | Deferred |
+| Entity/Module Builder | `107-ENTITY-MODULE-BUILDER` | Deferred |
+| Sales Intelligence | `108-SALES-INTELLIGENCE` | Deferred |
+
 ### Финансовый контур
 
 | Подсистема | Документ | Pilot 1 |

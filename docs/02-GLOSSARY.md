@@ -128,3 +128,18 @@
 | **business-analyst / business-marketer** | Постоянные ИИ-сотрудники проекта в модуле «Маркетинг и аналитика» (`102-AI-BUSINESS-TEAM`). |
 | **Connector API** | Общий слой адаптеров внешних площадок (VK, Telegram, MAX, WhatsApp, Maps, Ads, CRM, Marketplace). |
 | **MCP (Model Context Protocol)** | Один из стандартных способов подключения инструментов и внешних сервисов к агентам. |
+
+## CRM Platform Layers (ADR-017)
+| Термин | Описание |
+|---|---|
+| **Approval Engine** | Общий платформенный слой согласований (`103-APPROVAL-ENGINE`). AI может инициировать, но не обходить его. |
+| **Entity Timeline** | Универсальная лента событий любой сущности; проекция из Event Engine (`104-CUSTOMER-360`). |
+| **Customer 360** | Единое представление истории клиента поверх Entity Timeline (`104-CUSTOMER-360`). |
+| **Unified Inbox** | Омниканальная шина сообщений (Email/Telegram/MAX/WhatsApp/VK/Chat/Phone), связываемых с любыми сущностями (`105-UNIFIED-INBOX`). |
+| **Process Designer** | Визуальный конструктор поверх единого Automation Engine; узлы Approval и Invoke AI Agent (`13-AUTOMATION-ENGINE` §11). |
+| **Service Desk** | Help Desk, SLA, CSAT и Customer Portal как отдельный bounded context (`106-SERVICE-DESK`). |
+| **SLA Engine** | Политики времени реакции/решения с эскалацией; AI прогнозирует нарушение (`106-SERVICE-DESK`). |
+| **Entity / Module Builder** | Создание пользователем новых сущностей и модулей, не только полей; + AI Module Builder (`107-ENTITY-MODULE-BUILDER`). |
+| **Sales Playbook** | Обязательный набор действий по стадии сделки; основа AI Sales Coach (`108-SALES-INTELLIGENCE`). |
+| **Deal Workspace** | Рабочее пространство сделки: health, прогресс, playbook, AI next action (`108-SALES-INTELLIGENCE`). |
+| **Conversation Intelligence** | Извлечение из переписок/звонков sentiment, бюджета, конкурентов, ЛПР, next action (`108-SALES-INTELLIGENCE`). |

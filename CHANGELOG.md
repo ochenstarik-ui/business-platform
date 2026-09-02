@@ -2,6 +2,15 @@
 
 Формат: обратный хронологический порядок. Изменения версии 2 сохранены в `CHANGELOG-v2.md`.
 
+## 3.2 — 2026-09-02 (CRM-слои)
+
+Включение отобранных зрелых CRM-механик (разбор SugarCRM/Vtiger) в целевую архитектуру решением владельца — легитимно снимает governance-freeze для этого набора. Всё `Pilot 1: Deferred`.
+
+- `docs/adr/ADR-017-crm-platform-layers.md` — общие платформенные слои, а не копии в модулях; AI не обходит бизнес-логику; единую AI-платформу не дробить.
+- Новые документы: `103-APPROVAL-ENGINE`, `104-CUSTOMER-360` (+ Entity Timeline), `105-UNIFIED-INBOX`, `106-SERVICE-DESK` (Help Desk/SLA/Portal), `107-ENTITY-MODULE-BUILDER` (+ AI Module Builder), `108-SALES-INTELLIGENCE` (Playbooks, Deal Workspace, AI Sales Analyst, Conversation Intelligence).
+- `13-AUTOMATION-ENGINE` §11 — Process Designer и AI-узлы поверх единого движка.
+- Разводка: ADR-индекс, `architecture-decisions.yaml` (v5, `crm.platform_layers`, `ai.action_contour`), мастер-спецификация Part A §A.2, `DOCUMENT-MAP`, `02-GLOSSARY`, `48-ROADMAP` (Horizon 3), `apply-normative-status`. `docs/proposals/BACKLOG-CRM-FEATURES` отмечает продвинутые пункты; CPQ/Work Orders/Booking/eSign/Consent/Forecasts остаются в backlog.
+
 ## 3.2 — 2026-09-02
 
 Консолидация baseline и трекинг двух внешних анализов (аудит репозитория и разбор SugarCRM/Vtiger).

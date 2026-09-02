@@ -215,3 +215,24 @@ stateDiagram-v2
 2. **Action 1:** `recognize_document` (Отправить документ в Document Intelligence).
 3. **Condition:** Если `document.type == 'Invoice'`.
 4. **Action 2:** `create_purchase_request` (Сформировать заявку на закупку).
+
+## 11. Process Designer и AI-узлы
+
+Process Designer — визуальный конструктор поверх этого же движка (идея зрелая — Vtiger Process Designer; введено `adr/ADR-017-crm-platform-layers.md`). Он не создаёт отдельный workflow-движок: это UI над единым Automation Engine. Отдельных движков для CRM, Finance, Support, Marketing или Orders не заводится — все модули подключаются к одному.
+
+Помимо базовых узлов (Trigger, Condition, Branch, Delay/Wait, Action, End) в каталог действий добавляются:
+
+- **Request Approval** — приостановка процесса до решения Approval Engine (`103-APPROVAL-ENGINE`).
+- **Invoke AI Agent** — вызов агента (`101-AI-AGENT-FRAMEWORK`) как шага процесса.
+- **Invoke External Tool** — вызов инструмента из Tool Registry/MCP.
+- Каналы Unified Inbox (`105-UNIFIED-INBOX`): Send Email/Telegram/MAX/WhatsApp.
+
+Пример AI-процесса (workflow + AI + агенты + человеческое согласование):
+
+```text
+Новый лид → Business Analyst анализирует компанию → AI score
+если score > 75 → Business Marketer готовит предложение → задача менеджеру
+если нет ответа 24 ч → AI готовит follow-up → Approval → отправка
+```
+
+AI-узлы подчиняются общему контуру безопасности (`ADR-017`): `AI → Policy/RBAC → Guardian → Approval (если требуется) → Domain Command → Audit`. Агент не пишет в БД напрямую и не обходит Approval Engine.

@@ -10,8 +10,8 @@
 #
 # Изменение записи допускается только вместе с новым ADR.
 
-version: 4
-updated: 2026-08-31
+version: 5
+updated: 2026-09-02
 
 decisions:
   architecture.style:
@@ -209,6 +209,25 @@ decisions:
       Backend AI-слоя — общий стек платформы (Node.js + TypeScript). Предложение
       исходных материалов о FastAPI/Python как основном backend не принято;
       Python допустим только для отдельных ML-компонентов (03-ARCHITECTURE-OVERVIEW).
+
+  crm.platform_layers:
+    value: shared_not_per_module
+    source: ADR-017
+    pilot1: deferred
+    layers: [approval_engine, automation_process_designer, unified_inbox, entity_timeline]
+    note: >
+      Согласования, автоматизация, омниканальные сообщения и лента событий —
+      общие платформенные слои Core/Automation, а не копии внутри каждого модуля.
+      Отраслевые модули (service_desk, entity_module_builder, sales_intelligence)
+      строятся поверх них. Документы 103–108, ADR-017.
+
+  ai.action_contour:
+    value: policy_rbac_guardian_approval_command_audit
+    source: ADR-017, ADR-016
+    note: >
+      Любое действие AI-агента проходит контур: Policy/RBAC → Guardian →
+      Approval (если требуется) → Domain Command → Audit. AI не пишет в БД
+      напрямую и не обходит Approval Engine.
 
   local_node.data_ownership:
     value: non_authoritative
