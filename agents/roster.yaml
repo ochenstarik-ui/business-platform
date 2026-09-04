@@ -6,7 +6,7 @@
 # Изменение ролей — решение владельца проекта, а не самих агентов.
 
 version: 1
-updated: 2026-08-15
+updated: 2026-09-04
 
 roles:
   implementer:
@@ -50,7 +50,7 @@ agents:
 
   - id: hermes
     role: orchestrator
-    engines: [opencode, nvidia, codex, antigravity, deepseek]
+    engines: [opencode, nvidia, codex, antigravity, deepseek, qwen-local]
     notes: >
       Оркестратор с несколькими движками. Раздаёт задачи и собирает результат;
       конкретный движок выбирается им самим и на правила приёмки не влияет.
@@ -79,3 +79,26 @@ exclusion_groups:
 # Больше одной — растёт вероятность, что незакрытая задача блокирует чужую ветку.
 limits:
   max_active_tasks_per_agent: 2
+
+# Локальные модели-исполнители (LOCAL_INFERENCE).
+# Не роль и не самостоятельный claimer задач: это вычислительный движок, который
+# используется через агент-CLI (например OpenCode) под оркестрацией Hermes.
+# Политика «что можно отдавать локальной модели» и правило независимого ревью —
+# в agents/LOCAL-MODEL-ROUTING.md. Эта секция парсером доски игнорируется.
+local_inference:
+  - id: qwen-local
+    model: Qwen3-Coder-30B-A3B-Instruct-Q4_K_M
+    kind: llama.cpp
+    api: openai_v1
+    endpoint: http://127.0.0.1:8081/v1   # только localhost сервера; снаружи — через SSH-туннель
+    host: 192.168.1.81
+    hardware: NVIDIA Tesla V100 32GB
+    speed_tok_s: 107
+    context: 229376
+    tier: local_executor
+    routing: agents/LOCAL-MODEL-ROUTING.md
+  - id: qwen-compressor
+    model: Qwen3-4B-Instruct-2507-Q4_K_M
+    role_note: контекст-компрессор для Hermes (в паре с qwen-local)
+    endpoint: http://127.0.0.1:8082/v1
+    hardware: CPU (-ngl 0)
