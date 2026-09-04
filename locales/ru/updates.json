@@ -1,0 +1,9 @@
+{
+  "currentVersion": "Текущая версия",
+  "availableVersion": "Доступная версия",
+  "installNow": "Установить сейчас",
+  "schedule": "Запланировать обновление",
+  "versionAvailable": "Доступна версия {{version}}",
+  "checking": "Проверка обновлений...",
+  "upToDate": "Установлена актуальная версия"
+}
