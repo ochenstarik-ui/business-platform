@@ -32,9 +32,9 @@ updated: 2026-09-04
 assignments:
   - task: F-01
     agent: antigravity
-    state: in_progress
+    state: in_review
     branch: antigravity/krona-dev-01-scaffold
     claimed_at: 2026-09-04
     pr: null
-    note: KRONA-DEV-01 monorepo scaffold
+    note: KRONA-DEV-01 monorepo scaffold ready for review
 

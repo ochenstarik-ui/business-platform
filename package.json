@@ -4,8 +4,21 @@
   "private": true,
   "description": "Спецификация Business Platform: мастер-документ Pilot 1, архитектурная документация и контракты API",
   "type": "module",
+  "workspaces": [
+    "packages/*",
+    "packages/modules/*",
+    "apps/*"
+  ],
   "scripts": {
-    "check": "node scripts/check-docs.mjs && node scripts/tasks.mjs validate && npm run lint:api",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "tsc --build",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:boundaries": "vitest run tests/boundaries.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "node scripts/check-docs.mjs && node scripts/tasks.mjs validate && redocly lint api/openapi.yaml && eslint . && vitest run tests/boundaries.test.ts && tsc --build && turbo run build && vitest run",
     "check:docs": "node scripts/check-docs.mjs",
     "status:apply": "node scripts/apply-normative-status.mjs",
     "tasks": "node scripts/tasks.mjs",
@@ -13,9 +26,23 @@
     "preview:api": "redocly preview-docs api/openapi.yaml"
   },
   "devDependencies": {
-    "@redocly/cli": "^1.25.0"
+    "@eslint/js": "^9.20.0",
+    "@redocly/cli": "^1.25.0",
+    "@types/node": "^22.13.4",
+    "@typescript-eslint/eslint-plugin": "8.24.1",
+    "@typescript-eslint/parser": "8.24.1",
+    "eslint": "^9.20.1",
+    "eslint-import-resolver-typescript": "^3.8.3",
+    "eslint-plugin-boundaries": "^7.2.0",
+    "globals": "^15.15.0",
+    "prettier": "^3.5.1",
+    "turbo": "^2.4.4",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "8.24.1",
+    "vitest": "^3.0.5"
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "packageManager": "npm@10.9.2"
 }

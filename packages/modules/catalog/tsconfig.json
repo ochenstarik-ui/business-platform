@@ -1,0 +1,15 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "references": [
+    { "path": "../../config" },
+    { "path": "../../core" },
+    { "path": "../../contracts" },
+    { "path": "../../db" },
+    { "path": "../../ui" }
+  ],
+  "include": ["src/**/*"]
+}

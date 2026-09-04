@@ -1,0 +1,12 @@
+node_modules
+dist
+.turbo
+coverage
+package-lock.json
+docs/**
+api/**
+scripts/**
+agents/**
+*.md
+*.yaml
+*.yml
