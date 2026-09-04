@@ -1,0 +1,25 @@
+{
+  "name": "@krona/module-import",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@krona/config": "*",
+    "@krona/core": "*",
+    "@krona/contracts": "*",
+    "@krona/db": "*",
+    "@krona/ui": "*"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}

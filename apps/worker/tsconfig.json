@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "references": [
+    { "path": "../../packages/config" },
+    { "path": "../../packages/core" },
+    { "path": "../../packages/contracts" },
+    { "path": "../../packages/db" },
+    { "path": "../../packages/ui" },
+    { "path": "../../packages/modules/crm" },
+    { "path": "../../packages/modules/catalog" },
+    { "path": "../../packages/modules/orders" },
+    { "path": "../../packages/modules/inventory" },
+    { "path": "../../packages/modules/finance" },
+    { "path": "../../packages/modules/tasks" },
+    { "path": "../../packages/modules/import" }
+  ],
+  "include": ["src/**/*"]
+}

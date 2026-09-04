@@ -27,7 +27,14 @@
 #     note: null
 
 version: 1
-updated: 2026-08-15
+updated: 2026-09-04
 
-# Работа не начата: план ждёт Discovery Gate (см. PROJECT-STATUS.md).
-assignments: []
+assignments:
+  - task: F-01
+    agent: antigravity
+    state: in_review
+    branch: antigravity/krona-dev-01-scaffold
+    claimed_at: 2026-09-04
+    pr: https://github.com/ochenstarik-ui/business-platform/pull/12
+    note: KRONA-DEV-01 monorepo scaffold ready for review
+
