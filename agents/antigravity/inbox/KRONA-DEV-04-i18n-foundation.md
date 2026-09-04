@@ -1,6 +1,6 @@
 # KRONA-DEV-04 — i18n foundation (Волна 1)
 
-- **Кому:** antigravity
+- **Кому:** antigravity-2
 - **Дата:** 2026-09-04
 - **От кого:** владелец проекта
 - **Ветка:** `antigravity/krona-dev-04-i18n`

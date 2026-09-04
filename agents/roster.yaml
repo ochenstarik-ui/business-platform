@@ -37,7 +37,28 @@ agents:
     role: implementer
     tier: primary
     branch_prefix: antigravity/
-    notes: Один из двух основных исполнителей.
+    notes: >
+      Antigravity-оркестратор с внутренней командой субагентов (coder/reviewer/tester).
+      Может запускаться несколькими инстансами antigravity-1..3 (см. ниже), каждый —
+      своя учётка/токен в Forgejo, общий префикс веток `antigravity/`.
+
+  - id: antigravity-1
+    role: implementer
+    tier: primary
+    branch_prefix: antigravity/
+    notes: Инстанс Antigravity №1 (учётка antigravity-1 в Forgejo).
+
+  - id: antigravity-2
+    role: implementer
+    tier: primary
+    branch_prefix: antigravity/
+    notes: Инстанс Antigravity №2 (учётка antigravity-2 в Forgejo).
+
+  - id: antigravity-3
+    role: implementer
+    tier: primary
+    branch_prefix: antigravity/
+    notes: Инстанс Antigravity №3 (учётка antigravity-3 в Forgejo).
 
   - id: qwen-local
     role: implementer

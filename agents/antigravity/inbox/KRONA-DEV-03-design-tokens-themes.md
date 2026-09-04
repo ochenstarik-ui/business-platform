@@ -1,6 +1,6 @@
 # KRONA-DEV-03 — Design tokens и три темы (Волна 1)
 
-- **Кому:** antigravity
+- **Кому:** antigravity-1
 - **Дата:** 2026-09-04
 - **От кого:** владелец проекта
 - **Ветка:** `antigravity/krona-dev-03-design-tokens`
