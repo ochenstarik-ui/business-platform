@@ -31,7 +31,21 @@ agents:
     role: implementer
     tier: primary
     branch_prefix: codex/
-    notes: Один из двух основных исполнителей.
+    notes: >
+      Codex-исполнитель. Может запускаться несколькими инстансами codex-1..2
+      (см. ниже), каждый — своя учётка/токен-ключ в Forgejo, общий префикс веток `codex/`.
+
+  - id: codex-1
+    role: implementer
+    tier: primary
+    branch_prefix: codex/
+    notes: Инстанс Codex №1 (учётка codex-1 в Forgejo).
+
+  - id: codex-2
+    role: implementer
+    tier: primary
+    branch_prefix: codex/
+    notes: Инстанс Codex №2 (учётка codex-2 в Forgejo).
 
   - id: antigravity
     role: implementer

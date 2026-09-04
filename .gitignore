@@ -5,6 +5,13 @@ npm-debug.log*
 reports/**/*.json
 reports/**/*.csv
 .redocly.lint-cache
+.turbo
+**/.turbo
+dist
+**/dist
+coverage
+*.tsbuildinfo
+**/*.tsbuildinfo
 
 # Локальное окружение
 .env

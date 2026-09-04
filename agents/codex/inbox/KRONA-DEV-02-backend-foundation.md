@@ -1,6 +1,6 @@
 # KRONA-DEV-02 — Backend Foundation (security-first): infra, миграции, request context, RLS, health
 
-- **Кому:** codex
+- **Кому:** codex-1
 - **Дата:** 2026-09-04
 - **От кого:** владелец проекта
 - **Ветка:** `codex/krona-dev-02-backend-foundation`
