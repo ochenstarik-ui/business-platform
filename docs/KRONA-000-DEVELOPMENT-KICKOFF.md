@@ -5,7 +5,9 @@
 > Sequencing-план старта. Сводит KRONA-001 (инфраструктура) и KRONA-002 (frontend) с нормативным `pilot1/PILOT-1-DEVELOPMENT-PLAN.md`. Обязательства создают нормативные документы и ADR, на которые ссылается этот план, а не он сам.
 <!-- normative:end -->
 
-Документ отвечает на вопрос «с чего начинать и как правильно» для перехода от спецификации к коду. Он не заменяет нормативный план разработки Pilot 1, а связывает его с двумя внешними постановками (KRONA-001, KRONA-002).
+Документ отвечает на вопрос «с чего начинать и как правильно» для перехода от спецификации к коду. Он не заменяет нормативный план разработки Pilot 1, а связывает его с авторскими постановками серии KRONA (`krona/KRONA-001…004`, `krona/KRONA-COLOR-SYSTEM`; индекс и сверка — `krona/README.md`).
+
+**Новое (2026-09-04):** добавлены KRONA-003 (конфигурируемые модули и **динамическая** навигация: sidebar = модули, top-nav = разделы; Business Profiles, Restaurant первым), KRONA-004 (AI-чат/роли/Contextual AI/AI Wallet — фаза после foundation) и Color System v1 (Soft Light по умолчанию + Light + Dark — источник design-tokens). Это меняет трек B: навигация строится из конфигурации, а не хардкодом.
 
 ## 1. Зафиксированные решения
 
@@ -27,10 +29,12 @@
   F-07 auth → F-08 RBAC → F-09 audit → F-10 outbox → F-11 idempotency (+ consumer inbox, PA-09) →
   F-14 /health,/ready → F-15 tenant-isolation suite
 
-Трек B (frontend, KRONA-002):
-  design tokens (37-DESIGN-SYSTEM) → i18n ru/en → themes → App Shell (company/project switch,
-  sidebar, header, command palette) → DataGrid/Forms → кликабельные Dashboard/CRM/Settings/
-  Update-Center на typed mock service → черновики контрактов
+Трек B (frontend, KRONA-002 + KRONA-003):
+  design tokens (Color System v1: Soft Light default + Light + Dark) → i18n ru/en → themes →
+  App Shell (company/project switch, sidebar, header, command palette) →
+  **динамическая навигация** (NavigationRenderer из конфигурации: sidebar = модули, top-nav = разделы) →
+  DataGrid/Forms → кликабельные Dashboard/CRM/Settings/Update-Center на typed mock service →
+  черновики контрактов. AI-модуль (KRONA-004) — отдельной фазой после foundation.
 
 Схождение:
   первый вертикальный срез CRM (Contacts → Companies → Deals → Tasks) на реальном API = Increment A
