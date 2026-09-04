@@ -10,14 +10,22 @@
 #
 # Изменение записи допускается только вместе с новым ADR.
 
-version: 5
-updated: 2026-09-02
+version: 6
+updated: 2026-09-04
 
 decisions:
   architecture.style:
     value: modular_monolith
     source: ADR-007
     rationale: Границы контекстов при единой кодовой базе; выделение сервисов — по потребности в независимом масштабировании.
+
+  repo.strategy:
+    value: monorepo_code_with_spec
+    source: ADR-018
+    note: >
+      Код (apps/, packages/) размещается в этом же репозитории business-platform
+      рядом со спецификацией (docs/, api/). Обновляет прежнее «отдельный
+      репозиторий кода» из PILOT-1-CODEBASE-LAYOUT. Turborepo + npm workspaces.
 
   database.primary:
     value: postgresql

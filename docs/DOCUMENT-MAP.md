@@ -83,12 +83,13 @@
 |---|---|---|
 | `66-COMPETITOR-FEATURE-GAP-ANALYSIS` | Reference | анализ рынка; требований не создаёт |
 | `REVIEW-FINDINGS-2026-08-31` | Reference | обзор контрактов Pilot 1; открытые решения, требований не создаёт |
+| `KRONA-000-DEVELOPMENT-KICKOFF` | Reference | sequencing-план старта разработки; сводит KRONA-001/002 с PILOT-1-планом |
 | `proposals/*` | Reference | заготовки решений и backlog функций; нормативными не являются до принятия |
 | `49-OPEN-QUESTIONS` | Historical | все вопросы имеют финальный статус; сохранён контекст постановки |
 
 ## ADR
 
-`docs/adr/ADR-001`…`ADR-017` — **Normative Target Architecture**. ADR фиксируют технические решения и действуют независимо от того, в каком выпуске реализуется затронутая функция.
+`docs/adr/ADR-001`…`ADR-018` — **Normative Target Architecture**. ADR фиксируют технические решения и действуют независимо от того, в каком выпуске реализуется затронутая функция.
 
 ADR-009…ADR-013, ADR-015, ADR-016 и ADR-017 (Entitlement, Tauri, Flutter, Document Intelligence, Sync, Hardware Framework, AI Gateway/BYOAI, CRM-слои) относятся к подсистемам со статусом `Pilot 1: Deferred`. ADR-014 задаёт включённый design baseline. Принятый ADR **не** включает отложенную подсистему в первую поставку: объём определяется мастер-спецификацией.
 
