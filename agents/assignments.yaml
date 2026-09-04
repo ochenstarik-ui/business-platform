@@ -35,6 +35,6 @@ assignments:
     state: in_review
     branch: antigravity/krona-dev-01-scaffold
     claimed_at: 2026-09-04
-    pr: null
+    pr: https://github.com/ochenstarik-ui/business-platform/pull/12
     note: KRONA-DEV-01 monorepo scaffold ready for review
 
