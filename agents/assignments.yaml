@@ -41,8 +41,8 @@ assignments:
 
   - task: KRONA-DEV-07
     agent: grok
-    state: in_progress
+    state: in_review
     branch: grok/krona-dev-07-core-kernel
     claimed_at: 2026-09-05
-    pr: null
-    note: Shared kernel in packages/core (Result, DomainError, Ulid, Money, DateTime, ActorContext)
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/6
+    note: Shared kernel ready for review (PR #6)
