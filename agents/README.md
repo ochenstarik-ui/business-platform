@@ -17,6 +17,7 @@
 | `claude` | Claude | `agents/claude/` | `claude/` |
 | `codex` | Codex | `agents/codex/` | `codex/` |
 | `antigravity` | Antigravity | `agents/antigravity/` | `antigravity/` |
+| `qwen-local` | Qwen (локальная, через OpenCode) | `agents/qwen-local/` | `qwen/` |
 | `hermes` | Hermes | `agents/hermes/` | `hermes/` |
 | `grok` | Grok | `agents/grok/` | `grok/` |
 | `opencode` | OpenCode | `agents/opencode/` | `opencode/` |
@@ -26,6 +27,26 @@
 - `inbox/` — задания агенту;
 - `done/` — готовые результаты и отчёты;
 - `notes/` — рабочие черновики агента.
+
+## Синхронизация перед стартом (агенты на разных машинах)
+
+Каждый исполнитель работает на своей машине со своей копией репозитория. Поэтому
+**любая задача начинается с обновления локальной папки** — иначе базой станет
+устаревший `main` и результат не сольётся.
+
+```bash
+git fetch origin
+git switch main && git pull --ff-only
+git switch -c <префикс-агента>/<краткое-имя>   # ветку создаём от свежего main
+```
+
+Перед `git push` — подтянуть чужие merge и перебазироваться:
+
+```bash
+git fetch origin && git rebase origin/main
+```
+
+Это правило обязательно для всех задач `inbox/`; в самих заданиях оно продублировано шагом 0.
 
 ## Маршрут задания
 

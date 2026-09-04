@@ -6,6 +6,15 @@
 - **Ветка:** `codex/krona-dev-02-backend-foundation`
 - **Файл отчёта:** `../done/KRONA-DEV-02-backend-foundation.md`
 
+## 0. Синхронизация (обязательно — агенты на разных машинах)
+
+```bash
+git fetch origin
+git switch main && git pull --ff-only
+git switch -c codex/krona-dev-02-backend-foundation
+```
+Перед push: `git fetch origin && git rebase origin/main`. Задача зависит от свежего `main` с влитым каркасом KRONA-DEV-01.
+
 ## Что нужно сделать
 
 Заложить **security-first** фундамент backend в `apps/api` (Node.js + TypeScript). Порядок в «Кроне» неизменен: изоляция и безопасность идут **до** бизнес-фич (аудит §21, `PILOT-1-DEVELOPMENT-PLAN` F-05/F-06). Реализуются нормативные задачи **F-02, F-04, F-05, F-06, F-14** (в части health).
