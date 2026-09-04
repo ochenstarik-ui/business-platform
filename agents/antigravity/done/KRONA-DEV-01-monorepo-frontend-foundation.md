@@ -99,7 +99,8 @@
 | `node scripts/tasks.mjs validate` | **exit 0** | Доска согласована (62 задачи, 1 запись) |
 | `npm run lint:api` | **exit 0** | OpenAPI 3.1 контракт валиден |
 | `npm run status:apply` | **exit 0** | Баннеры нормативного статуса актуальны (0 изменений) |
-| `npm run check` | **exit 0** | Полный сквозной прогон всех проверок успешен |
+| `npm run check` | **exit 0** | Полный сквозной прогон всех проверок успешен локально |
+| GitHub Actions PR #12 run `33877926566` | **blocked (account billing)** | Джобы `Docs and API contract` и `App and packages (Krona)` не были запущены раннером GitHub: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`. Требуется пополнение баланса Actions владельцем (см. KRONA-000 §6). Локально в окружении Node/npm все проверки дают exit 0. |
 
 ---
 
