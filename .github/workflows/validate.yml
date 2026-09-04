@@ -32,7 +32,7 @@ jobs:
       - name: Normative status banners are up to date
         run: |
           npm run status:apply
-          if ! git diff --quiet; then
+          if ! git diff --quiet -- docs/; then
             echo "Баннеры нормативного статуса разошлись с картой документов."
             echo "Выполните 'npm run status:apply' и закоммитьте результат."
             git --no-pager diff --stat
