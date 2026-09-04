@@ -1,59 +1,49 @@
-# KRONA-DEV-01 — Монорепо-каркас, App CI и Frontend Foundation (shell на mock)
+# KRONA-DEV-01 — Монорепо-каркас + App CI (минимальный скелет)
 
 - **Кому:** antigravity
 - **Дата:** 2026-09-04
 - **От кого:** владелец проекта
-- **Ветка:** `antigravity/krona-dev-01-frontend-foundation`
+- **Ветка:** `antigravity/krona-dev-01-scaffold`
 - **Файл отчёта:** `../done/KRONA-DEV-01-monorepo-frontend-foundation.md`
+
+## 0. Синхронизация (обязательно — агенты на разных машинах)
+
+```bash
+git fetch origin
+git switch main && git pull --ff-only
+git switch -c antigravity/krona-dev-01-scaffold
+```
+Перед push: `git fetch origin && git rebase origin/main`.
 
 ## Что нужно сделать
 
-Заложить монорепо-каркас (F-01) и первый **frontend foundation** «Кроны»: запускаемый `apps/admin`, который выглядит как продукт, но работает на mock. Это разблокирует всех остальных.
+**Только каркас монорепо и CI.** Это разблокирующая задача — она должна сесть быстро и одним PR, чтобы дальше несколько исполнителей работали параллельно по непересекающимся пакетам. **Дизайн-токены, i18n, UI-kit, App Shell — НЕ здесь** (это Волна 1: KRONA-DEV-03/04/05, идут после мержа этой задачи).
 
-**1. Монорепо-каркас (F-01), в этом же репозитории (ADR-018):**
-- Turborepo + npm workspaces; Node ≥20; TypeScript strict.
-- ESLint flat config + `eslint-plugin-boundaries` (границы модулей), Prettier, Vitest.
-- Структура: `apps/{api,worker,admin}` + `packages/{core,db,contracts,ui,config,modules}`. Backend-приложения (`api`, `worker`) — минимальные заглушки (их наполняет KRONA-DEV-02); ты отвечаешь за то, чтобы каркас собирался.
-- **App CI** отдельным workflow-джобом рядом с существующим docs-CI (не ломать `Docs and API contract`): `lint`, `typecheck`, `test`, `build`. Turborepo-кэш, чтобы docs-only PR не гоняли кодовые джобы зря.
-
-**2. Design tokens (источник — `docs/krona/KRONA-COLOR-SYSTEM.md`):**
-- CSS-переменные в `packages/config` (или `packages/ui`) для **трёх тем**: **Soft Light (по умолчанию)**, Light, Dark. Все токены из спеки (`--krona-*`), семантические роли (bg/surface/text/border/green/gold/success/warning/danger/info/ai/chart/…).
-- Переключатель темы (user preference + system + persisted). Никогда не использовать чистый `#FFFFFF`/`#000000` как большие поверхности; только через токены, не сырой HEX в компонентах.
-
-**3. i18n (KRONA-002 §25–44):**
-- Библиотека i18n, namespaces по доменам (`common`, `navigation`, `crm`, `settings`, `validation`, `errors`, …), языки `ru` (основной) и `en`.
-- Определение локали: `user.locale → tenant.default_locale → browser → ru`. Персист. Переключатель языка без logout и без потери страницы.
-- Locale-aware форматтеры дат/чисел/валют/процентов; pluralization через plural rules. **Запрещены hardcoded UI-строки** — только `t('key')`. По возможности — lint-правило/проверка против хардкода.
-
-**4. Application Shell + динамическая навигация (KRONA-002 §7–12, KRONA-003 §4–5, §32–33, §50):**
-- Sidebar (desktop + collapsed + mobile drawer), Header, Company Switcher, Project Switcher, Global Search/Command Palette (Ctrl/Cmd+K, заглушка), Notifications (заглушка), User Menu, Breadcrumbs, Language Switcher, Theme Switcher.
-- **NavigationRenderer**: sidebar (модули) и top-nav (разделы) строятся из **конфигурации** (`getNavigationConfig()` из mock), фильтруются по enabled-модулям/разделам и permissions/entitlements (заглушки Gate-компонентов). Sidebar НЕ раскрывает подменю; клик по модулю → его Overview; разделы — в верхней навигации.
-- Модель контекста: `TenantContext` и `ProjectContext` (KRONA-002 §48–49).
-- Хотя бы один модуль (например CRM) с Overview + 2–3 раздела и пустой список — для демонстрации механики.
-
-**5. Mock-архитектура (KRONA-002 §21):** `UI → Frontend Service Layer → API Interface → Mock Adapter`. Компоненты не знают, mock это или backend. Типизированные service-интерфейсы (`CRMService`, `ProjectsService`, …) — черновики контрактов.
+1. **Монорепо (ADR-018, `PILOT-1-CODEBASE-LAYOUT`):** Turborepo + npm workspaces; Node ≥20; TypeScript strict; ESLint flat config + `eslint-plugin-boundaries`; Prettier; Vitest.
+2. **Структура пакетов** (пустые, но валидные workspace-пакеты со своими `package.json`, `tsconfig`, index-заглушкой):
+   `apps/{api,worker,admin}` + `packages/{core,db,contracts,ui,config,modules}`.
+   Границы `eslint-plugin-boundaries` настроены так, что модули не импортируют друг друга в обход правил.
+3. **`apps/admin` запускается** и рендерит плейсхолдер-страницу (React + TypeScript, стек фронта по `36-FRONTEND-ARCHITECTURE`; выбор Vite/Next зафиксировать в отчёте). Достаточно «Krona — заглушка», без токенов/тем/навигации.
+4. **`apps/api`, `apps/worker`** — минимальные заглушки (стартуют, ничего не делают; наполнит KRONA-DEV-02).
+5. **App CI** — отдельный workflow-джоб рядом с существующим docs-CI, **не ломая** джоб `Docs and API contract`: `lint`, `typecheck`, `test`, `build`. Turborepo remote/local cache, чтобы docs-only PR не гоняли кодовые джобы.
 
 ## Границы
 
-- **Не** реализовывать реальный backend, БД, auth — это KRONA-DEV-02.
-- **Не** делать AI-модуль (KRONA-004) — отдельная поздняя фаза.
-- **Не** трогать нормативные `docs/*.md`, ADR, `scripts/`, docs-CI джоб. Замеченные проблемы — списком в отчёт.
-- **Не** переименовывать продукт: имя в UI-строках/бренде — предмет i18n и отдельного brand-решения; в коде/пакетах/доменах `krona-*` — кодовое имя, product_name остаётся `Business Platform`.
-- Полный clickable-продукт всех модулей (Dashboard/Marketing/Analytics/Settings/Update-Center страницы) — **следующими** задачами, не здесь. Здесь — каркас + одна модульная вертикаль (CRM shell) как доказательство механики.
+- Ничего из Волны 1 (токены/i18n/ui-kit/shell) — не делать, иначе столкнёшься с DEV-03/04/05.
+- Не трогать нормативные `docs/*`, ADR, `scripts/`, существующий docs-CI джоб.
+- Не переименовывать продукт: `krona-*` — кодовое имя пакетов/приложений, product_name остаётся `Business Platform`.
+- Замеченное рядом — списком в отчёт, без самовольных правок.
 
 ## Как проверить результат
 
-- `npm ci && npm run build` и app-CI джоб — зелёные; docs-CI (`node scripts/check-docs.mjs`, `node scripts/tasks.mjs validate`) не сломан.
-- `apps/admin` запускается локально; открывается Application Shell.
-- Переключение темы (Soft Light/Light/Dark) и языка (ru/en) работает и персистится; строки идут через i18n (нет hardcoded русского текста в компонентах).
-- Sidebar и top-nav строятся из mock-конфигурации; отключение модуля/раздела в конфиге убирает его из навигации.
-- `grep` по компонентам не находит сырых HEX-цветов вместо токенов и hardcoded UI-строк (привести доказательство в отчёте).
+- `npm ci && npm run build` — зелёный; app-CI джоб зелёный; docs-CI (`node scripts/check-docs.mjs`, `node scripts/tasks.mjs validate`) не сломан.
+- `apps/admin` запускается локально и открывает плейсхолдер.
+- Каждый пакет `packages/*` и `apps/*` — валидный workspace (резолвится, типизируется, линтуется).
+- ESLint boundaries реально запрещает кросс-импорт (приведи пример проверки в отчёте).
 
 ## Контекст и ограничения
 
-- Спеки: `docs/krona/KRONA-002-FRONTEND-FOUNDATION.md`, `docs/krona/KRONA-003-CONFIG-NAV-PROFILES.md`, `docs/krona/KRONA-COLOR-SYSTEM.md`; план — `docs/KRONA-000-DEVELOPMENT-KICKOFF.md`; сверка/приоритеты — `docs/krona/README.md`.
-- Нормативные ориентиры: `docs/37-DESIGN-SYSTEM.md`, `docs/36-FRONTEND-ARCHITECTURE.md`, `docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md` (структура монорепо), ADR-006/007/018.
-- Деньги на UI — `amount_minor` + `currency` через locale-formatter; не хранить/не передавать форматированную валюту как строку.
-- Ветка `antigravity/...`, PR в `main`. **Не мержить самому** — приёмка независимым рецензентом (claude), запись на доске `agents/assignments.yaml` до начала работы (операционная модель `docs/pilot1/PILOT-1-AGENT-OPERATING-MODEL.md`).
-- Ветвление develop/staging (KRONA-001) — позже; пока feature → `main` через PR.
-- Если что-то не определено — писать «не определено» в отчёт, а не выдумывать.
+- Спеки: `docs/KRONA-000-DEVELOPMENT-KICKOFF.md`, `docs/krona/README.md`, `docs/pilot1/PILOT-1-CODEBASE-LAYOUT.md`, `docs/36-FRONTEND-ARCHITECTURE.md`, ADR-006/007/018.
+- Ветка `antigravity/...`, PR в `main`. **Не мержить самому** — приёмка ревьюером (claude). Запись в `agents/assignments.yaml` до начала работы.
+- Ветвление develop/staging (KRONA-001) — позже; пока feature → `main`.
+- Не определено → «не определено» в отчёт, без выдумки.

@@ -39,6 +39,16 @@ agents:
     branch_prefix: antigravity/
     notes: Один из двух основных исполнителей.
 
+  - id: qwen-local
+    role: implementer
+    tier: local
+    branch_prefix: qwen/
+    notes: >
+      Локальный исполнитель узких задач (Qwen3-Coder-30B на V100), запускается
+      через OpenCode. Берёт только scoped-задачи; ревью — сильной моделью (claude).
+      Технические детали и политика — agents/LOCAL-MODEL-ROUTING.md, секция
+      local_inference ниже.
+
   - id: claude
     role: reviewer
     independent: true
