@@ -7,6 +7,8 @@
 
 Единая дизайн-система Business Platform определяет визуальный язык, доступность и UI-контракты для Admin, Storefront, POS, Desktop и Mobile. Техническое название продукта сохраняется до отдельного решения владельца.
 
+> Конкретные design-tokens (палитра, три темы: **Soft Light** по умолчанию + Light + Dark, семантические цвета, компоненты) детализированы в `krona/KRONA-COLOR-SYSTEM.md` — источник для `packages/config`/`packages/ui`. Он уточняет default-тему и токены в рамках baseline ADR-014 (Green primary / Gold accent / Graphite / warm neutral), не меняя бренд-решение.
+
 ## 1. Визуальный язык
 
 - **Primary — Green:** глубокие натуральные зелёные оттенки; доверие, устойчивость и операционная ясность.

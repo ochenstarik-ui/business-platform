@@ -83,7 +83,8 @@
 |---|---|---|
 | `66-COMPETITOR-FEATURE-GAP-ANALYSIS` | Reference | анализ рынка; требований не создаёт |
 | `REVIEW-FINDINGS-2026-08-31` | Reference | обзор контрактов Pilot 1; открытые решения, требований не создаёт |
-| `KRONA-000-DEVELOPMENT-KICKOFF` | Reference | sequencing-план старта разработки; сводит KRONA-001/002 с PILOT-1-планом |
+| `KRONA-000-DEVELOPMENT-KICKOFF` | Reference | sequencing-план старта разработки; сводит KRONA-серию с PILOT-1-планом |
+| `krona/*` | Reference | авторские постановки разработки (KRONA-001…004, Color System); реализационные ориентиры, не нормативные |
 | `proposals/*` | Reference | заготовки решений и backlog функций; нормативными не являются до принятия |
 | `49-OPEN-QUESTIONS` | Historical | все вопросы имеют финальный статус; сохранён контекст постановки |
 

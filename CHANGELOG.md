@@ -2,6 +2,15 @@
 
 Формат: обратный хронологический порядок. Изменения версии 2 сохранены в `CHANGELOG-v2.md`.
 
+## 3.2 — 2026-09-04 (KRONA-спеки и задания агентам)
+
+Внесены авторские постановки разработки и выданы первые задания исполнителям.
+
+- `docs/krona/` — импортированы KRONA-001 (инфраструктура), KRONA-002 (frontend foundation), KRONA-003 (конфигурируемые модули, динамическая навигация, Business Profiles), KRONA-004 (AI-чат/роли), KRONA-COLOR-SYSTEM (Soft Light + Light + Dark). Reference; сверка с нормативной базой и авторитет — `docs/krona/README.md`.
+- `KRONA-000` и `37-DESIGN-SYSTEM` актуализированы: динамическая навигация (sidebar=модули, top-nav=разделы), Color System как источник токенов, AI — отдельной поздней фазой.
+- Задания исполнителям: `agents/antigravity/inbox/KRONA-DEV-01` (монорепо-каркас + app-CI + design tokens/i18n/3 темы + App Shell с динамической навигацией на mock) и `agents/codex/inbox/KRONA-DEV-02` (security-first backend foundation: infra, миграции, request context, RLS, health). DEV-02 зависит от мержа DEV-01.
+- Открытые решения владельца зафиксированы (не решаются агентами): бренд «Крона» vs Business Platform; первая вертикаль Restaurant vs товарный e-commerce.
+
 ## 3.2 — 2026-09-04 (старт разработки)
 
 Переход от спецификации к коду — план и решение по репозиторию.
