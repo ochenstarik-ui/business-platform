@@ -27,7 +27,7 @@
 #     note: null
 
 version: 1
-updated: 2026-09-04
+updated: 2026-09-05
 
 assignments:
   - task: F-01
@@ -38,3 +38,11 @@ assignments:
     pr: https://github.com/ochenstarik-ui/business-platform/pull/12
     note: KRONA-DEV-01 monorepo scaffold ready for review
 
+
+  - task: KRONA-DEV-07
+    agent: grok
+    state: in_progress
+    branch: grok/krona-dev-07-core-kernel
+    claimed_at: 2026-09-05
+    pr: null
+    note: Shared kernel in packages/core (Result, DomainError, Ulid, Money, DateTime, ActorContext)
