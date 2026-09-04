@@ -3,7 +3,8 @@
 - **Задание:** `../inbox/KRONA-DEV-07-core-kernel.md`
 - **Агент:** grok
 - **Дата:** 2026-09-05
-- **Ветка / коммиты:** `grok/krona-dev-07-core-kernel`
+- **Ветка / коммиты:** `grok/krona-dev-07-core-kernel` (`ba9d1a5`, `8d8c93e`, `ccb6a9d`)
+- **PR:** https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/6
 
 ## Что сделано
 
