@@ -2,6 +2,14 @@
 
 Формат: обратный хронологический порядок. Изменения версии 2 сохранены в `CHANGELOG-v2.md`.
 
+## 3.2 — 2026-09-04 (старт разработки)
+
+Переход от спецификации к коду — план и решение по репозиторию.
+
+- `docs/adr/ADR-018-code-repository-strategy.md` — код и спецификация в одном репозитории (монорепо в `business-platform`); обновляет прежнее «отдельный репозиторий кода».
+- `docs/KRONA-000-DEVELOPMENT-KICKOFF.md` (Reference) — sequencing-план старта: сводит KRONA-001 (инфраструктура) и KRONA-002 (frontend-first) с нормативным `PILOT-1-DEVELOPMENT-PLAN`. Два параллельных трека (backend security-first Foundation F-01…F-15 + frontend/i18n/mock), схождение на CRM-срезе; инфраструктура — минимальный staging сначала, updater отложен.
+- `PILOT-1-CODEBASE-LAYOUT` §1, `50-ADR-INDEX`, `architecture-decisions.yaml` (v6, `repo.strategy`), `DOCUMENT-MAP` — приведены в соответствие с ADR-018.
+
 ## 3.2 — 2026-09-02 (CRM-слои)
 
 Включение отобранных зрелых CRM-механик (разбор SugarCRM/Vtiger) в целевую архитектуру решением владельца — легитимно снимает governance-freeze для этого набора. Всё `Pilot 1: Deferred`.
