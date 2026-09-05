@@ -4,7 +4,7 @@
 - **Агент:** grok
 - **Дата:** 2026-09-05
 - **Ветка:** `grok/krona-dev-19-core-outbox-retry`
-- **PR:** (заполняется после открытия)
+- **PR:** https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/16
 
 ## Что сделано
 
