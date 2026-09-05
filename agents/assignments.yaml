@@ -285,7 +285,7 @@ assignments:
 
   - task: W-31
     agent: antigravity-1
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-31-auth-wiring
     claimed_at: 2026-09-05
     pr: null
