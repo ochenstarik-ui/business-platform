@@ -1,3 +1,5 @@
+import { assertUlid } from '@krona/core';
+
 import { psql } from './psql.js';
 import { createDatabasePool, type QueryResult } from '../database-pool.js';
 import { runWithRequestContext, type RequestContext } from '../request-context.js';
@@ -11,21 +13,31 @@ if (migrationUrl === undefined || applicationUrl === undefined) {
 
 const tenantA = '01J0000000000000000000000A';
 const tenantB = '01J0000000000000000000000B';
+const userA = '01J0000000000000000000001A';
+const userB = '01J0000000000000000000001B';
+const auditA = '01J0000000000000000000003A';
+const auditB = '01J0000000000000000000003B';
 await psql(migrationUrl, [
   '--command',
   `INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
      ON CONFLICT (id) DO NOTHING;
    INSERT INTO users (id, tenant_id, email) VALUES
-     ('01J0000000000000000000001A', '${tenantA}', 'a@example.test'),
-     ('01J0000000000000000000001B', '${tenantB}', 'b@example.test')
-     ON CONFLICT (id) DO NOTHING;`,
+     ('${userA}', '${tenantA}', 'a@example.test'),
+     ('${userB}', '${tenantB}', 'b@example.test')
+     ON CONFLICT (id) DO NOTHING;
+   INSERT INTO audit_log
+     (id, tenant_id, actor_user_id, action, target_type, target_id, request_id)
+   VALUES
+     ('${auditA}', '${tenantA}', '${userA}', 'test.seeded', 'user', '${userA}', 'seed-a'),
+     ('${auditB}', '${tenantB}', '${userB}', 'test.seeded', 'user', '${userB}', 'seed-b')
+   ON CONFLICT (id) DO NOTHING;`,
 ]);
 
 const pool = createDatabasePool(applicationUrl);
 const transaction = new ApplicationTransaction(pool);
 const context: RequestContext = {
-  tenantId: tenantA,
-  userId: '01J0000000000000000000001A',
+  tenantId: assertUlid(tenantA),
+  userId: assertUlid(userA),
   roles: [],
   permissions: [],
   locale: 'en-US',
@@ -49,6 +61,58 @@ try {
   if (missingContext.rows[0]?.count !== '0') {
     throw new Error('A query without tenant context returned rows');
   }
+
+  const visibleAudit = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query('SELECT id FROM audit_log ORDER BY id')) as QueryResult<{ id: string }>,
+    ),
+  );
+  const auditIds = visibleAudit.rows.map((row) => row.id);
+  if (!auditIds.includes(auditA) || auditIds.includes(auditB)) {
+    throw new Error(`Audit RLS tenant isolation failed: ${auditIds.join(', ')}`);
+  }
+
+  const rolledBackAuditId = '01J0000000000000000000004A';
+  try {
+    await runWithRequestContext(context, () =>
+      transaction.execute(async (client) => {
+        await client.query(
+          `INSERT INTO audit_log
+             (id, tenant_id, actor_user_id, action, target_type, target_id, request_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [rolledBackAuditId, tenantA, userA, 'test.rollback', 'user', userA, 'rollback-test'],
+        );
+        throw new Error('force rollback');
+      }),
+    );
+  } catch (error: unknown) {
+    if (!(error instanceof Error) || error.message !== 'force rollback') throw error;
+  }
+  const rolledBack = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query('SELECT count(*) FROM audit_log WHERE id = $1', [
+          rolledBackAuditId,
+        ])) as QueryResult<{ count: string }>,
+    ),
+  );
+  if (rolledBack.rows[0]?.count !== '0') {
+    throw new Error('Audit record survived a failed transaction');
+  }
+
+  const privileges = await pool.query<{
+    can_insert: boolean;
+    can_update: boolean;
+    can_delete: boolean;
+  }>(`SELECT
+        has_table_privilege(current_user, 'audit_log', 'INSERT') AS can_insert,
+        has_table_privilege(current_user, 'audit_log', 'UPDATE') AS can_update,
+        has_table_privilege(current_user, 'audit_log', 'DELETE') AS can_delete`);
+  const privilege = privileges.rows[0];
+  if (privilege?.can_insert !== true || privilege.can_update || privilege.can_delete) {
+    throw new Error(`Audit append-only privileges failed: ${JSON.stringify(privilege)}`);
+  }
 } finally {
   await pool.end();
 }
@@ -58,7 +122,7 @@ const rlsState = await psql(migrationUrl, [
   '--no-align',
   '--command',
   `SELECT bool_and(relrowsecurity AND relforcerowsecurity)
-   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles');
+   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log');
    SELECT rolbypassrls FROM pg_roles WHERE rolname = 'krona_app';`,
 ]);
 const stateLines = rlsState
@@ -69,4 +133,6 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
   throw new Error(`RLS-disabled/BYPASSRLS guard failed: ${rlsState}`);
 }
 
-console.log('RLS isolation verified under krona_app without an application WHERE filter');
+console.log(
+  'User and append-only audit RLS isolation verified under krona_app without application WHERE filters',
+);

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
+import { NotFoundError, permission } from '@krona/core';
+
+import { requirePermission } from './authorization.js';
 import { createDatabasePool } from './database-pool.js';
 import { createReadinessChecker, type DependencyStatus } from './readiness.js';
 import { runWithRequestContext } from './request-context.js';
@@ -58,6 +61,14 @@ function serializeTokens(tokens: SessionTokens): unknown {
   };
 }
 
+function sendAuthenticatedError(response: ServerResponse, error: unknown): void {
+  if (error instanceof NotFoundError) {
+    sendJson(response, 404, { status: 'not_found' });
+    return;
+  }
+  sendJson(response, 500, { status: 'internal_error' });
+}
+
 export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
@@ -112,17 +123,22 @@ export function createApiServer(options: ApiServerOptions): Server {
       .authenticate(accessToken, requestId)
       .then((authenticated) =>
         runWithRequestContext(authenticated.context, async () => {
-          if (request.method === 'GET' && request.url === '/context') {
-            sendJson(response, 200, authenticated.context);
-            return;
+          try {
+            if (request.method === 'GET' && request.url === '/context') {
+              requirePermission(authenticated.context, permission('context:read'));
+              sendJson(response, 200, authenticated.context);
+              return;
+            }
+            if (request.method === 'DELETE' && request.url === '/sessions/current') {
+              await sessions.revoke(authenticated);
+              response.writeHead(204);
+              response.end();
+              return;
+            }
+            sendJson(response, 404, { status: 'not_found' });
+          } catch (error: unknown) {
+            sendAuthenticatedError(response, error);
           }
-          if (request.method === 'DELETE' && request.url === '/sessions/current') {
-            await sessions.revoke(authenticated);
-            response.writeHead(204);
-            response.end();
-            return;
-          }
-          sendJson(response, 404, { status: 'not_found' });
         }),
       )
       .catch(() => sendJson(response, 401, { status: 'invalid_session' }));

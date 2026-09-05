@@ -1,0 +1,11 @@
+{
+  "extends": "../../packages/core/tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declarationMap": false,
+    "outDir": "./.docker/core/dist",
+    "rootDir": "../../packages/core/src",
+    "typeRoots": ["./runtime/node_modules/@types"]
+  },
+  "references": []
+}

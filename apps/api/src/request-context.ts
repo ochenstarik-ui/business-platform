@@ -1,13 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-export type RequestContext = Readonly<{
-  tenantId: string;
-  userId: string;
-  roles: readonly string[];
-  permissions: readonly string[];
-  locale: string;
-  requestId: string;
-}>;
+import type { ActorContext } from '@krona/core';
+
+export type RequestContext = Readonly<
+  ActorContext & {
+    roles: readonly string[];
+    locale: string;
+    requestId: string;
+  }
+>;
 
 const requestContextStorage = new AsyncLocalStorage<RequestContext>();
 

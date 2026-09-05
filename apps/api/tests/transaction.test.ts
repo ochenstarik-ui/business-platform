@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { assertUlid } from '@krona/core';
+
 import { runWithRequestContext } from '../src/request-context.js';
 import { ApplicationTransaction, type TransactionClient } from '../src/transaction.js';
 
@@ -10,8 +12,8 @@ describe('ApplicationTransaction', () => {
     const transaction = new ApplicationTransaction({ connect: async () => client });
     const result = await runWithRequestContext(
       {
-        tenantId: '01J00000000000000000000000',
-        userId: '01J00000000000000000000001',
+        tenantId: assertUlid('01J00000000000000000000000'),
+        userId: assertUlid('01J00000000000000000000001'),
         roles: [],
         permissions: [],
         locale: 'en-US',

@@ -2,6 +2,8 @@ import { once } from 'node:events';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { assertUlid, permission } from '@krona/core';
+
 import { createApiServer } from '../src/server.js';
 
 const servers: ReturnType<typeof createApiServer>[] = [];
@@ -70,5 +72,56 @@ describe('health endpoints', () => {
     });
     expect(response.status).toBe(401);
     expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  it('returns the same not-found response for a missing permission and a missing route', async () => {
+    const authenticate = vi.fn(async () => ({
+      sessionId: '01J00000000000000000000002',
+      context: {
+        tenantId: assertUlid('01J00000000000000000000000'),
+        userId: assertUlid('01J00000000000000000000001'),
+        roles: [],
+        permissions: [],
+        locale: 'en-US',
+        requestId: '01J00000000000000000000003',
+      },
+    }));
+    const sessions = { authenticate, refresh: vi.fn(), revoke: vi.fn() };
+    const init = { headers: { authorization: 'Bearer valid-for-test' } };
+
+    const denied = await request('/context', true, init, sessions);
+    const missing = await request('/does-not-exist', true, init, sessions);
+
+    expect(denied.status).toBe(404);
+    expect(missing.status).toBe(404);
+    await expect(denied.json()).resolves.toEqual({ status: 'not_found' });
+    await expect(missing.json()).resolves.toEqual({ status: 'not_found' });
+  });
+
+  it('returns request context when the actor has the required permission', async () => {
+    const context = {
+      tenantId: assertUlid('01J00000000000000000000000'),
+      userId: assertUlid('01J00000000000000000000001'),
+      roles: [],
+      permissions: [permission('context:read')],
+      locale: 'en-US',
+      requestId: '01J00000000000000000000003',
+    };
+    const response = await request(
+      '/context',
+      true,
+      { headers: { authorization: 'Bearer valid-for-test' } },
+      {
+        authenticate: vi.fn(async () => ({
+          sessionId: '01J00000000000000000000002',
+          context,
+        })),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(context);
   });
 });

@@ -43,9 +43,12 @@ npm run test --workspace @krona/api
 npm run test:isolation --workspace @krona/api
 ```
 
-The isolation test queries `users` without an application-level tenant filter,
-checks that a tenant cannot see another tenant's row, fails closed without
-context, and verifies both `FORCE ROW LEVEL SECURITY` and `NOBYPASSRLS` metadata.
+The isolation test queries `users` and `audit_log` without application-level
+tenant filters, checks that a tenant cannot see another tenant's rows, fails
+closed without context, and verifies both `FORCE ROW LEVEL SECURITY` and
+`NOBYPASSRLS` metadata. It also proves that a rolled-back audit append disappears
+and that `krona_app` has `INSERT` but no `UPDATE` or `DELETE` privilege on the
+audit log.
 
 ## Sessions
 
@@ -60,3 +63,22 @@ verifies the signature before opening a database transaction, resolves the
 tenant and user from the active session, and installs `RequestContext` before
 calling the route. `POST /sessions/refresh` rotates a refresh token and
 `DELETE /sessions/current` revokes the current session.
+
+## Authorization and audit
+
+Protected use cases run through `AuthorizedActionExecutor`. It uses
+`ActorContext`, `Permission`, and deny-overrides-allow evaluation from
+`@krona/core`; the permission check happens before the use-case transaction opens.
+Both an absent permission and an absent route/object are exposed as HTTP 404 with
+the same `{"status":"not_found"}` body, so the response does not reveal whether
+an object exists.
+
+The executor appends the actor, action, target, tenant, timestamp, and
+`request_id` to `audit_log` in the same transaction as the state change. A failed
+audit append rolls back the change. PostgreSQL RLS restricts reads and inserts to
+the current tenant, while database grants make the application role append-only.
+
+The container build compiles `@krona/core` directly from the workspace source and
+ships that compiled package beside the API. Its small runtime lock remains limited
+to external runtime/build dependencies; a test rejects shared tool versions that
+drift from the root workspace lock.

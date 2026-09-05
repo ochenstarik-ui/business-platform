@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { assertUlid, permission } from '@krona/core';
+
 import { SessionService, type SessionSubject } from '../src/session.js';
 import { ApplicationTransaction, type TransactionClient } from '../src/transaction.js';
 
@@ -10,6 +12,7 @@ type StoredSession = {
   refresh_token_hash: string;
   roles: string[];
   permissions: string[];
+  denied_permissions: string[];
   locale: string;
   expires_at: Date;
   revoked_at: Date | null;
@@ -29,8 +32,9 @@ function sessionHarness(now = 1_750_000_000_000): {
         refresh_token_hash: parameters[3] as string,
         roles: [...(parameters[4] as string[])],
         permissions: [...(parameters[5] as string[])],
-        locale: parameters[6] as string,
-        expires_at: parameters[7] as Date,
+        denied_permissions: [...(parameters[6] as string[])],
+        locale: parameters[7] as string,
+        expires_at: parameters[8] as Date,
         revoked_at: null,
       });
     }
@@ -67,10 +71,10 @@ function sessionHarness(now = 1_750_000_000_000): {
 }
 
 const subject: SessionSubject = {
-  tenantId: '01J00000000000000000000000',
-  userId: '01J00000000000000000000001',
+  tenantId: assertUlid('01J00000000000000000000000'),
+  userId: assertUlid('01J00000000000000000000001'),
   roles: ['owner'],
-  permissions: ['session:revoke'],
+  permissions: [permission('session:revoke')],
   locale: 'ru-RU',
 };
 
