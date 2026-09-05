@@ -353,12 +353,21 @@ assignments:
     note: Нормализация и сопоставление данных
 
   - task: W-39
-    agent: antigravity-3
+    agent: grok
     state: claimed
-    branch: antigravity/krona-dev-39-component-styles
+    branch: grok/krona-dev-39-component-styles
     claimed_at: 2026-09-05
     pr: null
     note: >
-      Приоритет выше W-36. У интерфейса нет оформления: 244 класса без правил,
-      переменные темы не выставляются в документ.
+      Передана grok по решению владельца, приоритет выше W-38. У интерфейса
+      нет оформления: 244 класса без правил, переменные темы не применяются.
+      Палитра — docs/krona/KRONA-COLOR-SYSTEM.md.
+
+  - task: W-40
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-40-core-import
+    claimed_at: 2026-09-05
+    pr: null
+    note: Временно в packages/core, пока grok занимает packages/ui
 
