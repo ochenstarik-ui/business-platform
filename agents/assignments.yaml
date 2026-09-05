@@ -131,3 +131,35 @@ assignments:
     pr: null
     note: Волна 2
 
+  - task: W-15
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-15-login-screen
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; экран входа поверх сессий из W-12
+
+  - task: W-16
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-16-forms-validation
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; формы и валидация в UI-kit
+
+  - task: W-17
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-17-rbac-audit
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; права и журнал действий
+
+  - task: W-18
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-18-core-audit-events
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; доменные события и идемпотентность
+
