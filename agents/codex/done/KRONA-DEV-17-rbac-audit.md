@@ -4,7 +4,7 @@
 - **Агент:** `codex-2`
 - **Дата:** 2026-09-05
 - **Ветка:** `codex/krona-dev-17-rbac-audit`
-- **PR:** будет добавлен после открытия
+- **PR:** https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/21
 
 ## Что сделано
 
