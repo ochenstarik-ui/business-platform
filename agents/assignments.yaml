@@ -354,13 +354,13 @@ assignments:
 
   - task: W-39
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-39-component-styles
     claimed_at: 2026-09-05
     pr: null
     note: >
-      Передана grok по решению владельца, приоритет выше W-38. У интерфейса
-      нет оформления: 244 класса без правил, переменные темы не применяются.
+      ThemeProvider пишет CSS-переменные; packages/ui/src/styles.css + export
+      @krona/ui/styles.css; ждёт приёмки. Импорт в admin — аги1.
       Палитра — docs/krona/KRONA-COLOR-SYSTEM.md.
 
   - task: W-40
