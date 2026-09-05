@@ -4,11 +4,14 @@ import { Button, Card, EmptyState } from '@krona/ui';
 import type { CRMService } from '@krona/contracts';
 import type { RouteId } from '../types/navigation.js';
 import { ContactsScreen } from '../crm/ContactsScreen.js';
+import { ProfileSettingsScreen } from '../settings/index.js';
+import type { SettingsClientInterface } from '../settings/index.js';
 
 export interface RouteViewProps {
   activeRoute: RouteId;
   onNavigate?: ((route: RouteId) => void) | undefined;
   crmService?: CRMService | undefined;
+  settingsClient?: SettingsClientInterface | undefined;
   className?: string | undefined;
 }
 
@@ -16,6 +19,7 @@ export function RouteView({
   activeRoute,
   onNavigate,
   crmService,
+  settingsClient,
   className = '',
 }: RouteViewProps): React.JSX.Element {
   const { t } = useTranslation(['navigation', 'common']);
@@ -24,6 +28,15 @@ export function RouteView({
     return (
       <ContactsScreen
         crmService={crmService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'settings') {
+    return (
+      <ProfileSettingsScreen
+        settingsClient={settingsClient}
         className={className}
       />
     );

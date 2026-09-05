@@ -379,27 +379,51 @@ assignments:
 
   - task: W-41
     agent: grok
-    state: blocked
+    state: done
     branch: grok/krona-dev-41-brand-icons
     claimed_at: 2026-09-05
     pr: null
-    note: >
-      Не принято: при извлечении знака потерян центральный лист —
-      шаг «крупнейшая связная область» отбросил его как отдельный объект.
+    note: Принято. Центральный лист восстановлен, сохранено 99.5% золотых пикселей
 
   - task: W-42
     agent: antigravity-1
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-42-profile-settings
     claimed_at: 2026-09-05
-    pr: null
-    note: Профиль и смена пароля
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-42-profile-settings
+    note: >
+      Профиль пользователя, смена пароля с индикатором силы, предупреждение об отзыве
+      сессий до отправки, список активных сессий с подтверждением отзыва
 
   - task: W-43
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-43-command-palette
     claimed_at: 2026-09-05
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-43-command-palette
+    note: Принято. Устаревший ответ отбрасывается по счётчику запросов. Неблокирующий поиск, debounce, защита от гонки запросов, WAI-ARIA, live-регион для диктора, возврат фокуса
+
+  - task: W-44
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-44-core-export
+    claimed_at: 2026-09-05
     pr: null
-    note: Командная палитра и глобальный поиск
+    note: Выгрузка данных, обратная сторона импорта
+
+  - task: W-45
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-45-dashboard-widgets
+    claimed_at: 2026-09-05
+    pr: null
+    note: Плитки показателей и графики по макету
+
+  - task: W-46
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-46-dashboard-screen
+    claimed_at: 2026-09-05
+    pr: null
+    note: Главный экран по макету
 
