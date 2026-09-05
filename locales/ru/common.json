@@ -136,6 +136,10 @@
     "drawer": {
       "close": "Закрыть панель"
     },
+    "navigation": {
+      "menu": "Меню",
+      "toggleMenu": "Открыть меню навигации"
+    },
     "alert": {
       "dismiss": "Закрыть оповещение"
     },
@@ -177,7 +181,10 @@
     "min": "Мин.",
     "max": "Макс.",
     "all": "Все",
-    "selectPlaceholder": "Выберите значение..."
+    "selectPlaceholder": "Выберите значение...",
+    "openMobileFilters": "Фильтры",
+    "mobileTitle": "Фильтры",
+    "done": "Готово"
   },
   "value": {
     "empty": "—",

@@ -274,3 +274,9 @@ export type {
   HistoryTimelineItemProps,
 } from './history/types.js';
 
+// Responsive Shell & Navigation (KRONA-DEV-55 / W-55)
+export { ResponsiveSidebar } from './components/ResponsiveSidebar.js';
+export type { ResponsiveSidebarProps, ResponsiveNavItem } from './components/ResponsiveSidebar.js';
+export { useIsMobile } from './hooks/useIsMobile.js';
+
+

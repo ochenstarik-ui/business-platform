@@ -136,6 +136,10 @@
     "drawer": {
       "close": "Close panel"
     },
+    "navigation": {
+      "menu": "Menu",
+      "toggleMenu": "Open navigation menu"
+    },
     "alert": {
       "dismiss": "Dismiss alert"
     },
@@ -177,7 +181,10 @@
     "min": "Min",
     "max": "Max",
     "all": "All",
-    "selectPlaceholder": "Select a value..."
+    "selectPlaceholder": "Select a value...",
+    "openMobileFilters": "Filters",
+    "mobileTitle": "Filters",
+    "done": "Done"
   },
   "value": {
     "empty": "—",
