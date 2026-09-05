@@ -1,6 +1,7 @@
-import { assertUlid } from '@krona/core';
+import { assertUlid, ConflictError, permission } from '@krona/core';
 
 import { psql } from './psql.js';
+import { CompaniesService } from '../companies.js';
 import { createDatabasePool, type QueryResult } from '../database-pool.js';
 import { runWithRequestContext, type RequestContext } from '../request-context.js';
 import { ApplicationTransaction } from '../transaction.js';
@@ -19,6 +20,8 @@ const auditA = '01J0000000000000000000003A';
 const auditB = '01J0000000000000000000003B';
 const contactA = '01J0000000000000000000005A';
 const contactB = '01J0000000000000000000005B';
+const companyA = '01J0000000000000000000006A';
+const companyB = '01J0000000000000000000006B';
 await psql(migrationUrl, [
   '--command',
   `INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
@@ -33,11 +36,18 @@ await psql(migrationUrl, [
      ('${auditA}', '${tenantA}', '${userA}', 'test.seeded', 'user', '${userA}', 'seed-a'),
      ('${auditB}', '${tenantB}', '${userB}', 'test.seeded', 'user', '${userB}', 'seed-b')
    ON CONFLICT (id) DO NOTHING;
-   INSERT INTO contacts (id, tenant_id, first_name, last_name, email)
+   INSERT INTO companies (id, tenant_id, name)
    VALUES
-     ('${contactA}', '${tenantA}', 'Tenant', 'A', 'contact-a@example.test'),
-     ('${contactB}', '${tenantB}', 'Tenant', 'B', 'contact-b@example.test')
-   ON CONFLICT (id) DO NOTHING;`,
+     ('${companyA}', '${tenantA}', 'Tenant A Company'),
+     ('${companyB}', '${tenantB}', 'Tenant B Company')
+   ON CONFLICT (id) DO UPDATE
+     SET name = EXCLUDED.name, deleted_at = NULL;
+   INSERT INTO contacts (id, tenant_id, company_id, first_name, last_name, email)
+   VALUES
+     ('${contactA}', '${tenantA}', '${companyA}', 'Tenant', 'A', 'contact-a@example.test'),
+     ('${contactB}', '${tenantB}', '${companyB}', 'Tenant', 'B', 'contact-b@example.test')
+   ON CONFLICT (id) DO UPDATE
+     SET company_id = EXCLUDED.company_id, deleted_at = NULL;`,
 ]);
 
 const pool = createDatabasePool(applicationUrl);
@@ -46,7 +56,7 @@ const context: RequestContext = {
   tenantId: assertUlid(tenantA),
   userId: assertUlid(userA),
   roles: [],
-  permissions: [],
+  permissions: [permission('contacts:write')],
   locale: 'en-US',
   requestId: '01J0000000000000000000002A',
 };
@@ -98,6 +108,56 @@ try {
     throw new Error('A contact query without tenant context returned rows');
   }
 
+  const visibleCompanies = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query('SELECT id FROM companies ORDER BY id')) as QueryResult<{ id: string }>,
+    ),
+  );
+  const companyIds = visibleCompanies.rows.map((row) => row.id);
+  if (!companyIds.includes(companyA) || companyIds.includes(companyB)) {
+    throw new Error(`Company RLS tenant isolation failed: ${companyIds.join(', ')}`);
+  }
+
+  const companiesWithoutContext = await pool.query<{ count: string }>(
+    'SELECT count(*) FROM companies',
+  );
+  if (companiesWithoutContext.rows[0]?.count !== '0') {
+    throw new Error('A company query without tenant context returned rows');
+  }
+
+  let crossTenantLinkRejected = false;
+  try {
+    await runWithRequestContext(context, () =>
+      transaction.execute(async (client) => {
+        await client.query('UPDATE contacts SET company_id = $1 WHERE id = $2', [
+          companyB,
+          contactA,
+        ]);
+      }),
+    );
+  } catch (error: unknown) {
+    crossTenantLinkRejected =
+      typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: unknown }).code === '23503';
+    if (!crossTenantLinkRejected) throw error;
+  }
+  if (!crossTenantLinkRejected) {
+    throw new Error('Composite contact/company tenant foreign key accepted a cross-tenant link');
+  }
+
+  const companiesService = new CompaniesService(
+    transaction,
+    'company-isolation-cursor-secret-at-least-32-bytes',
+  );
+  try {
+    await runWithRequestContext(context, () => companiesService.delete(companyA));
+    throw new Error('Company deletion succeeded while an active contact was linked');
+  } catch (error: unknown) {
+    if (!(error instanceof ConflictError)) throw error;
+  }
+
   const rolledBackAuditId = '01J0000000000000000000004A';
   try {
     await runWithRequestContext(context, () =>
@@ -147,7 +207,7 @@ const rlsState = await psql(migrationUrl, [
   '--no-align',
   '--command',
   `SELECT bool_and(relrowsecurity AND relforcerowsecurity)
-   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts');
+   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies');
    SELECT rolbypassrls FROM pg_roles WHERE rolname = 'krona_app';`,
 ]);
 const stateLines = rlsState
@@ -159,5 +219,5 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
 }
 
 console.log(
-  'User, contact, and append-only audit RLS isolation verified under krona_app without application WHERE filters',
+  'User, contact, company, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
 );
