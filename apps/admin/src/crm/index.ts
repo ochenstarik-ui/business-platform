@@ -18,6 +18,7 @@ export {
   ApiError,
   ALLOWED_CONTACT_SORT_FIELDS,
   isAllowedSortField,
+  mockContactHistory,
 } from './contacts-api-client.js';
 export type {
   AllowedContactSortField,
@@ -51,6 +52,7 @@ export {
   CompanyHasContactsError,
   ALLOWED_COMPANY_SORT_FIELDS,
   isAllowedCompanySortField,
+  mockCompanyHistory,
 } from './companies-api-client.js';
 export type {
   AllowedCompanySortField,

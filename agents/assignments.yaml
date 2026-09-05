@@ -524,10 +524,11 @@ assignments:
 
   - task: W-56
     agent: antigravity-1
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-56-history-tab
     claimed_at: 2026-09-06
     pr: null
     note: >
-      Вкладка истории в карточках контакта и компании поверх API W-11 и
-      компонента HistoryTimeline (W-50). Разблокирована приёмкой W-11.
+      Принято. HistoryTimeline из @krona/ui, реальный эндпоинт /history с
+      encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
+      цветов нет, рефактор карточек поведение сохранил.

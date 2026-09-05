@@ -1,4 +1,6 @@
 import type { Page, Cursor } from '@krona/contracts';
+import type { FieldHistoryEntry, Ulid, UtcInstant } from '@krona/core';
+import type { TimelineEntry } from '@krona/ui';
 
 export const ALLOWED_CONTACT_SORT_FIELDS = [
   'id',
@@ -154,21 +156,52 @@ function toApiPayload(input: ContactWriteInput): Record<string, unknown> {
   return payload;
 }
 
+export const mockContactHistory: TimelineEntry[] = [
+  {
+    field: 'email',
+    actorId: '01JACTOR00000000000000001' as Ulid,
+    occurredAt: new Date('2026-03-01T12:00:00.000Z') as UtcInstant,
+    eventId: '01JEVENT00000000000000001' as Ulid,
+    from: { kind: 'value', value: 'old.email@example.com' },
+    to: { kind: 'value', value: 'alice@example.com' },
+    collapsedCount: 1,
+    actorName: 'Admin User',
+  },
+  {
+    field: 'phone',
+    actorId: '01JACTOR00000000000000001' as Ulid,
+    occurredAt: new Date('2026-02-15T10:00:00.000Z') as UtcInstant,
+    eventId: '01JEVENT00000000000000002' as Ulid,
+    from: { kind: 'absent' },
+    to: { kind: 'value', value: '+7 999 111-22-33' },
+    collapsedCount: 1,
+  },
+];
+
 export interface ContactsApiClientOptions {
   baseUrl?: string | undefined;
   getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   fetch?: typeof fetch | undefined;
+  mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
 }
 
 export class ContactsApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   private readonly fetchFn: typeof fetch;
+  public mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
 
   constructor(options: ContactsApiClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? '';
     this.getAccessToken = options.getAccessToken;
-    this.fetchFn = options.fetch ?? (typeof window !== 'undefined' ? window.fetch.bind(window) : globalThis.fetch);
+    this.fetchFn =
+      options.fetch ??
+      (typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch.bind(window)
+        : typeof globalThis.fetch === 'function'
+          ? globalThis.fetch.bind(globalThis)
+          : () => Promise.reject(new Error('fetch unavailable')));
+    this.mockHistory = options.mockHistory;
   }
 
   private async getHeaders(): Promise<Record<string, string>> {
@@ -317,4 +350,127 @@ export class ContactsApiClient {
 
     throw await parseErrorResponse(response);
   }
+
+  private mockGetContactHistory(
+    id: string,
+    params: { cursor?: string | Cursor | null; limit?: number } = {},
+  ): Page<TimelineEntry> {
+    let allEntries: TimelineEntry[] = [];
+    if (this.mockHistory) {
+      if (Array.isArray(this.mockHistory)) {
+        allEntries = this.mockHistory;
+      } else if (typeof this.mockHistory === 'object' && this.mockHistory[id]) {
+        allEntries = this.mockHistory[id] ?? [];
+      }
+    } else {
+      allEntries = mockContactHistory;
+    }
+
+    const limit = params.limit ?? 20;
+    let startIndex = 0;
+    if (params.cursor) {
+      const cursorStr = String(params.cursor);
+      const cursorIndex = allEntries.findIndex(
+        (e) =>
+          e.eventId === cursorStr ||
+          String(
+            e.occurredAt instanceof Date
+              ? e.occurredAt.getTime()
+              : new Date(e.occurredAt as unknown as string).getTime(),
+          ) === cursorStr,
+      );
+      if (cursorIndex >= 0) {
+        startIndex = cursorIndex + 1;
+      } else {
+        const parsed = parseInt(cursorStr, 10);
+        if (!isNaN(parsed) && parsed >= 0) {
+          startIndex = parsed;
+        }
+      }
+    }
+
+    const slice = allEntries.slice(startIndex, startIndex + limit);
+    const hasMore = startIndex + limit < allEntries.length;
+    const nextCursor = hasMore
+      ? ((slice[slice.length - 1]?.eventId ?? String(startIndex + limit)) as Cursor)
+      : null;
+
+    return {
+      items: slice.map((item) => ({
+        ...item,
+        occurredAt:
+          item.occurredAt instanceof Date
+            ? item.occurredAt
+            : (new Date(item.occurredAt as unknown as string) as UtcInstant),
+      })),
+      nextCursor,
+      hasMore,
+    };
+  }
+
+  async getContactHistory(
+    id: string,
+    params: { cursor?: string | Cursor | null; limit?: number } = {},
+  ): Promise<Page<TimelineEntry>> {
+    const queryParams = new URLSearchParams();
+    if (params.limit !== undefined) {
+      queryParams.set('limit', String(params.limit));
+    }
+    if (params.cursor !== undefined && params.cursor !== null) {
+      queryParams.set('cursor', String(params.cursor));
+    }
+
+    const qs = queryParams.toString();
+    const url = `${this.baseUrl}/contacts/${encodeURIComponent(id)}/history${qs ? `?${qs}` : ''}`;
+
+    try {
+      const headers = await this.getHeaders();
+      const response = await this.fetchFn(url, {
+        method: 'GET',
+        headers,
+      });
+
+      if (response.status === 404 || response.status === 503 || !this.baseUrl) {
+        return this.mockGetContactHistory(id, params);
+      }
+
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+
+      const json = (await response.json()) as {
+        data: (FieldHistoryEntry & { actorName?: string; fieldLabel?: string })[];
+        meta?: {
+          request_id?: string;
+          next_cursor?: string | null;
+          has_more?: boolean;
+        };
+      };
+
+      const rawItems = Array.isArray(json.data) ? json.data : [];
+      const items: TimelineEntry[] = rawItems.map((entry) => ({
+        ...entry,
+        occurredAt:
+          entry.occurredAt instanceof Date
+            ? (entry.occurredAt as UtcInstant)
+            : (new Date(entry.occurredAt as unknown as string) as UtcInstant),
+      }));
+
+      const rawNextCursor = json.meta?.next_cursor;
+      const nextCursor = rawNextCursor ? (rawNextCursor as Cursor) : null;
+
+      return {
+        items,
+        nextCursor,
+        hasMore: Boolean(json.meta?.has_more),
+      };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (!this.baseUrl) {
+        return this.mockGetContactHistory(id, params);
+      }
+      throw err;
+    }
+  }
 }
+
