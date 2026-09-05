@@ -405,11 +405,13 @@ assignments:
 
   - task: W-44
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-44-core-export
     claimed_at: 2026-09-05
-    pr: null
-    note: Выгрузка данных, обратная сторона импорта
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-44-core-export
+    note: >
+      Выгрузка CSV/TSV в @krona/core: поток по строкам, RFC 4180, защита от
+      формул через ведущий апостроф + stripExportSafetyPrefix для круга с W-40
 
   - task: W-45
     agent: antigravity-3
