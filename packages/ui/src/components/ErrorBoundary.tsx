@@ -49,8 +49,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           style={{
             padding: 'var(--krona-space-6, 24px)',
             borderRadius: 'var(--krona-radius-lg, 8px)',
-            border: '1px solid var(--krona-color-border-subtle)',
-            backgroundColor: 'var(--krona-color-bg-subtle)',
+            border: '1px solid var(--krona-border-subtle)',
+            backgroundColor: 'var(--krona-surface-muted)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -64,8 +64,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               width: '44px',
               height: '44px',
               borderRadius: '50%',
-              backgroundColor: 'var(--krona-color-danger-subtle)',
-              color: 'var(--krona-color-danger)',
+              backgroundColor: 'var(--krona-danger-soft)',
+              color: 'var(--krona-danger)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -92,7 +92,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               margin: 0,
               fontSize: 'var(--krona-font-size-lg, 18px)',
               fontWeight: 'var(--krona-font-weight-semibold, 600)',
-              color: 'var(--krona-color-text-primary)',
+              color: 'var(--krona-text-primary)',
             }}
           >
             {resolvedTitle}
@@ -103,7 +103,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               margin: 0,
               maxWidth: '480px',
               fontSize: 'var(--krona-font-size-sm, 14px)',
-              color: 'var(--krona-color-text-muted)',
+              color: 'var(--krona-text-muted)',
             }}
           >
             {resolvedDesc}

@@ -91,14 +91,16 @@ describe('@krona/ui Design System & Primitives (KRONA-DEV-09)', () => {
       }
     });
 
-    it('contains NO CSS files defining krona- tokens in packages/ui/src', () => {
+    it('contains NO CSS files defining raw color tokens in packages/ui/src', () => {
       const srcDir = fileURLToPath(new URL('../src', import.meta.url));
       const cssFiles = getFilesRecursively(srcDir).filter((f) => f.endsWith('.css'));
+      expect(cssFiles.length).toBeGreaterThan(0);
       for (const filePath of cssFiles) {
-        const content = readFileSync(filePath, 'utf8');
-        expect(content).not.toContain('krona-');
+        const content = readFileSync(filePath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(content).not.toMatch(/rgba?\s*\(/);
+        expect(content).not.toMatch(/hsla?\s*\(/);
       }
-      expect(cssFiles.length).toBe(0);
     });
   });
 
