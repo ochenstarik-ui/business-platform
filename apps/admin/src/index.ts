@@ -48,6 +48,7 @@ export type {
 } from './crm/contacts-api-client.js';
 
 export * from './auth/index.js';
+export * from './dashboard/index.js';
 export * from './settings/index.js';
 export * from './types/navigation.js';
 

@@ -296,7 +296,12 @@
       "category": "Category",
       "share": "Share",
       "amount": "Amount",
-      "total": "Total"
+      "total": "Total",
+      "kitchenStatusTitle": "Kitchen status",
+      "kitchenInProgress": "in progress",
+      "kitchenNew": "New",
+      "kitchenPreparing": "Preparing",
+      "kitchenReady": "Ready"
     },
     "recent": {
       "title": "Recent Activity",
@@ -324,6 +329,34 @@
       "increaseAria": "Increase of {{percent}} percent",
       "decreaseAria": "Decrease of {{percent}} percent",
       "neutralAria": "No change"
+    },
+    "greeting": {
+      "morning": "Good morning, {{name}}!",
+      "afternoon": "Good afternoon, {{name}}!",
+      "evening": "Good evening, {{name}}!",
+      "subtitle": "Here is what is happening in your business today, {{date}}"
+    },
+    "period": {
+      "today": "Today, {{date}}",
+      "week": "Week",
+      "month": "Month"
+    },
+    "branch": {
+      "all": "All locations",
+      "gorsky": "Gorsky 1/1",
+      "krasny": "Krasny Ave 186a"
+    },
+    "branches": {
+      "title": "Branch metrics",
+      "ordersCount": "{{count}} orders"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "viewAll": "All →",
+      "lowIngredients": "Low ingredients",
+      "needConfirmation": "Need confirmation",
+      "newReviews": "New reviews",
+      "plannedInventory": "Planned inventory"
     }
   }
 }
