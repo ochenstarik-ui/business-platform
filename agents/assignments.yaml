@@ -421,11 +421,14 @@ assignments:
 
   - task: W-46
     agent: antigravity-1
-    state: in_progress
+    state: in_review
     branch: antigravity/krona-dev-46-dashboard-screen
     claimed_at: 2026-09-05
-    pr: null
-    note: Главный экран по макету
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-46-dashboard-screen
+    note: >
+      Главный экран по макету с использованием канонических виджетов из @krona/ui:
+      RevenueOrdersChart, DonutChart, MetricTile, RecentActivityList, QuickActionsGrid.
+      Устранено дублирование SVG и ключей локалей; приветствие, фильтры, показатели точек и уведомления.
 
   - task: W-47
     agent: grok
