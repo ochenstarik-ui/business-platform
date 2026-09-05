@@ -1,0 +1,242 @@
+import { describe, it, expect } from 'vitest';
+import {
+  ValidationError,
+  generateUlid,
+  isOk,
+  isErr,
+  stringSchema,
+  intSchema,
+  enumSchema,
+  ulidSchema,
+  currencyCodeSchema,
+  moneyTransportSchema,
+  utcInstantSchema,
+  arraySchema,
+  objectSchema,
+  optionalSchema,
+  parseUnknown,
+  type ValidationIssue,
+} from '../src/index';
+
+function issuesOf(error: ValidationError): ValidationIssue[] {
+  const raw = error.details?.issues;
+  if (!Array.isArray(raw)) return [];
+  return raw as ValidationIssue[];
+}
+
+const lineItem = objectSchema({
+  sku: stringSchema({ minLength: 1, maxLength: 32 }),
+  qty: intSchema({ min: 1, max: 999 }),
+  price: moneyTransportSchema(),
+});
+
+const orderSchema = objectSchema({
+  id: ulidSchema(),
+  currency: currencyCodeSchema(),
+  status: enumSchema(['draft', 'open', 'closed'] as const),
+  note: optionalSchema(stringSchema({ maxLength: 100 })),
+  items: arraySchema(lineItem, { maxLength: 50 }),
+  createdAt: utcInstantSchema(),
+});
+
+describe('primitives', () => {
+  it('string length bounds', () => {
+    const s = stringSchema({ minLength: 2, maxLength: 4 });
+    expect(isOk(s.parse('ab'))).toBe(true);
+    const short = s.parse('a');
+    expect(isErr(short)).toBe(true);
+    if (!short.ok) expect(issuesOf(short.error)[0]?.reason).toBe('string_too_short');
+    const long = s.parse('abcde');
+    expect(isErr(long)).toBe(true);
+    if (!long.ok) expect(issuesOf(long.error)[0]?.reason).toBe('string_too_long');
+  });
+
+  it('int range rejects floats', () => {
+    const n = intSchema({ min: 0, max: 10 });
+    expect(isOk(n.parse(3))).toBe(true);
+    expect(isErr(n.parse(3.5))).toBe(true);
+    expect(isErr(n.parse(-1))).toBe(true);
+    expect(isErr(n.parse(11))).toBe(true);
+  });
+
+  it('enum, ulid, currency, utc instant', () => {
+    const e = enumSchema(['a', 'b'] as const);
+    expect(isOk(e.parse('a'))).toBe(true);
+    expect(isErr(e.parse('c'))).toBe(true);
+
+    const id = generateUlid();
+    expect(isOk(ulidSchema().parse(id))).toBe(true);
+    expect(isErr(ulidSchema().parse('not-a-ulid'))).toBe(true);
+
+    expect(isOk(currencyCodeSchema().parse('RUB'))).toBe(true);
+    expect(isErr(currencyCodeSchema().parse('rub'))).toBe(true);
+
+    expect(isOk(utcInstantSchema().parse('2026-09-05T12:00:00.000Z'))).toBe(true);
+    expect(isErr(utcInstantSchema().parse('not-a-date'))).toBe(true);
+  });
+
+  it('moneyTransport', () => {
+    const okMoney = moneyTransportSchema().parse({
+      amount_minor: '1500',
+      currency_code: 'RUB',
+    });
+    expect(isOk(okMoney)).toBe(true);
+    if (okMoney.ok) {
+      expect(okMoney.value.amountMinor).toBe(1500n);
+      expect(okMoney.value.currencyCode).toBe('RUB');
+    }
+    const bad = moneyTransportSchema().parse({
+      amount_minor: '1.5',
+      currency_code: 'RUB',
+    });
+    expect(isErr(bad)).toBe(true);
+  });
+});
+
+describe('object / array paths and error collection', () => {
+  it('nested path items[2].price and multiple issues at once', () => {
+    const id = generateUlid();
+    const raw = {
+      id,
+      currency: 'rub', // bad
+      status: 'nope', // bad
+      items: [
+        {
+          sku: 'A',
+          qty: 1,
+          price: { amount_minor: '100', currency_code: 'RUB' },
+        },
+        {
+          sku: 'B',
+          qty: 2,
+          price: { amount_minor: '200', currency_code: 'RUB' },
+        },
+        {
+          sku: 'C',
+          qty: 0, // bad
+          price: { amount_minor: 'x', currency_code: 'RUB' }, // bad
+        },
+      ],
+      createdAt: '2026-09-05T12:00:00.000Z',
+    };
+
+    const result = parseUnknown(orderSchema, raw);
+    expect(isErr(result)).toBe(true);
+    if (!result.ok) {
+      expect(result.error).toBeInstanceOf(ValidationError);
+      const paths = issuesOf(result.error).map((i) => i.path);
+      expect(paths).toContain('currency');
+      expect(paths).toContain('status');
+      expect(paths).toContain('items[2].qty');
+      expect(paths.some((p) => p.startsWith('items[2].price'))).toBe(true);
+      expect(issuesOf(result.error).length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('rejects unexpected fields', () => {
+    const schema = objectSchema({
+      name: stringSchema({ minLength: 1 }),
+    });
+    const result = schema.parse({ name: 'ok', typo: 1 });
+    expect(isErr(result)).toBe(true);
+    if (!result.ok) {
+      const iss = issuesOf(result.error);
+      expect(iss.some((i) => i.reason === 'unexpected_field' && i.path === 'typo')).toBe(
+        true,
+      );
+    }
+  });
+
+  it('optional fields may be omitted', () => {
+    const schema = objectSchema({
+      name: stringSchema({ minLength: 1 }),
+      note: optionalSchema(stringSchema({ maxLength: 10 })),
+    });
+    const a = schema.parse({ name: 'x' });
+    expect(isOk(a)).toBe(true);
+    if (a.ok) expect(a.value).toEqual({ name: 'x' });
+
+    const b = schema.parse({ name: 'x', note: 'hi' });
+    expect(isOk(b)).toBe(true);
+    if (b.ok) expect(b.value).toEqual({ name: 'x', note: 'hi' });
+  });
+
+  it('array size limit', () => {
+    const schema = arraySchema(intSchema({ min: 0 }), { maxLength: 2 });
+    expect(isOk(schema.parse([1, 2]))).toBe(true);
+    const tooBig = schema.parse([1, 2, 3]);
+    expect(isErr(tooBig)).toBe(true);
+    if (!tooBig.ok) {
+      expect(issuesOf(tooBig.error).some((i) => i.reason === 'array_too_long')).toBe(true);
+    }
+  });
+});
+
+describe('safety limits', () => {
+  it('rejects too-deep nesting', () => {
+    // Build nested arrays five levels deep: [[[[[0]]]]]
+    let schema = arraySchema(intSchema({ min: 0 }));
+    for (let i = 0; i < 4; i += 1) {
+      schema = arraySchema(schema);
+    }
+    let value: unknown = 0;
+    for (let i = 0; i < 5; i += 1) value = [value];
+
+    const limited = schema.parse(value, {
+      limits: { maxDepth: 3, maxNodes: 10_000 },
+    });
+    expect(isErr(limited)).toBe(true);
+    if (!limited.ok) {
+      expect(issuesOf(limited.error).some((i) => i.reason === 'too_deep')).toBe(true);
+    }
+  });
+
+  it('rejects __proto__ and constructor keys', () => {
+    const schema = objectSchema({
+      name: stringSchema({ minLength: 1 }),
+    });
+
+    const proto = JSON.parse('{"name":"x","__proto__":{"admin":true}}');
+    const r1 = schema.parse(proto);
+    expect(isErr(r1)).toBe(true);
+    if (!r1.ok) {
+      expect(
+        issuesOf(r1.error).some((i) => i.reason === 'forbidden_key' && i.path === '__proto__'),
+      ).toBe(true);
+    }
+
+    const ctor = { name: 'x', constructor: { name: 'Evil' } };
+    const r2 = schema.parse(ctor);
+    expect(isErr(r2)).toBe(true);
+    if (!r2.ok) {
+      expect(
+        issuesOf(r2.error).some(
+          (i) => i.reason === 'forbidden_key' && i.path === 'constructor',
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it('happy path order parses to typed shape', () => {
+    const id = generateUlid();
+    const result = orderSchema.parse({
+      id,
+      currency: 'RUB',
+      status: 'open',
+      items: [
+        {
+          sku: 'ROLL-1',
+          qty: 2,
+          price: { amount_minor: '49900', currency_code: 'RUB' },
+        },
+      ],
+      createdAt: '2026-09-05T06:00:00.000Z',
+    });
+    expect(isOk(result)).toBe(true);
+    if (result.ok) {
+      expect(result.value.id).toBe(id);
+      expect(result.value.items[0]?.price.amountMinor).toBe(49900n);
+      expect(result.value.createdAt.toISOString()).toBe('2026-09-05T06:00:00.000Z');
+    }
+  });
+});
