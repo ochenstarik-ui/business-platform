@@ -399,9 +399,9 @@ assignments:
 
   - task: W-43
     agent: antigravity-3
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-43-command-palette
     claimed_at: 2026-09-05
-    pr: null
-    note: Командная палитра и глобальный поиск
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-43-command-palette
+    note: Командная палитра и глобальный поиск. Неблокирующий поиск, debounce, защита от гонки запросов, WAI-ARIA, live-регион для диктора, возврат фокуса
 

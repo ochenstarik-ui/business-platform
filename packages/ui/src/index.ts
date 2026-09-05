@@ -177,25 +177,13 @@ export type {
 } from './value/types.js';
 
 // Notifications, Confirmations & Error Handling (KRONA-DEV-32)
-export {
-  NotificationProvider,
-  useNotifications,
-} from './feedback/NotificationContext.js';
-export {
-  NotificationQueue,
-  createNotificationQueue,
-} from './feedback/notificationQueue.js';
-export type {
-  NotificationQueueOptions,
-  QueueListener,
-} from './feedback/notificationQueue.js';
+export { NotificationProvider, useNotifications } from './feedback/NotificationContext.js';
+export { NotificationQueue, createNotificationQueue } from './feedback/notificationQueue.js';
+export type { NotificationQueueOptions, QueueListener } from './feedback/notificationQueue.js';
 export { ConfirmDialog } from './components/ConfirmDialog.js';
 export { ErrorBoundary } from './components/ErrorBoundary.js';
 export { ErrorFeedback } from './components/ErrorFeedback.js';
-export {
-  formatErrorMessage,
-  extractErrorCode,
-} from './feedback/formatError.js';
+export { formatErrorMessage, extractErrorCode } from './feedback/formatError.js';
 export type {
   NotificationSeverity,
   NotificationAction,
@@ -226,3 +214,20 @@ export type {
   BulkActionDef,
   BulkActionBarProps,
 } from './bulk/types.js';
+
+// Command Palette & Global Search (KRONA-DEV-43)
+export { CommandPalette } from './command/CommandPalette.js';
+export { useCommandPalette } from './command/useCommandPalette.js';
+export {
+  createStaticCommandSource,
+  createNavigationSource,
+  createRecentItemsSource,
+} from './command/sources.js';
+export type {
+  CommandItem,
+  CommandSource,
+  CommandPaletteProps,
+  UseCommandPaletteOptions,
+  UseCommandPaletteReturn,
+} from './command/types.js';
+export type { NavigationItemDef, RecentItemDef } from './command/sources.js';
