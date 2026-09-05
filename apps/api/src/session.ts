@@ -7,6 +7,9 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 
+import { assertUlid, permission } from '@krona/core';
+
+import { AuthorizedActionExecutor } from './audit.js';
 import { runWithRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
@@ -15,13 +18,7 @@ const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
-export type SessionSubject = Readonly<{
-  tenantId: string;
-  userId: string;
-  roles: readonly string[];
-  permissions: readonly string[];
-  locale: string;
-}>;
+export type SessionSubject = Readonly<Omit<RequestContext, 'requestId'>>;
 
 export type SessionTokens = Readonly<{
   accessToken: string;
@@ -41,6 +38,7 @@ type SessionRow = Readonly<{
   user_id: string;
   roles: string[];
   permissions: string[];
+  denied_permissions: string[];
   locale: string;
   expires_at: Date;
   revoked_at: Date | null;
@@ -118,6 +116,7 @@ function isRefreshHandle(value: unknown): value is RefreshHandle {
 export class SessionService {
   private readonly secret: Buffer;
   private readonly refreshEncryptionKey: Buffer;
+  private readonly authorizedActions: AuthorizedActionExecutor;
 
   public constructor(
     private readonly transaction: ApplicationTransaction,
@@ -128,6 +127,7 @@ export class SessionService {
     if (this.secret.byteLength < 32)
       throw new Error('SESSION_SIGNING_SECRET must be at least 32 bytes');
     this.refreshEncryptionKey = createHash('sha256').update(this.secret).digest();
+    this.authorizedActions = new AuthorizedActionExecutor(transaction);
   }
 
   public async issue(subject: SessionSubject, requestId: string): Promise<SessionTokens> {
@@ -142,8 +142,9 @@ export class SessionService {
       this.transaction.execute(async (client) => {
         await client.query(
           `INSERT INTO sessions
-             (id, tenant_id, user_id, refresh_token_hash, roles, permissions, locale, expires_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+             (id, tenant_id, user_id, refresh_token_hash, roles, permissions,
+              denied_permissions, locale, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [
             sessionId,
             subject.tenantId,
@@ -151,6 +152,7 @@ export class SessionService {
             hashRefreshToken(refreshToken),
             subject.roles,
             subject.permissions,
+            subject.deniedPermissions ?? [],
             subject.locale,
             refreshExpiresAt,
           ],
@@ -163,7 +165,13 @@ export class SessionService {
   public async authenticate(accessToken: string, requestId: string): Promise<AuthenticatedSession> {
     const claims = this.verifyAccessToken(accessToken);
     const provisional = this.contextFor(
-      { tenantId: claims.tid, userId: claims.sub, roles: [], permissions: [], locale: 'en-US' },
+      {
+        tenantId: assertUlid(claims.tid),
+        userId: assertUlid(claims.sub),
+        roles: [],
+        permissions: [],
+        locale: 'en-US',
+      },
       requestId,
     );
     const row = await runWithRequestContext(provisional, () =>
@@ -174,10 +182,11 @@ export class SessionService {
       sessionId: row.id,
       context: this.contextFor(
         {
-          tenantId: row.tenant_id,
-          userId: row.user_id,
+          tenantId: assertUlid(row.tenant_id),
+          userId: assertUlid(row.user_id),
           roles: row.roles,
-          permissions: row.permissions,
+          permissions: row.permissions.map(permission),
+          deniedPermissions: row.denied_permissions.map(permission),
           locale: row.locale,
         },
         requestId,
@@ -188,7 +197,13 @@ export class SessionService {
   public async refresh(refreshToken: string, requestId: string): Promise<SessionTokens> {
     const handle = this.parseRefreshToken(refreshToken);
     const provisional = this.contextFor(
-      { tenantId: handle.tid, userId: handle.uid, roles: [], permissions: [], locale: 'en-US' },
+      {
+        tenantId: assertUlid(handle.tid),
+        userId: assertUlid(handle.uid),
+        roles: [],
+        permissions: [],
+        locale: 'en-US',
+      },
       requestId,
     );
     return runWithRequestContext(provisional, () =>
@@ -197,10 +212,11 @@ export class SessionService {
         if (session === undefined) throw new Error('Refresh token is invalid or expired');
         const now = this.now();
         const subject: SessionSubject = {
-          tenantId: session.tenant_id,
-          userId: session.user_id,
+          tenantId: assertUlid(session.tenant_id),
+          userId: assertUlid(session.user_id),
           roles: session.roles,
-          permissions: session.permissions,
+          permissions: session.permissions.map(permission),
+          deniedPermissions: session.denied_permissions.map(permission),
           locale: session.locale,
         };
         const rotated = this.createRefreshToken(session.id, subject);
@@ -218,11 +234,19 @@ export class SessionService {
 
   public async revoke(authenticated: AuthenticatedSession): Promise<void> {
     await runWithRequestContext(authenticated.context, () =>
-      this.transaction.execute(async (client) => {
-        await client.query('UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP WHERE id = $1', [
-          authenticated.sessionId,
-        ]);
-      }),
+      this.authorizedActions.execute(
+        permission('session:revoke'),
+        {
+          action: 'session.revoked',
+          targetType: 'session',
+          targetId: assertUlid(authenticated.sessionId),
+        },
+        async (client) => {
+          await client.query('UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP WHERE id = $1', [
+            authenticated.sessionId,
+          ]);
+        },
+      ),
     );
   }
 
@@ -299,7 +323,7 @@ export class SessionService {
     userId: string,
   ): Promise<SessionRow | undefined> {
     const result = (await client.query(
-      `SELECT id, tenant_id, user_id, roles, permissions, locale, expires_at, revoked_at
+      `SELECT id, tenant_id, user_id, roles, permissions, denied_permissions, locale, expires_at, revoked_at
        FROM sessions
        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
       [sessionId, userId],
@@ -313,7 +337,7 @@ export class SessionService {
     refreshToken: string,
   ): Promise<SessionRow | undefined> {
     const result = (await client.query(
-      `SELECT id, tenant_id, user_id, roles, permissions, locale, expires_at, revoked_at
+      `SELECT id, tenant_id, user_id, roles, permissions, denied_permissions, locale, expires_at, revoked_at
        FROM sessions
        WHERE id = $1 AND user_id = $2 AND refresh_token_hash = $3
          AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP
@@ -349,10 +373,13 @@ export class SessionService {
 
   private contextFor(subject: SessionSubject, requestId: string): RequestContext {
     return {
-      tenantId: subject.tenantId,
-      userId: subject.userId,
+      tenantId: assertUlid(subject.tenantId),
+      userId: assertUlid(subject.userId),
       roles: subject.roles,
       permissions: subject.permissions,
+      ...(subject.deniedPermissions === undefined
+        ? {}
+        : { deniedPermissions: subject.deniedPermissions }),
       locale: subject.locale,
       requestId,
     };

@@ -1,4 +1,6 @@
 export { createApiServer, startApi } from './server.js';
+export { requirePermission } from './authorization.js';
+export { AuthorizedActionExecutor, type AuditTarget } from './audit.js';
 export {
   getRequestContext,
   runWithRequestContext,

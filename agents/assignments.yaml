@@ -154,11 +154,11 @@ assignments:
 
   - task: W-17
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-17-rbac-audit
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; права и журнал действий
+    note: Права на входе запроса и tenant-scoped append-only журнал готовы к ревью
 
   - task: W-18
     agent: grok
@@ -209,4 +209,3 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Округление и распределение денег
-
