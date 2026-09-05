@@ -48,7 +48,8 @@ tenant filters, checks that a tenant cannot see another tenant's rows, fails
 closed without context, and verifies both `FORCE ROW LEVEL SECURITY` and
 `NOBYPASSRLS` metadata. It also proves that a rolled-back audit append disappears
 and that `krona_app` has `INSERT` but no `UPDATE` or `DELETE` privilege on the
-audit log.
+audit log. Dashboard verification seeds orders for two tenants and proves that
+the aggregate and recent-order page expose only the current tenant.
 
 ## Sessions
 
@@ -118,6 +119,23 @@ This avoids silently changing contact ownership or deleting contact records. The
 composite `(tenant_id, company_id)` foreign key prevents a contact from being
 linked to a company in another tenant, and company-scoped contact lists use the
 same cursor pagination as the main contact list.
+
+## Dashboard
+
+`GET /dashboard` requires both `orders:read` and `contacts:read`. The client must
+send `period=today|week|month`; it cannot send a clock or timezone. The server
+reads the tenant IANA timezone, gets the current instant from its own clock, and
+returns half-open UTC ranges for the selected and previous equally elapsed
+periods. Revenue and average order values use `@krona/core` money transport, so
+minor units always cross JSON as strings.
+
+Chart buckets are derived from elapsed period length. The first safe step among
+one hour, six hours, one day, and seven days that stays within
+`DASHBOARD_MAX_CHART_POINTS` is selected; longer configured periods use an
+hour-rounded step. `DASHBOARD_MAX_PERIOD_DAYS` rejects an oversized calendar
+selection with `VALIDATION_ERROR` and `reason=period_too_long` before aggregate
+queries run. Branch and recent-order collections have independent sealed cursors
+and limits capped by `DASHBOARD_MAX_PAGE_SIZE`.
 
 The container build compiles `@krona/core` directly from the workspace source and
 ships that compiled package beside the API. Its small runtime lock remains limited
