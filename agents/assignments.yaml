@@ -190,14 +190,13 @@ assignments:
 
   - task: W-20
     agent: antigravity-2
-    state: blocked
+    state: in_progress
     branch: antigravity/krona-dev-20-contracts-conformance
     claimed_at: 2026-09-05
     pr: null
     note: >
-      Не принято повторно: проверка запускается, но ничего не проверяет —
-      $ref не разрешается, три сервиса обёрнуты в it.fails. Отрицательный
-      тест ревьюера прошёл со сломанным ULID.
+      Разрешение $ref починено и проверено поломкой. Осталось: убрать it.fails
+      на Deal, снять комментарий-размышление из CRMService, почистить отчёт
 
   - task: W-21
     agent: antigravity-3
