@@ -18,7 +18,7 @@ import {
   type Ulid,
 } from '@krona/core';
 
-import { AuthorizedActionExecutor } from './audit.js';
+import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { getRequestContext } from './request-context.js';
@@ -28,6 +28,14 @@ const READ_CONTACTS = permission('contacts:read');
 const WRITE_CONTACTS = permission('contacts:write');
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+const CONTACT_HISTORY_FIELDS = [
+  'company_id',
+  'first_name',
+  'last_name',
+  'email',
+  'phone',
+  'custom_fields',
+] as const;
 
 export const CONTACT_FIELDS = [
   'id',
@@ -194,6 +202,17 @@ function contactFromRow(row: ContactRow): Contact {
   };
 }
 
+function contactAuditRecord(contact: Contact): Readonly<Record<string, unknown>> {
+  return {
+    company_id: contact.company_id,
+    first_name: contact.first_name,
+    last_name: contact.last_name,
+    email: contact.email,
+    phone: contact.phone,
+    custom_fields: contact.custom_fields,
+  };
+}
+
 function positiveLimit(raw: string | null): number {
   if (raw === null || raw === '') return DEFAULT_LIMIT;
   const parsed = Number(raw);
@@ -309,25 +328,24 @@ export class ContactsService {
     return this.listScoped(options);
   }
 
-  public async listForCompany(companyId: string, options: ContactListOptions): Promise<Page<Contact>> {
+  public async listForCompany(
+    companyId: string,
+    options: ContactListOptions,
+  ): Promise<Page<Contact>> {
     requirePermission(getRequestContext(), READ_CONTACTS);
     return this.listScoped(options, assertUlid(companyId));
   }
 
-  private async listScoped(
-    options: ContactListOptions,
-    companyId?: Ulid,
-  ): Promise<Page<Contact>> {
+  private async listScoped(options: ContactListOptions, companyId?: Ulid): Promise<Page<Contact>> {
     const cursorId = this.decodeCursor(options.cursor);
     return this.transaction.execute(async (client) => {
       const clauses = ['deleted_at IS NULL'];
       const parameters: unknown[] = [];
       if (companyId !== undefined) {
         const company = rowsFrom<{ id: string }>(
-          await client.query(
-            'SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL',
-            [companyId],
-          ),
+          await client.query('SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL', [
+            companyId,
+          ]),
         )[0];
         if (company === undefined) throw new NotFoundError();
         parameters.push(companyId);
@@ -344,9 +362,7 @@ export class ContactsService {
       if (cursorId !== undefined) {
         const anchorParameters: unknown[] = [cursorId];
         const companyClause =
-          companyId === undefined
-            ? ''
-            : ` AND company_id = $${anchorParameters.push(companyId)}`;
+          companyId === undefined ? '' : ` AND company_id = $${anchorParameters.push(companyId)}`;
         const anchorRows = rowsFrom<ContactRow>(
           await client.query(
             `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
@@ -402,7 +418,18 @@ export class ContactsService {
     try {
       return await this.audited.execute(
         WRITE_CONTACTS,
-        { action: 'contact.created', targetType: 'contact', targetId: contactId },
+        {
+          action: 'contact.created',
+          targetType: 'contact',
+          targetId: contactId,
+          payload: (contact: Contact) => ({
+            changes: auditFieldChanges(
+              undefined,
+              contactAuditRecord(contact),
+              CONTACT_HISTORY_FIELDS,
+            ),
+          }),
+        },
         async (client) => {
           const context = getRequestContext();
           if (input.company_id !== undefined && input.company_id !== null) {
@@ -442,13 +469,36 @@ export class ContactsService {
     const contactId = assertUlid(id);
     const input = contactWriteFrom(value);
     try {
-      return await this.audited.execute(
+      const result = await this.audited.execute(
         WRITE_CONTACTS,
-        { action: 'contact.updated', targetType: 'contact', targetId: contactId },
+        {
+          action: 'contact.updated',
+          targetType: 'contact',
+          targetId: contactId,
+          payload: (change: Readonly<{ before: Contact; after: Contact }>) => ({
+            changes: auditFieldChanges(
+              contactAuditRecord(change.before),
+              contactAuditRecord(change.after),
+              CONTACT_HISTORY_FIELDS,
+            ),
+          }),
+        },
         async (client) => {
           if (input.company_id !== undefined && input.company_id !== null) {
             await this.requireActiveCompany(client, input.company_id);
           }
+          const beforeRows = rowsFrom<ContactRow>(
+            await client.query(
+              `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
+                      created_at, updated_at
+               FROM contacts
+               WHERE id = $1 AND deleted_at IS NULL
+               FOR UPDATE`,
+              [contactId],
+            ),
+          );
+          const beforeRow = beforeRows[0];
+          if (beforeRow === undefined) throw new NotFoundError();
           const rows = rowsFrom<ContactRow>(
             await client.query(
               `UPDATE contacts
@@ -479,9 +529,10 @@ export class ContactsService {
           );
           const row = rows[0];
           if (row === undefined) throw new NotFoundError();
-          return contactFromRow(row);
+          return { before: contactFromRow(beforeRow), after: contactFromRow(row) };
         },
       );
+      return result.after;
     } catch (error: unknown) {
       if (isUniqueViolation(error)) throw new ConflictError({ entity: 'contact' });
       if (isForeignKeyViolation(error)) throw validation('company_id', 'not_found');
@@ -494,8 +545,27 @@ export class ContactsService {
     const contactId = assertUlid(id);
     await this.audited.execute(
       WRITE_CONTACTS,
-      { action: 'contact.deleted', targetType: 'contact', targetId: contactId },
+      {
+        action: 'contact.deleted',
+        targetType: 'contact',
+        targetId: contactId,
+        payload: (before: Contact) => ({
+          changes: auditFieldChanges(contactAuditRecord(before), undefined, CONTACT_HISTORY_FIELDS),
+        }),
+      },
       async (client) => {
+        const beforeRows = rowsFrom<ContactRow>(
+          await client.query(
+            `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
+                    created_at, updated_at
+             FROM contacts
+             WHERE id = $1 AND deleted_at IS NULL
+             FOR UPDATE`,
+            [contactId],
+          ),
+        );
+        const beforeRow = beforeRows[0];
+        if (beforeRow === undefined) throw new NotFoundError();
         const result = (await client.query(
           `UPDATE contacts
            SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -503,6 +573,7 @@ export class ContactsService {
           [contactId],
         )) as QueryResult;
         if (result.rowCount !== 1) throw new NotFoundError();
+        return contactFromRow(beforeRow);
       },
     );
   }

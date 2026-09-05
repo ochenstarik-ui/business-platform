@@ -139,8 +139,8 @@ describe('CompaniesService', () => {
 
   it('rejects deletion while an active contact is linked and rolls back without auditing', async () => {
     const query = vi.fn(async (sql: string) => {
-      if (sql.includes('SELECT id FROM companies')) {
-        return { rows: [{ id: firstId }], rowCount: 1 };
+      if (sql.includes('FROM companies') && sql.includes('FOR UPDATE')) {
+        return { rows: [row(firstId, 'Krona')], rowCount: 1 };
       }
       if (sql.includes('SELECT id FROM contacts')) {
         return { rows: [{ id: secondId }], rowCount: 1 };
@@ -150,14 +150,12 @@ describe('CompaniesService', () => {
     const { service } = harness(query);
 
     await expect(
-      runWithRequestContext(context([permission('contacts:write')]), () =>
-        service.delete(firstId),
-      ),
+      runWithRequestContext(context([permission('contacts:write')]), () => service.delete(firstId)),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
       'BEGIN',
       expect.stringContaining("set_config('app.tenant_id', $1, true)"),
-      expect.stringContaining('SELECT id FROM companies'),
+      expect.stringContaining('FROM companies'),
       expect.stringContaining('SELECT id FROM contacts'),
       'ROLLBACK',
     ]);

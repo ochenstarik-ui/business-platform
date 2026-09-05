@@ -12,6 +12,7 @@ import {
   parseDashboardQuery,
 } from './dashboard.js';
 import { createDatabasePool } from './database-pool.js';
+import { HistoryService, parseHistoryListOptions, type HistoryEntityType } from './history.js';
 import {
   InvalidCredentialsError,
   PasswordAuthenticationService,
@@ -41,6 +42,7 @@ export type ApiServerOptions = Readonly<{
   companiesService?: Pick<CompaniesService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
+  historyService?: Pick<HistoryService, 'list'>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -138,6 +140,17 @@ function companyContactsIdFromPath(pathname: string): string | undefined {
 
 function orderIdFromPath(pathname: string): string | undefined {
   return /^\/orders\/([^/]+)$/.exec(pathname)?.[1];
+}
+
+function historyTargetFromPath(
+  pathname: string,
+): Readonly<{ entityType: HistoryEntityType; entityId: string }> | undefined {
+  const match = /^\/(contacts|companies)\/([^/]+)\/history$/.exec(pathname);
+  if (match === null) return undefined;
+  return {
+    entityType: match[1] === 'contacts' ? 'contact' : 'company',
+    entityId: match[2]!,
+  };
 }
 
 function orderCommandFromPath(
@@ -333,6 +346,28 @@ export function createApiServer(options: ApiServerOptions): Server {
               sendJson(response, 200, { data: order, meta: { request_id: requestId } });
               return;
             }
+            const historyTarget = historyTargetFromPath(url.pathname);
+            if (historyTarget !== undefined && request.method === 'GET') {
+              const history = options.historyService;
+              if (history === undefined) {
+                sendJson(response, 503, { status: 'history_unavailable' });
+                return;
+              }
+              const page = await history.list(
+                historyTarget.entityType,
+                historyTarget.entityId,
+                parseHistoryListOptions(url.searchParams),
+              );
+              sendJson(response, 200, {
+                data: page.items,
+                meta: {
+                  request_id: requestId,
+                  next_cursor: page.nextCursor,
+                  has_more: page.hasMore,
+                },
+              });
+              return;
+            }
             const contacts = options.contactsService;
             if (url.pathname === '/contacts') {
               if (contacts === undefined) {
@@ -464,6 +499,7 @@ export async function startApi(): Promise<void> {
   const companyCursorSecret = process.env.COMPANY_CURSOR_SECRET;
   const dashboardCursorSecret = process.env.DASHBOARD_CURSOR_SECRET;
   const orderCursorSecret = process.env.ORDER_CURSOR_SECRET;
+  const historyCursorSecret = process.env.HISTORY_CURSOR_SECRET;
   if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
   if (signingSecret === undefined || signingSecret === '') {
     throw new Error('SESSION_SIGNING_SECRET is required');
@@ -479,6 +515,9 @@ export async function startApi(): Promise<void> {
   }
   if (orderCursorSecret === undefined || orderCursorSecret === '') {
     throw new Error('ORDER_CURSOR_SECRET is required');
+  }
+  if (historyCursorSecret === undefined || historyCursorSecret === '') {
+    throw new Error('HISTORY_CURSOR_SECRET is required');
   }
 
   const pool = createDatabasePool(databaseUrl);
@@ -507,6 +546,7 @@ export async function startApi(): Promise<void> {
     dashboardOptionsFromEnvironment(),
   );
   const ordersService = new OrdersService(new ApplicationTransaction(pool), orderCursorSecret);
+  const historyService = new HistoryService(new ApplicationTransaction(pool), historyCursorSecret);
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -515,6 +555,7 @@ export async function startApi(): Promise<void> {
     companiesService,
     dashboardService,
     ordersService,
+    historyService,
   });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';

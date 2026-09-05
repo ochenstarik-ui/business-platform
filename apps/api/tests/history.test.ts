@@ -1,0 +1,174 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { assertUlid, encodeCursor, permission, ValidationError } from '@krona/core';
+
+import { HistoryService, parseHistoryListOptions, type HistoryEntityType } from '../src/history.js';
+import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
+import { ApplicationTransaction, type TransactionClient } from '../src/transaction.js';
+
+const cursorSecret = 'history-test-cursor-secret-at-least-32-bytes';
+const tenantId = assertUlid('01J00000000000000000000000');
+const userId = assertUlid('01J00000000000000000000001');
+const entityId = assertUlid('01J00000000000000000000002');
+const firstEventId = assertUlid('01J00000000000000000000010');
+const secondEventId = assertUlid('01J00000000000000000000011');
+
+const context: RequestContext = {
+  tenantId,
+  userId,
+  roles: [],
+  permissions: [permission('contacts:read')],
+  locale: 'en-US',
+  requestId: '01J00000000000000000000003',
+};
+
+function row(
+  id: string,
+  action: string,
+  at: string,
+  payload: Readonly<Record<string, unknown>>,
+  targetType: HistoryEntityType = 'contact',
+) {
+  return {
+    id,
+    tenant_id: tenantId,
+    actor_user_id: userId,
+    action,
+    target_type: targetType,
+    target_id: entityId,
+    request_id: context.requestId,
+    occurred_at: new Date(at),
+    payload,
+  };
+}
+
+function harness(query: TransactionClient['query']) {
+  const client: TransactionClient = { query, release: vi.fn() };
+  const connect = vi.fn(async () => client);
+  return {
+    connect,
+    query,
+    service: new HistoryService(new ApplicationTransaction({ connect }), cursorSecret),
+  };
+}
+
+describe('history list query parsing', () => {
+  it('accepts cursor pagination and rejects offsets or unsafe limits', () => {
+    expect(parseHistoryListOptions(new URLSearchParams('per_page=25'))).toEqual({ limit: 25 });
+    expect(() => parseHistoryListOptions(new URLSearchParams('page=2'))).toThrowError(
+      ValidationError,
+    );
+    expect(() => parseHistoryListOptions(new URLSearchParams('limit=201'))).toThrowError(
+      ValidationError,
+    );
+  });
+});
+
+describe('HistoryService', () => {
+  it('folds audit payloads through core and preserves absent versus redacted values', async () => {
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        expect(sql).toContain('tenant_id = $1');
+        expect(parameters?.slice(0, 3)).toEqual([tenantId, 'contact', entityId]);
+        return {
+          rows: [
+            row(secondEventId, 'contact.updated', '2026-09-06T11:00:00.000Z', {
+              changes: [
+                {
+                  field: 'first_name',
+                  from: { kind: 'value', value: 'Ada' },
+                  to: { kind: 'value', value: 'Augusta' },
+                },
+              ],
+            }),
+            row(firstEventId, 'contact.created', '2026-09-06T10:00:00.000Z', {
+              changes: [
+                {
+                  field: 'first_name',
+                  from: { kind: 'absent' },
+                  to: { kind: 'value', value: 'Ada' },
+                },
+                {
+                  field: 'email',
+                  from: { kind: 'absent' },
+                  to: { kind: 'value', value: 'ada@example.test' },
+                },
+              ],
+            }),
+          ],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context, () =>
+      service.list('contact', entityId, { limit: 10 }),
+    );
+
+    expect(page).toMatchObject({ hasMore: false, nextCursor: null });
+    expect(page.items.map((item) => [item.field, item.eventId])).toEqual([
+      ['first_name', secondEventId],
+      ['email', firstEventId],
+      ['first_name', firstEventId],
+    ]);
+    expect(page.items[2]).toMatchObject({
+      from: { kind: 'absent' },
+      to: { kind: 'value', value: 'Ada' },
+    });
+    expect(page.items[1]).toMatchObject({
+      from: { kind: 'redacted' },
+      to: { kind: 'redacted' },
+    });
+    expect(JSON.stringify(page.items)).not.toContain('ada@example.test');
+  });
+
+  it('uses the company target on the same query path and seals the last raw event', async () => {
+    const overflow = row(
+      firstEventId,
+      'company.created',
+      '2026-09-06T10:00:00.000Z',
+      {
+        changes: [
+          {
+            field: 'name',
+            from: { kind: 'absent' },
+            to: { kind: 'value', value: 'Krona' },
+          },
+        ],
+      },
+      'company',
+    );
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        expect(parameters?.slice(0, 3)).toEqual([tenantId, 'company', entityId]);
+        return { rows: [overflow, { ...overflow, id: secondEventId }], rowCount: 2 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context, () =>
+      service.list('company', entityId, { limit: 1 }),
+    );
+    expect(page.hasMore).toBe(true);
+    expect(page.nextCursor).toBe(encodeCursor(firstEventId, cursorSecret));
+  });
+
+  it('rejects a forged cursor and missing request context before opening the database', async () => {
+    const { service, connect } = harness(vi.fn());
+    const cursor = encodeCursor(firstEventId, cursorSecret);
+    const forged = `${cursor.slice(0, -1)}${cursor.endsWith('A') ? 'B' : 'A'}`;
+
+    await expect(
+      runWithRequestContext(context, () =>
+        service.list('contact', entityId, { limit: 10, cursor: forged as typeof cursor }),
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(service.list('contact', entityId, { limit: 10 })).rejects.toThrow(
+      'Request context is not available',
+    );
+    expect(connect).not.toHaveBeenCalled();
+  });
+});

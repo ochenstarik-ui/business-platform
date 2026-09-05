@@ -18,7 +18,7 @@ import {
   type Ulid,
 } from '@krona/core';
 
-import { AuthorizedActionExecutor } from './audit.js';
+import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { getRequestContext } from './request-context.js';
@@ -28,6 +28,7 @@ const READ_COMPANIES = permission('contacts:read');
 const WRITE_COMPANIES = permission('contacts:write');
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+const COMPANY_HISTORY_FIELDS = ['name', 'tax_number', 'custom_fields'] as const;
 
 export const COMPANY_FIELDS = ['id', 'name', 'tax_number', 'created_at', 'updated_at'] as const;
 
@@ -151,6 +152,14 @@ function companyFromRow(row: CompanyRow): Company {
     custom_fields: row.custom_fields,
     created_at: timestamp(row.created_at),
     updated_at: timestamp(row.updated_at),
+  };
+}
+
+function companyAuditRecord(company: Company): Readonly<Record<string, unknown>> {
+  return {
+    name: company.name,
+    tax_number: company.tax_number,
+    custom_fields: company.custom_fields,
   };
 }
 
@@ -326,7 +335,18 @@ export class CompaniesService {
     try {
       return await this.audited.execute(
         WRITE_COMPANIES,
-        { action: 'company.created', targetType: 'company', targetId: companyId },
+        {
+          action: 'company.created',
+          targetType: 'company',
+          targetId: companyId,
+          payload: (company: Company) => ({
+            changes: auditFieldChanges(
+              undefined,
+              companyAuditRecord(company),
+              COMPANY_HISTORY_FIELDS,
+            ),
+          }),
+        },
         async (client) => {
           const context = getRequestContext();
           const rows = rowsFrom<CompanyRow>(
@@ -356,10 +376,32 @@ export class CompaniesService {
     requirePermission(getRequestContext(), WRITE_COMPANIES);
     const companyId = assertUlid(id);
     const input = companyWriteFrom(value);
-    return this.audited.execute(
+    const result = await this.audited.execute(
       WRITE_COMPANIES,
-      { action: 'company.updated', targetType: 'company', targetId: companyId },
+      {
+        action: 'company.updated',
+        targetType: 'company',
+        targetId: companyId,
+        payload: (change: Readonly<{ before: Company; after: Company }>) => ({
+          changes: auditFieldChanges(
+            companyAuditRecord(change.before),
+            companyAuditRecord(change.after),
+            COMPANY_HISTORY_FIELDS,
+          ),
+        }),
+      },
       async (client) => {
+        const beforeRows = rowsFrom<CompanyRow>(
+          await client.query(
+            `SELECT id, name, tax_number, custom_fields, created_at, updated_at
+             FROM companies
+             WHERE id = $1 AND deleted_at IS NULL
+             FOR UPDATE`,
+            [companyId],
+          ),
+        );
+        const beforeRow = beforeRows[0];
+        if (beforeRow === undefined) throw new NotFoundError();
         const rows = rowsFrom<CompanyRow>(
           await client.query(
             `UPDATE companies
@@ -381,9 +423,10 @@ export class CompaniesService {
         );
         const row = rows[0];
         if (row === undefined) throw new NotFoundError();
-        return companyFromRow(row);
+        return { before: companyFromRow(beforeRow), after: companyFromRow(row) };
       },
     );
+    return result.after;
   }
 
   public async delete(id: string): Promise<void> {
@@ -391,11 +434,19 @@ export class CompaniesService {
     const companyId = assertUlid(id);
     await this.audited.execute(
       WRITE_COMPANIES,
-      { action: 'company.deleted', targetType: 'company', targetId: companyId },
+      {
+        action: 'company.deleted',
+        targetType: 'company',
+        targetId: companyId,
+        payload: (before: Company) => ({
+          changes: auditFieldChanges(companyAuditRecord(before), undefined, COMPANY_HISTORY_FIELDS),
+        }),
+      },
       async (client) => {
-        const company = rowsFrom<{ id: string }>(
+        const company = rowsFrom<CompanyRow>(
           await client.query(
-            `SELECT id FROM companies
+            `SELECT id, name, tax_number, custom_fields, created_at, updated_at
+             FROM companies
              WHERE id = $1 AND deleted_at IS NULL
              FOR UPDATE`,
             [companyId],
@@ -421,6 +472,7 @@ export class CompaniesService {
            WHERE id = $1`,
           [companyId],
         );
+        return companyFromRow(company);
       },
     );
   }

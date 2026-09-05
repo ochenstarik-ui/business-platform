@@ -27,6 +27,7 @@ async function request(
   companiesService?: Parameters<typeof createApiServer>[0]['companiesService'],
   dashboardService?: Parameters<typeof createApiServer>[0]['dashboardService'],
   ordersService?: Parameters<typeof createApiServer>[0]['ordersService'],
+  historyService?: Parameters<typeof createApiServer>[0]['historyService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
@@ -36,6 +37,7 @@ async function request(
     ...(companiesService === undefined ? {} : { companiesService }),
     ...(dashboardService === undefined ? {} : { dashboardService }),
     ...(ordersService === undefined ? {} : { ordersService }),
+    ...(historyService === undefined ? {} : { historyService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -425,5 +427,71 @@ describe('health endpoints', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ data: confirmed });
     expect(transition).toHaveBeenCalledWith(orderId, { event: 'confirm' });
+  });
+
+  it('serves contact and company history through the same cursor-paged service', async () => {
+    const context = {
+      tenantId: assertUlid('01J00000000000000000000000'),
+      userId: assertUlid('01J00000000000000000000001'),
+      roles: [],
+      permissions: [permission('contacts:read')],
+      locale: 'en-US',
+      requestId: '01J00000000000000000000003',
+    };
+    const sessions = {
+      authenticate: vi.fn(async () => ({
+        sessionId: '01J00000000000000000000002',
+        context,
+      })),
+      refresh: vi.fn(),
+      revoke: vi.fn(),
+    };
+    const entityId = assertUlid('01J00000000000000000000004');
+    const entry = {
+      field: 'name',
+      actorId: context.userId,
+      occurredAt: new Date('2026-09-06T10:00:00.000Z'),
+      eventId: assertUlid('01J00000000000000000000005'),
+      from: { kind: 'absent' as const },
+      to: { kind: 'value' as const, value: 'Krona' },
+      collapsedCount: 1,
+    };
+    const list = vi.fn(async () => ({ items: [entry], nextCursor: null, hasMore: false }));
+    const history = { list };
+    const init = { headers: { authorization: 'Bearer valid-for-test' } };
+
+    const contactResponse = await request(
+      `/contacts/${entityId}/history?per_page=25`,
+      true,
+      init,
+      sessions,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      history,
+    );
+    expect(contactResponse.status).toBe(200);
+    await expect(contactResponse.json()).resolves.toMatchObject({
+      data: [{ field: 'name', occurredAt: '2026-09-06T10:00:00.000Z' }],
+      meta: { next_cursor: null, has_more: false },
+    });
+    expect(list).toHaveBeenNthCalledWith(1, 'contact', entityId, { limit: 25 });
+
+    const companyResponse = await request(
+      `/companies/${entityId}/history?limit=10`,
+      true,
+      init,
+      sessions,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      history,
+    );
+    expect(companyResponse.status).toBe(200);
+    expect(list).toHaveBeenNthCalledWith(2, 'company', entityId, { limit: 10 });
   });
 });
