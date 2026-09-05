@@ -118,108 +118,185 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
   });
 
   // =========================================================================
-  // 1. AuthClient: Successful login with valid credentials
+  // 1. AuthClient: Login with valid credentials
   // =========================================================================
   describe('AuthClient: Login with valid credentials', () => {
-    it('authenticates admin with valid credentials and issues tokens', async () => {
-      const client = new AuthClient();
-      const result = await client.login('admin@krona.local', 'admin123');
-
-      expect(result.user).toEqual({
+    it('authenticates user via HTTP POST and parses tokens', async () => {
+      const mockUser: SessionUser = {
         id: '01J00000000000000000000001',
         email: 'admin@krona.local',
         name: 'Alexander Smirnov',
         role: 'admin',
         tenantId: '01J00000000000000000000000',
         permissions: ['*'],
+      };
+
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          user: mockUser,
+          access_token: 'acc-token-123',
+          refresh_token: 'ref-token-456',
+          access_expires_at: new Date(Date.now() + 900000).toISOString(),
+          refresh_expires_at: new Date(Date.now() + 2592000000).toISOString(),
+        }),
       });
 
-      expect(result.tokens.accessToken).toContain('krona-acc-');
-      expect(result.tokens.refreshToken).toContain('krona-ref-');
-      expect(result.tokens.accessExpiresAt).toBeGreaterThan(Date.now());
-      expect(result.tokens.refreshExpiresAt).toBeGreaterThan(result.tokens.accessExpiresAt);
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      const result = await client.login('admin@krona.local', 'correct-password');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/sessions/login',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'content-type': 'application/json',
+          }),
+          body: JSON.stringify({ email: 'admin@krona.local', password: 'correct-password' }),
+        }),
+      );
+
+      expect(result.user).toEqual(mockUser);
+      expect(result.tokens.accessToken).toBe('acc-token-123');
+      expect(result.tokens.refreshToken).toBe('ref-token-456');
     });
 
-    it('authenticates manager with valid credentials', async () => {
-      const client = new AuthClient();
+    it('authenticates with credentials object', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          access_token: 'token-abc',
+          refresh_token: 'refresh-xyz',
+          access_expires_at: new Date(Date.now() + 900000).toISOString(),
+          refresh_expires_at: new Date(Date.now() + 2592000000).toISOString(),
+        }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
       const result = await client.login({
         email: 'manager@krona.local',
-        password: 'manager123',
+        password: 'manager-password',
       });
 
       expect(result.user.email).toBe('manager@krona.local');
-      expect(result.user.role).toBe('manager');
-      expect(result.tokens.accessToken).toBeDefined();
+      expect(result.tokens.accessToken).toBe('token-abc');
     });
   });
 
   // =========================================================================
-  // 2. AuthClient: Error with invalid credentials
+  // 2. AuthClient: Error handling and NO authentication bypass
   // =========================================================================
-  describe('AuthClient: Error with invalid credentials', () => {
-    it('throws invalid_credentials on incorrect password', async () => {
-      const client = new AuthClient();
+  describe('AuthClient: Error handling and security invariants', () => {
+    it('throws invalid_credentials on 401 or 400 from server', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ status: 'invalid_credentials' }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
       await expect(client.login('admin@krona.local', 'wrongpass')).rejects.toThrow(AuthError);
       try {
         await client.login('admin@krona.local', 'wrongpass');
       } catch (err) {
         expect((err as AuthError).code).toBe('invalid_credentials');
+        expect((err as AuthError).status).toBe(401);
       }
     });
 
-    it('throws invalid_credentials on unknown email', async () => {
-      const client = new AuthClient();
+    it('throws network_error on network failure and NEVER falls back to demo accounts or bypasses auth', async () => {
+      const mockFetch = vi.fn().mockRejectedValue(new Error('Connection refused to auth server'));
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      await expect(client.login('admin@krona.local', 'admin123')).rejects.toThrow(AuthError);
       try {
-        await client.login('unknown@krona.local', 'somepassword');
+        await client.login('admin@krona.local', 'admin123');
       } catch (err) {
-        expect((err as AuthError).code).toBe('invalid_credentials');
+        expect((err as AuthError).code).toBe('network_error');
       }
+    });
+
+    it('throws required_fields when email or password is empty without calling fetch', async () => {
+      const mockFetch = vi.fn();
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      await expect(client.login('', 'somepass')).rejects.toThrow(AuthError);
+      await expect(client.login('user@krona.local', '')).rejects.toThrow(AuthError);
+      expect(mockFetch).not.toHaveBeenCalled();
     });
   });
 
   // =========================================================================
-  // 3. AuthClient: Error with empty required fields
-  // =========================================================================
-  describe('AuthClient: Error with empty required fields', () => {
-    it('throws required_fields when email is empty', async () => {
-      const client = new AuthClient();
-      await expect(client.login('', 'admin123')).rejects.toThrow(AuthError);
-      try {
-        await client.login('', 'admin123');
-      } catch (err) {
-        expect((err as AuthError).code).toBe('required_fields');
-      }
-    });
-
-    it('throws required_fields when password is empty', async () => {
-      const client = new AuthClient();
-      try {
-        await client.login('admin@krona.local', '');
-      } catch (err) {
-        expect((err as AuthError).code).toBe('required_fields');
-      }
-    });
-  });
-
-  // =========================================================================
-  // 4. Token refresh & Proactive auto-refresh
+  // 3. Token refresh and Proactive auto-refresh
   // =========================================================================
   describe('Token Refresh and Proactive Refresh', () => {
-    it('refreshes tokens successfully via refresh method', async () => {
-      const client = new AuthClient();
-      const loginRes = await client.login('admin@krona.local', 'admin123');
-      const refreshed = await client.refresh(loginRes.tokens.refreshToken);
+    it('refreshes tokens via POST /sessions/refresh', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          access_token: 'new-acc-token',
+          refresh_token: 'new-ref-token',
+          access_expires_at: new Date(Date.now() + 900000).toISOString(),
+          refresh_expires_at: new Date(Date.now() + 2592000000).toISOString(),
+        }),
+      });
 
-      expect(refreshed.accessToken).toBeDefined();
-      expect(refreshed.refreshToken).toBeDefined();
-      expect(refreshed.accessToken).not.toBe(loginRes.tokens.accessToken);
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      const refreshed = await client.refresh('existing-refresh-token');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/sessions/refresh',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ refresh_token: 'existing-refresh-token' }),
+        }),
+      );
+
+      expect(refreshed.accessToken).toBe('new-acc-token');
+      expect(refreshed.refreshToken).toBe('new-ref-token');
     });
 
-    it('rejects expired or invalid refresh tokens', async () => {
-      const client = new AuthClient();
+    it('throws invalid_session when refresh token is rejected with 401', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ status: 'invalid_session' }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
       await expect(client.refresh('expired-token')).rejects.toThrow(AuthError);
       try {
-        await client.refresh('invalid-token');
+        await client.refresh('expired-token');
       } catch (err) {
         expect((err as AuthError).code).toBe('invalid_session');
       }
@@ -256,10 +333,10 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
   });
 
   // =========================================================================
-  // 5. Logout with session revocation
+  // 4. Logout & Session Revocation
   // =========================================================================
   describe('Logout & Session Revocation', () => {
-    it('revokes session on server and cleans up in memory', async () => {
+    it('revokes session on server via DELETE /sessions/current', async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 204,
@@ -286,7 +363,7 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
   });
 
   // =========================================================================
-  // 6 & 7. Protected routes, LoginScreen rendering, and Intended Route navigation
+  // 5. Protected routes, LoginScreen rendering, and Intended Route navigation
   // =========================================================================
   describe('Protected Routes and LoginScreen', () => {
     it('renders LoginScreen when accessing protected route without session', () => {
@@ -450,7 +527,7 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
   });
 
   // =========================================================================
-  // 8. Internationalization (i18n) for auth
+  // 6. Internationalization (i18n) for auth
   // =========================================================================
   describe('Internationalization of auth strings', () => {
     it('switches auth strings to English', async () => {

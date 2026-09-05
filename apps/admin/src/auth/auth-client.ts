@@ -12,68 +12,46 @@ export class AuthError extends Error {
   }
 }
 
-export interface DemoAccount {
-  user: SessionUser;
-  password: string;
-}
-
-export const DEMO_ACCOUNTS: Record<string, DemoAccount> = {
-  'admin@krona.local': {
-    user: {
-      id: '01J00000000000000000000001',
-      email: 'admin@krona.local',
-      name: 'Alexander Smirnov',
-      role: 'admin',
-      tenantId: '01J00000000000000000000000',
-      permissions: ['*'],
-    },
-    password: 'admin123',
-  },
-  'manager@krona.local': {
-    user: {
-      id: '01J00000000000000000000002',
-      email: 'manager@krona.local',
-      name: 'Elena Ivanova',
-      role: 'manager',
-      tenantId: '01J00000000000000000000000',
-      permissions: ['crm:read', 'crm:write', 'orders:read'],
-    },
-    password: 'manager123',
-  },
-};
-
-function generateToken(prefix: string): string {
-  const chars = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  let token = `${prefix}-`;
-  for (let i = 0; i < 26; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return token;
-}
-
 export interface AuthClientOptions {
   baseUrl?: string | undefined;
-  apiLoginUrl?: string | undefined;
+  loginUrl?: string | undefined;
+  refreshUrl?: string | undefined;
+  logoutUrl?: string | undefined;
+  contextUrl?: string | undefined;
   fetchFn?: typeof fetch | undefined;
 }
 
 export class AuthClient implements AuthClientInterface {
   private readonly baseUrl: string;
-  private readonly apiLoginUrl?: string | undefined;
+  private readonly loginUrl: string;
+  private readonly refreshUrl: string;
+  private readonly logoutUrl: string;
+  private readonly contextUrl: string;
   private readonly fetchFn?: typeof fetch | undefined;
 
   constructor(options?: AuthClientOptions | undefined) {
     this.baseUrl = options?.baseUrl ?? '';
-    this.apiLoginUrl = options?.apiLoginUrl;
+    this.loginUrl = options?.loginUrl ?? `${this.baseUrl}/sessions/login`;
+    this.refreshUrl = options?.refreshUrl ?? `${this.baseUrl}/sessions/refresh`;
+    this.logoutUrl = options?.logoutUrl ?? `${this.baseUrl}/sessions/current`;
+    this.contextUrl = options?.contextUrl ?? `${this.baseUrl}/context`;
     this.fetchFn = options?.fetchFn;
   }
 
   private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const fn = this.fetchFn ?? (typeof fetch !== 'undefined' ? fetch : undefined);
     if (!fn) {
-      throw new AuthError('network_error', 'Fetch is not available');
+      throw new AuthError('network_error', 'Fetch API is not available in current environment');
     }
-    return fn(input, init);
+    try {
+      return await fn(input, init);
+    } catch (error) {
+      if (error instanceof AuthError) throw error;
+      throw new AuthError(
+        'network_error',
+        error instanceof Error ? error.message : 'Network error during authorization request',
+      );
+    }
   }
 
   async login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
@@ -93,60 +71,69 @@ export class AuthClient implements AuthClientInterface {
       throw new AuthError('required_fields', 'Email and password are required');
     }
 
-    if (this.apiLoginUrl) {
-      try {
-        const response = await this.fetch(this.apiLoginUrl, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        });
+    const response = await this.fetch(this.loginUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ email, password }),
+    });
 
-        if (response.ok) {
-          const data = (await response.json()) as {
-            user: SessionUser;
-            access_token: string;
-            refresh_token: string;
-            access_expires_at: string;
-            refresh_expires_at: string;
-          };
-          return {
-            user: data.user,
-            tokens: {
-              accessToken: data.access_token,
-              refreshToken: data.refresh_token,
-              accessExpiresAt: new Date(data.access_expires_at).getTime(),
-              refreshExpiresAt: new Date(data.refresh_expires_at).getTime(),
-            },
-          };
-        }
+    if (response.ok) {
+      const data = (await response.json()) as {
+        user?: SessionUser | undefined;
+        access_token?: string | undefined;
+        refresh_token?: string | undefined;
+        access_expires_at?: string | number | undefined;
+        refresh_expires_at?: string | number | undefined;
+        tokens?: AuthTokens | undefined;
+      };
 
-        if (response.status === 401 || response.status === 400) {
-          throw new AuthError('invalid_credentials', 'Invalid email or password', response.status);
-        }
-      } catch (err) {
-        if (err instanceof AuthError) throw err;
-        // Network error or endpoint not implemented; fall back to demo emulator
+      if (data.tokens && data.user) {
+        return { user: data.user, tokens: data.tokens };
       }
+
+      if (data.access_token && data.refresh_token) {
+        const accessExp = data.access_expires_at
+          ? new Date(data.access_expires_at).getTime()
+          : Date.now() + 15 * 60 * 1000;
+        const refreshExp = data.refresh_expires_at
+          ? new Date(data.refresh_expires_at).getTime()
+          : Date.now() + 30 * 24 * 60 * 60 * 1000;
+
+        const resolvedUser: SessionUser = data.user ?? {
+          id: 'user',
+          email,
+          name: email.split('@')[0] ?? 'User',
+          role: 'admin',
+          tenantId: 'tenant',
+          permissions: [],
+        };
+
+        return {
+          user: resolvedUser,
+          tokens: {
+            accessToken: data.access_token,
+            refreshToken: data.refresh_token,
+            accessExpiresAt: accessExp,
+            refreshExpiresAt: refreshExp,
+          },
+        };
+      }
+
+      throw new AuthError('invalid_response', 'Malformed authentication response from server');
     }
 
-    // Built-in session emulator for demo accounts
-    const account = DEMO_ACCOUNTS[email.toLowerCase()];
-    if (!account || account.password !== password) {
-      throw new AuthError('invalid_credentials', 'Invalid email or password');
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      throw new AuthError('invalid_credentials', 'Invalid email or password', response.status);
     }
 
-    const now = Date.now();
-    const tokens: AuthTokens = {
-      accessToken: generateToken('krona-acc'),
-      refreshToken: generateToken('krona-ref'),
-      accessExpiresAt: now + 15 * 60 * 1000,
-      refreshExpiresAt: now + 30 * 24 * 60 * 60 * 1000,
-    };
-
-    return {
-      user: { ...account.user },
-      tokens,
-    };
+    throw new AuthError(
+      'server_error',
+      `Authorization server error: ${response.status}`,
+      response.status,
+    );
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
@@ -154,63 +141,54 @@ export class AuthClient implements AuthClientInterface {
       throw new AuthError('invalid_session', 'Refresh token is required');
     }
 
-    try {
-      const url = `${this.baseUrl}/sessions/refresh`;
-      const response = await this.fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
+    const response = await this.fetch(this.refreshUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
 
-      if (response.ok) {
-        const data = (await response.json()) as {
-          access_token: string;
-          refresh_token: string;
-          access_expires_at: string;
-          refresh_expires_at: string;
-        };
-        return {
-          accessToken: data.access_token,
-          refreshToken: data.refresh_token,
-          accessExpiresAt: new Date(data.access_expires_at).getTime(),
-          refreshExpiresAt: new Date(data.refresh_expires_at).getTime(),
-        };
-      }
+    if (response.ok) {
+      const data = (await response.json()) as {
+        access_token: string;
+        refresh_token: string;
+        access_expires_at: string | number;
+        refresh_expires_at: string | number;
+      };
 
-      if (response.status === 401 || response.status === 403) {
-        throw new AuthError('invalid_session', 'Session revoked or expired', response.status);
-      }
-    } catch (err) {
-      if (err instanceof AuthError) throw err;
-      // Network error or server not running; fall back to emulator
+      return {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        accessExpiresAt: new Date(data.access_expires_at).getTime(),
+        refreshExpiresAt: new Date(data.refresh_expires_at).getTime(),
+      };
     }
 
-    if (refreshToken.includes('expired') || refreshToken === 'invalid-token') {
-      throw new AuthError('invalid_session', 'Session revoked or expired');
+    if (response.status === 401 || response.status === 403) {
+      throw new AuthError('invalid_session', 'Session revoked or expired', response.status);
     }
 
-    const now = Date.now();
-    return {
-      accessToken: generateToken('krona-acc'),
-      refreshToken: generateToken('krona-ref'),
-      accessExpiresAt: now + 15 * 60 * 1000,
-      refreshExpiresAt: now + 30 * 24 * 60 * 60 * 1000,
-    };
+    throw new AuthError(
+      'server_error',
+      `Authorization server error during refresh: ${response.status}`,
+      response.status,
+    );
   }
 
   async logout(accessToken: string): Promise<void> {
     if (!accessToken) return;
 
     try {
-      const url = `${this.baseUrl}/sessions/current`;
-      await this.fetch(url, {
+      await this.fetch(this.logoutUrl, {
         method: 'DELETE',
         headers: {
           authorization: `Bearer ${accessToken}`,
         },
       });
     } catch {
-      // Ignore network errors during logout
+      // Network errors during logout do not block client session clearance
     }
   }
 
@@ -219,48 +197,42 @@ export class AuthClient implements AuthClientInterface {
       throw new AuthError('invalid_session', 'Access token is required');
     }
 
-    try {
-      const url = `${this.baseUrl}/context`;
-      const response = await this.fetch(url, {
-        method: 'GET',
-        headers: {
-          authorization: `Bearer ${accessToken}`,
-        },
-      });
+    const response = await this.fetch(this.contextUrl, {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        accept: 'application/json',
+      },
+    });
 
-      if (response.ok) {
-        const data = (await response.json()) as {
-          tenantId: string;
-          userId: string;
-          roles: string[];
-          permissions: string[];
-          locale: string;
-        };
-        return {
-          id: data.userId,
-          email: 'admin@krona.local',
-          name: 'Alexander Smirnov',
-          role: data.roles[0] ?? 'admin',
-          tenantId: data.tenantId,
-          permissions: data.permissions ?? [],
-        };
-      }
+    if (response.ok) {
+      const data = (await response.json()) as {
+        tenantId: string;
+        userId: string;
+        roles: string[];
+        permissions: string[];
+        locale?: string | undefined;
+      };
 
-      if (response.status === 401) {
-        throw new AuthError('invalid_session', 'Session is invalid or expired', response.status);
-      }
-    } catch (err) {
-      if (err instanceof AuthError) throw err;
+      return {
+        id: data.userId,
+        email: 'user@krona.local',
+        name: 'User',
+        role: data.roles[0] ?? 'admin',
+        tenantId: data.tenantId,
+        permissions: data.permissions ?? [],
+      };
     }
 
-    return {
-      id: '01J00000000000000000000001',
-      email: 'admin@krona.local',
-      name: 'Alexander Smirnov',
-      role: 'admin',
-      tenantId: '01J00000000000000000000000',
-      permissions: ['*'],
-    };
+    if (response.status === 401 || response.status === 403) {
+      throw new AuthError('invalid_session', 'Session is invalid or expired', response.status);
+    }
+
+    throw new AuthError(
+      'server_error',
+      `Authorization server error during getContext: ${response.status}`,
+      response.status,
+    );
   }
 }
 

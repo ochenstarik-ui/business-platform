@@ -3,8 +3,9 @@ export type { AuthContextValue, AuthProviderProps } from './AuthContext.js';
 
 export { useAuth, useAuthSafe } from './useAuth.js';
 
-export { AuthClient, AuthError, DEMO_ACCOUNTS, defaultAuthClient } from './auth-client.js';
-export type { AuthClientOptions, DemoAccount } from './auth-client.js';
+export { AuthClient, AuthError, defaultAuthClient } from './auth-client.js';
+export type { AuthClientOptions } from './auth-client.js';
+
 
 export type {
   AuthClientInterface,

@@ -135,14 +135,16 @@ assignments:
 
   - task: W-15
     agent: antigravity-1
-    state: blocked
+    state: in_review
     branch: antigravity/krona-dev-15-login-screen
     claimed_at: 2026-09-05
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-15-login-screen
     note: >
-      Не принято: в клиенте встроен эмулятор входа с учётками в коде,
-      срабатывает без адреса API и при любой сетевой ошибке — обход
-      аутентификации. Замечание записано в задание.
+      Замечание устранено: эмулятор и демо-учётки удалены из боевого кода.
+      AuthClient выполняет реальные запросы, сетевые сбои выбрасывают network_error,
+      обход аутентификации невозможен.
+
+
 
   - task: W-16
     agent: antigravity-3
