@@ -5,7 +5,8 @@
  * domain events and idempotency, outbox delivery and retry policy,
  * money rounding / allocation / tax / FX, untrusted-input parsing / validation,
  * time intervals / work calendars / recurrence,
- * finite-state machines / guarded transitions.
+ * finite-state machines / guarded transitions,
+ * identity normalization / match keys / name similarity.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -225,3 +226,19 @@ export {
   type StateMachine,
   type EventsFromState,
 } from './state-machine.js';
+
+export {
+  normalizeEmail,
+  normalizePhone,
+  identityMatchKey,
+  normalizeName,
+  editDistance,
+  nameSimilarity,
+  findNameCandidates,
+  type NormalizedEmail,
+  type NormalizedPhone,
+  type IdentityFields,
+  type MatchKey,
+  type NameSimilarityOptions,
+  type NameCandidate,
+} from './identity.js';
