@@ -2,6 +2,7 @@ import { assertUlid, ConflictError, permission } from '@krona/core';
 
 import { psql } from './psql.js';
 import { CompaniesService } from '../companies.js';
+import { DashboardService } from '../dashboard.js';
 import { createDatabasePool, type QueryResult } from '../database-pool.js';
 import { runWithRequestContext, type RequestContext } from '../request-context.js';
 import { ApplicationTransaction } from '../transaction.js';
@@ -22,6 +23,10 @@ const contactA = '01J0000000000000000000005A';
 const contactB = '01J0000000000000000000005B';
 const companyA = '01J0000000000000000000006A';
 const companyB = '01J0000000000000000000006B';
+const warehouseA = '01J0000000000000000000007A';
+const warehouseB = '01J0000000000000000000007B';
+const orderA = '01J0000000000000000000008A';
+const orderB = '01J0000000000000000000008B';
 await psql(migrationUrl, [
   '--command',
   `INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
@@ -47,7 +52,23 @@ await psql(migrationUrl, [
      ('${contactA}', '${tenantA}', '${companyA}', 'Tenant', 'A', 'contact-a@example.test'),
      ('${contactB}', '${tenantB}', '${companyB}', 'Tenant', 'B', 'contact-b@example.test')
    ON CONFLICT (id) DO UPDATE
-     SET company_id = EXCLUDED.company_id, deleted_at = NULL;`,
+     SET company_id = EXCLUDED.company_id, deleted_at = NULL;
+   INSERT INTO warehouses (id, tenant_id, name)
+   VALUES
+     ('${warehouseA}', '${tenantA}', 'Tenant A Warehouse'),
+     ('${warehouseB}', '${tenantB}', 'Tenant B Warehouse')
+   ON CONFLICT (id) DO UPDATE
+     SET name = EXCLUDED.name, deleted_at = NULL;
+   INSERT INTO orders
+     (id, tenant_id, customer_type, customer_id, warehouse_id, order_number,
+      status, total_amount, currency_code, created_at, updated_at)
+   VALUES
+     ('${orderA}', '${tenantA}', 'contact', '${contactA}', '${warehouseA}',
+      'TENANT-A-ORDER', 'completed', 1200, 'RUB', '2026-09-06T10:00:00Z', '2026-09-06T10:00:00Z'),
+     ('${orderB}', '${tenantB}', 'contact', '${contactB}', '${warehouseB}',
+      'TENANT-B-ORDER', 'completed', 9900, 'RUB', '2026-09-06T10:00:00Z', '2026-09-06T10:00:00Z')
+   ON CONFLICT (id) DO UPDATE
+     SET total_amount = EXCLUDED.total_amount, deleted_at = NULL;`,
 ]);
 
 const pool = createDatabasePool(applicationUrl);
@@ -56,7 +77,11 @@ const context: RequestContext = {
   tenantId: assertUlid(tenantA),
   userId: assertUlid(userA),
   roles: [],
-  permissions: [permission('contacts:write')],
+  permissions: [
+    permission('contacts:read'),
+    permission('contacts:write'),
+    permission('orders:read'),
+  ],
   locale: 'en-US',
   requestId: '01J0000000000000000000002A',
 };
@@ -126,6 +151,33 @@ try {
     throw new Error('A company query without tenant context returned rows');
   }
 
+  const dashboard = new DashboardService(
+    transaction,
+    'dashboard-isolation-cursor-secret-at-least-32-bytes',
+    { maxPeriodDays: 32, maxChartPoints: 96, maxPageSize: 50 },
+    () => new Date('2026-09-06T12:00:00.000Z'),
+  );
+  const dashboardData = await runWithRequestContext(context, () =>
+    dashboard.get({ period: 'today', branchLimit: 10, recentLimit: 10 }),
+  );
+  if (dashboardData.metrics.revenue.current.amount_minor !== '1200') {
+    throw new Error(
+      `Dashboard tenant isolation failed: ${dashboardData.metrics.revenue.current.amount_minor}`,
+    );
+  }
+  const dashboardOrderIds = dashboardData.recent_orders.items.map((order) => order.id);
+  if (
+    !dashboardOrderIds.includes(assertUlid(orderA)) ||
+    dashboardOrderIds.includes(assertUlid(orderB))
+  ) {
+    throw new Error(`Dashboard recent-order isolation failed: ${dashboardOrderIds.join(', ')}`);
+  }
+
+  const ordersWithoutContext = await pool.query<{ count: string }>('SELECT count(*) FROM orders');
+  if (ordersWithoutContext.rows[0]?.count !== '0') {
+    throw new Error('An order query without tenant context returned rows');
+  }
+
   let crossTenantLinkRejected = false;
   try {
     await runWithRequestContext(context, () =>
@@ -138,9 +190,7 @@ try {
     );
   } catch (error: unknown) {
     crossTenantLinkRejected =
-      typeof error === 'object' &&
-      error !== null &&
-      (error as { code?: unknown }).code === '23503';
+      typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23503';
     if (!crossTenantLinkRejected) throw error;
   }
   if (!crossTenantLinkRejected) {
@@ -207,7 +257,7 @@ const rlsState = await psql(migrationUrl, [
   '--no-align',
   '--command',
   `SELECT bool_and(relrowsecurity AND relforcerowsecurity)
-   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies');
+   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies', 'warehouses', 'orders');
    SELECT rolbypassrls FROM pg_roles WHERE rolname = 'krona_app';`,
 ]);
 const stateLines = rlsState
@@ -219,5 +269,5 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
 }
 
 console.log(
-  'User, contact, company, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
+  'User, contact, company, dashboard, order, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
 );

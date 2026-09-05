@@ -47,6 +47,39 @@ export type {
   ContactsApiClientOptions,
 } from './crm/contacts-api-client.js';
 
+export {
+  CompaniesScreen,
+  parseCompaniesHash,
+  buildCompaniesHash,
+} from './crm/CompaniesScreen.js';
+export type {
+  CompaniesScreenProps,
+  CompanySortField,
+  ParsedCompaniesHash,
+  CreateCompanyFormValues,
+} from './crm/CompaniesScreen.js';
+
+export { CompanyCard } from './crm/CompanyCard.js';
+export type {
+  CompanyCardProps,
+  CompanyFormValues,
+} from './crm/CompanyCard.js';
+
+export {
+  CompaniesApiClient,
+  CompanyHasContactsError,
+  ALLOWED_COMPANY_SORT_FIELDS,
+  isAllowedCompanySortField,
+} from './crm/companies-api-client.js';
+export type {
+  AllowedCompanySortField,
+  CompanyDto,
+  RawApiCompany,
+  CompanyWrite,
+  ListCompaniesParams as ListCompaniesClientParams,
+  CompaniesApiClientOptions,
+} from './crm/companies-api-client.js';
+
 export * from './auth/index.js';
 export * from './dashboard/index.js';
 export * from './settings/index.js';
