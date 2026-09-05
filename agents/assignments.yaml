@@ -107,7 +107,10 @@ assignments:
     branch: antigravity/krona-dev-10-app-shell
     claimed_at: 2026-09-05
     pr: https://github.com/ochenstarik-ui/business-platform/pull/14
-    note: Волна 2; App Shell layout, routing, providers
+    note: >
+      Не начата: opencode на домашнем сервере — приложение с графическим
+      интерфейсом, консольного режима нет, каждый запуск по расписанию падает.
+      Нужно решение владельца, чем запускать локальную модель.; App Shell layout, routing, providers
 
 
   - task: W-12
@@ -128,7 +131,7 @@ assignments:
 
   - task: W-14
     agent: qwen-local
-    state: claimed
+    state: blocked
     branch: qwen/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-05
     pr: null
@@ -295,4 +298,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Уведомления, подтверждения, перехват сбоев
+
+  - task: W-33
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-33-contacts-api
+    claimed_at: 2026-09-05
+    pr: null
+    note: Настоящий API контактов вместо моков
 
