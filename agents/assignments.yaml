@@ -431,11 +431,11 @@ assignments:
 
   - task: W-47
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-47-core-audit-trail
     claimed_at: 2026-09-05
     pr: null
-    note: Сведение журнала в читаемую историю
+    note: Принято. Значения чувствительных полей не утекают, факт изменения сохранён
 
   - task: W-48
     agent: codex-2
@@ -444,4 +444,20 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Сводные показатели панели вместо моков
+
+  - task: W-49
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-49-companies-screens
+    claimed_at: 2026-09-06
+    pr: null
+    note: Экраны раздела компаний
+
+  - task: W-50
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-50-history-timeline
+    claimed_at: 2026-09-06
+    pr: null
+    note: Лента истории изменений
 
