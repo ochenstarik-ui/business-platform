@@ -24,12 +24,14 @@ async function request(
   sessionService?: Parameters<typeof createApiServer>[0]['sessionService'],
   loginService?: Parameters<typeof createApiServer>[0]['loginService'],
   contactsService?: Parameters<typeof createApiServer>[0]['contactsService'],
+  companiesService?: Parameters<typeof createApiServer>[0]['companiesService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
     ...(sessionService === undefined ? {} : { sessionService }),
     ...(loginService === undefined ? {} : { loginService }),
     ...(contactsService === undefined ? {} : { contactsService }),
+    ...(companiesService === undefined ? {} : { companiesService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -205,6 +207,7 @@ describe('health endpoints', () => {
     }));
     const contacts = {
       list,
+      listForCompany: vi.fn(),
       get: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
@@ -242,5 +245,77 @@ describe('health endpoints', () => {
       errors: [{ code: 'VALIDATION_ERROR', details: { reason: 'field_not_allowed' } }],
     });
     expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves cursor-paged companies and the company contact subresource', async () => {
+    const context = {
+      tenantId: assertUlid('01J00000000000000000000000'),
+      userId: assertUlid('01J00000000000000000000001'),
+      roles: [],
+      permissions: [permission('contacts:read')],
+      locale: 'en-US',
+      requestId: '01J00000000000000000000003',
+    };
+    const sessions = {
+      authenticate: vi.fn(async () => ({
+        sessionId: '01J00000000000000000000002',
+        context,
+      })),
+      refresh: vi.fn(),
+      revoke: vi.fn(),
+    };
+    const companyId = assertUlid('01J00000000000000000000004');
+    const company = {
+      id: companyId,
+      name: 'Krona',
+      tax_number: null,
+      custom_fields: {},
+      created_at: '2026-09-05T12:00:00.000Z',
+      updated_at: '2026-09-05T12:00:00.000Z',
+    };
+    const companies = {
+      list: vi.fn(async () => ({ items: [company], nextCursor: null, hasMore: false })),
+      get: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    const listForCompany = vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false }));
+    const contacts = {
+      list: vi.fn(),
+      listForCompany,
+      get: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    const init = { headers: { authorization: 'Bearer valid-for-test' } };
+
+    const companyResponse = await request(
+      '/companies?sort=name&per_page=10',
+      true,
+      init,
+      sessions,
+      undefined,
+      undefined,
+      companies,
+    );
+    expect(companyResponse.status).toBe(200);
+    await expect(companyResponse.json()).resolves.toMatchObject({ data: [company] });
+
+    const contactsResponse = await request(
+      `/companies/${companyId}/contacts?limit=10`,
+      true,
+      init,
+      sessions,
+      undefined,
+      contacts,
+      companies,
+    );
+    expect(contactsResponse.status).toBe(200);
+    expect(listForCompany).toHaveBeenCalledWith(
+      companyId,
+      expect.objectContaining({ limit: 10 }),
+    );
   });
 });
