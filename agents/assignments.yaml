@@ -439,7 +439,7 @@ assignments:
 
   - task: W-48
     agent: codex-2
-    state: claimed
+    state: in_progress
     branch: codex/krona-dev-48-dashboard-api
     claimed_at: 2026-09-05
     pr: null
@@ -460,7 +460,6 @@ assignments:
     claimed_at: 2026-09-06
     pr: null
     note: Лента истории изменений
-
   - task: W-51
     agent: grok
     state: claimed
@@ -468,4 +467,3 @@ assignments:
     claimed_at: 2026-09-06
     pr: null
     note: Расчёт цены, скидок и налогов
-
