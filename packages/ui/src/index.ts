@@ -231,3 +231,27 @@ export type {
   UseCommandPaletteReturn,
 } from './command/types.js';
 export type { NavigationItemDef, RecentItemDef } from './command/sources.js';
+
+// Dashboard Widgets (KRONA-DEV-45)
+export { MetricTile } from './components/MetricTile.js';
+export { RevenueOrdersChart } from './components/RevenueOrdersChart.js';
+export { DonutChart } from './components/DonutChart.js';
+export { RecentActivityList } from './components/RecentActivityList.js';
+export { QuickActionTile } from './components/QuickActionTile.js';
+export { QuickActionsGrid } from './components/QuickActionsGrid.js';
+export type {
+  MetricChangeType,
+  MetricChange,
+  MetricComparison,
+  MetricTileProps,
+  RevenueOrdersDataPoint,
+  RevenueOrdersChartProps,
+  DonutChartSegment,
+  DonutChartProps,
+  RecentActivityItem,
+  RecentActivityListProps,
+  QuickActionItem,
+  QuickActionTileProps,
+  QuickActionsGridProps,
+} from './dashboard/types.js';
+

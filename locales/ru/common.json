@@ -268,5 +268,62 @@
     "global": "Глобальный поиск",
     "shortcut": "Ctrl+K",
     "placeholder": "Поиск..."
+  },
+  "dashboard": {
+    "title": "Главный экран",
+    "subtitle": "Сводка показателей бизнеса",
+    "metrics": {
+      "revenue": "Выручка",
+      "orders": "Заказы",
+      "averageCheck": "Средний чек",
+      "newCustomers": "Новые клиенты",
+      "comparisonYesterday": "Вчера: {{value}}",
+      "comparisonPeriod": "Прошлый период: {{value}}"
+    },
+    "charts": {
+      "revenueOrdersTitle": "Выручка и заказы",
+      "revenueLegend": "Выручка",
+      "ordersLegend": "Заказы",
+      "donutTitle": "Распределение по категориям",
+      "dataTableTitle": "Таблица данных графика",
+      "dataTableAriaLabel": "Табличное представление данных графика",
+      "toggleTable": "Таблица данных",
+      "showTable": "Показать таблицу данных",
+      "hideTable": "Скрыть таблицу данных",
+      "date": "Дата",
+      "revenue": "Выручка",
+      "orders": "Заказы",
+      "category": "Категория",
+      "share": "Доля",
+      "amount": "Сумма",
+      "total": "Всего"
+    },
+    "recent": {
+      "title": "Последние операции",
+      "viewAll": "Все операции",
+      "empty": "Нет недавних операций"
+    },
+    "quickActions": {
+      "title": "Быстрые действия",
+      "newOrder": "Новый заказ",
+      "newContact": "Новый контакт",
+      "newInvoice": "Новый счёт",
+      "importData": "Импорт данных",
+      "empty": "Нет доступных действий"
+    },
+    "states": {
+      "loading": "Загрузка виджета...",
+      "empty": "Нет данных за выбранный период",
+      "error": "Не удалось загрузить данные виджета",
+      "retry": "Повторить"
+    },
+    "change": {
+      "increase": "+{{percent}}%",
+      "decrease": "-{{percent}}%",
+      "neutral": "0%",
+      "increaseAria": "Рост на {{percent}} процентов",
+      "decreaseAria": "Снижение на {{percent}} процентов",
+      "neutralAria": "Без изменений"
+    }
   }
 }

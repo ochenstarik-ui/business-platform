@@ -268,5 +268,62 @@
     "global": "Global search",
     "shortcut": "Ctrl+K",
     "placeholder": "Search..."
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Business metrics overview",
+    "metrics": {
+      "revenue": "Revenue",
+      "orders": "Orders",
+      "averageCheck": "Average Check",
+      "newCustomers": "New Customers",
+      "comparisonYesterday": "Yesterday: {{value}}",
+      "comparisonPeriod": "Previous period: {{value}}"
+    },
+    "charts": {
+      "revenueOrdersTitle": "Revenue & Orders",
+      "revenueLegend": "Revenue",
+      "ordersLegend": "Orders",
+      "donutTitle": "Category Distribution",
+      "dataTableTitle": "Chart Data Table",
+      "dataTableAriaLabel": "Tabular representation of chart data",
+      "toggleTable": "Data Table",
+      "showTable": "Show data table",
+      "hideTable": "Hide data table",
+      "date": "Date",
+      "revenue": "Revenue",
+      "orders": "Orders",
+      "category": "Category",
+      "share": "Share",
+      "amount": "Amount",
+      "total": "Total"
+    },
+    "recent": {
+      "title": "Recent Activity",
+      "viewAll": "All transactions",
+      "empty": "No recent transactions"
+    },
+    "quickActions": {
+      "title": "Quick Actions",
+      "newOrder": "New Order",
+      "newContact": "New Contact",
+      "newInvoice": "New Invoice",
+      "importData": "Import Data",
+      "empty": "No available actions"
+    },
+    "states": {
+      "loading": "Loading widget...",
+      "empty": "No data for selected period",
+      "error": "Failed to load widget data",
+      "retry": "Retry"
+    },
+    "change": {
+      "increase": "+{{percent}}%",
+      "decrease": "-{{percent}}%",
+      "neutral": "0%",
+      "increaseAria": "Increase of {{percent}} percent",
+      "decreaseAria": "Decrease of {{percent}} percent",
+      "neutralAria": "No change"
+    }
   }
 }
