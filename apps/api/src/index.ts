@@ -8,6 +8,16 @@ export {
 } from './request-context.js';
 export { ApplicationTransaction, type SqlClient, type TransactionClient } from './transaction.js';
 export { SessionService, type SessionSubject, type SessionTokens } from './session.js';
+export {
+  hashPassword,
+  InvalidCredentialsError,
+  PasswordAuthenticationService,
+  passwordAuthenticationOptionsFromEnvironment,
+  type LoginResult,
+  type LoginUser,
+  type PasswordAuthenticationOptions,
+  type PasswordHashOptions,
+} from './password-auth.js';
 
 export const API_APP_NAME = 'krona-api';
 

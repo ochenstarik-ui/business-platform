@@ -23,6 +23,7 @@ function sessionHarness(now = 1_750_000_000_000): {
   connect: ReturnType<typeof vi.fn>;
 } {
   const sessions = new Map<string, StoredSession>();
+  const consumedRefreshTokens = new Set<string>();
   const query = vi.fn(async (sql: string, parameters: readonly unknown[] = []) => {
     if (sql.includes('INSERT INTO sessions')) {
       sessions.set(parameters[0] as string, {
@@ -37,6 +38,13 @@ function sessionHarness(now = 1_750_000_000_000): {
         expires_at: parameters[8] as Date,
         revoked_at: null,
       });
+    }
+    if (sql.includes('INSERT INTO consumed_refresh_tokens')) {
+      consumedRefreshTokens.add(parameters[0] as string);
+    }
+    if (sql.includes('FROM consumed_refresh_tokens')) {
+      const consumed = consumedRefreshTokens.has(parameters[0] as string);
+      return { rows: consumed ? [{ '?column?': 1 }] : [], rowCount: consumed ? 1 : 0 };
     }
     if (sql.includes('FROM sessions')) {
       const session = sessions.get(parameters[0] as string);
@@ -105,5 +113,18 @@ describe('SessionService', () => {
     await expect(service.authenticate('not-a-token', 'request-id')).rejects.toThrow('invalid');
     await expect(service.refresh('not-a-token', 'request-id')).rejects.toThrow('invalid');
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('revokes the session chain when a consumed refresh token is reused', async () => {
+    const { service } = sessionHarness();
+    const issued = await service.issue(subject, '01J00000000000000000000002');
+    const rotated = await service.refresh(issued.refreshToken, '01J00000000000000000000003');
+
+    await expect(
+      service.refresh(issued.refreshToken, '01J00000000000000000000004'),
+    ).rejects.toThrow('reuse detected');
+    await expect(
+      service.refresh(rotated.refreshToken, '01J00000000000000000000005'),
+    ).rejects.toThrow('invalid or expired');
   });
 });

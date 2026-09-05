@@ -220,11 +220,13 @@ assignments:
 
   - task: W-24
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-24-login-endpoint
     claimed_at: 2026-09-05
     pr: null
-    note: Вход по паролю и выдача токенов
+    note: >
+      Принято без замечаний. Проверка пароля вызывается и для несуществующего
+      пользователя — время ответа не выдаёт существование адреса.
 
   - task: W-25
     agent: antigravity-1
@@ -264,11 +266,11 @@ assignments:
 
   - task: W-29
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-29-core-time-scheduling
     claimed_at: 2026-09-05
     pr: null
-    note: Периоды, расписания и рабочее время
+    note: Принято без замечаний. Ни системных часов, ни внешних библиотек дат
 
   - task: W-30
     agent: antigravity-2
@@ -277,4 +279,20 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Дефект в main — formatCurrency теряет копейки через float
+
+  - task: W-31
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-31-auth-wiring
+    claimed_at: 2026-09-05
+    pr: null
+    note: Подключить вход к настоящему API из W-24
+
+  - task: W-32
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-32-app-feedback
+    claimed_at: 2026-09-05
+    pr: null
+    note: Уведомления, подтверждения, перехват сбоев
 
