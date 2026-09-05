@@ -439,11 +439,11 @@ assignments:
 
   - task: W-48
     agent: codex-2
-    state: in_progress
+    state: in_review
     branch: codex/krona-dev-48-dashboard-api
     claimed_at: 2026-09-05
     pr: null
-    note: Сводные показатели панели вместо моков
+    note: Сводка, timezone-периоды, ограниченный ряд, точки и последние заказы готовы к ревью
 
   - task: W-49
     agent: antigravity-1
