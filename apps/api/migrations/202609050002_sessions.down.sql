@@ -1,0 +1,4 @@
+BEGIN;
+DROP TABLE IF EXISTS sessions;
+DELETE FROM schema_migrations WHERE version = '202609050002';
+COMMIT;
