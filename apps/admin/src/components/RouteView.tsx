@@ -6,12 +6,14 @@ import type { RouteId } from '../types/navigation.js';
 import { ContactsScreen } from '../crm/ContactsScreen.js';
 import { ProfileSettingsScreen } from '../settings/index.js';
 import type { SettingsClientInterface } from '../settings/index.js';
+import { DashboardScreen, type DashboardServiceInterface } from '../dashboard/index.js';
 
 export interface RouteViewProps {
   activeRoute: RouteId;
   onNavigate?: ((route: RouteId) => void) | undefined;
   crmService?: CRMService | undefined;
   settingsClient?: SettingsClientInterface | undefined;
+  dashboardService?: DashboardServiceInterface | undefined;
   className?: string | undefined;
 }
 
@@ -20,9 +22,20 @@ export function RouteView({
   onNavigate,
   crmService,
   settingsClient,
+  dashboardService,
   className = '',
 }: RouteViewProps): React.JSX.Element {
   const { t } = useTranslation(['navigation', 'common']);
+
+  if (activeRoute === 'dashboard') {
+    return (
+      <DashboardScreen
+        onNavigate={onNavigate}
+        dashboardService={dashboardService}
+        className={className}
+      />
+    );
+  }
 
   if (activeRoute === 'crm') {
     return (
@@ -86,7 +99,7 @@ export function RouteView({
             title={emptyTitle}
             description={emptyDescription}
             action={
-              activeRoute !== 'dashboard' && onNavigate ? (
+              onNavigate ? (
                 <Button
                   variant="secondary"
                   data-testid="route-empty-action-btn"

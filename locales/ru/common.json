@@ -296,7 +296,12 @@
       "category": "Категория",
       "share": "Доля",
       "amount": "Сумма",
-      "total": "Всего"
+      "total": "Всего",
+      "kitchenStatusTitle": "Статус кухни",
+      "kitchenInProgress": "в работе",
+      "kitchenNew": "Новые",
+      "kitchenPreparing": "Готовятся",
+      "kitchenReady": "Готовы"
     },
     "recent": {
       "title": "Последние операции",
@@ -324,6 +329,48 @@
       "increaseAria": "Рост на {{percent}} процентов",
       "decreaseAria": "Снижение на {{percent}} процентов",
       "neutralAria": "Без изменений"
+    },
+    "greeting": {
+      "morning": "Доброе утро, {{name}}!",
+      "afternoon": "Добрый день, {{name}}!",
+      "evening": "Добрый вечер, {{name}}!",
+      "subtitle": "Вот что происходит в вашем бизнесе сегодня, {{date}}"
+    },
+    "period": {
+      "today": "Сегодня, {{date}}",
+      "week": "Неделя",
+      "month": "Месяц"
+    },
+    "branch": {
+      "all": "Все точки",
+      "gorsky": "Горский 1/1",
+      "krasny": "Красный пр-т 186а"
+    },
+    "branches": {
+      "title": "Показатели по точкам",
+      "ordersCount": "{{count}} заказов"
+    },
+    "notifications": {
+      "title": "Уведомления",
+      "viewAll": "Все →",
+      "lowIngredients": "Заканчиваются ингредиенты",
+      "needConfirmation": "Требуют подтверждения",
+      "newReviews": "Новые отзывы",
+      "plannedInventory": "Плановая инвентаризация"
+    },
+    "orders": {
+      "status": {
+        "inTransit": "В пути",
+        "ready": "Готов",
+        "cooking": "На кухне",
+        "assembly": "В сборке",
+        "paid": "Оплачен"
+      },
+      "fulfillment": {
+        "delivery": "Доставка",
+        "pickup": "Самовывоз",
+        "dineIn": "В зале"
+      }
     }
   }
 }
