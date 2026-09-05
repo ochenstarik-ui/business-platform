@@ -118,7 +118,7 @@ assignments:
 
   - task: W-11
     agent: codex-2
-    state: claimed
+    state: in_progress
     branch: codex/krona-dev-11-history-api
     claimed_at: 2026-09-06
     pr: null
