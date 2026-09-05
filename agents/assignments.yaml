@@ -322,11 +322,13 @@ assignments:
 
   - task: W-35
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-35-contacts-real-api
     claimed_at: 2026-09-05
-    pr: null
-    note: Экраны контактов на настоящем API
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-35-contacts-real-api
+    note: >
+      Экраны контактов на реальном API; непрозрачный курсор, 422 сортировка,
+      мягкое удаление, уведомления; устранён render warning по W-31 в первом коммите
 
   - task: W-36
     agent: antigravity-3
