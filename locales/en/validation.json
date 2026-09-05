@@ -6,5 +6,9 @@
   "invalidPhone": "Invalid phone number",
   "numeric": "Value must be a number",
   "positive": "Value must be greater than zero",
-  "pattern": "Invalid format"
+  "pattern": "Invalid format",
+  "match": "Fields must match",
+  "serverError": "An error occurred while processing data",
+  "formHasErrors": "The form contains errors",
+  "invalid": "Invalid value"
 }
