@@ -288,7 +288,7 @@ assignments:
 
   - task: W-31
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-31-auth-wiring
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-31-auth-wiring
@@ -296,11 +296,11 @@ assignments:
 
   - task: W-32
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-32-app-feedback
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-32-app-feedback
-    note: Уведомления, подтверждения, перехват сбоев
+    note: Принято. Текст исключения наружу не выводится, ошибка не гаснет сама
 
   - task: W-33
     agent: codex-2
@@ -309,4 +309,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Настоящий API контактов вместо моков
+
+  - task: W-34
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-34-core-state-machine
+    claimed_at: 2026-09-05
+    pr: null
+    note: Конечные автоматы и переходы состояний
 
