@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { assertUlid, permission } from '@krona/core';
 
+import { InvalidCredentialsError } from '../src/password-auth.js';
 import { createApiServer } from '../src/server.js';
 
 const servers: ReturnType<typeof createApiServer>[] = [];
@@ -21,10 +22,12 @@ async function request(
   ready: boolean,
   init?: RequestInit,
   sessionService?: Parameters<typeof createApiServer>[0]['sessionService'],
+  loginService?: Parameters<typeof createApiServer>[0]['loginService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
     ...(sessionService === undefined ? {} : { sessionService }),
+    ...(loginService === undefined ? {} : { loginService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -123,5 +126,45 @@ describe('health endpoints', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(context);
+  });
+
+  it('serves the Admin SPA login contract without exposing invalid-account details', async () => {
+    const login = vi
+      .fn()
+      .mockResolvedValueOnce({
+        user: {
+          id: '01J00000000000000000000001',
+          email: 'owner@example.test',
+          name: 'owner',
+          role: 'owner',
+          tenantId: '01J00000000000000000000000',
+          permissions: ['context:read'],
+        },
+        tokens: {
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: new Date('2026-09-05T12:15:00.000Z'),
+          refreshExpiresAt: new Date('2026-10-05T12:00:00.000Z'),
+        },
+      })
+      .mockRejectedValue(new InvalidCredentialsError());
+    const loginService = { login };
+    const init = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@example.test', password: 'secret' }),
+    };
+
+    const accepted = await request('/sessions/login', true, init, undefined, loginService);
+    expect(accepted.status).toBe(200);
+    await expect(accepted.json()).resolves.toMatchObject({
+      user: { email: 'owner@example.test' },
+      access_token: 'access',
+      refresh_token: 'refresh',
+    });
+
+    const rejected = await request('/sessions', true, init, undefined, loginService);
+    expect(rejected.status).toBe(401);
+    await expect(rejected.json()).resolves.toEqual({ status: 'invalid_credentials' });
   });
 });

@@ -5,6 +5,12 @@ import { NotFoundError, permission } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
 import { createDatabasePool } from './database-pool.js';
+import {
+  InvalidCredentialsError,
+  PasswordAuthenticationService,
+  passwordAuthenticationOptionsFromEnvironment,
+  type LoginResult,
+} from './password-auth.js';
 import { createReadinessChecker, type DependencyStatus } from './readiness.js';
 import { runWithRequestContext } from './request-context.js';
 import { SessionService, type SessionTokens } from './session.js';
@@ -19,6 +25,7 @@ type ReadinessCheck = () => Promise<DependencyStatus>;
 export type ApiServerOptions = Readonly<{
   readinessCheck: ReadinessCheck;
   sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
+  loginService?: Pick<PasswordAuthenticationService, 'login'>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -40,6 +47,16 @@ function bearerToken(request: IncomingMessage): string | undefined {
   return token === '' ? undefined : token;
 }
 
+function sourceAddress(request: IncomingMessage): string {
+  const forwarded = request.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string') {
+    const addresses = forwarded.split(',');
+    const closest = addresses.at(-1)?.trim();
+    if (closest !== undefined && closest !== '') return closest;
+  }
+  return request.socket.remoteAddress ?? 'unknown';
+}
+
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -52,13 +69,22 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
 }
 
-function serializeTokens(tokens: SessionTokens): unknown {
+function serializeTokens(tokens: SessionTokens): Readonly<{
+  access_token: string;
+  refresh_token: string;
+  access_expires_at: string;
+  refresh_expires_at: string;
+}> {
   return {
     access_token: tokens.accessToken,
     refresh_token: tokens.refreshToken,
     access_expires_at: tokens.accessExpiresAt.toISOString(),
     refresh_expires_at: tokens.refreshExpiresAt.toISOString(),
   };
+}
+
+function serializeLogin(result: LoginResult): unknown {
+  return { user: result.user, ...serializeTokens(result.tokens) };
 }
 
 function sendAuthenticatedError(response: ServerResponse, error: unknown): void {
@@ -89,6 +115,41 @@ export function createApiServer(options: ApiServerOptions): Server {
           });
         })
         .catch(() => sendJson(response, 503, { status: 'not_ready' }));
+      return;
+    }
+
+    if (
+      request.method === 'POST' &&
+      (request.url === '/sessions' || request.url === '/sessions/login')
+    ) {
+      const login = options.loginService;
+      if (login === undefined) {
+        sendJson(response, 503, { status: 'authentication_unavailable' });
+        return;
+      }
+      void readJsonBody(request)
+        .then((body) => {
+          const email =
+            typeof body === 'object' && body !== null && 'email' in body
+              ? (body as { email?: unknown }).email
+              : undefined;
+          const password =
+            typeof body === 'object' && body !== null && 'password' in body
+              ? (body as { password?: unknown }).password
+              : undefined;
+          if (typeof email !== 'string' || typeof password !== 'string') {
+            throw new InvalidCredentialsError();
+          }
+          return login.login(email, password, sourceAddress(request), requestId);
+        })
+        .then((result) => sendJson(response, 200, serializeLogin(result)))
+        .catch((error: unknown) => {
+          if (error instanceof InvalidCredentialsError) {
+            sendJson(response, 401, { status: 'invalid_credentials' });
+            return;
+          }
+          sendJson(response, 500, { status: 'internal_error' });
+        });
       return;
     }
 
@@ -160,7 +221,12 @@ export async function startApi(): Promise<void> {
     redisPort: Number.parseInt(process.env.REDIS_PORT ?? '6379', 10),
   });
   const sessionService = new SessionService(new ApplicationTransaction(pool), signingSecret);
-  const server = createApiServer({ readinessCheck, sessionService });
+  const loginService = new PasswordAuthenticationService(
+    pool,
+    sessionService,
+    passwordAuthenticationOptionsFromEnvironment(),
+  );
+  const server = createApiServer({ readinessCheck, sessionService, loginService });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
   await new Promise<void>((resolve, reject) => {

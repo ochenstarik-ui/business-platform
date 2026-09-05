@@ -52,11 +52,25 @@ audit log.
 
 ## Sessions
 
-`SessionService.issue` is called by the authentication use case after it has
-verified user credentials. It issues a 15-minute HMAC-SHA256 access JWT and a
-30-day encrypted opaque refresh token; only the refresh token's SHA-256 digest
-is stored. Refresh rotates the opaque token, and revocation is persisted in the
-`sessions` table.
+Passwords use scrypt with a per-user 16-byte salt. The encoded database value
+stores `N`, `r`, `p`, key length, salt, and derived key so cost can change without
+invalidating existing logins. Defaults are `N=16384`, `r=8`, `p=1`, and a 64-byte
+key; all values are configurable through the empty-valued `SCRYPT_*` environment
+entries. `AUTH_RATE_LIMIT_SECRET` keys persistent, HMAC-pseudonymized attempt
+counters by normalized account and source address. The default fifth failure
+starts an exponential 250 ms to 8 s delay, with a 15-minute counter window.
+
+Both `POST /sessions` and the Admin SPA-compatible `POST /sessions/login` accept
+email and password. Unknown accounts and wrong passwords perform the same scrypt
+work, return the same `401 {"status":"invalid_credentials"}` body, and are padded
+to the same configurable minimum response time. Passwords are never passed to a
+logger or audit record.
+
+Successful login issues a 15-minute HMAC-SHA256 access JWT and a 30-day encrypted
+opaque refresh token; only its SHA-256 digest is stored. Refresh rotates the
+opaque token and records the consumed digest. Reuse of a consumed refresh token
+revokes its entire session chain before returning an invalid-session response.
+Revocation is persisted in the `sessions` table.
 
 Protected HTTP routes accept `Authorization: Bearer <access-token>`. The server
 verifies the signature before opening a database transaction, resolves the

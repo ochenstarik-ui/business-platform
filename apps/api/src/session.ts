@@ -206,10 +206,21 @@ export class SessionService {
       },
       requestId,
     );
-    return runWithRequestContext(provisional, () =>
+    const outcome = await runWithRequestContext(provisional, () =>
       this.transaction.execute(async (client) => {
         const session = await this.findRefreshSession(client, handle, refreshToken);
-        if (session === undefined) throw new Error('Refresh token is invalid or expired');
+        if (session === undefined) {
+          const reused = await this.isConsumedRefreshToken(client, handle, refreshToken);
+          if (reused) {
+            await client.query(
+              `UPDATE sessions
+               SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP)
+               WHERE id = $1 AND user_id = $2`,
+              [handle.sid, handle.uid],
+            );
+          }
+          return { kind: reused ? ('compromised' as const) : ('invalid' as const) };
+        }
         const now = this.now();
         const subject: SessionSubject = {
           tenantId: assertUlid(session.tenant_id),
@@ -222,14 +233,28 @@ export class SessionService {
         const rotated = this.createRefreshToken(session.id, subject);
         const refreshExpiresAt = new Date(now + REFRESH_TOKEN_TTL_SECONDS * 1_000);
         await client.query(
+          `INSERT INTO consumed_refresh_tokens
+             (refresh_token_hash, tenant_id, user_id, session_id)
+           VALUES ($1, $2, $3, $4)`,
+          [hashRefreshToken(refreshToken), session.tenant_id, session.user_id, session.id],
+        );
+        await client.query(
           `UPDATE sessions
            SET refresh_token_hash = $1, expires_at = $2, last_seen_at = CURRENT_TIMESTAMP
            WHERE id = $3`,
           [hashRefreshToken(rotated), refreshExpiresAt, session.id],
         );
-        return this.tokensFor(session.id, subject, rotated, refreshExpiresAt, now);
+        return {
+          kind: 'rotated' as const,
+          tokens: this.tokensFor(session.id, subject, rotated, refreshExpiresAt, now),
+        };
       }),
     );
+    if (outcome.kind === 'rotated') return outcome.tokens;
+    if (outcome.kind === 'compromised') {
+      throw new Error('Refresh token reuse detected; session chain revoked');
+    }
+    throw new Error('Refresh token is invalid or expired');
   }
 
   public async revoke(authenticated: AuthenticatedSession): Promise<void> {
@@ -345,6 +370,20 @@ export class SessionService {
       [handle.sid, handle.uid, hashRefreshToken(refreshToken)],
     )) as { rows: SessionRow[] };
     return result.rows[0];
+  }
+
+  private async isConsumedRefreshToken(
+    client: SqlClient,
+    handle: RefreshHandle,
+    refreshToken: string,
+  ): Promise<boolean> {
+    const result = (await client.query(
+      `SELECT 1
+       FROM consumed_refresh_tokens
+       WHERE refresh_token_hash = $1 AND session_id = $2 AND user_id = $3`,
+      [hashRefreshToken(refreshToken), handle.sid, handle.uid],
+    )) as { rows: readonly unknown[] };
+    return result.rows.length > 0;
   }
 
   private tokensFor(
