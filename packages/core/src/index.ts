@@ -9,7 +9,8 @@
  * identity normalization / match keys / name similarity,
  * tabular export (streaming CSV, formula-injection safety),
  * audit trail (field history, point-in-time, collapse, sensitive redaction),
- * order pricing (line totals, discounts, tax breakdown).
+ * order pricing (line totals, discounts, tax breakdown),
+ * stock balances / reservation / lot consumption (FEFO|FIFO).
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -313,4 +314,29 @@ export {
   type PricedLine,
   type PricingBreakdown,
 } from './pricing.js';
+
+export {
+  parseUnitCode,
+  quantity,
+  stockBalance,
+  available,
+  reserve,
+  releaseReserve,
+  shipReserved,
+  receive,
+  consumeFromLots,
+  sortLots,
+  compareQty,
+  addQty,
+  subQty,
+  type UnitCode,
+  type Quantity,
+  type StockBalance,
+  type Lot,
+  type LotPickPolicy,
+  type ReserveOptions,
+  type ReserveResult,
+  type ConsumeFromLotsResult,
+} from './inventory.js';
+
 

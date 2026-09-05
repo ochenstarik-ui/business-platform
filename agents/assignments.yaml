@@ -481,11 +481,11 @@ assignments:
 
   - task: W-53
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-53-core-inventory
     claimed_at: 2026-09-06
     pr: null
-    note: Остатки и резервирование
+    note: Остатки и резервирование в @krona/core; ждёт приёмки
 
   - task: W-54
     agent: antigravity-1
