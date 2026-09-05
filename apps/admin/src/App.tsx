@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ThemeProvider } from '@krona/config';
 import { I18nextProvider, i18n } from '@krona/config/i18n';
-import '@krona/ui/styles.css';
 
 import { Header } from './components/Header.js';
 import { RouteView } from './components/RouteView.js';

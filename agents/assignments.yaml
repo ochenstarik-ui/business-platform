@@ -92,15 +92,15 @@ assignments:
 
   - task: W-09
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-09-ui-converge
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2; долг по W-05 — свести токены и строки на @krona/config
+    note: Принято. Свои токены и словарь убраны, минус 1272 строки дубля
 
   - task: W-10
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-10-app-shell
     claimed_at: 2026-09-05
     pr: https://github.com/ochenstarik-ui/business-platform/pull/14
@@ -109,15 +109,15 @@ assignments:
 
   - task: W-12
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-12-api-hardening-auth
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2; начинается с замечаний приёмки W-02
+    note: Принято. Четыре замечания по W-02 закрыты, сессии добавлены
 
   - task: W-13
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-13-core-access-paging
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/13
