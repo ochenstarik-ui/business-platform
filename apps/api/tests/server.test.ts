@@ -25,6 +25,7 @@ async function request(
   loginService?: Parameters<typeof createApiServer>[0]['loginService'],
   contactsService?: Parameters<typeof createApiServer>[0]['contactsService'],
   companiesService?: Parameters<typeof createApiServer>[0]['companiesService'],
+  dashboardService?: Parameters<typeof createApiServer>[0]['dashboardService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
@@ -32,6 +33,7 @@ async function request(
     ...(loginService === undefined ? {} : { loginService }),
     ...(contactsService === undefined ? {} : { contactsService }),
     ...(companiesService === undefined ? {} : { companiesService }),
+    ...(dashboardService === undefined ? {} : { dashboardService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -313,9 +315,75 @@ describe('health endpoints', () => {
       companies,
     );
     expect(contactsResponse.status).toBe(200);
-    expect(listForCompany).toHaveBeenCalledWith(
-      companyId,
-      expect.objectContaining({ limit: 10 }),
+    expect(listForCompany).toHaveBeenCalledWith(companyId, expect.objectContaining({ limit: 10 }));
+  });
+
+  it('serves the dashboard with independently cursor-paged collections', async () => {
+    const context = {
+      tenantId: assertUlid('01J00000000000000000000000'),
+      userId: assertUlid('01J00000000000000000000001'),
+      roles: [],
+      permissions: [permission('orders:read'), permission('contacts:read')],
+      locale: 'en-US',
+      requestId: '01J00000000000000000000003',
+    };
+    const sessions = {
+      authenticate: vi.fn(async () => ({
+        sessionId: '01J00000000000000000000002',
+        context,
+      })),
+      refresh: vi.fn(),
+      revoke: vi.fn(),
+    };
+    const get = vi.fn(async () => ({
+      period: {
+        key: 'today' as const,
+        time_zone: 'UTC',
+        starts_at: '2026-09-06T00:00:00.000Z',
+        ends_at: '2026-09-06T12:00:00.000Z',
+        previous_starts_at: '2026-09-05T00:00:00.000Z',
+        previous_ends_at: '2026-09-05T12:00:00.000Z',
+        bucket_seconds: 3600,
+      },
+      metrics: {
+        revenue: {
+          current: { amount_minor: '100', currency_code: 'RUB' },
+          previous: { amount_minor: '50', currency_code: 'RUB' },
+        },
+        orders: { current: 1, previous: 1 },
+        average_order: {
+          current: { amount_minor: '100', currency_code: 'RUB' },
+          previous: { amount_minor: '50', currency_code: 'RUB' },
+        },
+        new_customers: { current: 1, previous: 0 },
+      },
+      series: [],
+      branches: { items: [], nextCursor: null, hasMore: false },
+      recent_orders: { items: [], nextCursor: null, hasMore: false },
+    }));
+
+    const response = await request(
+      '/dashboard?period=today&branch_limit=5&recent_limit=6',
+      true,
+      { headers: { authorization: 'Bearer valid-for-test' } },
+      sessions,
+      undefined,
+      undefined,
+      undefined,
+      { get },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: {
+        metrics: { revenue: { current: { amount_minor: '100' } } },
+        branches: { data: [], meta: { next_cursor: null, has_more: false } },
+        recent_orders: { data: [], meta: { next_cursor: null, has_more: false } },
+      },
+      meta: { request_id: expect.any(String) },
+    });
+    expect(get).toHaveBeenCalledWith(
+      expect.objectContaining({ period: 'today', branchLimit: 5, recentLimit: 6 }),
     );
   });
 });

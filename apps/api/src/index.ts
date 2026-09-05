@@ -20,6 +20,20 @@ export {
   type ContactWrite,
 } from './contacts.js';
 export {
+  DashboardService,
+  dashboardOptionsFromEnvironment,
+  parseDashboardQuery,
+  resolveDashboardPeriod,
+  type DashboardBranch,
+  type DashboardData,
+  type DashboardMetric,
+  type DashboardPeriod,
+  type DashboardPeriodRange,
+  type DashboardQueryOptions,
+  type DashboardRecentOrder,
+  type DashboardServiceOptions,
+} from './dashboard.js';
+export {
   getRequestContext,
   runWithRequestContext,
   type RequestContext,
