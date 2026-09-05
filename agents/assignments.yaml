@@ -364,11 +364,11 @@ assignments:
 
   - task: W-40
     agent: antigravity-3
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-40-core-import
     claimed_at: 2026-09-05
-    pr: null
-    note: Ядро: разбор и сопоставление данных при импорте (питает B-09)
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-40-core-import
+    note: Ядро: разбор и сопоставление данных при импорте. Предпросмотр, валидация через W-22, обнаружение дублей по ключу
 
   - task: W-41
     agent: grok

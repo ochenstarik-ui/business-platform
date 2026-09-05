@@ -225,3 +225,26 @@ export {
   type StateMachine,
   type EventsFromState,
 } from './state-machine.js';
+
+export {
+  parseTabularData,
+  previewImport,
+  DEFAULT_IMPORT_LIMITS,
+  type TabularDelimiter,
+  type TabularParseOptions,
+  type ImportLimits,
+  type TabularRow,
+  type TabularDataset,
+  type BuiltinTransform,
+  type ColumnTransformFn,
+  type ColumnMapping,
+  type ColumnMappings,
+  type ImportError,
+  type DuplicateKeyPolicy,
+  type ImportPreviewInput,
+  type ImportAction,
+  type RejectedRow,
+  type ImportPreviewSummary,
+  type ImportPreviewResult,
+} from './data-import.js';
+
