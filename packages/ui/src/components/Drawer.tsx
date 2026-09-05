@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { t } from '@krona/config/i18n';
 import { IconButton } from './IconButton.js';
 
-export type DrawerSide = 'left' | 'right';
+export type DrawerSide = 'left' | 'right' | 'bottom';
 
 export interface DrawerProps {
   open: boolean;
@@ -14,6 +14,8 @@ export interface DrawerProps {
   footer?: React.ReactNode;
   closeOnEscape?: boolean;
   closeOnBackdrop?: boolean;
+  triggerRef?: React.RefObject<HTMLElement | null>;
+  restoreFocus?: boolean;
   id?: string;
   className?: string;
 }
@@ -28,6 +30,8 @@ export function Drawer({
   footer,
   closeOnEscape = true,
   closeOnBackdrop = true,
+  triggerRef,
+  restoreFocus = true,
   id,
   className = '',
 }: DrawerProps): React.JSX.Element | null {
@@ -37,6 +41,41 @@ export function Drawer({
   const descId = `${drawerId}-desc`;
 
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+
+  // Restore focus to trigger element when closing
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+
+    if (open) {
+      previousActiveElementRef.current =
+        triggerRef?.current || (document.activeElement as HTMLElement | null);
+      return undefined;
+    }
+
+    if (restoreFocus && previousActiveElementRef.current) {
+      const elToFocus = previousActiveElementRef.current;
+      previousActiveElementRef.current = null;
+      const timer = setTimeout(() => {
+        elToFocus?.focus?.();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [open, restoreFocus, triggerRef]);
+
+  // Handle unmount while open
+  useEffect(() => {
+    return () => {
+      if (restoreFocus && previousActiveElementRef.current) {
+        const elToFocus = previousActiveElementRef.current;
+        previousActiveElementRef.current = null;
+        setTimeout(() => {
+          elToFocus?.focus?.();
+        }, 0);
+      }
+    };
+  }, [restoreFocus]);
 
   // Escape key handler
   useEffect(() => {

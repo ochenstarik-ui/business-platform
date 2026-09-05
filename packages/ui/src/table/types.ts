@@ -93,4 +93,5 @@ export interface DataTableProps<T, SortableFields extends string = string> {
   onRowClick?: ((row: T, index: number) => void) | undefined;
   renderSubRow?: ((row: T, index: number) => React.ReactNode) | undefined;
   footer?: React.ReactNode | undefined;
+  responsive?: 'cards' | 'scroll' | boolean | undefined;
 }

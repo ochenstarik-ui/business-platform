@@ -48,6 +48,7 @@ export function DataTable<T, SortableFields extends string = string>({
   onRowClick,
   renderSubRow,
   footer,
+  responsive = 'cards',
 }: DataTableProps<T, SortableFields>): React.JSX.Element {
   const tableInstanceId = useId();
   const [sortAnnouncement, setSortAnnouncement] = useState<string>('');
@@ -246,6 +247,7 @@ export function DataTable<T, SortableFields extends string = string>({
     compact ? 'krona-table--compact' : '',
     stickyHeader ? 'krona-table--sticky' : '',
     isLoading ? 'krona-table--loading' : '',
+    responsive === 'cards' || responsive === true ? 'krona-table--responsive-cards' : '',
     className,
   ]
     .filter(Boolean)
@@ -462,15 +464,22 @@ export function DataTable<T, SortableFields extends string = string>({
                         };
 
                         const headerId = `krona-th-${tableInstanceId}-${col.id}`;
+                        const headerTitle = getHeaderTitle(col);
 
                         return (
                           <td
                             key={col.id}
                             headers={headerId}
+                            data-label={headerTitle}
                             className={cellClasses}
                             style={colStyle}
                           >
-                            {renderCellContent(col, row, index)}
+                            <span className="krona-table-cell-label" aria-hidden="true">
+                              {headerTitle}
+                            </span>
+                            <span className="krona-table-cell-value">
+                              {renderCellContent(col, row, index)}
+                            </span>
                           </td>
                         );
                       })}
