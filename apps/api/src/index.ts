@@ -1,15 +1,13 @@
-/**
- * @krona/api
- * Composition root and HTTP server entrypoint.
- * Minimal scaffold stub (to be populated by KRONA-DEV-02).
- */
+export { createApiServer, startApi } from './server.js';
+export {
+  getRequestContext,
+  runWithRequestContext,
+  type RequestContext,
+} from './request-context.js';
+export { ApplicationTransaction, type SqlClient, type TransactionClient } from './transaction.js';
+
 export const API_APP_NAME = 'krona-api';
 
-export async function startApi(): Promise<void> {
-  console.log(`[${API_APP_NAME}] Starting minimal scaffold stub...`);
-  console.log(`[${API_APP_NAME}] Ready (stub mode)`);
-}
-
 if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.argv[1]}`) {
-  void startApi();
+  void import('./server.js').then(({ startApi }) => startApi());
 }

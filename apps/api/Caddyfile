@@ -1,0 +1,12 @@
+{
+  auto_https off
+}
+
+:80 {
+  reverse_proxy api:3000
+}
+
+:443 {
+  tls internal
+  reverse_proxy api:3000
+}
