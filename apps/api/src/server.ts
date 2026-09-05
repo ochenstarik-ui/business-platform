@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
-import { NotFoundError, permission } from '@krona/core';
+import { ConflictError, NotFoundError, permission, ValidationError } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
+import { ContactsService, parseContactListOptions } from './contacts.js';
 import { createDatabasePool } from './database-pool.js';
 import {
   InvalidCredentialsError,
@@ -26,6 +27,7 @@ export type ApiServerOptions = Readonly<{
   readinessCheck: ReadinessCheck;
   sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
   loginService?: Pick<PasswordAuthenticationService, 'login'>;
+  contactsService?: Pick<ContactsService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -92,7 +94,23 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
     sendJson(response, 404, { status: 'not_found' });
     return;
   }
+  if (error instanceof ValidationError) {
+    sendJson(response, 422, {
+      errors: [{ code: error.code, message: error.message, details: error.details ?? {} }],
+    });
+    return;
+  }
+  if (error instanceof ConflictError) {
+    sendJson(response, 409, {
+      errors: [{ code: error.code, message: error.message, details: error.details ?? {} }],
+    });
+    return;
+  }
   sendJson(response, 500, { status: 'internal_error' });
+}
+
+function contactIdFromPath(pathname: string): string | undefined {
+  return /^\/contacts\/([^/]+)$/.exec(pathname)?.[1];
 }
 
 export function createApiServer(options: ApiServerOptions): Server {
@@ -185,6 +203,7 @@ export function createApiServer(options: ApiServerOptions): Server {
       .then((authenticated) =>
         runWithRequestContext(authenticated.context, async () => {
           try {
+            const url = new URL(request.url ?? '/', 'http://api.local');
             if (request.method === 'GET' && request.url === '/context') {
               requirePermission(authenticated.context, permission('context:read'));
               sendJson(response, 200, authenticated.context);
@@ -195,6 +214,53 @@ export function createApiServer(options: ApiServerOptions): Server {
               response.writeHead(204);
               response.end();
               return;
+            }
+            const contacts = options.contactsService;
+            if (url.pathname === '/contacts') {
+              if (contacts === undefined) {
+                sendJson(response, 503, { status: 'contacts_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                const page = await contacts.list(parseContactListOptions(url.searchParams));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                const contact = await contacts.create(await readJsonBody(request));
+                sendJson(response, 201, { data: contact, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const contactId = contactIdFromPath(url.pathname);
+            if (contactId !== undefined) {
+              if (contacts === undefined) {
+                sendJson(response, 503, { status: 'contacts_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                const contact = await contacts.get(contactId);
+                sendJson(response, 200, { data: contact, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'PATCH') {
+                const contact = await contacts.update(contactId, await readJsonBody(request));
+                sendJson(response, 200, { data: contact, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'DELETE') {
+                await contacts.delete(contactId);
+                response.writeHead(204);
+                response.end();
+                return;
+              }
             }
             sendJson(response, 404, { status: 'not_found' });
           } catch (error: unknown) {
@@ -209,9 +275,13 @@ export function createApiServer(options: ApiServerOptions): Server {
 export async function startApi(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
   const signingSecret = process.env.SESSION_SIGNING_SECRET;
+  const contactCursorSecret = process.env.CONTACT_CURSOR_SECRET;
   if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
   if (signingSecret === undefined || signingSecret === '') {
     throw new Error('SESSION_SIGNING_SECRET is required');
+  }
+  if (contactCursorSecret === undefined || contactCursorSecret === '') {
+    throw new Error('CONTACT_CURSOR_SECRET is required');
   }
 
   const pool = createDatabasePool(databaseUrl);
@@ -226,7 +296,11 @@ export async function startApi(): Promise<void> {
     sessionService,
     passwordAuthenticationOptionsFromEnvironment(),
   );
-  const server = createApiServer({ readinessCheck, sessionService, loginService });
+  const contactsService = new ContactsService(
+    new ApplicationTransaction(pool),
+    contactCursorSecret,
+  );
+  const server = createApiServer({ readinessCheck, sessionService, loginService, contactsService });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
   await new Promise<void>((resolve, reject) => {

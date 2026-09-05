@@ -1,4 +1,4 @@
-import {
+import { minorToDecimalString, 
   formatDate as configFormatDate,
   formatDateTime as configFormatDateTime,
   getCurrencyMinorUnits,
@@ -11,31 +11,7 @@ import type { BadgeVariant } from '../components/Badge.js';
 
 export const DEFAULT_EMPTY_PLACEHOLDER = '—';
 
-/**
- * Converts a minor units integer string or bigint into a decimal string without any
- * floating-point math or Number conversions.
- * Preserves full precision for arbitrary magnitude numbers (e.g. exceeding 2^53 - 1).
- */
-export function minorToDecimalString(amountMinor: string | bigint, digits: number): string {
-  const str = String(amountMinor).trim();
-  if (!str) {
-    return digits <= 0 ? '0' : `0.${'0'.repeat(digits)}`;
-  }
-  const isNegative = str.startsWith('-');
-  const rawAbs = isNegative ? str.slice(1) : str;
-  const absStr = rawAbs.replace(/^0+(?=\d)/, '') || '0';
-
-  if (digits <= 0) {
-    return isNegative && absStr !== '0' ? `-${absStr}` : absStr;
-  }
-
-  const padded = absStr.padStart(digits + 1, '0');
-  const intPart = padded.slice(0, -digits);
-  const fracPart = padded.slice(-digits);
-  const decimalStr = `${intPart}.${fracPart}`;
-
-  return isNegative && decimalStr !== `0.${'0'.repeat(digits)}` ? `-${decimalStr}` : decimalStr;
-}
+export { minorToDecimalString } from '@krona/config/i18n';
 
 /**
  * Formats a MoneyTransport or amount_minor + currency_code via Intl.NumberFormat

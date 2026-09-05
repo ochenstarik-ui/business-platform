@@ -4,7 +4,8 @@
  * permission checks, cursor paging, type-safe sort/filter specs,
  * domain events and idempotency, outbox delivery and retry policy,
  * money rounding / allocation / tax / FX, untrusted-input parsing / validation,
- * time intervals / work calendars / recurrence.
+ * time intervals / work calendars / recurrence,
+ * finite-state machines / guarded transitions.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -211,3 +212,16 @@ export {
   type IntervalSet,
   type RecurrenceRule,
 } from './time-scheduling.js';
+
+export {
+  defineStateMachine,
+  fireTransition,
+  canFire,
+  isTerminal,
+  type TransitionEffect,
+  type TransitionSpec,
+  type StateMachineSpec,
+  type TransitionOutcome,
+  type StateMachine,
+  type EventsFromState,
+} from './state-machine.js';
