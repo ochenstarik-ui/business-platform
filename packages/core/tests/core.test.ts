@@ -32,6 +32,7 @@ import {
   toRfc3339Utc,
   zonedParts,
   permission,
+  hasPermission,
   type ActorContext,
   type Role,
 } from '../src/index';
@@ -183,7 +184,7 @@ describe('DateTime', () => {
 });
 
 describe('Actor types', () => {
-  it('shapes Permission, Role, ActorContext without authz helpers', () => {
+  it('shapes Permission, Role, ActorContext and checks permissions', () => {
     const tenantId = assertUlid(generateUlid());
     const userId = assertUlid(generateUlid());
     const roleId = assertUlid(generateUlid());
@@ -203,5 +204,6 @@ describe('Actor types', () => {
 
     expect(actor.tenantId).toHaveLength(26);
     expect(actor.permissions).toContain('orders:read');
+    expect(hasPermission(actor, permission('orders:read'))).toBe(true);
   });
 });
