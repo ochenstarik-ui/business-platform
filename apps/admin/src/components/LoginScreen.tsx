@@ -41,6 +41,12 @@ export function LoginScreen({
     const activeErr = localError ?? authError;
     if (!activeErr) return null;
 
+    if (activeErr === 'compromised' || activeErr === 'session_compromised') {
+      return t('common:auth.errors.compromised');
+    }
+    if (activeErr === 'too_many_requests' || activeErr === 'rate_limited' || activeErr === '429') {
+      return t('common:auth.errors.tooManyRequests');
+    }
     if (activeErr === 'required' || activeErr === 'required_fields') {
       return t('common:auth.errors.required');
     }

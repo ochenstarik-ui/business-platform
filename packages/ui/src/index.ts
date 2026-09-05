@@ -176,5 +176,38 @@ export type {
   DescriptionListProps,
 } from './value/types.js';
 
+// Notifications, Confirmations & Error Handling (KRONA-DEV-32)
+export {
+  NotificationProvider,
+  useNotifications,
+} from './feedback/NotificationContext.js';
+export {
+  NotificationQueue,
+  createNotificationQueue,
+} from './feedback/notificationQueue.js';
+export type {
+  NotificationQueueOptions,
+  QueueListener,
+} from './feedback/notificationQueue.js';
+export { ConfirmDialog } from './components/ConfirmDialog.js';
+export { ErrorBoundary } from './components/ErrorBoundary.js';
+export { ErrorFeedback } from './components/ErrorFeedback.js';
+export {
+  formatErrorMessage,
+  extractErrorCode,
+} from './feedback/formatError.js';
+export type {
+  NotificationSeverity,
+  NotificationAction,
+  NotificationItem,
+  NotifyOptions,
+  NotificationContextValue,
+  NotificationProviderProps,
+  ConfirmDialogProps,
+  ErrorBoundaryProps,
+  ErrorFeedbackProps,
+} from './feedback/types.js';
+
+
 
 

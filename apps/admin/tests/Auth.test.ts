@@ -11,10 +11,13 @@ import { I18nextProvider, changeLanguage, i18n } from '@krona/config/i18n';
 import { App } from '../src/App.js';
 import {
   AuthClient,
+  AuthContext,
   AuthError,
   AuthProvider,
   defaultAuthClient,
+  useAuth,
   type AuthClientInterface,
+  type AuthContextValue,
   type AuthTokens,
   type SessionUser,
 } from '../src/auth/index.js';
@@ -121,7 +124,7 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
   // 1. AuthClient: Login with valid credentials
   // =========================================================================
   describe('AuthClient: Login with valid credentials', () => {
-    it('authenticates user via HTTP POST and parses tokens', async () => {
+    it('authenticates user via HTTP POST /sessions and parses tokens', async () => {
       const mockUser: SessionUser = {
         id: '01J00000000000000000000001',
         email: 'admin@krona.local',
@@ -151,7 +154,7 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
       const result = await client.login('admin@krona.local', 'correct-password');
 
       expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:3000/sessions/login',
+        'http://localhost:3000/sessions',
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
@@ -164,6 +167,32 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
       expect(result.user).toEqual(mockUser);
       expect(result.tokens.accessToken).toBe('acc-token-123');
       expect(result.tokens.refreshToken).toBe('ref-token-456');
+    });
+
+    it('supports custom loginUrl such as /sessions/login', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          access_token: 'token-abc',
+          refresh_token: 'refresh-xyz',
+          access_expires_at: new Date(Date.now() + 900000).toISOString(),
+          refresh_expires_at: new Date(Date.now() + 2592000000).toISOString(),
+        }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        loginUrl: 'http://localhost:3000/sessions/login',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      await client.login('admin@krona.local', 'password');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://localhost:3000/sessions/login',
+        expect.anything(),
+      );
     });
 
     it('authenticates with credentials object', async () => {
@@ -215,6 +244,27 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
       } catch (err) {
         expect((err as AuthError).code).toBe('invalid_credentials');
         expect((err as AuthError).status).toBe(401);
+      }
+    });
+
+    it('throws too_many_requests when server returns 429 Too Many Requests', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: async () => ({ status: 'too_many_requests' }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      await expect(client.login('admin@krona.local', 'pass')).rejects.toThrow(AuthError);
+      try {
+        await client.login('admin@krona.local', 'pass');
+      } catch (err) {
+        expect((err as AuthError).code).toBe('too_many_requests');
+        expect((err as AuthError).status).toBe(429);
       }
     });
 
@@ -302,6 +352,66 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
       }
     });
 
+    it('throws session_compromised when refresh returns 401 with session_compromised status', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ status: 'session_compromised' }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      await expect(client.refresh('reused-token')).rejects.toThrow(AuthError);
+      try {
+        await client.refresh('reused-token');
+      } catch (err) {
+        expect((err as AuthError).code).toBe('session_compromised');
+        expect((err as AuthError).status).toBe(401);
+      }
+    });
+
+    it('throws session_compromised when server responds with token reuse message', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ message: 'Refresh token reuse detected; session chain revoked' }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      try {
+        await client.refresh('reused-token');
+      } catch (err) {
+        expect((err as AuthError).code).toBe('session_compromised');
+      }
+    });
+
+    it('throws too_many_requests when refresh receives 429', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: async () => ({ status: 'too_many_requests' }),
+      });
+
+      const client = new AuthClient({
+        baseUrl: 'http://localhost:3000',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      try {
+        await client.refresh('some-token');
+      } catch (err) {
+        expect((err as AuthError).code).toBe('too_many_requests');
+        expect((err as AuthError).status).toBe(429);
+      }
+    });
+
     it('protects against parallel refresh requests (concurrency protection)', async () => {
       const mockRefresh = vi.fn().mockImplementation(async (token: string) => {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -329,6 +439,317 @@ describe('KRONA-DEV-15 Auth Screen and In-Memory Session (W-15)', () => {
       const [res1, res2] = await Promise.all([concurrentRunner(), concurrentRunner()]);
       expect(res1).toBe(res2);
       expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // =========================================================================
+  // 3b. AuthProvider: Token rotation, Concurrency, and Compromised Session (KRONA-DEV-31)
+  // =========================================================================
+  describe('AuthProvider: Token Rotation, Concurrency, and Compromised Session (KRONA-DEV-31)', () => {
+    it('rotates tokens and subsequent refresh call uses the newly rotated refresh_token', async () => {
+      let currentAuth!: AuthContextValue;
+      function Consumer() {
+        currentAuth = useAuth();
+        return null;
+      }
+
+      const initialTokens: AuthTokens = {
+        accessToken: 'access-1',
+        refreshToken: 'refresh-1',
+        accessExpiresAt: Date.now() + 60000,
+        refreshExpiresAt: Date.now() + 1000000,
+      };
+
+      const mockRefresh = vi
+        .fn()
+        .mockResolvedValueOnce({
+          accessToken: 'access-2',
+          refreshToken: 'refresh-2',
+          accessExpiresAt: Date.now() + 60000,
+          refreshExpiresAt: Date.now() + 1000000,
+        })
+        .mockResolvedValueOnce({
+          accessToken: 'access-3',
+          refreshToken: 'refresh-3',
+          accessExpiresAt: Date.now() + 60000,
+          refreshExpiresAt: Date.now() + 1000000,
+        });
+
+      const mockClient: AuthClientInterface = {
+        ...defaultAuthClient,
+        refresh: mockRefresh,
+      };
+
+      renderToStaticMarkup(
+        React.createElement(
+          AuthProvider,
+          {
+            authClient: mockClient,
+            initialTokens,
+            initialStatus: 'authenticated',
+          },
+          React.createElement(Consumer, null),
+        ),
+      );
+
+      // First refresh call uses initial refresh_token ('refresh-1')
+      const tokens1 = await currentAuth.refresh();
+      expect(tokens1?.accessToken).toBe('access-2');
+      expect(tokens1?.refreshToken).toBe('refresh-2');
+      expect(mockRefresh).toHaveBeenNthCalledWith(1, 'refresh-1');
+
+      // Second refresh call MUST use the newly rotated refresh_token ('refresh-2')!
+      const tokens2 = await currentAuth.refresh();
+      expect(tokens2?.accessToken).toBe('access-3');
+      expect(tokens2?.refreshToken).toBe('refresh-3');
+      expect(mockRefresh).toHaveBeenNthCalledWith(2, 'refresh-2');
+    });
+
+    it('guarantees exactly ONE network request when multiple concurrent refresh() calls occur', async () => {
+      let currentAuth!: AuthContextValue;
+      function Consumer() {
+        currentAuth = useAuth();
+        return null;
+      }
+
+      const initialTokens: AuthTokens = {
+        accessToken: 'access-init',
+        refreshToken: 'refresh-init',
+        accessExpiresAt: Date.now() + 60000,
+        refreshExpiresAt: Date.now() + 1000000,
+      };
+
+      const mockRefresh = vi.fn().mockImplementation(async (token: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return {
+          accessToken: `access-for-${token}`,
+          refreshToken: `new-refresh-for-${token}`,
+          accessExpiresAt: Date.now() + 60000,
+          refreshExpiresAt: Date.now() + 1000000,
+        };
+      });
+
+      const mockClient: AuthClientInterface = {
+        ...defaultAuthClient,
+        refresh: mockRefresh,
+      };
+
+      renderToStaticMarkup(
+        React.createElement(
+          AuthProvider,
+          {
+            authClient: mockClient,
+            initialTokens,
+            initialStatus: 'authenticated',
+          },
+          React.createElement(Consumer, null),
+        ),
+      );
+
+      // Two or more concurrent calls to refresh()
+      const [res1, res2, res3] = await Promise.all([
+        currentAuth.refresh(),
+        currentAuth.refresh(),
+        currentAuth.refresh(),
+      ]);
+
+      // Exactly ONE network request is made
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalledWith('refresh-init');
+      // All callers receive the exact same refreshed tokens
+      expect(res1).toBe(res2);
+      expect(res2).toBe(res3);
+      expect(res1?.accessToken).toBe('access-for-refresh-init');
+      expect(res1?.refreshToken).toBe('new-refresh-for-refresh-init');
+    });
+
+    it('clears session and sets error to compromised when refresh fails with session_compromised', async () => {
+      let currentAuth!: AuthContextValue;
+      function Consumer() {
+        currentAuth = useAuth();
+        return null;
+      }
+
+      const initialUser: SessionUser = {
+        id: '01J00000000000000000000001',
+        email: 'user@krona.local',
+        name: 'User',
+        role: 'admin',
+        tenantId: '01J00000000000000000000000',
+        permissions: ['*'],
+      };
+
+      const initialTokens: AuthTokens = {
+        accessToken: 'compromised-access',
+        refreshToken: 'compromised-refresh',
+        accessExpiresAt: Date.now() + 60000,
+        refreshExpiresAt: Date.now() + 1000000,
+      };
+
+      const mockRefresh = vi
+        .fn()
+        .mockRejectedValue(
+          new AuthError('session_compromised', 'Session terminated for security reasons', 401),
+        );
+
+      const mockClient: AuthClientInterface = {
+        ...defaultAuthClient,
+        refresh: mockRefresh,
+      };
+
+      renderToStaticMarkup(
+        React.createElement(
+          AuthProvider,
+          {
+            authClient: mockClient,
+            initialUser,
+            initialTokens,
+            initialStatus: 'authenticated',
+          },
+          React.createElement(Consumer, null),
+        ),
+      );
+
+      await expect(currentAuth.refresh()).rejects.toThrow(AuthError);
+
+      // Verify session was cleared
+      expect(currentAuth.tokens).toBeNull();
+      expect(currentAuth.user).toBeNull();
+      expect(currentAuth.status).toBe('unauthenticated');
+      expect(currentAuth.error).toBe('compromised');
+    });
+  });
+
+  // =========================================================================
+  // 3c. LoginScreen: Human-friendly error display without technical codes (KRONA-DEV-31)
+  // =========================================================================
+  describe('LoginScreen: Human-friendly error display (KRONA-DEV-31)', () => {
+    it('displays human-friendly localized message without technical codes when session is compromised', async () => {
+      await changeLanguage('ru');
+
+      const mockAuthValue: AuthContextValue = {
+        user: null,
+        tokens: null,
+        status: 'unauthenticated',
+        isAuthenticated: false,
+        error: 'compromised',
+        intendedRoute: null,
+        setIntendedRoute: vi.fn(),
+        login: vi.fn(),
+        logout: vi.fn(),
+        refresh: vi.fn(),
+        clearError: vi.fn(),
+      };
+
+      const htmlRu = renderToStaticMarkup(
+        React.createElement(
+          I18nextProvider,
+          { i18n },
+          React.createElement(
+            ThemeProvider,
+            null,
+            React.createElement(
+              AuthContext.Provider,
+              { value: mockAuthValue },
+              React.createElement(LoginScreen, null),
+            ),
+          ),
+        ),
+      );
+
+      expect(htmlRu).toContain('data-testid="login-error-alert"');
+      expect(htmlRu).toContain(
+        'Сессия завершена в целях безопасности. Пожалуйста, выполните вход заново',
+      );
+      expect(htmlRu).not.toContain('session_compromised');
+      expect(htmlRu).not.toContain('compromised');
+
+      // Check English localization
+      await changeLanguage('en');
+
+      const htmlEn = renderToStaticMarkup(
+        React.createElement(
+          I18nextProvider,
+          { i18n },
+          React.createElement(
+            ThemeProvider,
+            null,
+            React.createElement(
+              AuthContext.Provider,
+              { value: mockAuthValue },
+              React.createElement(LoginScreen, null),
+            ),
+          ),
+        ),
+      );
+
+      expect(htmlEn).toContain('Session terminated for security reasons. Please log in again');
+      expect(htmlEn).not.toContain('session_compromised');
+    });
+
+    it('displays human-friendly message for rate limiting without technical code 429', async () => {
+      await changeLanguage('ru');
+
+      const mockAuthValue: AuthContextValue = {
+        user: null,
+        tokens: null,
+        status: 'unauthenticated',
+        isAuthenticated: false,
+        error: 'too_many_requests',
+        intendedRoute: null,
+        setIntendedRoute: vi.fn(),
+        login: vi.fn(),
+        logout: vi.fn(),
+        refresh: vi.fn(),
+        clearError: vi.fn(),
+      };
+
+      const htmlRu = renderToStaticMarkup(
+        React.createElement(
+          I18nextProvider,
+          { i18n },
+          React.createElement(
+            ThemeProvider,
+            null,
+            React.createElement(
+              AuthContext.Provider,
+              { value: mockAuthValue },
+              React.createElement(LoginScreen, null),
+            ),
+          ),
+        ),
+      );
+
+      expect(htmlRu).toContain('data-testid="login-error-alert"');
+      expect(htmlRu).toContain(
+        'Слишком много попыток входа. Пожалуйста, подождите немного перед следующей попыткой',
+      );
+      expect(htmlRu).not.toContain('429');
+      expect(htmlRu).not.toContain('too_many_requests');
+
+      // Check English localization
+      await changeLanguage('en');
+
+      const htmlEn = renderToStaticMarkup(
+        React.createElement(
+          I18nextProvider,
+          { i18n },
+          React.createElement(
+            ThemeProvider,
+            null,
+            React.createElement(
+              AuthContext.Provider,
+              { value: mockAuthValue },
+              React.createElement(LoginScreen, null),
+            ),
+          ),
+        ),
+      );
+
+      expect(htmlEn).toContain(
+        'Too many login attempts. Please wait a moment before trying again',
+      );
+      expect(htmlEn).not.toContain('429');
     });
   });
 

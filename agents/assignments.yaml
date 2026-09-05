@@ -135,7 +135,10 @@ assignments:
     branch: qwen/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2
+    note: >
+      Не принято: проверка сравнивает только ключи верхнего уровня.
+      Вложенные расхождения, пустые значения и непереведённые строки
+      не ловятся. Прогон ревьюера — 3 из 5 случаев проходят молча.
 
   - task: W-15
     agent: antigravity-1
@@ -277,27 +280,27 @@ assignments:
 
   - task: W-30
     agent: antigravity-2
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-30-i18n-money-precision
     claimed_at: 2026-09-05
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-30-i18n-money-precision
     note: Дефект в main — formatCurrency теряет копейки через float
 
   - task: W-31
     agent: antigravity-1
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-31-auth-wiring
     claimed_at: 2026-09-05
-    pr: null
-    note: Подключить вход к настоящему API из W-24
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-31-auth-wiring
+    note: Подключение входа к реальному API; ротация токенов, дедупликация гонки, компрометация сессии, 429
 
   - task: W-32
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-32-app-feedback
     claimed_at: 2026-09-05
-    pr: null
-    note: Уведомления, подтверждения, перехват сбоев
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-32-app-feedback
+    note: Принято. Текст исключения наружу не выводится, ошибка не гаснет сама
 
   - task: W-33
     agent: codex-2
@@ -306,4 +309,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Настоящий API контактов вместо моков
+
+  - task: W-34
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-34-core-state-machine
+    claimed_at: 2026-09-05
+    pr: null
+    note: Конечные автоматы и переходы состояний
 
