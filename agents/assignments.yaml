@@ -353,21 +353,13 @@ assignments:
     note: Нормализация и сопоставление данных
 
   - task: W-39
-    agent: grok
-    state: claimed
-    branch: grok/krona-dev-39-component-styles
-    claimed_at: 2026-09-05
-    pr: null
-    note: >
-      Передана grok по решению владельца, приоритет выше W-38. У интерфейса
-      нет оформления: 244 класса без правил, переменные темы не применяются.
-      Палитра — docs/krona/KRONA-COLOR-SYSTEM.md.
-
-  - task: W-40
     agent: antigravity-3
-    state: claimed
-    branch: antigravity/krona-dev-40-core-import
+    state: in_review
+    branch: antigravity/krona-dev-39-component-styles
     claimed_at: 2026-09-05
-    pr: null
-    note: Временно в packages/core, пока grok занимает packages/ui
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-39-component-styles
+    note: >
+      Реализована antigravity-3: оформление всех 244 классов компонентов
+      в packages/ui/src/styles.css строго через var(--krona-*). ThemeProvider
+      динамически выставляет переменные темы в DOM. Проверено coder_2.
 

@@ -1,6 +1,7 @@
 import React, { createContext, useEffect, useMemo, useState } from 'react';
 import type { KronaThemeTokens, ResolvedTheme, ThemePreference } from './types.js';
 import { themes } from './themes.js';
+import { themeToCssVariables } from './tokens.js';
 
 export interface ThemeContextValue {
   preference: ThemePreference;
@@ -121,7 +122,12 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
       return;
     }
     try {
-      document.documentElement.setAttribute('data-theme', resolvedTheme);
+      const root = document.documentElement;
+      root.setAttribute('data-theme', resolvedTheme);
+      const vars = themeToCssVariables(themes[resolvedTheme]);
+      for (const [varName, varVal] of Object.entries(vars)) {
+        root.style.setProperty(varName, varVal);
+      }
     } catch {
       // Ignore document access issues
     }

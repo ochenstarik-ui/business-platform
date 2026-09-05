@@ -73,7 +73,7 @@ export function DescriptionList({
                 style={{
                   margin: 0,
                   fontSize: 'var(--krona-font-size-sm, 14px)',
-                  color: 'var(--krona-color-text-muted)',
+                  color: 'var(--krona-text-muted)',
                   fontWeight: 'var(--krona-font-weight-medium, 500)',
                 }}
               >
@@ -87,7 +87,7 @@ export function DescriptionList({
                 style={{
                   margin: 0,
                   fontSize: 'var(--krona-font-size-base, 16px)',
-                  color: 'var(--krona-color-text-primary)',
+                  color: 'var(--krona-text-primary)',
                   minWidth: 0,
                   overflowWrap: 'break-word',
                   wordBreak: 'break-word',
@@ -101,7 +101,7 @@ export function DescriptionList({
                   className="krona-description-list__helper"
                   style={{
                     fontSize: 'var(--krona-font-size-xs, 12px)',
-                    color: 'var(--krona-color-text-muted)',
+                    color: 'var(--krona-text-muted)',
                   }}
                 >
                   {item.helperText}
