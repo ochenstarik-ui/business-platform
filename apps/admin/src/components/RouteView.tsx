@@ -1,0 +1,78 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, Card, EmptyState } from '@krona/ui';
+import type { RouteId } from '../types/navigation.js';
+
+export interface RouteViewProps {
+  activeRoute: RouteId;
+  onNavigate?: (route: RouteId) => void;
+  className?: string;
+}
+
+export function RouteView({
+  activeRoute,
+  onNavigate,
+  className = '',
+}: RouteViewProps): React.JSX.Element {
+  const { t } = useTranslation(['navigation', 'common']);
+
+  const routeTitle = t(`navigation:${activeRoute}`);
+  const emptyTitle = t('common:app.empty.title');
+  const emptyDescription = t('common:app.empty.description');
+  const emptyActionLabel = t('common:app.empty.action');
+
+  return (
+    <div
+      className={`krona-route-view ${className}`.trim()}
+      data-testid="route-view-container"
+      style={{
+        padding: '24px',
+        maxWidth: '1200px',
+        margin: '0 auto',
+        width: '100%',
+        boxSizing: 'border-box',
+      }}
+    >
+      <Card
+        header={
+          <div
+            style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+            }}
+          >
+            <h2
+              data-testid="route-card-title"
+              style={{
+                margin: 0,
+                fontSize: '16px',
+                fontWeight: 600,
+                color: 'var(--krona-text-primary, #252824)',
+              }}
+            >
+              {routeTitle}
+            </h2>
+          </div>
+        }
+      >
+        <div style={{ padding: '32px 20px' }}>
+          <EmptyState
+            title={emptyTitle}
+            description={emptyDescription}
+            action={
+              activeRoute !== 'dashboard' && onNavigate ? (
+                <Button
+                  variant="secondary"
+                  data-testid="route-empty-action-btn"
+                  onClick={() => onNavigate('dashboard')}
+                >
+                  {emptyActionLabel}
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
+      </Card>
+    </div>
+  );
+}

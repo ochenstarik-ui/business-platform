@@ -13,12 +13,30 @@
     "reset": "Reset",
     "loading": "Loading..."
   },
-  "status": {
-    "active": "Active",
-    "inactive": "Inactive",
-    "pending": "Pending",
-    "completed": "Completed",
-    "draft": "Draft"
+  "app": {
+    "title": "Krona",
+    "subtitle": "Business Platform",
+    "theme": {
+      "label": "Theme",
+      "softLight": "Soft Light",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "language": {
+      "label": "Language",
+      "ru": "Русский",
+      "en": "English"
+    },
+    "user": {
+      "name": "Alexander Smirnov",
+      "role": "Administrator"
+    },
+    "empty": {
+      "title": "Section under development",
+      "description": "This section functionality will be available in upcoming platform releases.",
+      "action": "Return to Dashboard"
+    }
   },
   "roles": {
     "owner": "Owner",
@@ -27,5 +45,59 @@
     "marketer": "Marketer",
     "analyst": "Analyst",
     "viewer": "Viewer"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "pending": "Pending",
+    "completed": "Completed",
+    "draft": "Draft"
+  },
+  "ui": {
+    "common": {
+      "close": "Close",
+      "loading": "Loading...",
+      "retry": "Retry",
+      "dismiss": "Dismiss"
+    },
+    "button": {
+      "loading": "Loading..."
+    },
+    "iconButton": {
+      "action": "Action"
+    },
+    "select": {
+      "placeholder": "Select a value..."
+    },
+    "avatar": {
+      "default": "User"
+    },
+    "pagination": {
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page",
+      "of": "of",
+      "nav": "Pagination"
+    },
+    "empty": {
+      "title": "No data",
+      "description": "There is no data to display"
+    },
+    "error": {
+      "title": "An error occurred",
+      "description": "Failed to complete the action. Please try again."
+    },
+    "modal": {
+      "close": "Close dialog"
+    },
+    "drawer": {
+      "close": "Close panel"
+    },
+    "alert": {
+      "dismiss": "Dismiss alert"
+    },
+    "toast": {
+      "close": "Close notification"
+    }
   }
 }

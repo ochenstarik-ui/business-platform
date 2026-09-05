@@ -5,6 +5,7 @@ export {
   type RequestContext,
 } from './request-context.js';
 export { ApplicationTransaction, type SqlClient, type TransactionClient } from './transaction.js';
+export { SessionService, type SessionSubject, type SessionTokens } from './session.js';
 
 export const API_APP_NAME = 'krona-api';
 

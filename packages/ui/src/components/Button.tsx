@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -24,7 +24,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   },
   ref,
 ) {
-  const { t } = useI18n();
   const isDisabled = disabled || loading;
 
   const classNames = [
@@ -51,7 +50,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         <span
           className="krona-loading-spinner krona-loading-spinner--sm"
           role="status"
-          aria-label={t('ui.button.loading', 'Загрузка...')}
+          aria-label={t('ui.button.loading')}
         />
       )}
       {children}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 
 export type LoadingStateSize = 'sm' | 'md' | 'lg';
 
@@ -16,8 +16,7 @@ export function LoadingState({
   size = 'md',
   className = '',
 }: LoadingStateProps): React.JSX.Element {
-  const { t } = useI18n();
-  const displayMessage = message ?? t('ui.common.loading', 'Загрузка...');
+  const displayMessage = message ?? t('ui.common.loading');
 
   const loadingClassNames = [
     'krona-loading-state',

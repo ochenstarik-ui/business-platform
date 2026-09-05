@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 import { IconButton } from './IconButton.js';
 
 export interface ModalProps {
@@ -27,7 +27,6 @@ export function Modal({
   id,
   className = '',
 }: ModalProps): React.JSX.Element | null {
-  const { t } = useI18n();
   const generatedId = useId();
   const modalId = id || generatedId;
   const titleId = `${modalId}-title`;
@@ -127,7 +126,7 @@ export function Modal({
               )}
             </div>
             <IconButton
-              ariaLabel={t('ui.modal.close', 'Закрыть окно')}
+              ariaLabel={t('ui.modal.close')}
               ariaLabelKey="ui.modal.close"
               size="sm"
               variant="tertiary"

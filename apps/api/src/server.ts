@@ -1,26 +1,75 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
-import { checkDependencies, type DependencyStatus } from './readiness.js';
+import { createDatabasePool } from './database-pool.js';
+import { createReadinessChecker, type DependencyStatus } from './readiness.js';
+import { runWithRequestContext } from './request-context.js';
+import { SessionService, type SessionTokens } from './session.js';
+import { ApplicationTransaction } from './transaction.js';
+
+const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 
 type ReadinessCheck = () => Promise<DependencyStatus>;
+
+export type ApiServerOptions = Readonly<{
+  readinessCheck: ReadinessCheck;
+  sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
+}>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
   response.writeHead(statusCode, { 'content-type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(body));
 }
 
-export function createApiServer(
-  readinessCheck: ReadinessCheck = () => checkDependencies(process.env),
-): Server {
+export function resolveRequestId(header: string | string[] | undefined): string {
+  if (typeof header === 'string' && (ULID_PATTERN.test(header) || UUID_PATTERN.test(header))) {
+    return header;
+  }
+  return randomUUID();
+}
+
+function bearerToken(request: IncomingMessage): string | undefined {
+  const authorization = request.headers.authorization;
+  if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return undefined;
+  const token = authorization.slice('Bearer '.length);
+  return token === '' ? undefined : token;
+}
+
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    size += buffer.byteLength;
+    if (size > MAX_REQUEST_BODY_BYTES) throw new Error('Request body is too large');
+    chunks.push(buffer);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+}
+
+function serializeTokens(tokens: SessionTokens): unknown {
+  return {
+    access_token: tokens.accessToken,
+    refresh_token: tokens.refreshToken,
+    access_expires_at: tokens.accessExpiresAt.toISOString(),
+    refresh_expires_at: tokens.refreshExpiresAt.toISOString(),
+  };
+}
+
+export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
-    response.setHeader('x-request-id', request.headers['x-request-id'] ?? randomUUID());
+    const requestId = resolveRequestId(request.headers['x-request-id']);
+    response.setHeader('x-request-id', requestId);
+
     if (request.method === 'GET' && request.url === '/health') {
       sendJson(response, 200, { status: 'ok' });
       return;
     }
     if (request.method === 'GET' && request.url === '/ready') {
-      void readinessCheck()
+      void options
+        .readinessCheck()
         .then((dependencies) => {
           const ready = dependencies.postgres && dependencies.redis;
           sendJson(response, ready ? 200 : 503, {
@@ -31,17 +80,81 @@ export function createApiServer(
         .catch(() => sendJson(response, 503, { status: 'not_ready' }));
       return;
     }
-    sendJson(response, 404, { status: 'not_found' });
+
+    const sessions = options.sessionService;
+    if (sessions === undefined) {
+      sendJson(response, 503, { status: 'authentication_unavailable' });
+      return;
+    }
+
+    if (request.method === 'POST' && request.url === '/sessions/refresh') {
+      void readJsonBody(request)
+        .then((body) => {
+          const refreshToken =
+            typeof body === 'object' && body !== null && 'refresh_token' in body
+              ? (body as { refresh_token?: unknown }).refresh_token
+              : undefined;
+          if (typeof refreshToken !== 'string') throw new Error('refresh_token is required');
+          return sessions.refresh(refreshToken, requestId);
+        })
+        .then((tokens) => sendJson(response, 200, serializeTokens(tokens)))
+        .catch(() => sendJson(response, 401, { status: 'invalid_session' }));
+      return;
+    }
+
+    const accessToken = bearerToken(request);
+    if (accessToken === undefined) {
+      sendJson(response, 401, { status: 'invalid_session' });
+      return;
+    }
+
+    void sessions
+      .authenticate(accessToken, requestId)
+      .then((authenticated) =>
+        runWithRequestContext(authenticated.context, async () => {
+          if (request.method === 'GET' && request.url === '/context') {
+            sendJson(response, 200, authenticated.context);
+            return;
+          }
+          if (request.method === 'DELETE' && request.url === '/sessions/current') {
+            await sessions.revoke(authenticated);
+            response.writeHead(204);
+            response.end();
+            return;
+          }
+          sendJson(response, 404, { status: 'not_found' });
+        }),
+      )
+      .catch(() => sendJson(response, 401, { status: 'invalid_session' }));
   });
 }
 
 export async function startApi(): Promise<void> {
+  const databaseUrl = process.env.DATABASE_URL;
+  const signingSecret = process.env.SESSION_SIGNING_SECRET;
+  if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
+  if (signingSecret === undefined || signingSecret === '') {
+    throw new Error('SESSION_SIGNING_SECRET is required');
+  }
+
+  const pool = createDatabasePool(databaseUrl);
+  const readinessCheck = createReadinessChecker({
+    pool,
+    redisHost: process.env.REDIS_HOST ?? 'redis',
+    redisPort: Number.parseInt(process.env.REDIS_PORT ?? '6379', 10),
+  });
+  const sessionService = new SessionService(new ApplicationTransaction(pool), signingSecret);
+  const server = createApiServer({ readinessCheck, sessionService });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
-  const server = createApiServer();
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, resolve);
   });
+  const shutdown = (): void => {
+    server.close(() => void pool.end());
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
   console.log(JSON.stringify({ level: 'info', message: 'api_started', host, port }));
 }

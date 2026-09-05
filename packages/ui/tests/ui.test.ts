@@ -1,14 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changeLanguage } from '@krona/config/i18n';
 
 import {
   KRONA_UI_VERSION,
-  I18nProvider,
-  defaultTranslate,
   Button,
   IconButton,
   Input,
@@ -37,12 +36,16 @@ import {
   LoadingState,
 } from '../src/index.js';
 
-describe('@krona/ui Design System & Primitives (KRONA-DEV-05)', () => {
+describe('@krona/ui Design System & Primitives (KRONA-DEV-09)', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
   it('exports KRONA_UI_VERSION', () => {
     expect(KRONA_UI_VERSION).toBe('0.1.0');
   });
 
-  describe('Architectural Invariants: No raw HEX codes in source files', () => {
+  describe('Architectural Invariants & Convergence with @krona/config', () => {
     function getFilesRecursively(dir: string): string[] {
       const files: string[] = [];
       const entries = readdirSync(dir);
@@ -58,15 +61,12 @@ describe('@krona/ui Design System & Primitives (KRONA-DEV-05)', () => {
       return files;
     }
 
-    it('contains NO raw HEX colors in packages/ui/src/** except tokens.css', () => {
+    it('contains NO raw HEX colors in packages/ui/src/**', () => {
       const srcDir = fileURLToPath(new URL('../src', import.meta.url));
       const allSrcFiles = getFilesRecursively(srcDir);
       const hexPattern = /#[0-9a-fA-F]{3,8}\b/;
 
       for (const filePath of allSrcFiles) {
-        if (filePath.endsWith('tokens.css')) {
-          continue; // tokens.css defines the base --krona-* fallback values
-        }
         const content = readFileSync(filePath, 'utf8');
         const match = hexPattern.exec(content);
         expect(
@@ -76,36 +76,108 @@ describe('@krona/ui Design System & Primitives (KRONA-DEV-05)', () => {
       }
     });
 
-    it('tokens.css declares required Soft Light design tokens', () => {
-      const tokensPath = fileURLToPath(new URL('../src/tokens.css', import.meta.url));
-      const content = readFileSync(tokensPath, 'utf8');
+    it('contains NO raw Russian/Cyrillic strings in packages/ui/src/**/*.tsx', () => {
+      const srcDir = fileURLToPath(new URL('../src', import.meta.url));
+      const tsxFiles = getFilesRecursively(srcDir).filter((f) => f.endsWith('.tsx'));
+      const cyrillicPattern = /[а-яё]/i;
 
-      expect(content).toContain('--krona-bg-workspace:');
-      expect(content).toContain('--krona-surface:');
-      expect(content).toContain('--krona-green:');
-      expect(content).toContain('--krona-gold:');
-      expect(content).toContain('--krona-focus-ring:');
-      expect(content).toContain(':focus-visible');
+      for (const filePath of tsxFiles) {
+        const content = readFileSync(filePath, 'utf8');
+        const match = cyrillicPattern.exec(content);
+        expect(
+          match,
+          `File ${filePath} contains raw Cyrillic characters: ${match ? match[0] : ''}. Raw Russian strings are forbidden in TSX components.`,
+        ).toBeNull();
+      }
+    });
+
+    it('contains NO CSS files defining krona- tokens in packages/ui/src', () => {
+      const srcDir = fileURLToPath(new URL('../src', import.meta.url));
+      const cssFiles = getFilesRecursively(srcDir).filter((f) => f.endsWith('.css'));
+      for (const filePath of cssFiles) {
+        const content = readFileSync(filePath, 'utf8');
+        expect(content).not.toContain('krona-');
+      }
+      expect(cssFiles.length).toBe(0);
     });
   });
 
-  describe('i18n Layer', () => {
-    it('translates default keys and supports fallbacks', () => {
-      expect(defaultTranslate('ui.common.close')).toBe('Закрыть');
-      expect(defaultTranslate('ui.unknown.key', 'Custom Fallback')).toBe('Custom Fallback');
+  describe('i18n Integration with @krona/config/i18n', () => {
+    it('EmptyState outputs Russian text on ru and English on en', async () => {
+      await changeLanguage('ru');
+      const ruHtml = renderToStaticMarkup(React.createElement(EmptyState, null));
+      expect(ruHtml).toContain('Нет данных');
+      expect(ruHtml).toContain('Данные для отображения отсутствуют');
+
+      await changeLanguage('en');
+      const enHtml = renderToStaticMarkup(React.createElement(EmptyState, null));
+      expect(enHtml).toContain('No data');
+      expect(enHtml).toContain('There is no data to display');
+
+      await changeLanguage('ru');
     });
 
-    it('I18nProvider allows custom dictionary override', () => {
-      const element = React.createElement(
-        I18nProvider,
-        {
-          locale: 'en',
-          translations: { 'ui.common.loading': 'Loading data...' },
-        },
-        React.createElement(LoadingState, null),
+    it('Pagination outputs Russian navigation on ru and English on en', async () => {
+      await changeLanguage('ru');
+      const ruHtml = renderToStaticMarkup(
+        React.createElement(Pagination, {
+          currentPage: 1,
+          totalPages: 5,
+          onPageChange: () => {},
+        }),
       );
-      const html = renderToStaticMarkup(element);
-      expect(html).toContain('Loading data...');
+      expect(ruHtml).toContain('Назад');
+      expect(ruHtml).toContain('Вперед');
+      expect(ruHtml).toContain('aria-label="Пагинация"');
+      expect(ruHtml).toContain('aria-label="Страница 1"');
+
+      await changeLanguage('en');
+      const enHtml = renderToStaticMarkup(
+        React.createElement(Pagination, {
+          currentPage: 1,
+          totalPages: 5,
+          onPageChange: () => {},
+        }),
+      );
+      expect(enHtml).toContain('Previous');
+      expect(enHtml).toContain('Next');
+      expect(enHtml).toContain('aria-label="Pagination"');
+      expect(enHtml).toContain('aria-label="Page 1"');
+
+      await changeLanguage('ru');
+    });
+
+    it('IconButton translates ariaLabelKey when provided, or falls back to ariaLabel', async () => {
+      await changeLanguage('ru');
+      const icon = React.createElement('span', null, '★');
+      const ruHtml = renderToStaticMarkup(
+        React.createElement(IconButton, {
+          ariaLabel: 'Custom Fallback',
+          ariaLabelKey: 'ui.common.close',
+          icon,
+        }),
+      );
+      expect(ruHtml).toContain('aria-label="Закрыть"');
+
+      await changeLanguage('en');
+      const enHtml = renderToStaticMarkup(
+        React.createElement(IconButton, {
+          ariaLabel: 'Custom Fallback',
+          ariaLabelKey: 'ui.common.close',
+          icon,
+        }),
+      );
+      expect(enHtml).toContain('aria-label="Close"');
+
+      const rawLabelHtml = renderToStaticMarkup(
+        React.createElement(IconButton, {
+          ariaLabel: 'Custom Action',
+          icon,
+        }),
+      );
+      expect(rawLabelHtml).toContain('aria-label="Custom Action"');
+
+      await changeLanguage('ru');
     });
   });
 

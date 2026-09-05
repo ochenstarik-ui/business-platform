@@ -92,35 +92,36 @@ assignments:
 
   - task: W-09
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-09-ui-converge
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2; долг по W-05 — свести токены и строки на @krona/config
+    note: Принято. Свои токены и словарь убраны, минус 1272 строки дубля
 
   - task: W-10
     agent: antigravity-1
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-10-app-shell
     claimed_at: 2026-09-05
-    pr: null
-    note: Волна 2
+    pr: https://github.com/ochenstarik-ui/business-platform/pull/14
+    note: Волна 2; App Shell layout, routing, providers
+
 
   - task: W-12
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-12-api-hardening-auth
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2; начинается с замечаний приёмки W-02
+    note: Принято. Четыре замечания по W-02 закрыты, сессии добавлены
 
   - task: W-13
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-13-core-access-paging
     claimed_at: 2026-09-05
-    pr: null
-    note: Волна 2
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/13
+    note: Разрешения и курсорная выборка в @krona/core; ждёт приёмки
 
   - task: W-14
     agent: qwen-local
@@ -129,4 +130,36 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Волна 2
+
+  - task: W-15
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-15-login-screen
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; экран входа поверх сессий из W-12
+
+  - task: W-16
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-16-forms-validation
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; формы и валидация в UI-kit
+
+  - task: W-17
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-17-rbac-audit
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; права и журнал действий
+
+  - task: W-18
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-18-core-audit-events
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; доменные события и идемпотентность
 

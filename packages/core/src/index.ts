@@ -1,6 +1,7 @@
 /**
  * @krona/core
- * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor types.
+ * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor,
+ * permission checks, cursor paging, type-safe sort/filter specs.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -66,7 +67,26 @@ export {
 
 export {
   permission,
+  hasPermission,
   type Permission,
+  type PermissionRequirement,
   type Role,
   type ActorContext,
 } from './actor.js';
+
+export {
+  encodeCursor,
+  decodeCursor,
+  buildPage,
+  type Cursor,
+  type Page,
+} from './paging.js';
+
+export {
+  sortBy,
+  filterBy,
+  type SortDirection,
+  type SortSpec,
+  type FilterOperator,
+  type FilterSpec,
+} from './query.js';

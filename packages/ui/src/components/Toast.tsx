@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 import { AlertSeverity } from './Alert.js';
 
 export interface ToastItem {
@@ -24,8 +24,6 @@ export function Toast({
   onClose,
   className = '',
 }: ToastProps): React.JSX.Element {
-  const { t } = useI18n();
-
   useEffect(() => {
     if (!durationMs || durationMs <= 0 || !onClose) return;
 
@@ -55,7 +53,7 @@ export function Toast({
       {onClose && (
         <button
           type="button"
-          aria-label={t('ui.toast.close', 'Закрыть оповещение')}
+          aria-label={t('ui.toast.close')}
           className="krona-alert-close"
           onClick={() => onClose(id)}
         >
