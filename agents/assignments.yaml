@@ -280,11 +280,13 @@ assignments:
 
   - task: W-30
     agent: antigravity-2
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-30-i18n-money-precision
     claimed_at: 2026-09-05
     pr: null
-    note: Дефект в main — formatCurrency теряет копейки через float
+    note: >
+      Принято. Проверка ревьюера: 123456789012345678 копеек форматируются
+      без потери, иена и динар верны. Функция перенесена в общий пакет.
 
   - task: W-31
     agent: antigravity-1
@@ -304,17 +306,49 @@ assignments:
 
   - task: W-33
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-33-contacts-api
     claimed_at: 2026-09-05
     pr: null
-    note: Настоящий API контактов вместо моков
+    note: Принято. Поле вне белого списка отвергается, page тоже отклоняется
 
   - task: W-34
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-34-core-state-machine
     claimed_at: 2026-09-05
     pr: null
-    note: Конечные автоматы и переходы состояний
+    note: Принято без замечаний
+
+  - task: W-35
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-35-contacts-real-api
+    claimed_at: 2026-09-05
+    pr: null
+    note: Экраны контактов на настоящем API
+
+  - task: W-36
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-36-bulk-actions
+    claimed_at: 2026-09-05
+    pr: null
+    note: Массовые операции над выборкой
+
+  - task: W-37
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-37-companies-api
+    claimed_at: 2026-09-05
+    pr: null
+    note: Компании и связь с контактами
+
+  - task: W-38
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-38-core-identity-matching
+    claimed_at: 2026-09-05
+    pr: null
+    note: Нормализация и сопоставление данных
 
