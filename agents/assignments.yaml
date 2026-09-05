@@ -209,11 +209,11 @@ assignments:
 
   - task: W-23
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-23-core-money-rounding
     claimed_at: 2026-09-05
     pr: null
-    note: Округление и распределение денег
+    note: Округление и распределение денег — в работе
 
   - task: W-24
     agent: codex-2
