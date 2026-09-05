@@ -322,7 +322,7 @@ assignments:
 
   - task: W-35
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-35-contacts-real-api
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-35-contacts-real-api
@@ -332,7 +332,7 @@ assignments:
 
   - task: W-36
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-36-bulk-actions
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-36-bulk-actions
@@ -348,7 +348,7 @@ assignments:
 
   - task: W-38
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-38-core-identity-matching
     claimed_at: 2026-09-05
     pr: null
@@ -368,7 +368,7 @@ assignments:
 
   - task: W-40
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-40-core-import
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-40-core-import

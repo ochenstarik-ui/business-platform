@@ -249,3 +249,18 @@ export {
   type ImportPreviewResult,
 } from './data-import.js';
 
+export {
+  normalizeEmail,
+  normalizePhone,
+  identityMatchKey,
+  normalizeName,
+  editDistance,
+  nameSimilarity,
+  findNameCandidates,
+  type NormalizedEmail,
+  type NormalizedPhone,
+  type IdentityFields,
+  type MatchKey,
+  type NameSimilarityOptions,
+  type NameCandidate,
+} from './identity.js';
