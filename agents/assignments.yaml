@@ -288,11 +288,11 @@ assignments:
 
   - task: W-31
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-31-auth-wiring
     claimed_at: 2026-09-05
-    pr: null
-    note: Подключить вход к настоящему API из W-24
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-31-auth-wiring
+    note: Подключение входа к реальному API; ротация токенов, дедупликация гонки, компрометация сессии, 429
 
   - task: W-32
     agent: antigravity-3

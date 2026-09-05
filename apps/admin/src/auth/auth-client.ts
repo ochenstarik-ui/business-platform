@@ -31,7 +31,7 @@ export class AuthClient implements AuthClientInterface {
 
   constructor(options?: AuthClientOptions | undefined) {
     this.baseUrl = options?.baseUrl ?? '';
-    this.loginUrl = options?.loginUrl ?? `${this.baseUrl}/sessions/login`;
+    this.loginUrl = options?.loginUrl ?? `${this.baseUrl}/sessions`;
     this.refreshUrl = options?.refreshUrl ?? `${this.baseUrl}/sessions/refresh`;
     this.logoutUrl = options?.logoutUrl ?? `${this.baseUrl}/sessions/current`;
     this.contextUrl = options?.contextUrl ?? `${this.baseUrl}/context`;
@@ -125,13 +125,36 @@ export class AuthClient implements AuthClientInterface {
       throw new AuthError('invalid_response', 'Malformed authentication response from server');
     }
 
+    let errorBody: { status?: string; message?: string; error?: string } | undefined;
+    try {
+      errorBody = (await response.json()) as { status?: string; message?: string; error?: string };
+    } catch {
+      // Body may not be json or might be empty
+    }
+
+    if (
+      response.status === 429 ||
+      errorBody?.status === 'too_many_requests' ||
+      errorBody?.error === 'too_many_requests'
+    ) {
+      throw new AuthError(
+        'too_many_requests',
+        errorBody?.message ?? 'Too many login attempts. Please wait a moment before trying again',
+        response.status,
+      );
+    }
+
     if (response.status === 400 || response.status === 401 || response.status === 403) {
-      throw new AuthError('invalid_credentials', 'Invalid email or password', response.status);
+      throw new AuthError(
+        'invalid_credentials',
+        errorBody?.message ?? 'Invalid email or password',
+        response.status,
+      );
     }
 
     throw new AuthError(
       'server_error',
-      `Authorization server error: ${response.status}`,
+      errorBody?.message ?? `Authorization server error: ${response.status}`,
       response.status,
     );
   }
@@ -166,13 +189,50 @@ export class AuthClient implements AuthClientInterface {
       };
     }
 
+    let errorBody: { status?: string; message?: string; error?: string } | undefined;
+    try {
+      errorBody = (await response.json()) as { status?: string; message?: string; error?: string };
+    } catch {
+      // Body may not be json or might be empty
+    }
+
+    if (
+      response.status === 429 ||
+      errorBody?.status === 'too_many_requests' ||
+      errorBody?.error === 'too_many_requests'
+    ) {
+      throw new AuthError(
+        'too_many_requests',
+        errorBody?.message ?? 'Too many requests. Please wait a moment before trying again',
+        response.status,
+      );
+    }
+
+    const isCompromised =
+      errorBody?.status === 'session_compromised' ||
+      errorBody?.error === 'session_compromised' ||
+      (typeof errorBody?.message === 'string' &&
+        /compromis|reuse detected|reused/i.test(errorBody.message));
+
+    if (isCompromised) {
+      throw new AuthError(
+        'session_compromised',
+        errorBody?.message ?? 'Session terminated for security reasons. Please log in again',
+        response.status,
+      );
+    }
+
     if (response.status === 401 || response.status === 403) {
-      throw new AuthError('invalid_session', 'Session revoked or expired', response.status);
+      throw new AuthError(
+        'invalid_session',
+        errorBody?.message ?? 'Session revoked or expired',
+        response.status,
+      );
     }
 
     throw new AuthError(
       'server_error',
-      `Authorization server error during refresh: ${response.status}`,
+      errorBody?.message ?? `Authorization server error during refresh: ${response.status}`,
       response.status,
     );
   }
