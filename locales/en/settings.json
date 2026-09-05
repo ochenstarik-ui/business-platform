@@ -10,7 +10,63 @@
     "dark": "Dark",
     "system": "System"
   },
+  "tabs": {
+    "profile": "Profile",
+    "security": "Security",
+    "sessions": "Active Sessions"
+  },
   "profile": {
-    "title": "User Profile"
+    "title": "User Profile",
+    "description": "Manage your personal details, language preferences and timezone",
+    "nameLabel": "Name",
+    "emailLabel": "Email address",
+    "languageLabel": "Interface language",
+    "timezoneLabel": "Timezone",
+    "roleLabel": "Role",
+    "saveButton": "Save changes",
+    "saving": "Saving...",
+    "successNotification": "Profile updated successfully"
+  },
+  "password": {
+    "title": "Change Password",
+    "description": "Update your password to keep your account secure",
+    "currentLabel": "Current password",
+    "newLabel": "New password",
+    "confirmLabel": "Confirm new password",
+    "strength": {
+      "label": "Password strength",
+      "weak": "Weak",
+      "medium": "Medium",
+      "strong": "Strong",
+      "requirements": "Password must be at least 8 characters long. It is recommended to use a mix of uppercase and lowercase letters, numbers, and special symbols."
+    },
+    "sessionsRevokeWarning": "Notice: changing your password will automatically terminate all other active sessions on other devices.",
+    "submitButton": "Change password",
+    "submitting": "Changing password...",
+    "successNotification": "Password changed successfully",
+    "errors": {
+      "currentRequired": "Current password is required",
+      "newRequired": "New password is required",
+      "confirmRequired": "Password confirmation is required",
+      "mismatch": "Passwords do not match",
+      "minLength": "Password must be at least 8 characters",
+      "invalidCurrent": "Incorrect current password"
+    }
+  },
+  "sessions": {
+    "title": "Active Sessions",
+    "description": "List of devices and browsers currently signed into your account",
+    "currentBadge": "Current session",
+    "deviceHeader": "Device / Browser",
+    "ipHeader": "IP Address",
+    "lastActiveHeader": "Last Active",
+    "actionsHeader": "Actions",
+    "revokeButton": "Revoke",
+    "revokeConfirmTitle": "Revoke session?",
+    "revokeConfirmMessage": "Are you sure you want to revoke this session on another device? Access will be terminated immediately.",
+    "revokeConfirmButton": "Revoke session",
+    "revokeCancelButton": "Cancel",
+    "revokeSuccessNotification": "Session revoked successfully",
+    "empty": "No other active sessions"
   }
 }

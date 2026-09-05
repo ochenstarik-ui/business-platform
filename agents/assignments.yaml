@@ -389,11 +389,13 @@ assignments:
 
   - task: W-42
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-42-profile-settings
     claimed_at: 2026-09-05
-    pr: null
-    note: Профиль и смена пароля
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-42-profile-settings
+    note: >
+      Профиль пользователя, смена пароля с индикатором силы, предупреждение об отзыве
+      сессий до отправки, список активных сессий с подтверждением отзыва
 
   - task: W-43
     agent: antigravity-3
