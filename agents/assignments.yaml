@@ -280,10 +280,10 @@ assignments:
 
   - task: W-30
     agent: antigravity-2
-    state: in_review
+    state: claimed
     branch: antigravity/krona-dev-30-i18n-money-precision
     claimed_at: 2026-09-05
-    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-30-i18n-money-precision
+    pr: null
     note: Дефект в main — formatCurrency теряет копейки через float
 
   - task: W-31
@@ -304,14 +304,11 @@ assignments:
 
   - task: W-33
     agent: codex-2
-    state: in_review
+    state: claimed
     branch: codex/krona-dev-33-contacts-api
     claimed_at: 2026-09-05
     pr: null
-    note: >
-      Contacts migration + RLS, cursor CRUD API, audit transaction; 397/397
-      tests and 15/15 builds green. Compare URL in done report; OpenAPI cursor
-      metadata and legacy ContactDto need owner decision.
+    note: Настоящий API контактов вместо моков
 
   - task: W-34
     agent: grok
@@ -320,3 +317,4 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Конечные автоматы и переходы состояний
+
