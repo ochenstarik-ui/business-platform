@@ -3,7 +3,7 @@
  * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor,
  * permission checks, cursor paging, type-safe sort/filter specs,
  * domain events and idempotency, outbox delivery and retry policy,
- * untrusted-input parsing / validation.
+ * money rounding / allocation / tax / FX, untrusted-input parsing / validation.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -55,6 +55,20 @@ export {
   type MoneyTransport,
   type CurrencyCode,
 } from './money.js';
+
+export {
+  roundDiv,
+  roundMoney,
+  validateRational,
+  allocateMoney,
+  allocateByWeights,
+  taxExclusive,
+  taxInclusive,
+  convertMoney,
+  type RoundingMode,
+  type Rational,
+  type TaxBreakdown,
+} from './money-ops.js';
 
 export {
   nowUtc,
