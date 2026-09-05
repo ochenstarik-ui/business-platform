@@ -17,6 +17,8 @@ const userA = '01J0000000000000000000001A';
 const userB = '01J0000000000000000000001B';
 const auditA = '01J0000000000000000000003A';
 const auditB = '01J0000000000000000000003B';
+const contactA = '01J0000000000000000000005A';
+const contactB = '01J0000000000000000000005B';
 await psql(migrationUrl, [
   '--command',
   `INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
@@ -30,6 +32,11 @@ await psql(migrationUrl, [
    VALUES
      ('${auditA}', '${tenantA}', '${userA}', 'test.seeded', 'user', '${userA}', 'seed-a'),
      ('${auditB}', '${tenantB}', '${userB}', 'test.seeded', 'user', '${userB}', 'seed-b')
+   ON CONFLICT (id) DO NOTHING;
+   INSERT INTO contacts (id, tenant_id, first_name, last_name, email)
+   VALUES
+     ('${contactA}', '${tenantA}', 'Tenant', 'A', 'contact-a@example.test'),
+     ('${contactB}', '${tenantB}', 'Tenant', 'B', 'contact-b@example.test')
    ON CONFLICT (id) DO NOTHING;`,
 ]);
 
@@ -71,6 +78,24 @@ try {
   const auditIds = visibleAudit.rows.map((row) => row.id);
   if (!auditIds.includes(auditA) || auditIds.includes(auditB)) {
     throw new Error(`Audit RLS tenant isolation failed: ${auditIds.join(', ')}`);
+  }
+
+  const visibleContacts = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query('SELECT id FROM contacts ORDER BY id')) as QueryResult<{ id: string }>,
+    ),
+  );
+  const contactIds = visibleContacts.rows.map((row) => row.id);
+  if (!contactIds.includes(contactA) || contactIds.includes(contactB)) {
+    throw new Error(`Contact RLS tenant isolation failed: ${contactIds.join(', ')}`);
+  }
+
+  const contactsWithoutContext = await pool.query<{ count: string }>(
+    'SELECT count(*) FROM contacts',
+  );
+  if (contactsWithoutContext.rows[0]?.count !== '0') {
+    throw new Error('A contact query without tenant context returned rows');
   }
 
   const rolledBackAuditId = '01J0000000000000000000004A';
@@ -122,7 +147,7 @@ const rlsState = await psql(migrationUrl, [
   '--no-align',
   '--command',
   `SELECT bool_and(relrowsecurity AND relforcerowsecurity)
-   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log');
+   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts');
    SELECT rolbypassrls FROM pg_roles WHERE rolname = 'krona_app';`,
 ]);
 const stateLines = rlsState
@@ -134,5 +159,5 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
 }
 
 console.log(
-  'User and append-only audit RLS isolation verified under krona_app without application WHERE filters',
+  'User, contact, and append-only audit RLS isolation verified under krona_app without application WHERE filters',
 );
