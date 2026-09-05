@@ -228,17 +228,24 @@ export {
 } from './state-machine.js';
 
 export {
-  normalizeEmail,
-  normalizePhone,
-  identityMatchKey,
-  normalizeName,
-  editDistance,
-  nameSimilarity,
-  findNameCandidates,
-  type NormalizedEmail,
-  type NormalizedPhone,
-  type IdentityFields,
-  type MatchKey,
-  type NameSimilarityOptions,
-  type NameCandidate,
-} from './identity.js';
+  parseTabularData,
+  previewImport,
+  DEFAULT_IMPORT_LIMITS,
+  type TabularDelimiter,
+  type TabularParseOptions,
+  type ImportLimits,
+  type TabularRow,
+  type TabularDataset,
+  type BuiltinTransform,
+  type ColumnTransformFn,
+  type ColumnMapping,
+  type ColumnMappings,
+  type ImportError,
+  type DuplicateKeyPolicy,
+  type ImportPreviewInput,
+  type ImportAction,
+  type RejectedRow,
+  type ImportPreviewSummary,
+  type ImportPreviewResult,
+} from './data-import.js';
+
