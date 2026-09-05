@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { changeLanguage } from '@krona/config/i18n';
@@ -91,14 +91,27 @@ describe('@krona/ui Design System & Primitives (KRONA-DEV-09)', () => {
       }
     });
 
-    it('contains NO CSS files defining krona- tokens in packages/ui/src', () => {
+    it('ships styles.css with component rules using only CSS variables (no raw colors)', () => {
       const srcDir = fileURLToPath(new URL('../src', import.meta.url));
-      const cssFiles = getFilesRecursively(srcDir).filter((f) => f.endsWith('.css'));
-      for (const filePath of cssFiles) {
-        const content = readFileSync(filePath, 'utf8');
-        expect(content).not.toContain('krona-');
+      const stylesPath = join(srcDir, 'styles.css');
+      expect(existsSync(stylesPath)).toBe(true);
+      const content = readFileSync(stylesPath, 'utf8');
+      expect(content).toContain('.krona-btn');
+      expect(content).toContain('.krona-input');
+      expect(content).toContain('var(--krona-');
+      expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(content).not.toMatch(/\brgba?\(/);
+      const colorDecls = content.match(/(?:color|background(?:-color)?|border-color)\s*:\s*[^;{]+;/g) ?? [];
+      for (const decl of colorDecls) {
+        if (
+          decl.includes('transparent') ||
+          decl.includes('currentColor') ||
+          decl.includes('inherit')
+        ) {
+          continue;
+        }
+        expect(decl, `non-variable color decl: ${decl}`).toMatch(/var\(--krona-/);
       }
-      expect(cssFiles.length).toBe(0);
     });
   });
 
