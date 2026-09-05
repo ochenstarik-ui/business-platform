@@ -455,7 +455,7 @@ assignments:
 
   - task: W-50
     agent: antigravity-3
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-50-history-timeline
     claimed_at: 2026-09-06
     pr: null
