@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 
 export type AlertSeverity = 'info' | 'success' | 'warning' | 'danger';
 
@@ -24,7 +24,6 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
   },
   ref,
 ) {
-  const { t } = useI18n();
 
   const alertClassNames = [
     'krona-alert',
@@ -50,7 +49,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
       {dismissible && (
         <button
           type="button"
-          aria-label={t('ui.alert.dismiss', 'Закрыть оповещение')}
+          aria-label={t('ui.alert.dismiss')}
           className="krona-alert-close"
           onClick={onClose}
         >

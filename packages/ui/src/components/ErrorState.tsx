@@ -1,5 +1,5 @@
 import React from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 import { Button } from './Button.js';
 
 export interface ErrorStateProps {
@@ -19,11 +19,9 @@ export function ErrorState({
   retryLabel,
   className = '',
 }: ErrorStateProps): React.JSX.Element {
-  const { t } = useI18n();
-
-  const displayTitle = title ?? t('ui.error.title', 'Произошла ошибка');
-  const displayMsg = message ?? t('ui.error.description', 'Не удалось выполнить действие. Попробуйте еще раз.');
-  const displayRetry = retryLabel ?? t('ui.common.retry', 'Повторить');
+  const displayTitle = title ?? t('ui.error.title');
+  const displayMsg = message ?? t('ui.error.description');
+  const displayRetry = retryLabel ?? t('ui.common.retry');
 
   return (
     <div role="alert" className={`krona-error-state ${className}`.trim()}>

@@ -5,16 +5,6 @@
 
 export const KRONA_UI_VERSION = '0.1.0';
 
-// i18n
-export {
-  I18nProvider,
-  I18nContext,
-  useI18n,
-  defaultTranslate,
-  DEFAULT_TRANSLATIONS,
-} from './i18n.js';
-export type { I18nProviderProps, I18nContextValue } from './i18n.js';
-
 // Components
 export { Button } from './components/Button.js';
 export type { ButtonProps, ButtonVariant, ButtonSize } from './components/Button.js';

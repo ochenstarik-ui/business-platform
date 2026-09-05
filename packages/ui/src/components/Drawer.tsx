@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 import { IconButton } from './IconButton.js';
 
 export type DrawerSide = 'left' | 'right';
@@ -31,7 +31,6 @@ export function Drawer({
   id,
   className = '',
 }: DrawerProps): React.JSX.Element | null {
-  const { t } = useI18n();
   const generatedId = useId();
   const drawerId = id || generatedId;
   const titleId = `${drawerId}-title`;
@@ -130,7 +129,7 @@ export function Drawer({
               )}
             </div>
             <IconButton
-              ariaLabel={t('ui.drawer.close', 'Закрыть панель')}
+              ariaLabel={t('ui.drawer.close')}
               ariaLabelKey="ui.drawer.close"
               size="sm"
               variant="tertiary"

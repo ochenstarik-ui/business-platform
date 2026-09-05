@@ -1,5 +1,5 @@
 import React from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -16,10 +16,8 @@ export function EmptyState({
   action,
   className = '',
 }: EmptyStateProps): React.JSX.Element {
-  const { t } = useI18n();
-
-  const displayTitle = title ?? t('ui.empty.title', 'Нет данных');
-  const displayDesc = description ?? t('ui.empty.description', 'Данные для отображения отсутствуют');
+  const displayTitle = title ?? t('ui.empty.title');
+  const displayDesc = description ?? t('ui.empty.description');
 
   return (
     <div className={`krona-empty-state ${className}`.trim()}>
