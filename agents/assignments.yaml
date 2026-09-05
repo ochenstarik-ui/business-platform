@@ -472,7 +472,7 @@ assignments:
 
   - task: W-52
     agent: codex-2
-    state: claimed
+    state: in_progress
     branch: codex/krona-dev-52-orders-api
     claimed_at: 2026-09-06
     pr: null
@@ -501,4 +501,3 @@ assignments:
     claimed_at: 2026-09-06
     pr: null
     note: Раскладка и навигация на узком экране
-
