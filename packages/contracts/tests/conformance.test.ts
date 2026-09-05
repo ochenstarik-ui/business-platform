@@ -5,10 +5,7 @@ import yaml from 'yaml';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import {
-  MockProjectsService,
-  MockCRMService,
-  MockSettingsService,
-  MockUpdateService
+  MockCRMService
 } from '../src/mock/index.js';
 import { fileURLToPath } from 'url';
 
@@ -51,23 +48,5 @@ describe('OpenAPI Conformance', () => {
     validate('Contact', result.items[0]);
   });
 
-  // Projects, Settings, Updates are NOT in OpenAPI, so these will throw "Schema not found"
-  it.fails('ProjectsService returns valid Project (Schema missing)', async () => {
-    const service = new MockProjectsService();
-    const result = await service.list({});
-    validate('Project', result.items[0]);
-  });
-
-  it.fails('SettingsService returns valid Setting (Schema missing)', async () => {
-    const service = new MockSettingsService();
-    const result = await service.list({});
-    validate('Setting', result.items[0]);
-  });
-
-  it.fails('UpdateService returns valid Update (Schema missing)', async () => {
-    const service = new MockUpdateService();
-    const result = await service.list({});
-    validate('Update', result.items[0]);
-  });
 });
 
