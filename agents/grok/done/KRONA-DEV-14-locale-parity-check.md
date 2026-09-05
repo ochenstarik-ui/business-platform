@@ -6,45 +6,47 @@
 - **Ветка:** `grok/krona-dev-14-locale-parity-check`
 - **PR:** не открывался (по CRON-AUTONOMY); compare:
   https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-14-locale-parity-check
+- **Rework:** замечание приёмки (CLDR-плюралы + эндонимы) закрыто в `a52f445`
 
 ## Что сделано
 
 1. `scripts/check-locales.mjs` — рекурсивный обход деревьев `locales/ru` и `locales/en`:
-   - плоские пути ключей (`actions.save`, …) и сравнение наборов;
+   - плоские пути ключей и сравнение наборов;
+   - **плюрал-группы:** ключи `*_zero|*_one|*_two|*_few|*_many|*_other` группируются по базовому имени (`contacts.count`); парность — на уровне группы; формы внутри локали сверяются с `Intl.PluralRules(locale).resolvedOptions().pluralCategories` (ru: one/few/many/other, en: one/other), не между локалями;
    - пустые строки / `TODO` / `FIXME` на каждом листе;
-   - дословная копия кириллицы ru→en;
+   - дословная копия кириллицы ru→en с **whitelist** `app.language.*` (эндонимы вроде `app.language.ru = "Русский"`);
    - совпадение плейсхолдеров `{{...}}`;
    - отсутствующий файл-пара;
    - object vs string на одном пути.
-2. Шаг **Check locale key parity** в `.github/workflows/validate.yml` (джоба Docs and API contract), сразу после `check:docs`.
+2. Шаг **Check locale key parity** в `.github/workflows/validate.yml` (джоба Docs and API contract) — без изменений в rework, уже был.
 3. Файлы переводов **не правились**.
 
-## Текущее состояние locales/ (без подмен)
+## Как сузили эвристики (rework)
 
-Скрипт находит **3** замечания:
+| Было (ложные срабатывания) | Стало |
+|---|---|
+| Требовать одинаковый набор ключей `count_few`/`count_many` в en и ru | Группа `contacts.count` есть в обеих локалях; en обязан иметь только `one`+`other`, ru — `one`+`few`+`many`+`other` |
+| Любая дословная кириллица ru==en → ошибка | То же, кроме путей `app.language` / `app.language.*` |
 
-1. `locales/en/common.json` — `app.language.ru`: значение дословно `Русский` (кириллица не переведена; в ru то же).
-2. `locales/en/crm.json` — нет ключа `contacts.count_few` (есть в ru: `{{count}} контакта`).
-3. `locales/en/crm.json` — нет ключа `contacts.count_many` (есть в ru: `{{count}} контактов`).
+Реальные забытые переводы вне whitelist и лишние/пустые ключи по-прежнему ловятся (кейсы 2–5).
 
-Чинить здесь не стал — границы задачи только скрипт + CI. Решение за ревьюером: отдельная задача или правка следом.
+## Чистый прогон (неизменённые locales/)
+
+```
+OK: locales parity, 14 файлов, замечаний нет.
+```
+exit:0
 
 ## Пять прогонов из таблицы приёмки
 
-Подмены делались временно на копии; известные 3 расхождения для изоляции кейсов 2–5 временно нейтрализовались в рабочей копии и **откатывались**. В коммит locales не входили.
+Подмены временные на `locales/en/common.json`, после каждого прогона файл восстановлен. В коммит locales не входили.
 
 ### 1. Ничего (чистый репозиторий)
 
 ```
-Найдено замечаний: 3 (проверено 14 файлов)
-
-  locales/en/common.json: app.language.ru: английское значение дословно равно русскому (кириллица не переведена)
-  locales/en/crm.json: нет ключа contacts.count_few (есть в locales/ru/crm.json)
-  locales/en/crm.json: нет ключа contacts.count_many (есть в locales/ru/crm.json)
+OK: locales parity, 14 файлов, замечаний нет.
 ```
-exit:1
-
-Ожидание в таблице — «проходит»; фактически красный из‑за трёх реальных расхождений выше. После временной нейтрализации этих трёх тот же прогон даёт `OK: locales parity, 14 файлов, замечаний нет.` (exit 0) — база для кейсов 2–5.
+exit:0 — **проходит**
 
 ### 2. Лишний ключ верхнего уровня в en
 
@@ -55,7 +57,7 @@ exit:1
 
   locales/en/common.json: лишний ключ __parity_probe_top__ (нет в locales/ru/common.json)
 ```
-exit:1
+exit:1 — **падает**
 
 ### 3. Пустое значение во вложенном ключе
 
@@ -66,7 +68,7 @@ exit:1
 
   locales/en/common.json: actions.save: пустое значение
 ```
-exit:1
+exit:1 — **падает**
 
 ### 4. Лишний вложенный ключ только в en
 
@@ -77,9 +79,9 @@ exit:1
 
   locales/en/common.json: лишний ключ actions.__parity_probe_nested__ (нет в locales/ru/common.json)
 ```
-exit:1
+exit:1 — **падает**
 
-### 5. Русский текст скопирован в en дословно
+### 5. Русский текст скопирован в en дословно (не whitelist)
 
 Подмена: `en/common.json` → `actions.save = "Сохранить"` (из ru).
 
@@ -88,14 +90,15 @@ exit:1
 
   locales/en/common.json: actions.save: английское значение дословно равно русскому (кириллица не переведена)
 ```
-exit:1
+exit:1 — **падает**
 
 ## Прочее
 
-- `node scripts/check-docs.mjs` — OK
+- `node scripts/check-docs.mjs` — OK (после `--write-stats` для счётчика 237)
 - `node scripts/tasks.mjs validate` — OK
-- Ветка qwen не переиспользовалась; скрипт написан заново с рекурсией.
+- Ветка qwen не переиспользовалась.
+- `i18n` плюралы `t('crm:contacts.count', {count})` не затронуты (только checker).
 
 ## Questions
 
-Нет. Три расхождения в locales/ ждут решения ревьюера (чинить отдельно или нет).
+Нет.

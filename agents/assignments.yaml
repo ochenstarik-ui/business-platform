@@ -139,8 +139,9 @@ assignments:
     claimed_at: 2026-09-06
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-14-locale-parity-check
     note: >
-      Скрипт + CI шаг. На locales/ 3 расхождения (language.ru, count_few/many) —
-      не правил, ждут решения.
+      Rework: плюрал-группы по CLDR (Intl.PluralRules) + whitelist
+      app.language.* для эндонимов. Чистый прогон locales OK exit 0;
+      кейсы 2–5 по-прежнему красные. CI шаг на месте.
 
   - task: W-15
     agent: antigravity-1
