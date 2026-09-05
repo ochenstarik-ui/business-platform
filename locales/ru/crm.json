@@ -1,0 +1,25 @@
+{
+  "contacts": {
+    "title": "Контакты",
+    "create": "Создать контакт",
+    "empty": "Нет контактов",
+    "count_one": "{{count}} контакт",
+    "count_few": "{{count}} контакта",
+    "count_many": "{{count}} контактов",
+    "count_other": "{{count}} контактов"
+  },
+  "customers": {
+    "title": "Клиенты"
+  },
+  "suppliers": {
+    "title": "Поставщики"
+  },
+  "deals": {
+    "status": {
+      "won": "Выиграна",
+      "lost": "Проиграна",
+      "inProgress": "В работе",
+      "new": "Новая"
+    }
+  }
+}

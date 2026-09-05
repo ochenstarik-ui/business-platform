@@ -46,3 +46,10 @@ assignments:
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/6
     note: Shared kernel ready for review (PR #6)
+  - task: KRONA-DEV-04
+    agent: antigravity-2
+    state: in_progress
+    branch: antigravity/krona-dev-04-i18n
+    claimed_at: 2026-09-05
+    pr: null
+    note: null

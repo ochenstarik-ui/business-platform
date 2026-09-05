@@ -1,0 +1,16 @@
+{
+  "language": {
+    "title": "Language",
+    "ru": "Russian",
+    "en": "English"
+  },
+  "theme": {
+    "title": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "profile": {
+    "title": "User Profile"
+  }
+}

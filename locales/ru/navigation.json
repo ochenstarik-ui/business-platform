@@ -1,0 +1,13 @@
+{
+  "dashboard": "Панель управления",
+  "projects": "Проекты",
+  "crm": "CRM",
+  "marketing": "Маркетинг",
+  "inventory": "Склад",
+  "documents": "Документы",
+  "finance": "Финансы",
+  "tasks": "Задачи",
+  "analytics": "Аналитика",
+  "settings": "Настройки",
+  "updates": "Центр обновлений"
+}
