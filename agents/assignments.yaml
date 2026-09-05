@@ -497,7 +497,7 @@ assignments:
 
   - task: W-55
     agent: antigravity-3
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-55-responsive-shell
     claimed_at: 2026-09-06
     pr: null
