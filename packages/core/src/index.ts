@@ -8,7 +8,8 @@
  * finite-state machines / guarded transitions,
  * identity normalization / match keys / name similarity,
  * tabular export (streaming CSV, formula-injection safety),
- * audit trail (field history, point-in-time, collapse, sensitive redaction).
+ * audit trail (field history, point-in-time, collapse, sensitive redaction),
+ * order pricing (line totals, discounts, tax breakdown).
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -298,3 +299,18 @@ export {
   type FieldHistoryEntry,
   type RecordSnapshot,
 } from './audit-trail.js';
+
+export {
+  priceOrder,
+  type PricingLineInput,
+  type DiscountScope,
+  type FixedDiscount,
+  type PercentDiscount,
+  type UnitPriceDiscount,
+  type PricingDiscount,
+  type TaxMode,
+  type PricingOptions,
+  type PricedLine,
+  type PricingBreakdown,
+} from './pricing.js';
+

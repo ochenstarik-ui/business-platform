@@ -463,9 +463,11 @@ assignments:
 
   - task: W-51
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-51-core-pricing
     claimed_at: 2026-09-06
     pr: null
-    note: Расчёт цены, скидок и налогов
+    note: >
+      priceOrder: line gross, fixed/percent/unit_price discounts, allocateByWeights
+      for order scope, taxExclusive/taxInclusive per line; 11 tests; lint/typecheck/test/build green
 
