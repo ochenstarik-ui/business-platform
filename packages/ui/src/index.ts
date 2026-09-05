@@ -255,3 +255,22 @@ export type {
   QuickActionsGridProps,
 } from './dashboard/types.js';
 
+// History Timeline (KRONA-DEV-50 / W-50)
+export { HistoryTimeline } from './components/HistoryTimeline.js';
+export { HistoryTimelineItem } from './history/HistoryTimelineItem.js';
+export {
+  groupTimelineEntriesByDay,
+} from './history/HistoryTimeline.js';
+export {
+  detectChangeKind,
+  formatPresenceValue,
+  buildAccessibleAnnouncement,
+} from './history/HistoryTimelineItem.js';
+export type {
+  TimelineChangeKind,
+  TimelineEntry,
+  TimelineGroup,
+  HistoryTimelineProps,
+  HistoryTimelineItemProps,
+} from './history/types.js';
+

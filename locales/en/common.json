@@ -372,5 +372,55 @@
         "dineIn": "Dine-in"
       }
     }
+  },
+  "history": {
+    "title": "Change history",
+    "timelineLabel": "Change history timeline",
+    "empty": {
+      "title": "History is empty",
+      "description": "No recorded changes for this record yet"
+    },
+    "actions": {
+      "created": "Field added",
+      "changed": "Value changed",
+      "cleared": "Field cleared",
+      "redacted": "Value hidden"
+    },
+    "presence": {
+      "absent": "Not set",
+      "cleared": "Cleared",
+      "empty": "Empty",
+      "redacted": "Hidden by security policy"
+    },
+    "redacted": {
+      "label": "Value hidden",
+      "reason": "Sensitive data protected by security policy"
+    },
+    "series": {
+      "summary": "Changed {{count}} times in a row",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "subTimelineLabel": "Change series details",
+      "detailText": "Collapsed {{count}} edits in a row within the grouping window",
+      "itemAria": "Edit {{index}} of {{total}}: {{time}}"
+    },
+    "groups": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "pagination": {
+      "loadMore": "Load older records",
+      "loading": "Loading older records..."
+    },
+    "a11y": {
+      "itemAnnouncement": "{{field}}, {{action}}, {{time}}, {{author}}",
+      "diff": "From: {{from}}, to: {{to}}",
+      "diffCleared": "Was: {{from}}, value cleared",
+      "diffCreated": "Set to: {{to}}",
+      "diffRedacted": "Value hidden by security policy",
+      "expanded": "Series expanded",
+      "collapsed": "Series collapsed",
+      "toggleAria": "Edit series for {{field}}, {{count}} changes. Press to expand or collapse"
+    }
   }
 }

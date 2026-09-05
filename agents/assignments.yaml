@@ -455,9 +455,12 @@ assignments:
 
   - task: W-50
     agent: antigravity-3
-    state: in_progress
+    state: in_review
     branch: antigravity/krona-dev-50-history-timeline
     claimed_at: 2026-09-06
-    pr: null
-    note: Лента истории изменений
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-50-history-timeline
+    note: >
+      Лента истории изменений: 3 вида записей (добавлено, изменено, очищено),
+      скрытие чувствительных полей без утечки и без масок, схлопывание и разворачивание
+      серий, группировка по дням, пагинация, доступность для диктора.
 
