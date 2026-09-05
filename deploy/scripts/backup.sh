@@ -9,7 +9,9 @@ DEPLOY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ROOT_DIR="$(cd "${DEPLOY_DIR}/.." && pwd)"
 
 ENV_FILE="${1:-${DEPLOY_DIR}/.env}"
-if [[ ! -f "${ENV_FILE}" && -f "${ROOT_DIR}/secrets/.env" ]]; then
+if [[ ! -f "${ENV_FILE}" && -f "${ROOT_DIR}/../secrets/.env" ]]; then
+    ENV_FILE="${ROOT_DIR}/../secrets/.env"
+elif [[ ! -f "${ENV_FILE}" && -f "${ROOT_DIR}/secrets/.env" ]]; then
     ENV_FILE="${ROOT_DIR}/secrets/.env"
 fi
 

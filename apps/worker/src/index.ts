@@ -11,5 +11,14 @@ export async function startWorker(): Promise<void> {
 }
 
 if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.argv[1]}`) {
-  void startWorker();
+  void startWorker().then(() => {
+    const keepAlive = setInterval(() => {}, 1000 * 60 * 60);
+    const shutdown = (signal: string) => {
+      console.log(`[${WORKER_APP_NAME}] Received ${signal}, shutting down...`);
+      clearInterval(keepAlive);
+      process.exit(0);
+    };
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+  });
 }

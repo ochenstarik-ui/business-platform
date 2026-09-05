@@ -8,8 +8,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ROOT_DIR="$(cd "${DEPLOY_DIR}/.." && pwd)"
 
-ENV_FILE="${DEPLOY_DIR}/.env"
-if [[ ! -f "${ENV_FILE}" && -f "${ROOT_DIR}/secrets/.env" ]]; then
+ENV_FILE="${ENV_FILE:-${DEPLOY_DIR}/.env}"
+if [[ ! -f "${ENV_FILE}" && -f "${ROOT_DIR}/../secrets/.env" ]]; then
+    ENV_FILE="${ROOT_DIR}/../secrets/.env"
+elif [[ ! -f "${ENV_FILE}" && -f "${ROOT_DIR}/secrets/.env" ]]; then
     ENV_FILE="${ROOT_DIR}/secrets/.env"
 fi
 
