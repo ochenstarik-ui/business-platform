@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ThemeProvider } from '@krona/config';
 import { I18nextProvider, i18n } from '@krona/config/i18n';
+import { NotificationProvider } from '@krona/ui';
 
 import {
   AuthProvider,
@@ -133,16 +134,26 @@ export function AppContent({ initialRoute }: AppContentProps): React.JSX.Element
     };
   }, [isAuthenticated, setIntendedRoute]);
 
+  // Route guard: preserve requested route in AuthProvider via effect instead of during render
+  useEffect(() => {
+    if (!isAuthenticated && !intendedRoute) {
+      const requested =
+        typeof window !== 'undefined'
+          ? parseRouteFromHash(window.location.hash)
+          : (initialRoute ?? DEFAULT_ROUTE);
+
+      if (requested) {
+        setIntendedRoute(requested);
+      }
+    }
+  }, [isAuthenticated, intendedRoute, initialRoute, setIntendedRoute]);
+
   // Route guard: if not authenticated, render LoginScreen and preserve intended route
   if (!isAuthenticated) {
     const requested =
       typeof window !== 'undefined'
         ? parseRouteFromHash(window.location.hash)
         : (initialRoute ?? DEFAULT_ROUTE);
-
-    if (!intendedRoute && requested) {
-      setIntendedRoute(requested);
-    }
 
     const handleLoginSuccess = () => {
       const target = intendedRoute ?? requested ?? DEFAULT_ROUTE;
@@ -213,15 +224,17 @@ export function App({
   return (
     <I18nextProvider i18n={i18n}>
       <ThemeProvider>
-        <AuthProvider
-          authClient={authClient}
-          initialTokens={resolvedInitialTokens}
-          initialUser={resolvedInitialUser}
-          initialStatus={initialStatus}
-          initialRoute={initialRoute}
-        >
-          <AppContent initialRoute={initialRoute} />
-        </AuthProvider>
+        <NotificationProvider>
+          <AuthProvider
+            authClient={authClient}
+            initialTokens={resolvedInitialTokens}
+            initialUser={resolvedInitialUser}
+            initialStatus={initialStatus}
+            initialRoute={initialRoute}
+          >
+            <AppContent initialRoute={initialRoute} />
+          </AuthProvider>
+        </NotificationProvider>
       </ThemeProvider>
     </I18nextProvider>
   );

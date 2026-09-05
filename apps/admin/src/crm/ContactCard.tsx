@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   Form,
@@ -12,27 +13,40 @@ import {
   LoadingState,
   Modal,
   useForm,
+  useNotifications,
   validators,
 } from '@krona/ui';
 import type { ContactDto, CRMService } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
+import type { ContactsApiClient, ContactDto as ApiContactDto } from './contacts-api-client.js';
 
-export interface ContactDetails extends ContactDto {
+export interface ContactDetails {
+  id: string;
+  name: string;
+  first_name?: string | undefined;
+  last_name?: string | undefined;
+  email: string;
+  phone?: string | null | undefined;
   company?: string | null | undefined;
-  custom_fields?: Record<string, unknown> | null | undefined;
+  company_id?: string | null | undefined;
+  custom_fields?: Record<string, unknown> | undefined;
+  created_at: string;
   updated_at?: string | null | undefined;
 }
 
+export type AnyContact = ContactDto | ContactDetails | ApiContactDto;
+
 export interface ContactCardProps {
   contactId: string;
-  crmService?: CRMService | undefined;
-  initialContact?: ContactDto | ContactDetails | undefined;
+  crmService?: CRMService | ContactsApiClient | undefined;
+  initialContact?: AnyContact | undefined;
   initialLoading?: boolean | undefined;
   initialError?: string | null | undefined;
   initialNotFound?: boolean | undefined;
   initialEditing?: boolean | undefined;
   onBack?: (() => void) | undefined;
   onSave?: ((contact: ContactDto) => Promise<void> | void) | undefined;
+  onDeleted?: ((contactId: string) => void) | undefined;
   className?: string | undefined;
 }
 
@@ -52,6 +66,14 @@ function formatSafeDate(dateString: string): string {
   }
 }
 
+function useSafeNotifications() {
+  try {
+    return useNotifications();
+  } catch {
+    return null;
+  }
+}
+
 export function ContactCard({
   contactId,
   crmService,
@@ -62,9 +84,11 @@ export function ContactCard({
   initialEditing,
   onBack,
   onSave,
+  onDeleted,
   className = '',
 }: ContactCardProps): React.JSX.Element {
   const { t } = useTranslation('crm');
+  const notifications = useSafeNotifications();
 
   const [contact, setContact] = useState<ContactDetails | null>(() => {
     if (initialContact && initialContact.id === contactId) {
@@ -90,6 +114,10 @@ export function ContactCard({
   const [isUnsavedModalOpen, setIsUnsavedModalOpen] = useState<boolean>(false);
   const [pendingNavigationAction, setPendingNavigationAction] = useState<(() => void) | null>(null);
 
+  // Soft delete state
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
   const form = useForm<ContactFormValues>({
     initialValues: {
       name: contact?.name ?? '',
@@ -105,48 +133,61 @@ export function ContactCard({
       ],
     },
     onSubmit: async (values) => {
-      const trimmedPhone = values.phone.trim();
-      const trimmedCompany = values.company.trim();
+      try {
+        const trimmedPhone = values.phone.trim();
+        const trimmedCompany = values.company.trim();
 
-      const updatedContact: ContactDetails = {
-        ...(contact ?? {
-          id: contactId,
-          created_at: new Date().toISOString(),
-        }),
-        name: values.name.trim(),
-        email: values.email.trim(),
-        updated_at: new Date().toISOString(),
-      };
+        const updatedContact: ContactDetails = {
+          ...(contact ?? {
+            id: contactId,
+            created_at: new Date().toISOString(),
+          }),
+          name: values.name.trim(),
+          email: values.email.trim(),
+          updated_at: new Date().toISOString(),
+        };
 
-      if (trimmedPhone) {
-        updatedContact.phone = trimmedPhone;
-      } else {
-        delete updatedContact.phone;
+        if (trimmedPhone) {
+          updatedContact.phone = trimmedPhone;
+        } else {
+          delete updatedContact.phone;
+        }
+
+        if (trimmedCompany) {
+          updatedContact.company = trimmedCompany;
+        } else {
+          delete updatedContact.company;
+        }
+
+        if (onSave) {
+          await onSave(updatedContact as unknown as ContactDto);
+        } else if (
+          crmService &&
+          typeof (crmService as unknown as Record<string, unknown>)['updateContact'] === 'function'
+        ) {
+          await (
+            crmService as unknown as {
+              updateContact: (id: string, data: unknown) => Promise<unknown>;
+            }
+          ).updateContact(contactId, updatedContact);
+        }
+
+        setContact(updatedContact);
+        form.reset({
+          name: updatedContact.name,
+          email: updatedContact.email,
+          phone: updatedContact.phone ?? '',
+          company: updatedContact.company ?? '',
+        });
+        setIsEditing(false);
+      } catch (err: unknown) {
+        const code =
+          (err as { code?: string })?.code ??
+          (err as { status?: number })?.status?.toString() ??
+          'SAVE_FAILED';
+        notifications?.notify.error(code);
+        throw err;
       }
-
-      if (trimmedCompany) {
-        updatedContact.company = trimmedCompany;
-      } else {
-        delete updatedContact.company;
-      }
-
-      if (onSave) {
-        await onSave(updatedContact);
-      } else if (crmService && typeof (crmService as unknown as Record<string, unknown>)['updateContact'] === 'function') {
-        await ((crmService as unknown as { updateContact: (id: string, data: ContactDto) => Promise<ContactDto> })).updateContact(
-          contactId,
-          updatedContact,
-        );
-      }
-
-      setContact(updatedContact);
-      form.reset({
-        name: updatedContact.name,
-        email: updatedContact.email,
-        phone: updatedContact.phone ?? '',
-        company: updatedContact.company ?? '',
-      });
-      setIsEditing(false);
     },
   });
 
@@ -182,11 +223,13 @@ export function ContactCard({
     setError(null);
 
     try {
-      let found: ContactDto | null = null;
+      let found: ContactDto | ApiContactDto | null = null;
       const serviceRecord = crmService as unknown as Record<string, unknown>;
 
       if (typeof serviceRecord['getContact'] === 'function') {
-        found = await (serviceRecord['getContact'] as (id: string) => Promise<ContactDto | null>)(contactId);
+        found = await (serviceRecord['getContact'] as (id: string) => Promise<ApiContactDto | null>)(
+          contactId,
+        );
       } else if (typeof serviceRecord['get'] === 'function') {
         try {
           const res = await (serviceRecord['get'] as (id: string) => Promise<unknown>)(contactId);
@@ -200,7 +243,7 @@ export function ContactCard({
 
       if (!found && typeof crmService.listContacts === 'function') {
         const page = await crmService.listContacts();
-        found = page.items.find((item) => item.id === contactId) || null;
+        found = (page.items.find((item) => item.id === contactId) as ContactDto | undefined) || null;
       }
 
       if (!found) {
@@ -303,6 +346,36 @@ export function ContactCard({
     setPendingNavigationAction(null);
   }, []);
 
+  const handleConfirmDelete = useCallback(async () => {
+    setIsDeleting(true);
+    try {
+      if (
+        typeof (crmService as unknown as Record<string, unknown>)?.['deleteContact'] === 'function'
+      ) {
+        await (
+          crmService as unknown as { deleteContact: (id: string) => Promise<void> }
+        ).deleteContact(contactId);
+      }
+      setIsDeleteDialogOpen(false);
+      notifications?.notify.success(t('contacts.deleteSuccess'));
+      if (onDeleted) {
+        onDeleted(contactId);
+      } else if (onBack) {
+        onBack();
+      } else if (typeof window !== 'undefined') {
+        window.location.hash = '#/crm';
+      }
+    } catch (err: unknown) {
+      const code =
+        (err as { code?: string })?.code ??
+        (err as { status?: number })?.status?.toString() ??
+        'DELETE_FAILED';
+      notifications?.notify.error(code);
+    } finally {
+      setIsDeleting(false);
+    }
+  }, [crmService, contactId, notifications, onDeleted, onBack, t]);
+
   // Intercept window unload when form is dirty
   useEffect(() => {
     if (!isEditing || !form.isDirty) return undefined;
@@ -333,7 +406,6 @@ export function ContactCard({
           boxSizing: 'border-box',
         }}
       >
-        {/* Hidden legacy stub marker for backward-compatible test assertions */}
         <div
           data-testid="contact-card-stub"
           style={{ display: 'none' }}
@@ -364,7 +436,7 @@ export function ContactCard({
     );
   }
 
-  // Not found or Forbidden state (Critical invariant 1: identical display)
+  // Not found or Forbidden state
   if (isNotFound) {
     return (
       <div
@@ -459,7 +531,6 @@ export function ContactCard({
         boxSizing: 'border-box',
       }}
     >
-      {/* Hidden legacy stub marker for backward-compatible test assertions */}
       <div
         data-testid="contact-card-stub"
         style={{ display: 'none' }}
@@ -486,14 +557,24 @@ export function ContactCard({
         </Button>
 
         {!isEditing && (
-          <Button
-            variant="primary"
-            size="sm"
-            data-testid="contact-edit-btn"
-            onClick={handleStartEdit}
-          >
-            {t('contacts.card.edit')}
-          </Button>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <Button
+              variant="primary"
+              size="sm"
+              data-testid="contact-edit-btn"
+              onClick={handleStartEdit}
+            >
+              {t('contacts.card.edit')}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              data-testid="contact-delete-btn"
+              onClick={() => setIsDeleteDialogOpen(true)}
+            >
+              {t('contacts.delete')}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -906,6 +987,20 @@ export function ContactCard({
           {t('contacts.card.unsavedWarningMessage')}
         </p>
       </Modal>
+
+      {/* Soft delete confirmation dialog */}
+      <ConfirmDialog
+        open={isDeleteDialogOpen}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setIsDeleteDialogOpen(false)}
+        title={t('contacts.deleteTitle')}
+        message={t('contacts.deleteMessage')}
+        confirmLabel={t('contacts.deleteConfirm')}
+        cancelLabel={t('contacts.deleteCancel')}
+        destructive={true}
+        loading={isDeleting}
+        data-testid="contact-card-delete-dialog"
+      />
     </div>
   );
 }

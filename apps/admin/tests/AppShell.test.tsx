@@ -287,4 +287,29 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
       expect(html).toContain('value="system"');
     });
   });
+
+  // =========================================================================
+  // Unauthenticated Route Guard & Render Warning Safety (W-31 finding)
+  // =========================================================================
+  describe('Unauthenticated Route Guard (W-31 Review Finding)', () => {
+    it('renders unauthenticated App without updating AuthProvider during render', () => {
+      const consoleErrors: string[] = [];
+      const originalError = console.error;
+      console.error = (...args: unknown[]) => {
+        consoleErrors.push(args.map(String).join(' '));
+      };
+
+      try {
+        const html = renderToStaticMarkup(<App initialAuthenticated={false} initialRoute="crm" />);
+        expect(html).toContain('krona-login-screen');
+        const hasRenderWarning = consoleErrors.some((err) =>
+          err.includes('Cannot update a component'),
+        );
+        expect(hasRenderWarning).toBe(false);
+      } finally {
+        console.error = originalError;
+      }
+    });
+  });
 });
+
