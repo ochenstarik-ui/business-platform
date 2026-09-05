@@ -72,7 +72,7 @@ export function clearPersistedLocale(): void {
  * Detects the preferred locale from the browser environment (navigator).
  */
 export function getBrowserLocale(): SupportedLocale | null {
-  if (typeof navigator === 'undefined') {
+  if (typeof window === 'undefined' || typeof window.document === 'undefined' || typeof navigator === 'undefined') {
     return null;
   }
 

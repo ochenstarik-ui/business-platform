@@ -141,7 +141,7 @@ describe('i18n infrastructure (KRONA-DEV-04)', () => {
     it('priority 4 не берёт язык хоста, когда контекст пуст (сервер не браузер)', () => {
       vi.stubGlobal('navigator', { language: 'en-US', languages: ['en-US'] });
       try {
-        expect(resolveLocale({})).toBe('en');
+        expect(resolveLocale({})).toBe('ru');
       } finally {
         vi.unstubAllGlobals();
       }
