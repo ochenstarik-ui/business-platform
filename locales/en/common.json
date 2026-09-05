@@ -98,6 +98,42 @@
     },
     "toast": {
       "close": "Close notification"
+    },
+    "table": {
+      "selectAll": "Select all rows",
+      "selectRow": "Select row",
+      "sortAsc": "ascending",
+      "sortDesc": "descending",
+      "sortNone": "none",
+      "sortAction": "Sort",
+      "sortAnnouncement": "Sorted by {{field}}, {{direction}}",
+      "sortAnnouncementNone": "Sorting cleared for {{field}}",
+      "empty": "No data",
+      "emptyDescription": "There is no data to display in the table",
+      "error": "Failed to load data",
+      "retry": "Retry",
+      "loadMore": "Load more",
+      "loading": "Loading data...",
+      "loadingMore": "Loading more data...",
+      "rowsSelected": "{{count}} rows selected"
     }
+  },
+  "table": {
+    "selectAll": "Select all rows",
+    "selectRow": "Select row",
+    "sortAsc": "ascending",
+    "sortDesc": "descending",
+    "sortNone": "none",
+    "sortAction": "Sort",
+    "sortAnnouncement": "Sorted by {{field}}, {{direction}}",
+    "sortAnnouncementNone": "Sorting cleared for {{field}}",
+    "empty": "No data",
+    "emptyDescription": "There is no data to display in the table",
+    "error": "Failed to load data",
+    "retry": "Retry",
+    "loadMore": "Load more",
+    "loading": "Loading data...",
+    "loadingMore": "Loading more data...",
+    "rowsSelected": "{{count}} rows selected"
   }
 }

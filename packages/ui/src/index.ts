@@ -105,3 +105,21 @@ export type {
   FieldRenderProps,
   FormInstance,
 } from './form/types.js';
+
+// Data Table & Cursor Pagination (KRONA-DEV-21)
+export { DataTable } from './components/DataTable.js';
+export { createColumnHelper } from './table/columnHelper.js';
+export type {
+  ColumnDef,
+  BaseColumnDef,
+  ColumnAlign,
+  HeaderContext,
+  CellContext,
+  DataTableProps,
+  RowId,
+  Cursor,
+  Page,
+  SortDirection,
+  SortSpec,
+} from './table/types.js';
+

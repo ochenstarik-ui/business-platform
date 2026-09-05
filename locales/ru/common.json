@@ -98,6 +98,42 @@
     },
     "toast": {
       "close": "Закрыть оповещение"
+    },
+    "table": {
+      "selectAll": "Выбрать все строки",
+      "selectRow": "Выбрать строку",
+      "sortAsc": "по возрастанию",
+      "sortDesc": "по убыванию",
+      "sortNone": "без сортировки",
+      "sortAction": "Сортировать",
+      "sortAnnouncement": "Сортировка: {{field}}, {{direction}}",
+      "sortAnnouncementNone": "Сортировка отключена для поля {{field}}",
+      "empty": "Нет данных",
+      "emptyDescription": "В таблице нет данных для отображения",
+      "error": "Не удалось загрузить данные",
+      "retry": "Повторить",
+      "loadMore": "Загрузить ещё",
+      "loading": "Загрузка данных...",
+      "loadingMore": "Догрузка данных...",
+      "rowsSelected": "Выбрано строк: {{count}}"
     }
+  },
+  "table": {
+    "selectAll": "Выбрать все строки",
+    "selectRow": "Выбрать строку",
+    "sortAsc": "по возрастанию",
+    "sortDesc": "по убыванию",
+    "sortNone": "без сортировки",
+    "sortAction": "Сортировать",
+    "sortAnnouncement": "Сортировка: {{field}}, {{direction}}",
+    "sortAnnouncementNone": "Сортировка отключена для поля {{field}}",
+    "empty": "Нет данных",
+    "emptyDescription": "В таблице нет данных для отображения",
+    "error": "Не удалось загрузить данные",
+    "retry": "Повторить",
+    "loadMore": "Загрузить ещё",
+    "loading": "Загрузка данных...",
+    "loadingMore": "Догрузка данных...",
+    "rowsSelected": "Выбрано строк: {{count}}"
   }
 }
