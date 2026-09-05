@@ -165,7 +165,7 @@ assignments:
 
   - task: W-19
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-19-core-outbox-retry
     claimed_at: 2026-09-05
     pr: null
