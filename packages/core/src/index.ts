@@ -2,7 +2,7 @@
  * @krona/core
  * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor,
  * permission checks, cursor paging, type-safe sort/filter specs,
- * domain events and idempotency.
+ * domain events and idempotency, outbox delivery and retry policy.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -107,3 +107,28 @@ export {
   type IdempotencyRecord,
   type IdempotencyOutcome,
 } from './events.js';
+
+export {
+  partitionKey,
+  canTransition,
+  assertTransition,
+  DEFAULT_RETRY_POLICY,
+  computeRetryDelayMs,
+  validateRetryPolicy,
+  createDeliveryRecord,
+  beginSending,
+  markDelivered,
+  failDelivery,
+  comparePartitionOrder,
+  canDeliverInPartitionOrder,
+  assertPartitionDeliveryOrder,
+  sortByPartitionOrder,
+  type DeliveryState,
+  type DeliveryErrorKind,
+  type PartitionKey,
+  type RetryPolicy,
+  type DeliveryRecord,
+  type CreateDeliveryRecordInput,
+  type FailDeliveryInput,
+} from './outbox.js';
+
