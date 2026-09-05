@@ -157,9 +157,17 @@ assignments:
 
   - task: W-18
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-18-core-audit-events
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; доменные события и идемпотентность
+    note: Принято без замечаний. Отпечаток содержимого устойчив к порядку ключей
+
+  - task: W-19
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-19-core-outbox-retry
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 3; доставка событий и политика повторов
 

@@ -1,7 +1,8 @@
 /**
  * @krona/core
  * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor,
- * permission checks, cursor paging, type-safe sort/filter specs.
+ * permission checks, cursor paging, type-safe sort/filter specs,
+ * domain events and idempotency.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -90,3 +91,19 @@ export {
   type FilterOperator,
   type FilterSpec,
 } from './query.js';
+
+export {
+  eventType,
+  idempotencyKey,
+  createDomainEvent,
+  readDomainEvent,
+  contentFingerprint,
+  resolveIdempotency,
+  buildIdempotencyRecord,
+  type EventType,
+  type IdempotencyKey,
+  type DomainEvent,
+  type CreateDomainEventInput,
+  type IdempotencyRecord,
+  type IdempotencyOutcome,
+} from './events.js';
