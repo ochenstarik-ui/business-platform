@@ -1,4 +1,4 @@
-﻿# Отчёт о реализации KRONA-DEV-06 (mock service contracts)
+# Отчёт о реализации KRONA-DEV-06 (mock service contracts)
 
 ## 1. Замечание приёмки по KRONA-DEV-04
 - В `packages/config/i18n/locale-detector.ts` исправлена функция `getBrowserLocale()`. Теперь она явно проверяет наличие `window` и `window.document`, чтобы не подхватывать `navigator` в Node 21+ на сервере.

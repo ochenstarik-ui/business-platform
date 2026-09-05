@@ -1,16 +1,8 @@
-export interface Money {
-  amount_minor: string;
-  currency: string;
-}
+import type { Cursor, Page, MoneyTransport } from '@krona/core';
 
-export interface PaginationParams {
-  page?: number;
+export type { Cursor, Page, MoneyTransport };
+
+export interface CursorPaginationParams {
+  cursor?: Cursor;
   limit?: number;
-}
-
-export interface PaginatedResult<T> {
-  data: T[];
-  total: number;
-  page: number;
-  limit: number;
 }

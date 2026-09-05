@@ -1,4 +1,4 @@
-import { PaginatedResult, PaginationParams } from './types.js';
+import type { Page, CursorPaginationParams } from './types.js';
 
 export interface SettingDto {
   key: string;
@@ -22,7 +22,7 @@ export interface SettingFilters {
 }
 
 export interface SettingsService {
-  list(params: PaginationParams & SettingFilters): Promise<PaginatedResult<SettingDto>>;
+  list(params: CursorPaginationParams & SettingFilters): Promise<Page<SettingDto>>;
   get(key: string): Promise<SettingDto | null>;
   create(data: SettingCreateParams): Promise<SettingDto>;
   update(key: string, data: SettingUpdateParams): Promise<SettingDto>;

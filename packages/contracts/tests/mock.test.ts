@@ -6,9 +6,10 @@ describe('KRONA-DEV-06 Mock Services', () => {
     const service = new MockCRMService();
     const result = await service.listContacts();
     
-    expect(result.data).toBeInstanceOf(Array);
-    expect(result.data.length).toBeGreaterThan(0);
-    expect(result.data[0].id).toBe('C1');
-    expect(result.data[0].name).toBe('John Doe');
+    expect(result.items).toBeInstanceOf(Array);
+    expect(result.items.length).toBeGreaterThan(0);
+    expect(result.items[0].id).toBe('C1');
+    expect(result.items[0].name).toBe('John Doe');
   });
 });
+

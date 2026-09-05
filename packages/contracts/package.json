@@ -12,7 +12,8 @@
     }
   },
   "dependencies": {
-    "@krona/config": "*"
+    "@krona/config": "*",
+    "@krona/core": "*"
   },
   "scripts": {
     "build": "tsc",

@@ -152,6 +152,16 @@ describe('i18n infrastructure (KRONA-DEV-04)', () => {
         vi.unstubAllGlobals();
       }
     });
+
+    it('priority 4: берёт язык браузера, когда window и document существуют', () => {
+      vi.stubGlobal('window', { document: {} });
+      vi.stubGlobal('navigator', { language: 'en-US', languages: ['en-US'] });
+      try {
+        expect(resolveLocale({})).toBe('en');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   describe('Language Switching & Persistence (KRONA-002 §30)', () => {

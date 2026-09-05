@@ -1,4 +1,4 @@
-import { PaginatedResult, PaginationParams } from './types.js';
+import type { Page, CursorPaginationParams } from './types.js';
 
 export type UpdateStatus = 'PENDING' | 'DOWNLOADING' | 'INSTALLED' | 'FAILED';
 
@@ -24,7 +24,7 @@ export interface UpdateFilters {
 }
 
 export interface UpdateService {
-  list(params: PaginationParams & UpdateFilters): Promise<PaginatedResult<UpdateDto>>;
+  list(params: CursorPaginationParams & UpdateFilters): Promise<Page<UpdateDto>>;
   get(id: string): Promise<UpdateDto | null>;
   create(data: UpdateCreateParams): Promise<UpdateDto>;
   update(id: string, data: UpdateUpdateParams): Promise<UpdateDto>;
