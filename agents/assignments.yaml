@@ -343,11 +343,11 @@ assignments:
 
   - task: W-37
     agent: codex-2
-    state: in_progress
+    state: in_review
     branch: codex/krona-dev-37-companies-api
     claimed_at: 2026-09-05
     pr: null
-    note: Компании и связь с контактами
+    note: Компании, tenant-safe связь с контактами и запрет удаления при активных связях готовы к ревью
 
   - task: W-38
     agent: grok
