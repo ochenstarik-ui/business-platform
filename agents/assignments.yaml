@@ -421,14 +421,13 @@ assignments:
 
   - task: W-46
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-46-dashboard-screen
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-46-dashboard-screen
     note: >
-      Главный экран по макету с использованием канонических виджетов из @krona/ui:
-      RevenueOrdersChart, DonutChart, MetricTile, RecentActivityList, QuickActionsGrid.
-      Устранено дублирование SVG и ключей локалей; приветствие, фильтры, показатели точек и уведомления.
+      Принято со второго раза. Свои графики заменены виджетами из @krona/ui,
+      значения общих ключей взяты из main без расхождений.
 
   - task: W-47
     agent: grok
@@ -437,4 +436,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Сведение журнала в читаемую историю
+
+  - task: W-48
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-48-dashboard-api
+    claimed_at: 2026-09-05
+    pr: null
+    note: Сводные показатели панели вместо моков
 
