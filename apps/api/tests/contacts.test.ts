@@ -29,10 +29,10 @@ function context(permissions: RequestContext['permissions']): RequestContext {
   };
 }
 
-function row(id: string, firstName: string) {
+function row(id: string, firstName: string, companyId: string | null = null) {
   return {
     id,
-    company_id: null,
+    company_id: companyId,
     first_name: firstName,
     last_name: 'Contact',
     email: `${firstName.toLowerCase()}@example.test`,
@@ -137,6 +137,29 @@ describe('ContactsService', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it('uses the normal cursor query while constraining a company contact list', async () => {
+    const companyId = assertUlid('01J00000000000000000000020');
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM companies')) return { rows: [{ id: companyId }], rowCount: 1 };
+      if (sql.includes('FROM contacts')) {
+        return { rows: [row(firstId, 'Ada', companyId)], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.listForCompany(companyId, defaultList),
+    );
+
+    expect(page.items.map((contact) => contact.id)).toEqual([firstId]);
+    const listCall = query.mock.calls.find(
+      ([sql]) => sql.includes('FROM contacts') && sql.includes('ORDER BY'),
+    );
+    expect(listCall?.[0]).toContain('company_id = $1');
+    expect(listCall?.[1]).toEqual([companyId, 3]);
+  });
+
   it('denies reads and writes before opening a database connection', async () => {
     const { service, connect } = harness(vi.fn());
 
@@ -149,6 +172,38 @@ describe('ContactsService', () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('locks an active same-tenant company before linking a new contact', async () => {
+    const companyId = assertUlid('01J00000000000000000000020');
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT id FROM companies')) {
+        return { rows: [{ id: companyId }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO contacts')) {
+        return { rows: [row(newId, 'Ada', companyId)], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const contact = await runWithRequestContext(context([permission('contacts:write')]), () =>
+      service.create({
+        company_id: companyId,
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      }),
+    );
+
+    expect(contact.company_id).toBe(companyId);
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+      'BEGIN',
+      expect.stringContaining("set_config('app.tenant_id', $1, true)"),
+      expect.stringContaining('FOR KEY SHARE'),
+      expect.stringContaining('INSERT INTO contacts'),
+      expect.stringContaining('INSERT INTO audit_log'),
+      'COMMIT',
+    ]);
   });
 
   it('rolls back the contact insert when its audit append fails', async () => {

@@ -343,11 +343,11 @@ assignments:
 
   - task: W-37
     agent: codex-2
-    state: claimed
+    state: in_review
     branch: codex/krona-dev-37-companies-api
     claimed_at: 2026-09-05
     pr: null
-    note: Компании и связь с контактами
+    note: Компании, tenant-safe связь с контактами и запрет удаления при активных связях готовы к ревью
 
   - task: W-38
     agent: grok
@@ -405,29 +405,24 @@ assignments:
 
   - task: W-44
     agent: grok
-    state: done
+    state: claimed
     branch: grok/krona-dev-44-core-export
     claimed_at: 2026-09-05
-    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-44-core-export
-    note: >
-      Выгрузка CSV/TSV в @krona/core: поток по строкам, RFC 4180, защита от
-      формул через ведущий апостроф + stripExportSafetyPrefix для круга с W-40
+    pr: null
+    note: Выгрузка данных, обратная сторона импорта
 
   - task: W-45
     agent: antigravity-3
-    state: done
+    state: claimed
     branch: antigravity/krona-dev-45-dashboard-widgets
     claimed_at: 2026-09-05
-    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-45-dashboard-widgets
-    note: Принято. Графики доступны диктору, внешних библиотек нет. Двухосевой график выручки и заказов, кольцевая диаграмма, список активностей, быстрые действия, таблица-дублёр для диктора (A11y), без скачков вёрстки
+    pr: null
+    note: Плитки показателей и графики по макету
 
   - task: W-46
     agent: antigravity-1
-    state: blocked
+    state: claimed
     branch: antigravity/krona-dev-46-dashboard-screen
     claimed_at: 2026-09-05
     pr: null
-    note: >
-      Не принято: собственные график и кольцевая диаграмма вместо виджетов
-      из @krona/ui, плюс встречные ключи локалей dashboard.charts.*
-
+    note: Главный экран по макету

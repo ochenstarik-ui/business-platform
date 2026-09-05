@@ -105,6 +105,20 @@ Create, update, and soft-delete append their audit entry in the same transaction
 Active email and phone values are unique within a tenant; soft-deleted values can
 be reused.
 
+## Companies
+
+Company reads and writes use the same `contacts:read` and `contacts:write`
+permissions defined for CRM contacts and companies. Company lists use sealed
+ULID cursors with a separate `COMPANY_CURSOR_SECRET`; sort and filter fields are
+checked against a fixed whitelist before SQL is built.
+
+Companies are soft-deleted. Deleting a company with active contacts is rejected
+with a conflict: callers must explicitly move or unlink those contacts first.
+This avoids silently changing contact ownership or deleting contact records. The
+composite `(tenant_id, company_id)` foreign key prevents a contact from being
+linked to a company in another tenant, and company-scoped contact lists use the
+same cursor pagination as the main contact list.
+
 The container build compiles `@krona/core` directly from the workspace source and
 ships that compiled package beside the API. Its small runtime lock remains limited
 to external runtime/build dependencies; a test rejects shared tool versions that

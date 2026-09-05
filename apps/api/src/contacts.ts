@@ -280,6 +280,12 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function isForeignKeyViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23503'
+  );
+}
+
 /** Tenant-scoped contact use cases; all authorization happens before a connection is opened. */
 export class ContactsService {
   private readonly audited: AuthorizedActionExecutor;
@@ -300,10 +306,33 @@ export class ContactsService {
 
   public async list(options: ContactListOptions): Promise<Page<Contact>> {
     requirePermission(getRequestContext(), READ_CONTACTS);
+    return this.listScoped(options);
+  }
+
+  public async listForCompany(companyId: string, options: ContactListOptions): Promise<Page<Contact>> {
+    requirePermission(getRequestContext(), READ_CONTACTS);
+    return this.listScoped(options, assertUlid(companyId));
+  }
+
+  private async listScoped(
+    options: ContactListOptions,
+    companyId?: Ulid,
+  ): Promise<Page<Contact>> {
     const cursorId = this.decodeCursor(options.cursor);
     return this.transaction.execute(async (client) => {
       const clauses = ['deleted_at IS NULL'];
       const parameters: unknown[] = [];
+      if (companyId !== undefined) {
+        const company = rowsFrom<{ id: string }>(
+          await client.query(
+            'SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL',
+            [companyId],
+          ),
+        )[0];
+        if (company === undefined) throw new NotFoundError();
+        parameters.push(companyId);
+        clauses.push(`company_id = $${parameters.length}`);
+      }
       if (options.query !== undefined) {
         parameters.push(`%${options.query.replace(/[\\%_]/g, '\\$&')}%`);
         clauses.push(
@@ -313,12 +342,17 @@ export class ContactsService {
       if (options.filter !== undefined) appendFilter(clauses, parameters, options.filter);
       const expression = sortExpression(options.sort.field);
       if (cursorId !== undefined) {
+        const anchorParameters: unknown[] = [cursorId];
+        const companyClause =
+          companyId === undefined
+            ? ''
+            : ` AND company_id = $${anchorParameters.push(companyId)}`;
         const anchorRows = rowsFrom<ContactRow>(
           await client.query(
             `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
                     created_at, updated_at
-             FROM contacts WHERE id = $1 AND deleted_at IS NULL`,
-            [cursorId],
+             FROM contacts WHERE id = $1 AND deleted_at IS NULL${companyClause}`,
+            anchorParameters,
           ),
         );
         const anchor = anchorRows[0];
@@ -371,6 +405,9 @@ export class ContactsService {
         { action: 'contact.created', targetType: 'contact', targetId: contactId },
         async (client) => {
           const context = getRequestContext();
+          if (input.company_id !== undefined && input.company_id !== null) {
+            await this.requireActiveCompany(client, input.company_id);
+          }
           const rows = rowsFrom<ContactRow>(
             await client.query(
               `INSERT INTO contacts
@@ -395,6 +432,7 @@ export class ContactsService {
       );
     } catch (error: unknown) {
       if (isUniqueViolation(error)) throw new ConflictError({ entity: 'contact' });
+      if (isForeignKeyViolation(error)) throw validation('company_id', 'not_found');
       throw error;
     }
   }
@@ -408,6 +446,9 @@ export class ContactsService {
         WRITE_CONTACTS,
         { action: 'contact.updated', targetType: 'contact', targetId: contactId },
         async (client) => {
+          if (input.company_id !== undefined && input.company_id !== null) {
+            await this.requireActiveCompany(client, input.company_id);
+          }
           const rows = rowsFrom<ContactRow>(
             await client.query(
               `UPDATE contacts
@@ -443,6 +484,7 @@ export class ContactsService {
       );
     } catch (error: unknown) {
       if (isUniqueViolation(error)) throw new ConflictError({ entity: 'contact' });
+      if (isForeignKeyViolation(error)) throw validation('company_id', 'not_found');
       throw error;
     }
   }
@@ -470,6 +512,18 @@ export class ContactsService {
     const decoded = decodeCursor(cursor, this.cursorSecret);
     if (!decoded.ok) throw decoded.error;
     return decoded.value;
+  }
+
+  private async requireActiveCompany(client: SqlClient, companyId: string): Promise<void> {
+    const rows = rowsFrom<{ id: string }>(
+      await client.query(
+        `SELECT id FROM companies
+         WHERE id = $1 AND deleted_at IS NULL
+         FOR KEY SHARE`,
+        [assertUlid(companyId)],
+      ),
+    );
+    if (rows[0] === undefined) throw validation('company_id', 'not_found');
   }
 
   private async findRequired(client: SqlClient, contactId: Ulid): Promise<Contact> {

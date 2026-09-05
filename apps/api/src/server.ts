@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { ConflictError, NotFoundError, permission, ValidationError } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
+import { CompaniesService, parseCompanyListOptions } from './companies.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import { createDatabasePool } from './database-pool.js';
 import {
@@ -27,7 +28,11 @@ export type ApiServerOptions = Readonly<{
   readinessCheck: ReadinessCheck;
   sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
   loginService?: Pick<PasswordAuthenticationService, 'login'>;
-  contactsService?: Pick<ContactsService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+  contactsService?: Pick<
+    ContactsService,
+    'list' | 'listForCompany' | 'get' | 'create' | 'update' | 'delete'
+  >;
+  companiesService?: Pick<CompaniesService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -111,6 +116,14 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
 
 function contactIdFromPath(pathname: string): string | undefined {
   return /^\/contacts\/([^/]+)$/.exec(pathname)?.[1];
+}
+
+function companyIdFromPath(pathname: string): string | undefined {
+  return /^\/companies\/([^/]+)$/.exec(pathname)?.[1];
+}
+
+function companyContactsIdFromPath(pathname: string): string | undefined {
+  return /^\/companies\/([^/]+)\/contacts$/.exec(pathname)?.[1];
 }
 
 export function createApiServer(options: ApiServerOptions): Server {
@@ -262,6 +275,73 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            const companies = options.companiesService;
+            if (url.pathname === '/companies') {
+              if (companies === undefined) {
+                sendJson(response, 503, { status: 'companies_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                const page = await companies.list(parseCompanyListOptions(url.searchParams));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                const company = await companies.create(await readJsonBody(request));
+                sendJson(response, 201, { data: company, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const contactsCompanyId = companyContactsIdFromPath(url.pathname);
+            if (contactsCompanyId !== undefined && request.method === 'GET') {
+              if (contacts === undefined) {
+                sendJson(response, 503, { status: 'contacts_unavailable' });
+                return;
+              }
+              const page = await contacts.listForCompany(
+                contactsCompanyId,
+                parseContactListOptions(url.searchParams),
+              );
+              sendJson(response, 200, {
+                data: page.items,
+                meta: {
+                  request_id: requestId,
+                  next_cursor: page.nextCursor,
+                  has_more: page.hasMore,
+                },
+              });
+              return;
+            }
+            const companyId = companyIdFromPath(url.pathname);
+            if (companyId !== undefined) {
+              if (companies === undefined) {
+                sendJson(response, 503, { status: 'companies_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                const company = await companies.get(companyId);
+                sendJson(response, 200, { data: company, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'PATCH') {
+                const company = await companies.update(companyId, await readJsonBody(request));
+                sendJson(response, 200, { data: company, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'DELETE') {
+                await companies.delete(companyId);
+                response.writeHead(204);
+                response.end();
+                return;
+              }
+            }
             sendJson(response, 404, { status: 'not_found' });
           } catch (error: unknown) {
             sendAuthenticatedError(response, error);
@@ -276,12 +356,16 @@ export async function startApi(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
   const signingSecret = process.env.SESSION_SIGNING_SECRET;
   const contactCursorSecret = process.env.CONTACT_CURSOR_SECRET;
+  const companyCursorSecret = process.env.COMPANY_CURSOR_SECRET;
   if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
   if (signingSecret === undefined || signingSecret === '') {
     throw new Error('SESSION_SIGNING_SECRET is required');
   }
   if (contactCursorSecret === undefined || contactCursorSecret === '') {
     throw new Error('CONTACT_CURSOR_SECRET is required');
+  }
+  if (companyCursorSecret === undefined || companyCursorSecret === '') {
+    throw new Error('COMPANY_CURSOR_SECRET is required');
   }
 
   const pool = createDatabasePool(databaseUrl);
@@ -300,7 +384,17 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     contactCursorSecret,
   );
-  const server = createApiServer({ readinessCheck, sessionService, loginService, contactsService });
+  const companiesService = new CompaniesService(
+    new ApplicationTransaction(pool),
+    companyCursorSecret,
+  );
+  const server = createApiServer({
+    readinessCheck,
+    sessionService,
+    loginService,
+    contactsService,
+    companiesService,
+  });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
   await new Promise<void>((resolve, reject) => {
