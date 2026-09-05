@@ -352,3 +352,13 @@ assignments:
     pr: null
     note: Нормализация и сопоставление данных
 
+  - task: W-39
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-39-component-styles
+    claimed_at: 2026-09-05
+    pr: null
+    note: >
+      Приоритет выше W-36. У интерфейса нет оформления: 244 класса без правил,
+      переменные темы не выставляются в документ.
+
