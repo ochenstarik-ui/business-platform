@@ -225,11 +225,11 @@ assignments:
 
   - task: W-25
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-25-contacts-screen
     claimed_at: 2026-09-05
-    pr: null
-    note: Первый экран с данными
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-25-contacts-screen
+    note: Первый экран с данными; список контактов, курсорная пагинация, фильтры в адресе
 
   - task: W-26
     agent: antigravity-3

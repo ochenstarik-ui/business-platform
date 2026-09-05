@@ -4,7 +4,26 @@
     "create": "Create Contact",
     "empty": "No contacts",
     "count_one": "{{count}} contact",
-    "count_other": "{{count}} contacts"
+    "count_other": "{{count}} contacts",
+    "columns": {
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "createdAt": "Created at",
+      "actions": "Actions"
+    },
+    "searchPlaceholder": "Search by name or email...",
+    "searchLabel": "Search contacts",
+    "filterAll": "All",
+    "loading": "Loading contacts...",
+    "emptyDescription": "No contacts found",
+    "errorTitle": "Error loading contacts",
+    "errorDescription": "Failed to load contacts. Please try again.",
+    "retry": "Retry",
+    "loadMore": "Load more",
+    "cardStubTitle": "Contact Details",
+    "cardStubDescription": "Contact details view (under development)",
+    "backToList": "Back to list"
   },
   "customers": {
     "title": "Customers"

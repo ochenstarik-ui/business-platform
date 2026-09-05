@@ -6,7 +6,26 @@
     "count_one": "{{count}} контакт",
     "count_few": "{{count}} контакта",
     "count_many": "{{count}} контактов",
-    "count_other": "{{count}} контактов"
+    "count_other": "{{count}} контактов",
+    "columns": {
+      "name": "Имя",
+      "email": "Email",
+      "phone": "Телефон",
+      "createdAt": "Дата создания",
+      "actions": "Действия"
+    },
+    "searchPlaceholder": "Поиск по имени или email...",
+    "searchLabel": "Поиск контактов",
+    "filterAll": "Все",
+    "loading": "Загрузка контактов...",
+    "emptyDescription": "Контакты не найдены",
+    "errorTitle": "Ошибка загрузки",
+    "errorDescription": "Не удалось загрузить контакты. Попробуйте еще раз.",
+    "retry": "Повторить",
+    "loadMore": "Загрузить еще",
+    "cardStubTitle": "Карточка контакта",
+    "cardStubDescription": "Просмотр информации о контакте (в разработке)",
+    "backToList": "Назад к списку"
   },
   "customers": {
     "title": "Клиенты"
