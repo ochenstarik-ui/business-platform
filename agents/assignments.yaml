@@ -343,7 +343,7 @@ assignments:
 
   - task: W-37
     agent: codex-2
-    state: claimed
+    state: in_progress
     branch: codex/krona-dev-37-companies-api
     claimed_at: 2026-09-05
     pr: null
@@ -426,4 +426,3 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Главный экран по макету
-
