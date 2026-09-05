@@ -488,7 +488,7 @@ assignments:
 
   - task: W-54
     agent: antigravity-1
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-54-bulk-in-contacts
     claimed_at: 2026-09-06
     pr: null
