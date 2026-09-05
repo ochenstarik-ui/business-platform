@@ -181,5 +181,32 @@
     "empty": "—",
     "notSpecified": "Not specified",
     "none": "None"
+  },
+  "feedback": {
+    "confirm": {
+      "defaultTitle": "Confirm action",
+      "defaultMessage": "Are you sure you want to proceed with this action?",
+      "confirmButton": "Confirm",
+      "cancelButton": "Cancel",
+      "destructiveConfirmButton": "Delete"
+    },
+    "notifications": {
+      "region": "System notifications",
+      "dismiss": "Dismiss notification",
+      "clearAll": "Clear all"
+    },
+    "errorBoundary": {
+      "title": "Section display error",
+      "description": "An unexpected error occurred in this section. You can try refreshing it or going back.",
+      "retry": "Try again",
+      "back": "Go back"
+    },
+    "errors": {
+      "generic": "An unexpected error occurred. Please try again later.",
+      "network": "Network connection error. Please check your internet connection.",
+      "timeout": "Server response timed out.",
+      "notFound": "Requested item not found.",
+      "forbidden": "You do not have permission to perform this action."
+    }
   }
 }
