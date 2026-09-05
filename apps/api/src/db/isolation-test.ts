@@ -2,8 +2,10 @@ import { assertUlid, ConflictError, permission } from '@krona/core';
 
 import { psql } from './psql.js';
 import { CompaniesService } from '../companies.js';
+import { ContactsService } from '../contacts.js';
 import { DashboardService } from '../dashboard.js';
 import { createDatabasePool, type QueryResult } from '../database-pool.js';
+import { HistoryService } from '../history.js';
 import { runWithRequestContext, type RequestContext } from '../request-context.js';
 import { ApplicationTransaction } from '../transaction.js';
 
@@ -38,11 +40,16 @@ await psql(migrationUrl, [
      ('${userB}', '${tenantB}', 'b@example.test')
      ON CONFLICT (id) DO NOTHING;
    INSERT INTO audit_log
-     (id, tenant_id, actor_user_id, action, target_type, target_id, request_id)
+     (id, tenant_id, actor_user_id, action, target_type, target_id, request_id, payload)
    VALUES
-     ('${auditA}', '${tenantA}', '${userA}', 'test.seeded', 'user', '${userA}', 'seed-a'),
-     ('${auditB}', '${tenantB}', '${userB}', 'test.seeded', 'user', '${userB}', 'seed-b')
-   ON CONFLICT (id) DO NOTHING;
+     ('${auditA}', '${tenantA}', '${userA}', 'contact.updated', 'contact', '${contactA}', 'seed-a',
+      '{"changes":[{"field":"first_name","old_value":"Old A","new_value":"Tenant"}]}'::jsonb),
+     ('${auditB}', '${tenantB}', '${userB}', 'contact.updated', 'contact', '${contactB}', 'seed-b',
+      '{"changes":[{"field":"first_name","old_value":"Old B","new_value":"Tenant"}]}'::jsonb)
+   ON CONFLICT (id) DO UPDATE
+     SET target_type = EXCLUDED.target_type,
+         target_id = EXCLUDED.target_id,
+         payload = EXCLUDED.payload;
    INSERT INTO companies (id, tenant_id, name)
    VALUES
      ('${companyA}', '${tenantA}', 'Tenant A Company'),
@@ -134,6 +141,78 @@ try {
   const auditIds = visibleAudit.rows.map((row) => row.id);
   if (!auditIds.includes(auditA) || auditIds.includes(auditB)) {
     throw new Error(`Audit RLS tenant isolation failed: ${auditIds.join(', ')}`);
+  }
+
+  const crossTenantAudit = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query(
+          `SELECT id FROM audit_log
+           WHERE target_type = 'contact' AND target_id = $1`,
+          [contactB],
+        )) as QueryResult<{ id: string }>,
+    ),
+  );
+  if (crossTenantAudit.rows.length !== 0) {
+    throw new Error(
+      'Audit RLS exposed a foreign tenant after the application tenant filter was removed',
+    );
+  }
+
+  const auditWithoutContext = await pool.query<{ count: string }>('SELECT count(*) FROM audit_log');
+  if (auditWithoutContext.rows[0]?.count !== '0') {
+    throw new Error('An audit query without tenant context returned rows');
+  }
+
+  const history = new HistoryService(
+    transaction,
+    'history-isolation-cursor-secret-at-least-32-bytes',
+  );
+  const visibleHistory = await runWithRequestContext(context, () =>
+    history.list('contact', contactA, { limit: 10 }),
+  );
+  if (visibleHistory.items.length !== 1 || visibleHistory.items[0]?.to.kind !== 'value') {
+    throw new Error(
+      `Contact history was not built from audit_log: ${JSON.stringify(visibleHistory)}`,
+    );
+  }
+  const foreignHistory = await runWithRequestContext(context, () =>
+    history.list('contact', contactB, { limit: 10 }),
+  );
+  if (foreignHistory.items.length !== 0) {
+    throw new Error('History service exposed a foreign tenant');
+  }
+
+  const contactsService = new ContactsService(
+    transaction,
+    'contact-isolation-cursor-secret-at-least-32-bytes',
+  );
+  await runWithRequestContext(context, () =>
+    contactsService.update(contactA, {
+      company_id: companyA,
+      first_name: 'Tenant Updated',
+      last_name: 'A',
+      email: 'contact-a-updated@example.test',
+      phone: null,
+      custom_fields: {},
+    }),
+  );
+  const capturedHistory = await runWithRequestContext(context, () =>
+    history.list('contact', contactA, { limit: 10 }),
+  );
+  const capturedName = capturedHistory.items.find(
+    (entry) =>
+      entry.field === 'first_name' &&
+      entry.from.kind === 'value' &&
+      entry.from.value === 'Tenant' &&
+      entry.to.kind === 'value' &&
+      entry.to.value === 'Tenant Updated',
+  );
+  const capturedEmail = capturedHistory.items.find(
+    (entry) => entry.field === 'email' && entry.from.kind === 'redacted',
+  );
+  if (capturedName === undefined || capturedEmail?.to.kind !== 'redacted') {
+    throw new Error('Contact mutation did not produce a redacted field-history payload');
   }
 
   const visibleContacts = await runWithRequestContext(context, () =>
@@ -333,5 +412,5 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
 }
 
 console.log(
-  'User, contact, company, dashboard, order, order-line, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
+  'User, contact, company, history, dashboard, order, order-line, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
 );

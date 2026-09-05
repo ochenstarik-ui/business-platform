@@ -67,7 +67,28 @@ describe('AuthorizedActionExecutor', () => {
       'order',
       targetId,
       '01J00000000000000000000004',
+      '{}',
     ]);
+  });
+
+  it('serializes a result-derived field-change payload into the same append', async () => {
+    const { executor, query } = harness();
+    await runWithRequestContext(context([required]), () =>
+      executor.execute(
+        required,
+        {
+          ...target,
+          payload: (status: string) => ({
+            changes: [{ field: 'status', old_value: 'draft', new_value: status }],
+          }),
+        },
+        async () => 'confirmed',
+      ),
+    );
+
+    expect(JSON.parse(String(query.mock.calls[2]?.[1]?.[7]))).toEqual({
+      changes: [{ field: 'status', old_value: 'draft', new_value: 'confirmed' }],
+    });
   });
 
   it('denies before opening a database connection when permission is absent', async () => {

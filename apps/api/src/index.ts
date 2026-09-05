@@ -34,6 +34,12 @@ export {
   type DashboardServiceOptions,
 } from './dashboard.js';
 export {
+  HistoryService,
+  parseHistoryListOptions,
+  type HistoryEntityType,
+  type HistoryListOptions,
+} from './history.js';
+export {
   ORDER_EVENTS,
   ORDER_STATES,
   ORDER_STATE_MACHINE_SPEC,
