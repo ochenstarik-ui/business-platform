@@ -246,19 +246,21 @@ assignments:
 
   - task: W-27
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-27-value-display
     claimed_at: 2026-09-05
     pr: null
-    note: Отображение значений и карточки сущностей
+    note: >
+      Принято. Деньги форматируются через десятичную строку без float —
+      автор осознанно обошла общий форматтер, и была права (см. W-30).
 
   - task: W-28
     agent: antigravity-1
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-28-contact-card
     claimed_at: 2026-09-05
-    pr: null
-    note: Карточка контакта
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-28-contact-card
+    note: Принято. «Нет прав» и «не найдено» неразличимы, строк в коде нет; просмотр, редактирование, защита от потери изменений, валидация
 
   - task: W-29
     agent: grok
@@ -267,4 +269,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Периоды, расписания и рабочее время
+
+  - task: W-30
+    agent: antigravity-2
+    state: claimed
+    branch: antigravity/krona-dev-30-i18n-money-precision
+    claimed_at: 2026-09-05
+    pr: null
+    note: Дефект в main — formatCurrency теряет копейки через float
 

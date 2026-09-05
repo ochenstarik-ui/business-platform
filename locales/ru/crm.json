@@ -25,7 +25,42 @@
     "loadMore": "Загрузить еще",
     "cardStubTitle": "Карточка контакта",
     "cardStubDescription": "Просмотр информации о контакте (в разработке)",
-    "backToList": "Назад к списку"
+    "backToList": "Назад к списку",
+    "card": {
+      "title": "Карточка контакта",
+      "edit": "Редактировать",
+      "save": "Сохранить",
+      "saving": "Сохранение...",
+      "cancel": "Отмена",
+      "backToList": "Назад к списку",
+      "loading": "Загрузка контакта...",
+      "notFoundTitle": "Контакт не найден",
+      "notFoundDescription": "Запрашиваемый контакт не существует или у вас нет прав на его просмотр.",
+      "errorTitle": "Ошибка загрузки",
+      "errorDescription": "Не удалось загрузить данные контакта. Попробуйте еще раз.",
+      "saveErrorTitle": "Ошибка сохранения",
+      "saveErrorDescription": "Не удалось сохранить контакт. Попробуйте еще раз.",
+      "customFields": "Дополнительные поля",
+      "noCustomFields": "Нет дополнительных полей",
+      "auditInfo": "Информация об аудите",
+      "unsavedWarningTitle": "Несохраненные изменения",
+      "unsavedWarningMessage": "У вас есть несохраненные изменения. Вы уверены, что хотите покинуть страницу?",
+      "unsavedConfirm": "Покинуть",
+      "unsavedStay": "Остаться"
+    },
+    "fields": {
+      "name": "Имя",
+      "email": "Email",
+      "phone": "Телефон",
+      "company": "Компания",
+      "createdAt": "Дата создания",
+      "updatedAt": "Дата изменения"
+    },
+    "validation": {
+      "nameRequired": "Имя обязательно для заполнения",
+      "emailRequired": "Email обязателен для заполнения",
+      "emailInvalid": "Некорректный формат email"
+    }
   },
   "customers": {
     "title": "Клиенты"

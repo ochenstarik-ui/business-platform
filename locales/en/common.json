@@ -68,7 +68,13 @@
     "inactive": "Inactive",
     "pending": "Pending",
     "completed": "Completed",
-    "draft": "Draft"
+    "draft": "Draft",
+    "cancelled": "Cancelled",
+    "inProgress": "In progress",
+    "archived": "Archived",
+    "failed": "Failed",
+    "new": "New",
+    "paid": "Paid"
   },
   "table": {
     "selectAll": "Select all rows",
@@ -170,5 +176,10 @@
     "max": "Max",
     "all": "All",
     "selectPlaceholder": "Select a value..."
+  },
+  "value": {
+    "empty": "—",
+    "notSpecified": "Not specified",
+    "none": "None"
   }
 }
