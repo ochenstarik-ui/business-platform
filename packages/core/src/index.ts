@@ -7,7 +7,8 @@
  * time intervals / work calendars / recurrence,
  * finite-state machines / guarded transitions,
  * identity normalization / match keys / name similarity,
- * tabular export (streaming CSV, formula-injection safety).
+ * tabular export (streaming CSV, formula-injection safety),
+ * audit trail (field history, point-in-time, collapse, sensitive redaction).
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -276,3 +277,24 @@ export {
   type TabularExportColumn,
   type TabularExportOptions,
 } from './data-export.js';
+
+export {
+  FIELD_ABSENT,
+  fieldValue,
+  isAbsent,
+  isRedacted,
+  fieldPresenceEquals,
+  extractFieldChanges,
+  sortAuditEvents,
+  buildFieldHistory,
+  reconstructRecordAt,
+  groupHistoryByField,
+  type FieldPresence,
+  type RedactedPresence,
+  type HistoryPresence,
+  type FieldChangeInput,
+  type NormalizedFieldChange,
+  type AuditTrailOptions,
+  type FieldHistoryEntry,
+  type RecordSnapshot,
+} from './audit-trail.js';
