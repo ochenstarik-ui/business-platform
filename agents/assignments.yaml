@@ -209,7 +209,7 @@ assignments:
 
   - task: W-23
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-23-core-money-rounding
     claimed_at: 2026-09-05
     pr: null
@@ -258,4 +258,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Карточка контакта
+
+  - task: W-29
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-29-core-time-scheduling
+    claimed_at: 2026-09-05
+    pr: null
+    note: Периоды, расписания и рабочее время
 
