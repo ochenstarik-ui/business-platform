@@ -1,20 +1,33 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, EmptyState } from '@krona/ui';
+import type { CRMService } from '@krona/contracts';
 import type { RouteId } from '../types/navigation.js';
+import { ContactsScreen } from '../crm/ContactsScreen.js';
 
 export interface RouteViewProps {
   activeRoute: RouteId;
-  onNavigate?: (route: RouteId) => void;
-  className?: string;
+  onNavigate?: ((route: RouteId) => void) | undefined;
+  crmService?: CRMService | undefined;
+  className?: string | undefined;
 }
 
 export function RouteView({
   activeRoute,
   onNavigate,
+  crmService,
   className = '',
 }: RouteViewProps): React.JSX.Element {
   const { t } = useTranslation(['navigation', 'common']);
+
+  if (activeRoute === 'crm') {
+    return (
+      <ContactsScreen
+        crmService={crmService}
+        className={className}
+      />
+    );
+  }
 
   const routeTitle = t(`navigation:${activeRoute}`);
   const emptyTitle = t('common:app.empty.title');
