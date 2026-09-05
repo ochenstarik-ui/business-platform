@@ -2,7 +2,7 @@
 
 **Состояние:** `in_review`
 
-**Ветка:** `codex/krona-dev-52-orders-api`  
+**Ветка:** `codex/krona-dev-52-orders-api`
 **Сравнение:** <https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...codex/krona-dev-52-orders-api>
 
 ## Что сделано
