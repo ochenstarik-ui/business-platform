@@ -413,11 +413,11 @@ assignments:
 
   - task: W-45
     agent: antigravity-3
-    state: in_progress
+    state: in_review
     branch: antigravity/krona-dev-45-dashboard-widgets
     claimed_at: 2026-09-05
-    pr: null
-    note: Плитки показателей и графики по макету
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-45-dashboard-widgets
+    note: Плитки показателей и графики по макету. Двухосевой график выручки и заказов, кольцевая диаграмма, список активностей, быстрые действия, таблица-дублёр для диктора (A11y), без скачков вёрстки
 
   - task: W-46
     agent: antigravity-1
