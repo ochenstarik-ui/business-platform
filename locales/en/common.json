@@ -38,6 +38,23 @@
       "action": "Return to Dashboard"
     }
   },
+  "auth": {
+    "title": "Sign In",
+    "subtitle": "Enter your credentials to access the platform",
+    "email": "Email",
+    "emailPlaceholder": "admin@krona.local",
+    "password": "Password",
+    "passwordPlaceholder": "••••••••",
+    "submit": "Sign In",
+    "loading": "Signing in...",
+    "logout": "Log Out",
+    "errors": {
+      "invalid": "Invalid email or password",
+      "required": "Please fill in all required fields",
+      "expired": "Session has expired. Please sign in again",
+      "network": "Network error while contacting the authorization server"
+    }
+  },
   "roles": {
     "owner": "Owner",
     "admin": "Admin",
@@ -52,6 +69,24 @@
     "pending": "Pending",
     "completed": "Completed",
     "draft": "Draft"
+  },
+  "table": {
+    "selectAll": "Select all rows",
+    "selectRow": "Select row",
+    "sortAsc": "ascending",
+    "sortDesc": "descending",
+    "sortNone": "none",
+    "sortAction": "Sort",
+    "sortAnnouncement": "Sorted by {{field}}, {{direction}}",
+    "sortAnnouncementNone": "Sorting cleared for {{field}}",
+    "empty": "No data",
+    "emptyDescription": "There is no data to display in the table",
+    "error": "Failed to load data",
+    "retry": "Retry",
+    "loadMore": "Load more",
+    "loading": "Loading data...",
+    "loadingMore": "Loading more data...",
+    "rowsSelected": "{{count}} rows selected"
   },
   "ui": {
     "common": {
@@ -98,6 +133,24 @@
     },
     "toast": {
       "close": "Close notification"
+    },
+    "table": {
+      "selectAll": "Select all rows",
+      "selectRow": "Select row",
+      "sortAsc": "ascending",
+      "sortDesc": "descending",
+      "sortNone": "none",
+      "sortAction": "Sort",
+      "sortAnnouncement": "Sorted by {{field}}, {{direction}}",
+      "sortAnnouncementNone": "Sorting cleared for {{field}}",
+      "empty": "No data",
+      "emptyDescription": "There is no data to display in the table",
+      "error": "Failed to load data",
+      "retry": "Retry",
+      "loadMore": "Load more",
+      "loading": "Loading data...",
+      "loadingMore": "Loading more data...",
+      "rowsSelected": "{{count}} rows selected"
     }
   }
 }

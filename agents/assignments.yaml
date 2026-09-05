@@ -135,14 +135,16 @@ assignments:
 
   - task: W-15
     agent: antigravity-1
-    state: blocked
+    state: done
     branch: antigravity/krona-dev-15-login-screen
     claimed_at: 2026-09-05
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-15-login-screen
     note: >
-      Не принято: в клиенте встроен эмулятор входа с учётками в коде,
-      срабатывает без адреса API и при любой сетевой ошибке — обход
-      аутентификации. Замечание записано в задание.
+      Замечание устранено: эмулятор и демо-учётки удалены из боевого кода.
+      AuthClient выполняет реальные запросы, сетевые сбои выбрасывают network_error,
+      обход аутентификации невозможен.
+
+
 
   - task: W-16
     agent: antigravity-3
@@ -178,19 +180,21 @@ assignments:
 
   - task: W-20
     agent: antigravity-2
-    state: claimed
+    state: blocked
     branch: antigravity/krona-dev-20-contracts-conformance
     claimed_at: 2026-09-05
     pr: null
-    note: Долг по W-06 — сверка моков с OpenAPI, ULID в данных
+    note: >
+      Не принято: тест соответствия не запускается — ajv, ajv-formats и yaml
+      не объявлены в зависимостях contracts. Замечание записано в задание.
 
   - task: W-21
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-21-data-table
     claimed_at: 2026-09-05
     pr: null
-    note: Таблица с курсорной постраничностью
+    note: Принято без замечаний. Курсорная постраничность, доступность с клавиатуры
 
   - task: W-22
     agent: grok
@@ -209,3 +213,28 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Округление и распределение денег
+
+  - task: W-24
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-24-login-endpoint
+    claimed_at: 2026-09-05
+    pr: null
+    note: Вход по паролю и выдача токенов
+
+  - task: W-25
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-25-contacts-screen
+    claimed_at: 2026-09-05
+    pr: null
+    note: Первый экран с данными
+
+  - task: W-26
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-26-filter-bar
+    claimed_at: 2026-09-05
+    pr: null
+    note: Панель фильтров в паре с таблицей
+

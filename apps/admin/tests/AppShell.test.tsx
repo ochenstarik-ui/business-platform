@@ -91,7 +91,7 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
   // =========================================================================
   describe('App Shell Layout & Provider Tree', () => {
     it('renders the complete App component inside I18nextProvider & ThemeProvider', () => {
-      const html = renderToStaticMarkup(<App />);
+      const html = renderToStaticMarkup(<App initialAuthenticated={true} />);
 
       expect(html).toContain('krona-admin-shell');
       expect(html).toContain('krona-admin-sidebar');

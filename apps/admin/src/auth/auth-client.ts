@@ -1,0 +1,239 @@
+import type { AuthClientInterface, AuthCredentials, AuthTokens, SessionUser } from './types.js';
+
+export class AuthError extends Error {
+  readonly code: string;
+  readonly status?: number | undefined;
+
+  constructor(code: string, message?: string | undefined, status?: number | undefined) {
+    super(message ?? code);
+    this.name = 'AuthError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface AuthClientOptions {
+  baseUrl?: string | undefined;
+  loginUrl?: string | undefined;
+  refreshUrl?: string | undefined;
+  logoutUrl?: string | undefined;
+  contextUrl?: string | undefined;
+  fetchFn?: typeof fetch | undefined;
+}
+
+export class AuthClient implements AuthClientInterface {
+  private readonly baseUrl: string;
+  private readonly loginUrl: string;
+  private readonly refreshUrl: string;
+  private readonly logoutUrl: string;
+  private readonly contextUrl: string;
+  private readonly fetchFn?: typeof fetch | undefined;
+
+  constructor(options?: AuthClientOptions | undefined) {
+    this.baseUrl = options?.baseUrl ?? '';
+    this.loginUrl = options?.loginUrl ?? `${this.baseUrl}/sessions/login`;
+    this.refreshUrl = options?.refreshUrl ?? `${this.baseUrl}/sessions/refresh`;
+    this.logoutUrl = options?.logoutUrl ?? `${this.baseUrl}/sessions/current`;
+    this.contextUrl = options?.contextUrl ?? `${this.baseUrl}/context`;
+    this.fetchFn = options?.fetchFn;
+  }
+
+  private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const fn = this.fetchFn ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+    if (!fn) {
+      throw new AuthError('network_error', 'Fetch API is not available in current environment');
+    }
+    try {
+      return await fn(input, init);
+    } catch (error) {
+      if (error instanceof AuthError) throw error;
+      throw new AuthError(
+        'network_error',
+        error instanceof Error ? error.message : 'Network error during authorization request',
+      );
+    }
+  }
+
+  async login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
+  async login(email: string, password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
+  async login(
+    emailOrCredentials: string | AuthCredentials,
+    maybePassword?: string,
+  ): Promise<{ user: SessionUser; tokens: AuthTokens }> {
+    const email =
+      typeof emailOrCredentials === 'string'
+        ? emailOrCredentials.trim()
+        : emailOrCredentials.email.trim();
+    const password =
+      typeof emailOrCredentials === 'string' ? (maybePassword ?? '') : emailOrCredentials.password;
+
+    if (!email || !password) {
+      throw new AuthError('required_fields', 'Email and password are required');
+    }
+
+    const response = await this.fetch(this.loginUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ email, password }),
+    });
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        user?: SessionUser | undefined;
+        access_token?: string | undefined;
+        refresh_token?: string | undefined;
+        access_expires_at?: string | number | undefined;
+        refresh_expires_at?: string | number | undefined;
+        tokens?: AuthTokens | undefined;
+      };
+
+      if (data.tokens && data.user) {
+        return { user: data.user, tokens: data.tokens };
+      }
+
+      if (data.access_token && data.refresh_token) {
+        const accessExp = data.access_expires_at
+          ? new Date(data.access_expires_at).getTime()
+          : Date.now() + 15 * 60 * 1000;
+        const refreshExp = data.refresh_expires_at
+          ? new Date(data.refresh_expires_at).getTime()
+          : Date.now() + 30 * 24 * 60 * 60 * 1000;
+
+        const resolvedUser: SessionUser = data.user ?? {
+          id: 'user',
+          email,
+          name: email.split('@')[0] ?? 'User',
+          role: 'admin',
+          tenantId: 'tenant',
+          permissions: [],
+        };
+
+        return {
+          user: resolvedUser,
+          tokens: {
+            accessToken: data.access_token,
+            refreshToken: data.refresh_token,
+            accessExpiresAt: accessExp,
+            refreshExpiresAt: refreshExp,
+          },
+        };
+      }
+
+      throw new AuthError('invalid_response', 'Malformed authentication response from server');
+    }
+
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      throw new AuthError('invalid_credentials', 'Invalid email or password', response.status);
+    }
+
+    throw new AuthError(
+      'server_error',
+      `Authorization server error: ${response.status}`,
+      response.status,
+    );
+  }
+
+  async refresh(refreshToken: string): Promise<AuthTokens> {
+    if (!refreshToken) {
+      throw new AuthError('invalid_session', 'Refresh token is required');
+    }
+
+    const response = await this.fetch(this.refreshUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        access_token: string;
+        refresh_token: string;
+        access_expires_at: string | number;
+        refresh_expires_at: string | number;
+      };
+
+      return {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        accessExpiresAt: new Date(data.access_expires_at).getTime(),
+        refreshExpiresAt: new Date(data.refresh_expires_at).getTime(),
+      };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new AuthError('invalid_session', 'Session revoked or expired', response.status);
+    }
+
+    throw new AuthError(
+      'server_error',
+      `Authorization server error during refresh: ${response.status}`,
+      response.status,
+    );
+  }
+
+  async logout(accessToken: string): Promise<void> {
+    if (!accessToken) return;
+
+    try {
+      await this.fetch(this.logoutUrl, {
+        method: 'DELETE',
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+        },
+      });
+    } catch {
+      // Network errors during logout do not block client session clearance
+    }
+  }
+
+  async getContext(accessToken: string): Promise<SessionUser> {
+    if (!accessToken) {
+      throw new AuthError('invalid_session', 'Access token is required');
+    }
+
+    const response = await this.fetch(this.contextUrl, {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        accept: 'application/json',
+      },
+    });
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        tenantId: string;
+        userId: string;
+        roles: string[];
+        permissions: string[];
+        locale?: string | undefined;
+      };
+
+      return {
+        id: data.userId,
+        email: 'user@krona.local',
+        name: 'User',
+        role: data.roles[0] ?? 'admin',
+        tenantId: data.tenantId,
+        permissions: data.permissions ?? [],
+      };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new AuthError('invalid_session', 'Session is invalid or expired', response.status);
+    }
+
+    throw new AuthError(
+      'server_error',
+      `Authorization server error during getContext: ${response.status}`,
+      response.status,
+    );
+  }
+}
+
+export const defaultAuthClient = new AuthClient();
