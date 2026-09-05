@@ -17,6 +17,14 @@ import {
   type Cursor,
 } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
+import { ContactCard } from './ContactCard.js';
+
+export { ContactCard };
+export type {
+  ContactCardProps,
+  ContactDetails,
+  ContactFormValues,
+} from './ContactCard.js';
 
 export type ContactSortField = 'name' | 'email' | 'created_at';
 
@@ -68,10 +76,6 @@ export function buildCrmHash(options: {
   query?: string;
   sort?: SortSpec<ContactSortField> | null;
 }): string {
-  if (options.contactId) {
-    return `#/crm/${encodeURIComponent(options.contactId)}`;
-  }
-
   const params = new URLSearchParams();
   if (options.query && options.query.trim()) {
     params.set('q', options.query.trim());
@@ -86,8 +90,12 @@ export function buildCrmHash(options: {
     params.set('dir', options.sort.direction);
   }
 
+  const basePath = options.contactId
+    ? `#/crm/${encodeURIComponent(options.contactId)}`
+    : '#/crm';
+
   const qStr = params.toString();
-  return qStr ? `#/crm?${qStr}` : '#/crm';
+  return qStr ? `${basePath}?${qStr}` : basePath;
 }
 
 export interface ContactCardStubProps {
@@ -362,10 +370,14 @@ export function ContactsScreen({
       setSelectedContactId(row.id);
       onSelectContact?.(row.id);
       if (typeof window !== 'undefined') {
-        window.location.hash = `#/crm/${encodeURIComponent(row.id)}`;
+        window.location.hash = buildCrmHash({
+          contactId: row.id,
+          query: searchQuery,
+          sort,
+        });
       }
     },
-    [onSelectContact],
+    [onSelectContact, searchQuery, sort],
   );
 
   const handleBackToList = useCallback(() => {
@@ -479,11 +491,14 @@ export function ContactsScreen({
     [helper, handleRowClick, t],
   );
 
-  // If a contact ID is selected, display the contact card stub
+  // If a contact ID is selected, display the contact card
   if (selectedContactId) {
+    const foundContact = contacts.find((c) => c.id === selectedContactId);
     return (
-      <ContactCardStub
+      <ContactCard
         contactId={selectedContactId}
+        crmService={service}
+        initialContact={foundContact}
         onBack={handleBackToList}
         className={className}
       />

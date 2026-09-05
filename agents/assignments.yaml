@@ -251,9 +251,9 @@ assignments:
 
   - task: W-28
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-28-contact-card
     claimed_at: 2026-09-05
-    pr: null
-    note: Карточка контакта
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-28-contact-card
+    note: Карточка контакта; просмотр, редактирование, защита от потери изменений, валидация
 
