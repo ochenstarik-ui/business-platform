@@ -346,9 +346,11 @@ assignments:
 
   - task: W-38
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-38-core-identity-matching
     claimed_at: 2026-09-05
     pr: null
-    note: Нормализация и сопоставление данных
+    note: >
+      Нормализация email/phone, match key и похожесть имён в @krona/core;
+      ждёт приёмки
 
