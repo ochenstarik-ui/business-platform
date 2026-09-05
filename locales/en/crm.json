@@ -23,7 +23,42 @@
     "loadMore": "Load more",
     "cardStubTitle": "Contact Details",
     "cardStubDescription": "Contact details view (under development)",
-    "backToList": "Back to list"
+    "backToList": "Back to list",
+    "card": {
+      "title": "Contact Details",
+      "edit": "Edit",
+      "save": "Save",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "backToList": "Back to list",
+      "loading": "Loading contact...",
+      "notFoundTitle": "Contact not found",
+      "notFoundDescription": "The requested contact does not exist or you do not have permission to view it.",
+      "errorTitle": "Loading error",
+      "errorDescription": "Failed to load contact data. Please try again.",
+      "saveErrorTitle": "Save error",
+      "saveErrorDescription": "Failed to save contact. Please try again.",
+      "customFields": "Custom fields",
+      "noCustomFields": "No custom fields",
+      "auditInfo": "Audit information",
+      "unsavedWarningTitle": "Unsaved changes",
+      "unsavedWarningMessage": "You have unsaved changes. Are you sure you want to leave?",
+      "unsavedConfirm": "Leave",
+      "unsavedStay": "Stay"
+    },
+    "fields": {
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "company": "Company",
+      "createdAt": "Created at",
+      "updatedAt": "Updated at"
+    },
+    "validation": {
+      "nameRequired": "Name is required",
+      "emailRequired": "Email is required",
+      "emailInvalid": "Invalid email format"
+    }
   },
   "customers": {
     "title": "Customers"

@@ -25,6 +25,13 @@ export type {
   ParsedCrmHash,
 } from './crm/ContactsScreen.js';
 
+export { ContactCard } from './crm/ContactCard.js';
+export type {
+  ContactCardProps,
+  ContactDetails,
+  ContactFormValues,
+} from './crm/ContactCard.js';
+
 export * from './auth/index.js';
 export * from './types/navigation.js';
 
