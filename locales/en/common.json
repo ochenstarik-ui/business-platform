@@ -357,6 +357,20 @@
       "needConfirmation": "Need confirmation",
       "newReviews": "New reviews",
       "plannedInventory": "Planned inventory"
+    },
+    "orders": {
+      "status": {
+        "inTransit": "In transit",
+        "ready": "Ready",
+        "cooking": "Cooking",
+        "assembly": "Assembly",
+        "paid": "Paid"
+      },
+      "fulfillment": {
+        "delivery": "Delivery",
+        "pickup": "Pickup",
+        "dineIn": "Dine-in"
+      }
     }
   }
 }

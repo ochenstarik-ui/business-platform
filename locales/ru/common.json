@@ -357,6 +357,20 @@
       "needConfirmation": "Требуют подтверждения",
       "newReviews": "Новые отзывы",
       "plannedInventory": "Плановая инвентаризация"
+    },
+    "orders": {
+      "status": {
+        "inTransit": "В пути",
+        "ready": "Готов",
+        "cooking": "На кухне",
+        "assembly": "В сборке",
+        "paid": "Оплачен"
+      },
+      "fulfillment": {
+        "delivery": "Доставка",
+        "pickup": "Самовывоз",
+        "dineIn": "В зале"
+      }
     }
   }
 }

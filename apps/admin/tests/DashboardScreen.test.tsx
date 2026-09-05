@@ -223,36 +223,29 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
   // 3. Revenue and Orders Chart
   // =========================================================================
   describe('3. Revenue and Orders Chart Slot', () => {
-    it('renders SVG chart with legend, axes, bars, line, and WAI-ARIA accessible table', () => {
+    it('renders RevenueOrdersChart widget with title, legend, data points, and accessible table', () => {
       const html = renderDashboard();
 
-      expect(html).toContain('data-testid="revenue-chart-card"');
-      expect(html).toContain('data-testid="revenue-chart-title"');
+      expect(html).toContain('class="krona-chart-card');
+      expect(html).toContain('class="krona-chart-title"');
       expect(html).toContain('Выручка и заказы');
-      expect(html).toContain('data-testid="revenue-chart-legend"');
-      expect(html).toContain('Выручка, ₽');
+      expect(html).toContain('class="krona-chart-legend"');
+      expect(html).toContain('Выручка');
       expect(html).toContain('Заказы');
 
-      // SVG elements
-      expect(html).toContain('data-testid="revenue-chart-svg"');
-      expect(html).toContain('data-testid="chart-bars-group"');
-      expect(html).toContain('data-testid="revenue-chart-line"');
-      expect(html).toContain('data-testid="chart-points-group"');
+      // Chart SVG and elements from @krona/ui
+      expect(html).toContain('class="krona-chart-svg"');
+      expect(html).toContain('class="krona-chart-bars-group"');
+      expect(html).toContain('class="krona-chart-line"');
+      expect(html).toContain('class="krona-chart-points-group"');
 
-      // Grid Y labels
-      expect(html).toContain('300 000');
-      expect(html).toContain('200 000');
-      expect(html).toContain('100 000');
-
-      // X labels
+      // X axis labels passed from data
       expect(html).toContain('00:00');
       expect(html).toContain('12:00');
       expect(html).toContain('20:00');
 
-      // WAI-ARIA accessible table
-      expect(html).toContain('data-testid="accessible-chart-table-container"');
-      expect(html).toContain('data-testid="accessible-chart-table"');
-      expect(html).toContain('Таблица почасовых данных выручки и количества заказов');
+      // WAI-ARIA accessible companion data table from @krona/ui
+      expect(html).toContain('class="krona-chart-data-table"');
     });
   });
 
@@ -260,33 +253,34 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
   // 4. Kitchen Status and Donut Chart
   // =========================================================================
   describe('4. Kitchen Status Slot', () => {
-    it('renders donut chart with center in-progress count and bottom legend', () => {
+    it('renders DonutChart widget with center value, center label, and legend', () => {
       const html = renderDashboard();
 
-      expect(html).toContain('data-testid="kitchen-status-card"');
-      expect(html).toContain('data-testid="kitchen-status-title"');
+      expect(html).toContain('class="krona-donut-card');
+      expect(html).toContain('class="krona-donut-title"');
       expect(html).toContain('Статус кухни');
 
-      // Donut SVG
-      expect(html).toContain('data-testid="kitchen-donut-svg"');
-      expect(html).toContain('data-testid="kitchen-segment-new"');
-      expect(html).toContain('data-testid="kitchen-segment-preparing"');
-      expect(html).toContain('data-testid="kitchen-segment-ready"');
+      // Donut SVG from @krona/ui
+      expect(html).toContain('class="krona-donut-svg"');
+      expect(html).toContain('class="krona-donut-segment"');
 
       // Center text
-      expect(html).toContain('data-testid="kitchen-in-progress-count"');
+      expect(html).toContain('class="krona-donut-center-value"');
       expect(html).toContain('25');
-      expect(html).toContain('data-testid="kitchen-in-progress-label"');
+      expect(html).toContain('class="krona-donut-center-label"');
       expect(html).toContain('в работе');
 
       // Legend
-      expect(html).toContain('data-testid="kitchen-status-legend"');
+      expect(html).toContain('class="krona-donut-legend"');
       expect(html).toContain('Новые');
       expect(html).toContain('5');
       expect(html).toContain('Готовятся');
       expect(html).toContain('12');
       expect(html).toContain('Готовы');
       expect(html).toContain('8');
+
+      // Accessible data table
+      expect(html).toContain('class="krona-donut-data-table"');
     });
   });
 
@@ -294,14 +288,14 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
   // 5. Recent Orders Card
   // =========================================================================
   describe('5. Recent Orders Card', () => {
-    it('renders 5 recent orders matching the mockup 1:1', () => {
+    it('renders recent orders using RecentActivityList from @krona/ui', () => {
       const html = renderDashboard();
 
-      expect(html).toContain('data-testid="recent-orders-card"');
-      expect(html).toContain('data-testid="recent-orders-title"');
-      expect(html).toContain('Последние заказы');
-      expect(html).toContain('data-testid="recent-orders-view-all-btn"');
-      expect(html).toContain('Все заказы →');
+      expect(html).toContain('class="krona-recent-card');
+      expect(html).toContain('class="krona-recent-title"');
+      expect(html).toContain('Последние операции');
+      expect(html).toContain('class="krona-recent-view-all-btn"');
+      expect(html).toContain('Все операции');
 
       // Order 1: #1562, Anna Petrova, Delivery, 2340 RUB, In transit
       expect(html).toContain('#1562');
@@ -342,7 +336,7 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
       expect(html).toContain('Оплачен');
     });
 
-    it('triggers onNavigate("orders") when clicking "All orders →"', () => {
+    it('triggers onNavigate("orders") when clicking view all', () => {
       const onNavigateMock = vi.fn();
       const markup = renderToStaticMarkup(
         <I18nextProvider i18n={i18n}>
@@ -353,7 +347,7 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
         </I18nextProvider>,
       );
 
-      expect(markup).toContain('data-testid="recent-orders-view-all-btn"');
+      expect(markup).toContain('class="krona-recent-view-all-btn"');
     });
   });
 
@@ -361,20 +355,17 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
   // 6. Quick Actions
   // =========================================================================
   describe('6. Quick Actions Card', () => {
-    it('renders 4 quick action tiles with icons', () => {
+    it('renders quick action tiles using QuickActionsGrid from @krona/ui', () => {
       const html = renderDashboard();
 
-      expect(html).toContain('data-testid="quick-actions-card"');
-      expect(html).toContain('data-testid="quick-actions-title"');
+      expect(html).toContain('class="krona-quick-actions-card');
+      expect(html).toContain('class="krona-quick-actions-title"');
       expect(html).toContain('Быстрые действия');
-      expect(html).toContain('data-testid="quick-action-new-order"');
+      expect(html).toContain('class="krona-quick-action-tile');
       expect(html).toContain('Новый заказ');
-      expect(html).toContain('data-testid="quick-action-add-client"');
-      expect(html).toContain('Добавить клиента');
-      expect(html).toContain('data-testid="quick-action-create-invoice"');
-      expect(html).toContain('Создать накладную');
-      expect(html).toContain('data-testid="quick-action-run-inventory"');
-      expect(html).toContain('Провести инвентаризацию');
+      expect(html).toContain('Новый контакт');
+      expect(html).toContain('Новый счёт');
+      expect(html).toContain('Импорт данных');
     });
 
     it('navigates to crm when "Add client" quick action is clicked', () => {
@@ -385,7 +376,7 @@ describe('KRONA-DEV-46 Dashboard Screen (W-46)', () => {
         </I18nextProvider>,
       );
 
-      expect(markup).toContain('data-testid="quick-action-add-client"');
+      expect(markup).toContain('class="krona-quick-actions-card');
 
       // Test the action onClick directly via getQuickActions
       const actions = getQuickActions(i18n.t, onNavigateMock);
