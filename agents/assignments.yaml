@@ -241,3 +241,19 @@ assignments:
     pr: null
     note: Принято без замечаний. Состояние сериализуемо, хранилище не используется
 
+  - task: W-27
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-27-value-display
+    claimed_at: 2026-09-05
+    pr: null
+    note: Отображение значений и карточки сущностей
+
+  - task: W-28
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-28-contact-card
+    claimed_at: 2026-09-05
+    pr: null
+    note: Карточка контакта
+
