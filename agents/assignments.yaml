@@ -194,9 +194,19 @@ assignments:
 
   - task: W-22
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-22-core-validation
     claimed_at: 2026-09-05
     pr: null
-    note: Разбор и проверка недоверенных данных
+    note: >
+      Принято. Запрещённые ключи, ограничение глубины, ошибки с путями.
+      Отчёта в done/ автор не оставил — записано ревьюером.
+
+  - task: W-23
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-23-core-money-rounding
+    claimed_at: 2026-09-05
+    pr: null
+    note: Округление и распределение денег
 

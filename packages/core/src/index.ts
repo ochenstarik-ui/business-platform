@@ -2,7 +2,8 @@
  * @krona/core
  * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor,
  * permission checks, cursor paging, type-safe sort/filter specs,
- * domain events and idempotency, outbox delivery and retry policy.
+ * domain events and idempotency, outbox delivery and retry policy,
+ * untrusted-input parsing / validation.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -132,3 +133,25 @@ export {
   type FailDeliveryInput,
 } from './outbox.js';
 
+export {
+  DEFAULT_PARSE_LIMITS,
+  stringSchema,
+  intSchema,
+  enumSchema,
+  ulidSchema,
+  currencyCodeSchema,
+  moneyTransportSchema,
+  utcInstantSchema,
+  arraySchema,
+  objectSchema,
+  optionalSchema,
+  parseUnknown,
+  type ValidationIssue,
+  type ParseLimits,
+  type ParseOptions,
+  type Schema,
+  type StringOptions,
+  type IntOptions,
+  type ArrayOptions,
+  type InferObject,
+} from './validation.js';
