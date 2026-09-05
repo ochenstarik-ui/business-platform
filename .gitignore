@@ -17,6 +17,10 @@ coverage
 .env
 .env.*
 !.env.example
+secrets/
+data/
+backups/
+logs/
 
 # ОС и редакторы
 .DS_Store

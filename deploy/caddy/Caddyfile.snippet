@@ -1,0 +1,52 @@
+# ==============================================================================
+# Business Platform - Caddy Reverse Proxy Configuration Snippet
+# Append to or import into the host Caddyfile
+# ==============================================================================
+
+# 1. Admin SPA Web Interface
+business.botmass.ochenstarik.ru {
+    encode gzip zstd
+
+    # Security Headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Frame-Options "DENY"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), camera=(), microphone=()"
+        -Server
+        -X-Powered-By
+    }
+
+    # Proxy to Admin Web Container (loopback port 3001)
+    reverse_proxy 127.0.0.1:3001 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
+
+# 2. API Gateway
+api.business.botmass.ochenstarik.ru {
+    encode gzip zstd
+
+    # Security Headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Frame-Options "DENY"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), camera=(), microphone=()"
+        -Server
+        -X-Powered-By
+    }
+
+    # Proxy to Backend API Container (loopback port 3002)
+    reverse_proxy 127.0.0.1:3002 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

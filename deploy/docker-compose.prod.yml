@@ -1,0 +1,224 @@
+# ==============================================================================
+# Business Platform - Portable Production Docker Compose
+# Fully isolated, zero interference with host ports 80/443, strict resource limits
+# ==============================================================================
+
+name: business-platform
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: business-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - ${DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - internal
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: business-redis
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - internal
+
+  minio:
+    image: minio/minio:RELEASE.2025-07-23T15-54-02Z
+    container_name: business-minio
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    volumes:
+      - ${DATA_DIR:-./data}/minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - internal
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: business-migrate
+    command: ["node", "apps/api/dist/db/migrate.js", "up"]
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?set MIGRATION_DATABASE_URL}
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?set APP_DATABASE_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: "no"
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: business-api
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      SESSION_SIGNING_SECRET: ${SESSION_SIGNING_SECRET:?set SESSION_SIGNING_SECRET}
+      CONTACT_CURSOR_SECRET: ${CONTACT_CURSOR_SECRET:?set CONTACT_CURSOR_SECRET}
+      AUTH_RATE_LIMIT_SECRET: ${AUTH_RATE_LIMIT_SECRET:?set AUTH_RATE_LIMIT_SECRET}
+      SCRYPT_COST: ${SCRYPT_COST:-16384}
+      SCRYPT_BLOCK_SIZE: ${SCRYPT_BLOCK_SIZE:-8}
+      SCRYPT_PARALLELIZATION: ${SCRYPT_PARALLELIZATION:-1}
+      SCRYPT_KEY_LENGTH: ${SCRYPT_KEY_LENGTH:-64}
+      SCRYPT_SALT_BYTES: ${SCRYPT_SALT_BYTES:-16}
+      AUTH_ATTEMPT_THRESHOLD: ${AUTH_ATTEMPT_THRESHOLD:-5}
+      AUTH_ATTEMPT_WINDOW_MS: ${AUTH_ATTEMPT_WINDOW_MS:-900000}
+      AUTH_BASE_DELAY_MS: ${AUTH_BASE_DELAY_MS:-250}
+      AUTH_MAX_DELAY_MS: ${AUTH_MAX_DELAY_MS:-8000}
+      AUTH_MIN_RESPONSE_MS: ${AUTH_MIN_RESPONSE_MS:-100}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MINIO_ENDPOINT: http://minio:9000
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:${API_PORT:-3002}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 768M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - internal
+      - ingress
+
+  worker:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    container_name: business-worker
+    environment:
+      NODE_ENV: production
+    depends_on:
+      api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - internal
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/admin/Dockerfile
+    container_name: business-web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3001}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+    networks:
+      - internal
+      - ingress
+
+networks:
+  internal:
+    internal: true
+  ingress: {}
