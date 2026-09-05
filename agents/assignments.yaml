@@ -343,7 +343,7 @@ assignments:
 
   - task: W-37
     agent: codex-2
-    state: in_review
+    state: done
     branch: codex/krona-dev-37-companies-api
     claimed_at: 2026-09-05
     pr: null
@@ -426,3 +426,12 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Главный экран по макету
+
+  - task: W-47
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-47-core-audit-trail
+    claimed_at: 2026-09-05
+    pr: null
+    note: Сведение журнала в читаемую историю
+
