@@ -208,6 +208,21 @@ export type {
   ErrorFeedbackProps,
 } from './feedback/types.js';
 
-
-
-
+// Bulk Actions & Selection (KRONA-DEV-36)
+export { BulkActionBar } from './components/BulkActionBar.js';
+export { BulkResultModal } from './bulk/BulkResultModal.js';
+export type { BulkResultModalProps } from './bulk/BulkResultModal.js';
+export { BulkProgressBar } from './bulk/BulkProgressBar.js';
+export type { BulkProgressBarProps } from './bulk/BulkProgressBar.js';
+export { useBulkSelection } from './bulk/useBulkSelection.js';
+export type { UseBulkSelectionOptions } from './bulk/useBulkSelection.js';
+export type {
+  BulkSelectionScope,
+  BulkSelection,
+  BulkItemError,
+  BulkActionResult,
+  BulkProgressReport,
+  BulkActionContext,
+  BulkActionDef,
+  BulkActionBarProps,
+} from './bulk/types.js';

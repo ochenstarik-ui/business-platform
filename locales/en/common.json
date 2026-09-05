@@ -210,5 +210,33 @@
       "notFound": "Requested item not found.",
       "forbidden": "You do not have permission to perform this action."
     }
+  },
+  "bulk": {
+    "selectedCount": "Selected: {{count}}",
+    "selectedOnPage": "Selected on page: {{count}}",
+    "selectedAllOnPage": "All {{count}} on this page selected.",
+    "selectAllFiltered": "Select all {{total}} matching current filter",
+    "selectedAllFiltered": "All {{total}} matching current filter selected.",
+    "clearSelection": "Clear selection",
+    "scopePage": "on this page",
+    "scopeFiltered": "matching current filter",
+    "confirmTitle": "Confirm bulk action",
+    "confirmMessage": "Are you sure you want to apply this action to {{count}} records {{scopeText}}?",
+    "confirmDestructiveTitle": "Delete records",
+    "confirmDestructiveMessage": "Are you sure you want to permanently delete {{count}} records {{scopeText}}?",
+    "cancel": "Cancel",
+    "cancelOperation": "Abort",
+    "progress": "Processing: {{processed}} of {{total}} ({{percentage}}%)",
+    "partialSuccessTitle": "Operation partially completed",
+    "successTitle": "Operation completed successfully",
+    "successMessage": "Successfully processed: {{count}}",
+    "failureMessage": "Failed to process: {{count}}",
+    "retryFailed": "Retry failed items ({{count}})",
+    "dismiss": "Dismiss",
+    "errorDetails": "Error details",
+    "item": "Record",
+    "reason": "Reason",
+    "abortedMessage": "Operation aborted by user. Processed {{processed}} of {{total}} records.",
+    "noPermission": "Insufficient permissions to perform this action"
   }
 }

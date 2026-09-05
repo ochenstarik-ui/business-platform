@@ -210,5 +210,33 @@
       "notFound": "Запрашиваемый объект не найден.",
       "forbidden": "У вас недостаточно прав для выполнения этого действия."
     }
+  },
+  "bulk": {
+    "selectedCount": "Выбрано: {{count}}",
+    "selectedOnPage": "Выбрано на странице: {{count}}",
+    "selectedAllOnPage": "Выбраны все {{count}} на этой странице.",
+    "selectAllFiltered": "Выбрать все {{total}} по текущему фильтру",
+    "selectedAllFiltered": "Выбраны все {{total}} по текущему фильтру.",
+    "clearSelection": "Снять выбор",
+    "scopePage": "на этой странице",
+    "scopeFiltered": "по текущему фильтру",
+    "confirmTitle": "Подтверждение массового действия",
+    "confirmMessage": "Вы уверены, что хотите применить действие к {{count}} {{scopeText}}?",
+    "confirmDestructiveTitle": "Удаление записей",
+    "confirmDestructiveMessage": "Вы уверены, что хотите удалить {{count}} {{scopeText}} без возможности восстановления?",
+    "cancel": "Отмена",
+    "cancelOperation": "Прервать",
+    "progress": "Обработка: {{processed}} из {{total}} ({{percentage}}%)",
+    "partialSuccessTitle": "Операция завершена частично",
+    "successTitle": "Операция успешно выполнена",
+    "successMessage": "Успешно обработано: {{count}}",
+    "failureMessage": "Не удалось обработать: {{count}}",
+    "retryFailed": "Повторить для неудавшихся ({{count}})",
+    "dismiss": "Закрыть",
+    "errorDetails": "Список ошибок",
+    "item": "Запись",
+    "reason": "Причина",
+    "abortedMessage": "Операция прервана пользователем. Обработано {{processed}} из {{total}} записей.",
+    "noPermission": "Недостаточно прав для выполнения этого действия"
   }
 }

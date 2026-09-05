@@ -330,11 +330,11 @@ assignments:
 
   - task: W-36
     agent: antigravity-3
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-36-bulk-actions
     claimed_at: 2026-09-05
-    pr: null
-    note: Массовые операции над выборкой
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-36-bulk-actions
+    note: Массовые операции над выборкой. Различение страницы и фильтра, частичный отказ, повтор неудавшихся
 
   - task: W-37
     agent: codex-2
