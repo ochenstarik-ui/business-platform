@@ -6,7 +6,8 @@
  * money rounding / allocation / tax / FX, untrusted-input parsing / validation,
  * time intervals / work calendars / recurrence,
  * finite-state machines / guarded transitions,
- * identity normalization / match keys / name similarity.
+ * identity normalization / match keys / name similarity,
+ * tabular export (streaming CSV, formula-injection safety).
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -264,3 +265,14 @@ export {
   type NameSimilarityOptions,
   type NameCandidate,
 } from './identity.js';
+
+export {
+  stringifyExportValue,
+  neutralizeFormulaInjection,
+  stripExportSafetyPrefix,
+  escapeTabularField,
+  exportTabular,
+  exportTabularToString,
+  type TabularExportColumn,
+  type TabularExportOptions,
+} from './data-export.js';
