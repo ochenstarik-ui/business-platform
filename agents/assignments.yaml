@@ -134,13 +134,12 @@ assignments:
 
   - task: W-14
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-06
     pr: null
     note: >
-      Переназначена grok после отключения qwen-local. Свободная полоса scripts:
-      написать scripts/check-locales.mjs и подключить в CI.
+      В работе: scripts/check-locales.mjs + шаг в validate.yml.
 
   - task: W-15
     agent: antigravity-1
