@@ -100,11 +100,12 @@ assignments:
 
   - task: W-10
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-10-app-shell
     claimed_at: 2026-09-05
-    pr: null
-    note: Волна 2
+    pr: https://github.com/ochenstarik-ui/business-platform/pull/14
+    note: Волна 2; App Shell layout, routing, providers
+
 
   - task: W-12
     agent: codex-2

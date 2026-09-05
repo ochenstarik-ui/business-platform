@@ -1,0 +1,290 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ThemeProvider } from '@krona/config';
+import { I18nextProvider, changeLanguage, getCurrentLocale, i18n } from '@krona/config/i18n';
+
+import { App, AppLayout } from '../src/App.js';
+import { Header } from '../src/components/Header.js';
+import { RouteView } from '../src/components/RouteView.js';
+import { Sidebar } from '../src/components/Sidebar.js';
+import { NAV_ITEMS, parseRouteFromHash, type RouteId } from '../src/types/navigation.js';
+
+describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
+  afterEach(async () => {
+    await changeLanguage('ru');
+  });
+
+  // =========================================================================
+  // CRITICAL INVARIANT: Zero cyrillic characters in apps/admin/src/*.tsx
+  // =========================================================================
+  describe('Critical Invariant: No hardcoded Cyrillic characters in apps/admin/src/*.tsx', () => {
+    function getFilesRecursively(dir: string): string[] {
+      const files: string[] = [];
+      const entries = readdirSync(dir);
+      for (const entry of entries) {
+        const fullPath = join(dir, entry);
+        const stat = statSync(fullPath);
+        if (stat.isDirectory()) {
+          files.push(...getFilesRecursively(fullPath));
+        } else if (entry.endsWith('.tsx')) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    }
+
+    it('ensures grep -rniE "[а-яё]" apps/admin/src --include=*.tsx returns 0 matches', () => {
+      const srcDir = fileURLToPath(new URL('../src', import.meta.url));
+      const tsxFiles = getFilesRecursively(srcDir);
+
+      expect(tsxFiles.length).toBeGreaterThanOrEqual(4);
+
+      const cyrillicPattern = /[а-яё]/i;
+
+      for (const filePath of tsxFiles) {
+        const content = readFileSync(filePath, 'utf8');
+        const match = cyrillicPattern.exec(content);
+        expect(
+          match,
+          `Forbidden cyrillic character found in ${filePath}: "${match?.[0]}". All UI strings must use t(...) from locales.`,
+        ).toBeNull();
+      }
+    });
+  });
+
+  // =========================================================================
+  // Navigation & Routing helpers
+  // =========================================================================
+  describe('Navigation & Route Helpers', () => {
+    it('defines all 6 required routes in NAV_ITEMS', () => {
+      const routeIds = NAV_ITEMS.map((item) => item.id);
+      expect(routeIds).toEqual(['dashboard', 'crm', 'orders', 'inventory', 'finance', 'settings']);
+    });
+
+    it('correctly parses routes from URL hashes', () => {
+      expect(parseRouteFromHash('#/dashboard')).toBe('dashboard');
+      expect(parseRouteFromHash('#/crm')).toBe('crm');
+      expect(parseRouteFromHash('#/orders')).toBe('orders');
+      expect(parseRouteFromHash('#/inventory')).toBe('inventory');
+      expect(parseRouteFromHash('#/finance')).toBe('finance');
+      expect(parseRouteFromHash('#/settings')).toBe('settings');
+
+      // Edge cases & fallbacks
+      expect(parseRouteFromHash('')).toBe('dashboard');
+      expect(parseRouteFromHash('#')).toBe('dashboard');
+      expect(parseRouteFromHash('#/unknown-route')).toBe('dashboard');
+      expect(parseRouteFromHash('#/orders/123')).toBe('orders');
+    });
+  });
+
+  // =========================================================================
+  // App Shell & Layout Rendering
+  // =========================================================================
+  describe('App Shell Layout & Provider Tree', () => {
+    it('renders the complete App component inside I18nextProvider & ThemeProvider', () => {
+      const html = renderToStaticMarkup(<App />);
+
+      expect(html).toContain('krona-admin-shell');
+      expect(html).toContain('krona-admin-sidebar');
+      expect(html).toContain('krona-admin-header');
+      expect(html).toContain('krona-route-view');
+      expect(html).toContain('var(--krona-bg-workspace');
+    });
+
+    it('renders Sidebar with gold brand accent and all 6 navigation items', () => {
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <Sidebar activeRoute="dashboard" onNavigate={() => {}} />
+        </I18nextProvider>,
+      );
+
+      // Gold brand badge
+      expect(html).toContain('var(--krona-gold');
+      expect(html).toContain('krona-brand-logo-badge');
+      expect(html).toContain('Krona');
+      expect(html).toContain('Business Platform');
+
+      // Navigation items with Russian labels
+      expect(html).toContain('Панель управления');
+      expect(html).toContain('CRM');
+      expect(html).toContain('Заказы');
+      expect(html).toContain('Склад');
+      expect(html).toContain('Финансы');
+      expect(html).toContain('Настройки');
+
+      // Active indicator on active route (dashboard)
+      expect(html).toContain('data-testid="nav-item-dashboard"');
+      expect(html).toContain('aria-current="page"');
+      expect(html).toContain('--krona-sidebar-active-indicator');
+    });
+
+    it('renders Header with active title, theme select, language select and user profile', () => {
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <ThemeProvider>
+            <Header activeRoute="orders" />
+          </ThemeProvider>
+        </I18nextProvider>,
+      );
+
+      // Active section title in header
+      expect(html).toContain('data-testid="header-active-route-title"');
+      expect(html).toContain('Заказы');
+
+      // Theme switcher options
+      expect(html).toContain('data-testid="theme-select"');
+      expect(html).toContain('Мягкая светлая');
+      expect(html).toContain('Светлая');
+      expect(html).toContain('Тёмная');
+      expect(html).toContain('Системная');
+
+      // Language switcher options
+      expect(html).toContain('data-testid="language-select"');
+      expect(html).toContain('Русский');
+      expect(html).toContain('English');
+
+      // User profile & Avatar
+      expect(html).toContain('krona-avatar');
+      expect(html).toContain('Александр Смирнов');
+      expect(html).toContain('Администратор');
+    });
+
+    it('renders RouteView with Card and EmptyState placeholders', () => {
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <RouteView activeRoute="finance" onNavigate={() => {}} />
+        </I18nextProvider>,
+      );
+
+      expect(html).toContain('krona-card');
+      expect(html).toContain('data-testid="route-card-title"');
+      expect(html).toContain('Финансы');
+
+      expect(html).toContain('krona-empty-state');
+      expect(html).toContain('Раздел находится в разработке');
+      expect(html).toContain(
+        'Функционал этого раздела будет доступен в следующих релизах платформы.',
+      );
+      expect(html).toContain('data-testid="route-empty-action-btn"');
+      expect(html).toContain('Вернуться на главную');
+    });
+  });
+
+  // =========================================================================
+  // Navigation state switching
+  // =========================================================================
+  describe('Route Switching', () => {
+    const routes: RouteId[] = ['dashboard', 'crm', 'orders', 'inventory', 'finance', 'settings'];
+
+    routes.forEach((route) => {
+      it(`renders correctly for route "${route}"`, () => {
+        const html = renderToStaticMarkup(
+          <I18nextProvider i18n={i18n}>
+            <ThemeProvider>
+              <AppLayout initialRoute={route} />
+            </ThemeProvider>
+          </I18nextProvider>,
+        );
+
+        const itemIdx = html.indexOf(`data-testid="nav-item-${route}"`);
+        expect(itemIdx).toBeGreaterThanOrEqual(0);
+        const itemSnippet = html.slice(itemIdx, itemIdx + 120);
+        expect(itemSnippet).toContain('aria-current="page"');
+
+        // Non-active items must NOT have aria-current="page"
+        const nonActive = routes.filter((r) => r !== route);
+        for (const other of nonActive) {
+          const otherIdx = html.indexOf(`data-testid="nav-item-${other}"`);
+          const otherSnippet = html.slice(otherIdx, otherIdx + 120);
+          expect(otherSnippet).not.toContain('aria-current="page"');
+        }
+      });
+    });
+  });
+
+  // =========================================================================
+  // Internationalization (i18n) & Language switching
+  // =========================================================================
+  describe('Language switching (RU <-> EN)', () => {
+    it('switches application UI to English', async () => {
+      await changeLanguage('en');
+      expect(getCurrentLocale()).toBe('en');
+
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <ThemeProvider>
+            <AppLayout initialRoute="orders" />
+          </ThemeProvider>
+        </I18nextProvider>,
+      );
+
+      // Header and Sidebar navigation in English
+      expect(html).toContain('Orders');
+      expect(html).toContain('Dashboard');
+      expect(html).toContain('Inventory');
+      expect(html).toContain('Finance');
+      expect(html).toContain('Settings');
+
+      // Empty state texts in English
+      expect(html).toContain('Section under development');
+      expect(html).toContain(
+        'This section functionality will be available in upcoming platform releases.',
+      );
+      expect(html).toContain('Return to Dashboard');
+
+      // User profile in English
+      expect(html).toContain('Alexander Smirnov');
+      expect(html).toContain('Administrator');
+    });
+
+    it('switches back to Russian seamlessly', async () => {
+      await changeLanguage('en');
+      await changeLanguage('ru');
+      expect(getCurrentLocale()).toBe('ru');
+
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <ThemeProvider>
+            <AppLayout initialRoute="orders" />
+          </ThemeProvider>
+        </I18nextProvider>,
+      );
+
+      expect(html).toContain('Заказы');
+      expect(html).toContain('Панель управления');
+      expect(html).toContain('Раздел находится в разработке');
+      expect(html).toContain('Александр Смирнов');
+      expect(html).toContain('Администратор');
+    });
+  });
+
+  // =========================================================================
+  // Theme Provider integration
+  // =========================================================================
+  describe('Theme integration', () => {
+    it('supports forcedTheme and renders theme options', () => {
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <ThemeProvider forcedTheme="dark">
+            <AppLayout />
+          </ThemeProvider>
+        </I18nextProvider>,
+      );
+
+      expect(html).toContain('data-testid="theme-select"');
+      expect(html).toContain('value="soft-light"');
+      expect(html).toContain('value="light"');
+      expect(html).toContain('value="dark"');
+      expect(html).toContain('value="system"');
+    });
+  });
+});
