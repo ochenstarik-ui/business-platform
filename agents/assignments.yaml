@@ -134,12 +134,13 @@ assignments:
 
   - task: W-14
     agent: grok
-    state: in_progress
+    state: in_review
     branch: grok/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-14-locale-parity-check
     note: >
-      В работе: scripts/check-locales.mjs + шаг в validate.yml.
+      Скрипт + CI шаг. На locales/ 3 расхождения (language.ru, count_few/many) —
+      не правил, ждут решения.
 
   - task: W-15
     agent: antigravity-1
