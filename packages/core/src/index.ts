@@ -3,7 +3,8 @@
  * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor,
  * permission checks, cursor paging, type-safe sort/filter specs,
  * domain events and idempotency, outbox delivery and retry policy,
- * money rounding / allocation / tax / FX, untrusted-input parsing / validation.
+ * money rounding / allocation / tax / FX, untrusted-input parsing / validation,
+ * time intervals / work calendars / recurrence.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -169,3 +170,44 @@ export {
   type ArrayOptions,
   type InferObject,
 } from './validation.js';
+
+export {
+  localDate,
+  localTime,
+  compareLocalDate,
+  localDatesEqual,
+  addLocalDays,
+  isoWeekday,
+  localDateOfInstant,
+  zonedLocalToUtc,
+  emptyInterval,
+  degenerateInterval,
+  rangeInterval,
+  intervalFromInstants,
+  isEmptyInterval,
+  containsInstant,
+  containsInterval,
+  intervalDurationMs,
+  intersectIntervals,
+  unionIntervals,
+  differenceIntervals,
+  normalizeIntervalSet,
+  subtractIntervalSets,
+  intervalSetDurationMs,
+  validateWorkCalendar,
+  isWorkingDate,
+  workIntervalOnDate,
+  workDurationMs,
+  nextWorkingInstant,
+  addWorkMs,
+  addWorkHours,
+  nextOccurrences,
+  type LocalDate,
+  type LocalTime,
+  type DayTransfer,
+  type WorkCalendar,
+  type TimeInterval,
+  type RangeInterval,
+  type IntervalSet,
+  type RecurrenceRule,
+} from './time-scheduling.js';
