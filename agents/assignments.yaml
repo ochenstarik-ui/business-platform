@@ -524,7 +524,7 @@ assignments:
 
   - task: W-56
     agent: antigravity-1
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-56-history-tab
     claimed_at: 2026-09-06
     pr: null
