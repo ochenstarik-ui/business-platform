@@ -379,17 +379,15 @@ assignments:
 
   - task: W-41
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-41-brand-icons
     claimed_at: 2026-09-05
     pr: null
-    note: >
-      Rework done: keep all significant gold CCs (center leaf restored);
-      source logo-leaves-clean.png; removed committed _edge-crop-debug.png.
+    note: Принято. Центральный лист восстановлен, сохранено 99.5% золотых пикселей
 
   - task: W-42
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-42-profile-settings
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-42-profile-settings
@@ -399,9 +397,33 @@ assignments:
 
   - task: W-43
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-43-command-palette
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-43-command-palette
-    note: Командная палитра и глобальный поиск. Неблокирующий поиск, debounce, защита от гонки запросов, WAI-ARIA, live-регион для диктора, возврат фокуса
+    note: Принято. Устаревший ответ отбрасывается по счётчику запросов. Неблокирующий поиск, debounce, защита от гонки запросов, WAI-ARIA, live-регион для диктора, возврат фокуса
+
+  - task: W-44
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-44-core-export
+    claimed_at: 2026-09-05
+    pr: null
+    note: Выгрузка данных, обратная сторона импорта
+
+  - task: W-45
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-45-dashboard-widgets
+    claimed_at: 2026-09-05
+    pr: null
+    note: Плитки показателей и графики по макету
+
+  - task: W-46
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-46-dashboard-screen
+    claimed_at: 2026-09-05
+    pr: null
+    note: Главный экран по макету
 
