@@ -4,7 +4,7 @@
 - **Агент:** grok
 - **Дата:** 2026-09-05
 - **Ветка / коммиты:** `grok/krona-dev-13-core-access-paging`
-- **PR:** (заполняется после открытия)
+- **PR:** https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/13
 
 ## Что сделано
 
