@@ -76,6 +76,7 @@ export function HistoryTimelineItem({
   entry,
   fieldLabels,
   actorNames,
+  timeZone,
   isExpanded: controlledExpanded,
   onToggleExpand,
   className = '',
@@ -94,7 +95,7 @@ export function HistoryTimelineItem({
   const kind = detectChangeKind(entry);
   const fieldLabel = entry.fieldLabel || fieldLabels?.[entry.field] || entry.field;
   const authorName = entry.actorName || actorNames?.[entry.actorId] || entry.actorId;
-  const timeString = formatValueDateTime(entry.occurredAt);
+  const timeString = formatValueDateTime(entry.occurredAt, timeZone);
 
   const accessibleAnnouncement = buildAccessibleAnnouncement(
     entry,
@@ -242,7 +243,7 @@ export function HistoryTimelineItem({
                   <ol className="krona-timeline-series-list" role="list">
                     {entry.rawEntries.map((sub: FieldHistoryEntry, idx: number) => {
                       const subKind = detectChangeKind(sub);
-                      const subTime = formatValueDateTime(sub.occurredAt);
+                      const subTime = formatValueDateTime(sub.occurredAt, timeZone);
                       return (
                         <li
                           key={`${sub.eventId}_${idx}`}

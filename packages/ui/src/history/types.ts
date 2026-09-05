@@ -37,6 +37,10 @@ export interface HistoryTimelineProps {
   readonly fieldLabels?: Record<string, string>;
   /** Custom mapper for actor IDs to human names */
   readonly actorNames?: Record<string, string>;
+  /** Timezone for day boundaries and date formatting (e.g. 'UTC', 'Asia/Novosibirsk') */
+  readonly timeZone?: string;
+  /** Optional reference date for testing "today"/"yesterday" (defaults to current time) */
+  readonly referenceDate?: Date | string | number;
   /** Optional custom class name */
   readonly className?: string;
   /** Empty state title override */
@@ -49,6 +53,7 @@ export interface HistoryTimelineItemProps {
   readonly entry: TimelineEntry;
   readonly fieldLabels?: Record<string, string>;
   readonly actorNames?: Record<string, string>;
+  readonly timeZone?: string;
   readonly isExpanded?: boolean;
   readonly onToggleExpand?: () => void;
   readonly className?: string;

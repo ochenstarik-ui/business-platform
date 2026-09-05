@@ -90,3 +90,24 @@
   - `vitest run` — OK (45 тестовых файлов, 618 тестов пройдено)
 - **Код-ревью:**
   - Субагент `coder_2` (Gemini Pro, fail-closed) провёл независимый аудит и вынес вердикт **APPROVE**.
+
+---
+
+## 3. Доработка по замечанию приёмки (2026-09-06)
+
+1. **Устранение падения `Intl.DateTimeFormat`:**
+   - В `groupTimelineEntriesByDay` (`packages/ui/src/history/HistoryTimeline.tsx`) исключён конфликтный параметр `{ dateStyle: 'long' }`. Заголовок группы форматируется через `formatValueDate(d, timeZone)`.
+   - В `packages/ui/src/value/formatters.ts` в `formatValueDate` и `formatValueDateTime` добавлен фоллбэк на `getCurrentLocale()`, гарантирующий, что при смене языка (`changeLanguage('en')`) форматирование даты переключается на активную локаль, а не остаётся зашитым в `ru`.
+   - *Замечание по `packages/config`:* Функция `formatDate` в `@krona/config/i18n/formatters.ts` имеет жёсткие дефолты `{ year: 'numeric', month: 'long', day: 'numeric' }`, которые при слиянии с `dateStyle` приводят к `TypeError` в стандарте ECMA-402. Рекомендуется задача для `antigravity-2` на санитацию покомпонентных опций при наличии `dateStyle/timeStyle` в `packages/config`. В `packages/ui` мы обошлись без `dateStyle`.
+
+2. **Какую дату взял для нового теста и почему фиксированную:**
+   - Для теста взята дата `'2026-08-15T10:00:00.000Z'` (август 2026).
+   - *Почему фиксированная:* относительные даты (`Date.now() - 24 * 60 * 60 * 1000`) зависят от локального времени хоста и момента запуска. Фиксированная дата в прошлом гарантированно старше «вчера» при любом часовом поясе и любой дате прогона в CI, что детерминированно направляет выполнение в ветку форматирования полного заголовка. Тест проверяет форматирование как для русской локали («15 августа 2026 г.»), так и для английской («August 15, 2026»).
+
+3. **Расчёт границ дня по часовому поясу арендатора:**
+   - Поддержан параметр `timeZone?: string` в `HistoryTimelineProps`, `HistoryTimelineItemProps` и функции `groupTimelineEntriesByDay`.
+   - Функции `getTimelineDayKey` и `getPreviousDayKey` вычисляют календарный день события и текущего момента («Сегодня», «Вчера») с использованием `Intl.DateTimeFormat` с указанным `timeZone` через `formatToParts`, исключая привязку к локальному поясу хост-машины.
+   - Добавлен тест `calculates day boundaries according to tenant timeZone rather than host machine timezone`:
+     Момент времени `'2026-09-05T22:30:00.000Z'` при опорной дате `'2026-09-06T02:00:00.000Z'`:
+     - Для арендатора в `UTC` это 5 сентября (заголовок «Вчера»);
+     - Для арендатора в `Asia/Novosibirsk` (UTC+7, где местное время 05:30 6 сентября) это 6 сентября (заголовок «Сегодня»).

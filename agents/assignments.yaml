@@ -454,13 +454,14 @@ assignments:
 
   - task: W-50
     agent: antigravity-3
-    state: in_progress
+    state: in_review
     branch: antigravity/krona-dev-50-history-timeline
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-50-history-timeline
     note: >
-      Возвращено с замечанием приёмки: лента падает на записях старше вчерашней
-      (dateStyle вместе с покомпонентными опциями в formatDate)
+      Замечание приёмки устранено: убран dateStyle, заголовок форматируется
+      без падений; границы дня («Сегодня»/«Вчера») вычисляются по timeZone
+      арендатора; добавлены тесты на дату старше вчерашней и границы по таймзоне.
 
   - task: W-51
     agent: grok

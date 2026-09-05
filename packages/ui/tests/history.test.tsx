@@ -307,6 +307,96 @@ describe('KRONA-DEV-50 History Timeline (W-50)', () => {
       expect(html).toContain('Manager');
     });
 
+    it('formats fixed date older than yesterday without crashing and displays localized date header', async () => {
+      // Fixed date 2026-08-15T10:00:00.000Z is weeks before September 2026 (older than yesterday)
+      const olderDate = new Date('2026-08-15T10:00:00.000Z') as UtcInstant;
+      const entries: TimelineEntry[] = [
+        {
+          field: 'phone',
+          actorId: '01HRX000000000000000000001',
+          occurredAt: olderDate,
+          eventId: '01HRX000000000000000000099',
+          from: FIELD_ABSENT,
+          to: fieldValue('+79990001122'),
+          collapsedCount: 1,
+        },
+      ];
+
+      // Russian locale check: 15 августа 2026 г.
+      await changeLanguage('ru');
+      const htmlRu = renderToStaticMarkup(
+        <HistoryTimeline
+          entries={entries}
+          groupByDay={true}
+          referenceDate="2026-09-06T12:00:00.000Z"
+          timeZone="UTC"
+        />,
+      );
+      expect(htmlRu).toContain('15 августа 2026');
+      expect(htmlRu).not.toContain('Сегодня');
+      expect(htmlRu).not.toContain('Вчера');
+
+      // English locale check: August 15, 2026
+      await changeLanguage('en');
+      const htmlEn = renderToStaticMarkup(
+        <HistoryTimeline
+          entries={entries}
+          groupByDay={true}
+          referenceDate="2026-09-06T12:00:00.000Z"
+          timeZone="UTC"
+        />,
+      );
+      expect(htmlEn).toContain('August 15, 2026');
+      expect(htmlEn).not.toContain('Today');
+      expect(htmlEn).not.toContain('Yesterday');
+
+      await changeLanguage('ru');
+    });
+
+    it('calculates day boundaries according to tenant timeZone rather than host machine timezone', () => {
+      // Instant 2026-09-05T22:30:00.000Z:
+      // In UTC: September 5th, 22:30 (Yesterday relative to reference 2026-09-06T02:00:00.000Z)
+      // In Asia/Novosibirsk (UTC+7): September 6th, 05:30 (Today relative to reference 2026-09-06T02:00:00.000Z which is 09:00 local)
+      const borderInstant = new Date('2026-09-05T22:30:00.000Z') as UtcInstant;
+      const refDate = '2026-09-06T02:00:00.000Z';
+
+      const entries: TimelineEntry[] = [
+        {
+          field: 'status',
+          actorId: '01HRX000000000000000000001',
+          occurredAt: borderInstant,
+          eventId: '01HRX000000000000000000088',
+          from: FIELD_ABSENT,
+          to: fieldValue('active'),
+          collapsedCount: 1,
+        },
+      ];
+
+      // Under UTC tenant timezone: should be "Вчера"
+      const htmlUtc = renderToStaticMarkup(
+        <HistoryTimeline
+          entries={entries}
+          groupByDay={true}
+          timeZone="UTC"
+          referenceDate={refDate}
+        />,
+      );
+      expect(htmlUtc).toContain('Вчера');
+      expect(htmlUtc).not.toContain('Сегодня');
+
+      // Under Asia/Novosibirsk tenant timezone: should be "Сегодня"
+      const htmlNovosibirsk = renderToStaticMarkup(
+        <HistoryTimeline
+          entries={entries}
+          groupByDay={true}
+          timeZone="Asia/Novosibirsk"
+          referenceDate={refDate}
+        />,
+      );
+      expect(htmlNovosibirsk).toContain('Сегодня');
+      expect(htmlNovosibirsk).not.toContain('Вчера');
+    });
+
     it('supports disabling day grouping for flat chronological list', () => {
       const entries: TimelineEntry[] = [
         {

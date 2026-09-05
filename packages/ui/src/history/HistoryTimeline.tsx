@@ -12,15 +12,52 @@ import type {
   TimelineGroup,
 } from './types.js';
 
+export function getTimelineDayKey(date: Date | string | number, timeZone?: string): string {
+  const dateObj = date instanceof Date ? date : new Date(date);
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    ...(timeZone ? { timeZone } : {}),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const parts = dtf.formatToParts(dateObj);
+  let year = '';
+  let month = '';
+  let day = '';
+  for (const part of parts) {
+    if (part.type === 'year') year = part.value;
+    else if (part.type === 'month') month = part.value;
+    else if (part.type === 'day') day = part.value;
+  }
+  return `${year}-${month}-${day}`;
+}
+
+export function getPreviousDayKey(dayKey: string): string {
+  const parts = dayKey.split('-');
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (Number.isNaN(y) || Number.isNaN(m) || Number.isNaN(d)) {
+    return dayKey;
+  }
+  const prevDate = new Date(Date.UTC(y, m - 1, d - 1, 12, 0, 0));
+  const prevY = prevDate.getUTCFullYear();
+  const prevM = String(prevDate.getUTCMonth() + 1).padStart(2, '0');
+  const prevD = String(prevDate.getUTCDate()).padStart(2, '0');
+  return `${prevY}-${prevM}-${prevD}`;
+}
+
 export function groupTimelineEntriesByDay(
   entries: readonly TimelineEntry[],
+  timeZone?: string,
+  referenceDate?: Date | string | number,
 ): TimelineGroup[] {
   const groupsMap = new Map<string, TimelineEntry[]>();
   const dateMap = new Map<string, Date>();
 
   for (const entry of entries) {
     const d = entry.occurredAt instanceof Date ? entry.occurredAt : new Date(entry.occurredAt);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const key = getTimelineDayKey(d, timeZone);
     const list = groupsMap.get(key);
     if (list) {
       list.push(entry);
@@ -30,10 +67,11 @@ export function groupTimelineEntriesByDay(
     }
   }
 
-  const now = new Date();
-  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const yesterdayKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  const now = referenceDate !== undefined
+    ? (referenceDate instanceof Date ? referenceDate : new Date(referenceDate))
+    : new Date();
+  const todayKey = getTimelineDayKey(now, timeZone);
+  const yesterdayKey = getPreviousDayKey(todayKey);
 
   const result: TimelineGroup[] = [];
   for (const [key, groupEntries] of groupsMap) {
@@ -44,7 +82,7 @@ export function groupTimelineEntriesByDay(
     } else if (key === yesterdayKey) {
       title = t('history.groups.yesterday');
     } else {
-      title = formatValueDate(d, undefined, { dateStyle: 'long' });
+      title = formatValueDate(d, timeZone);
     }
 
     result.push({
@@ -70,14 +108,16 @@ export function HistoryTimeline({
   groupByDay = true,
   fieldLabels,
   actorNames,
+  timeZone,
+  referenceDate,
   className = '',
   emptyTitle,
   emptyDescription,
 }: HistoryTimelineProps): ReactNode {
   const groups = useMemo(() => {
     if (!groupByDay || entries.length === 0) return [];
-    return groupTimelineEntriesByDay(entries);
-  }, [groupByDay, entries]);
+    return groupTimelineEntriesByDay(entries, timeZone, referenceDate);
+  }, [groupByDay, entries, timeZone, referenceDate]);
 
   if (isLoading) {
     return (
@@ -159,6 +199,7 @@ export function HistoryTimeline({
                     entry={entry}
                     {...(fieldLabels ? { fieldLabels } : {})}
                     {...(actorNames ? { actorNames } : {})}
+                    {...(timeZone ? { timeZone } : {})}
                   />
                 ))}
               </ol>
@@ -172,6 +213,7 @@ export function HistoryTimeline({
                 entry={entry}
                 {...(fieldLabels ? { fieldLabels } : {})}
                 {...(actorNames ? { actorNames } : {})}
+                {...(timeZone ? { timeZone } : {})}
               />
             ))}
           </ol>
