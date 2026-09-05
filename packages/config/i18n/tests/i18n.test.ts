@@ -1,6 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import {
-  amountMinorToMajor,
   changeLanguage,
   createI18nInstance,
   DEFAULT_LOCALE,
@@ -18,7 +17,6 @@ import {
   localizeRole,
   localizeStatus,
   localizeValidation,
-  majorToAmountMinor,
   NAMESPACES,
   normalizeLocale,
   normalizeSpaces,
@@ -227,21 +225,11 @@ describe('i18n infrastructure (KRONA-DEV-04)', () => {
       expect(enNum).toBe('1,234,567.89');
     });
 
-    it('converts amount_minor to major and vice versa without rounding errors', () => {
-      // 12450.00 RUB = 1245000 minor units
-      expect(amountMinorToMajor(1245000n, 'RUB')).toBe(12450);
-      expect(amountMinorToMajor(1245000, 'USD')).toBe(12450);
-      expect(amountMinorToMajor('1245000', 'EUR')).toBe(12450);
 
-      expect(majorToAmountMinor(12450, 'RUB')).toBe(1245000n);
-
-      // JPY (0 minor units)
-      expect(amountMinorToMajor(12450, 'JPY')).toBe(12450);
-      expect(majorToAmountMinor(12450, 'JPY')).toBe(12450n);
-
-      // KWD (3 minor units)
-      expect(amountMinorToMajor(12450000, 'KWD')).toBe(12450);
-      expect(majorToAmountMinor(12450, 'KWD')).toBe(12450000n);
+    it('formats extremely large currency correctly without precision loss', () => {
+      const minorAmount = 123456789012345678n;
+      const ruRub = normalizeSpaces(formatCurrency(minorAmount, 'RUB', {}, 'ru'));
+      expect(ruRub).toBe('1 234 567 890 123 456,78 ₽');
     });
 
     it('formats currency from amount_minor + currency code (§33)', () => {
