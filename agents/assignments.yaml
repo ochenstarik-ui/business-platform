@@ -405,7 +405,7 @@ assignments:
 
   - task: W-44
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-44-core-export
     claimed_at: 2026-09-05
     pr: null
