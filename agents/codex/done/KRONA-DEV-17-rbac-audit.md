@@ -38,9 +38,10 @@
 ## Как проверено
 
 - `npm run lint && npm run typecheck && npm test && npm run build` — exit code 0;
-  lint и typecheck без ошибок, 173/173 теста, 15/15 пакетов собрано.
-- `npm run check` — exit code 0: 203 Markdown-файла без замечаний, доска
-  согласована, OpenAPI валиден, boundaries 4/4, 173/173 теста, сборка 15/15.
+  lint и typecheck без ошибок, 173/173 теста, 15/15 пакетов собрано до rebase.
+- После rebase на `origin/main` команда `npm run check` повторена — exit code 0:
+  205 Markdown-файлов без замечаний, доска согласована (85 задач, 21 запись),
+  OpenAPI валиден, boundaries 4/4, 184/184 теста, сборка 15/15.
 - В отдельном Docker Compose project применены миграции `001`, `002`, `003`,
   затем выполнен `node apps/api/dist/db/isolation-test.js` — exit code 0:
   `User and append-only audit RLS isolation verified under krona_app without
