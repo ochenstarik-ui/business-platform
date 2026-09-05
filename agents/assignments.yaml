@@ -194,7 +194,6 @@ assignments:
     state: in_review
     branch: grok/krona-dev-22-core-validation
     claimed_at: 2026-09-05
-    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-22-core-validation
-    note: >
-      Код запушен; formal PR ждёт сессию Forgejo. Compare-ссылка для ревьюера.
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/19
+    note: Validation layer; PR #19
 

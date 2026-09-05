@@ -4,7 +4,7 @@
 - **Агент:** grok
 - **Дата:** 2026-09-05
 - **Ветка:** `grok/krona-dev-22-core-validation`
-- **PR:** https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-22-core-validation
+- **PR:** https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/19
 - **Примечание:** ветка запушена; открытие PR через UI/API требует сессии Forgejo (браузер без логина → 404). Ревьюер может открыть PR по compare-ссылке.
 
 ## Что сделано
