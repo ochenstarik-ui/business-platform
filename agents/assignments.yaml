@@ -81,3 +81,52 @@ assignments:
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/6
     note: Ядро принято без замечаний
+
+  - task: W-06
+    agent: antigravity-2
+    state: claimed
+    branch: antigravity/krona-dev-06-mock-contracts
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 2; переадресовано с qwen-local. Первым коммитом — замечание приёмки по W-04
+
+  - task: W-09
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-09-ui-converge
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 2; долг по W-05 — свести токены и строки на @krona/config
+
+  - task: W-10
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-10-app-shell
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 2
+
+  - task: W-12
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-12-api-hardening-auth
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 2; начинается с замечаний приёмки W-02
+
+  - task: W-13
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-13-core-access-paging
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 2
+
+  - task: W-14
+    agent: qwen-local
+    state: claimed
+    branch: qwen/krona-dev-14-locale-parity-check
+    claimed_at: 2026-09-05
+    pr: null
+    note: Волна 2
+

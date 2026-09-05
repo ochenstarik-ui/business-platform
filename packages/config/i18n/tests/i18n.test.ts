@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import {
   amountMinorToMajor,
   changeLanguage,
@@ -119,13 +119,38 @@ describe('i18n infrastructure (KRONA-DEV-04)', () => {
     });
 
     it('priority 5: falls back to ru when nothing is specified or all are invalid', () => {
-      const resolved = resolveLocale({
-        user: { locale: 'invalid-lang' },
-        storageLocale: 'unknown',
-        tenant: { default_locale: 'xyz' },
-        browserLocale: 'de-DE',
-      });
-      expect(resolved).toBe('ru');
+      // Node 21+ определяет глобальный `navigator`, поэтому последний шаг цепочки
+      // подхватывает язык машины, на которой идёт прогон: на русской системе тест
+      // проходил бы и при сломанном откате, а в контейнере CI (английская локаль)
+      // возвращался бы `en`. Снимаем окружение хоста, чтобы проверять логику отката,
+      // а не настройки машины.
+      vi.stubGlobal('navigator', undefined);
+      try {
+        const resolved = resolveLocale({
+          user: { locale: 'invalid-lang' },
+          storageLocale: 'unknown',
+          tenant: { default_locale: 'xyz' },
+          browserLocale: 'de-DE',
+        });
+        expect(resolved).toBe('ru');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('priority 4 не берёт язык хоста, когда контекст пуст (сервер не браузер)', () => {
+      vi.stubGlobal('navigator', { language: 'en-US', languages: ['en-US'] });
+      try {
+        expect(resolveLocale({})).toBe('en');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      vi.stubGlobal('navigator', { language: 'ru-RU', languages: ['ru-RU'] });
+      try {
+        expect(resolveLocale({})).toBe('ru');
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 
