@@ -92,6 +92,19 @@ The executor appends the actor, action, target, tenant, timestamp, and
 audit append rolls back the change. PostgreSQL RLS restricts reads and inserts to
 the current tenant, while database grants make the application role append-only.
 
+## Contacts
+
+Contact reads require `contacts:read`; writes require `contacts:write`. Permission
+checks run before a database connection is opened. List cursors are ULIDs sealed
+by `@krona/core` with `CONTACT_CURSOR_SECRET`, which must contain at least 32
+bytes. The list accepts `cursor`, `limit` (or OpenAPI's `per_page`), `query`,
+`sort`, `direction`, and one `filter_field`/`filter_op`/`filter_value` tuple.
+Sort and filter fields are checked against the API whitelist before SQL is built.
+
+Create, update, and soft-delete append their audit entry in the same transaction.
+Active email and phone values are unique within a tenant; soft-deleted values can
+be reused.
+
 The container build compiles `@krona/core` directly from the workspace source and
 ships that compiled package beside the API. Its small runtime lock remains limited
 to external runtime/build dependencies; a test rejects shared tool versions that

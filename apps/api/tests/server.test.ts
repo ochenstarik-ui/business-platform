@@ -23,11 +23,13 @@ async function request(
   init?: RequestInit,
   sessionService?: Parameters<typeof createApiServer>[0]['sessionService'],
   loginService?: Parameters<typeof createApiServer>[0]['loginService'],
+  contactsService?: Parameters<typeof createApiServer>[0]['contactsService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
     ...(sessionService === undefined ? {} : { sessionService }),
     ...(loginService === undefined ? {} : { loginService }),
+    ...(contactsService === undefined ? {} : { contactsService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -166,5 +168,79 @@ describe('health endpoints', () => {
     const rejected = await request('/sessions', true, init, undefined, loginService);
     expect(rejected.status).toBe(401);
     await expect(rejected.json()).resolves.toEqual({ status: 'invalid_credentials' });
+  });
+
+  it('serves cursor-paged contacts in the OpenAPI envelope and rejects unsafe sort fields', async () => {
+    const context = {
+      tenantId: assertUlid('01J00000000000000000000000'),
+      userId: assertUlid('01J00000000000000000000001'),
+      roles: [],
+      permissions: [permission('contacts:read')],
+      locale: 'en-US',
+      requestId: '01J00000000000000000000003',
+    };
+    const sessions = {
+      authenticate: vi.fn(async () => ({
+        sessionId: '01J00000000000000000000002',
+        context,
+      })),
+      refresh: vi.fn(),
+      revoke: vi.fn(),
+    };
+    const contact = {
+      id: assertUlid('01J00000000000000000000004'),
+      company_id: null,
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      email: 'ada@example.test',
+      phone: null,
+      custom_fields: {},
+      created_at: '2026-09-05T12:00:00.000Z',
+      updated_at: '2026-09-05T12:00:00.000Z',
+    };
+    const list = vi.fn(async () => ({
+      items: [contact],
+      nextCursor: null,
+      hasMore: false,
+    }));
+    const contacts = {
+      list,
+      get: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    const init = { headers: { authorization: 'Bearer valid-for-test' } };
+
+    const response = await request(
+      '/contacts?sort=last_name&direction=desc&per_page=10',
+      true,
+      init,
+      sessions,
+      undefined,
+      contacts,
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: [contact],
+      meta: { next_cursor: null, has_more: false },
+    });
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 10, sort: { field: 'last_name', direction: 'desc' } }),
+    );
+
+    const rejected = await request(
+      '/contacts?sort=tenant_id',
+      true,
+      init,
+      sessions,
+      undefined,
+      contacts,
+    );
+    expect(rejected.status).toBe(422);
+    await expect(rejected.json()).resolves.toMatchObject({
+      errors: [{ code: 'VALIDATION_ERROR', details: { reason: 'field_not_allowed' } }],
+    });
+    expect(list).toHaveBeenCalledTimes(1);
   });
 });

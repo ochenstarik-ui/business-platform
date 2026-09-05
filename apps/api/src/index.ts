@@ -2,6 +2,15 @@ export { createApiServer, startApi } from './server.js';
 export { requirePermission } from './authorization.js';
 export { AuthorizedActionExecutor, type AuditTarget } from './audit.js';
 export {
+  CONTACT_FIELDS,
+  ContactsService,
+  parseContactListOptions,
+  type Contact,
+  type ContactField,
+  type ContactListOptions,
+  type ContactWrite,
+} from './contacts.js';
+export {
   getRequestContext,
   runWithRequestContext,
   type RequestContext,
