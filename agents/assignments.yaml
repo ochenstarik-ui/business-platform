@@ -312,9 +312,11 @@ assignments:
 
   - task: W-34
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-34-core-state-machine
     claimed_at: 2026-09-05
-    pr: null
-    note: Конечные автоматы и переходы состояний
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-34-core-state-machine
+    note: >
+      Конечные автоматы: defineStateMachine + fireTransition; эффекты
+      возвращаются описанием, ядро не исполняет
 
