@@ -19,6 +19,9 @@ export async function runMigrations(direction: 'up' | 'down'): Promise<void> {
     throw new Error('MIGRATION_DATABASE_URL is required');
   if (appPassword === undefined || appPassword === '')
     throw new Error('APP_DATABASE_PASSWORD is required');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(appPassword)) {
+    throw new Error('APP_DATABASE_PASSWORD must be a 32-128 character base64url value');
+  }
   const appliedOutput = await psql(databaseUrl, [
     '--tuples-only',
     '--no-align',
@@ -47,12 +50,8 @@ export async function runMigrations(direction: 'up' | 'down'): Promise<void> {
     return direction === 'up' ? !applied.has(version ?? '') : applied.has(version ?? '');
   });
   for (const file of selected) {
-    await psql(databaseUrl, [
-      '--set',
-      `app_password=${appPassword}`,
-      '--file',
-      resolve(migrationsDirectory, file),
-    ]);
+    const migrationPath = resolve(migrationsDirectory, file);
+    await psql(databaseUrl, [], `\\set app_password ${appPassword}\n\\i '${migrationPath}'\n`);
     console.log(JSON.stringify({ level: 'info', message: 'migration_applied', direction, file }));
   }
 }
