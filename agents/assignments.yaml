@@ -154,7 +154,7 @@ assignments:
 
   - task: W-17
     agent: codex-2
-    state: in_review
+    state: done
     branch: codex/krona-dev-17-rbac-audit
     claimed_at: 2026-09-05
     pr: null
