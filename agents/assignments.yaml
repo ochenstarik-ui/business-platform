@@ -439,23 +439,23 @@ assignments:
 
   - task: W-48
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-48-dashboard-api
     claimed_at: 2026-09-05
     pr: null
-    note: Сводные показатели панели вместо моков
+    note: Принято. Границы по таймзоне арендатора, период ограничен
 
   - task: W-49
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-49-companies-screens
     claimed_at: 2026-09-06
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-49-companies-screens
-    note: Экраны раздела компаний
+    note: Принято. Отказ удалить компанию объяснён по-человечески
 
   - task: W-50
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-50-history-timeline
     claimed_at: 2026-09-06
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-50-history-timeline
@@ -463,4 +463,44 @@ assignments:
       Лента истории изменений: 3 вида записей (добавлено, изменено, очищено),
       скрытие чувствительных полей без утечки и без масок, схлопывание и разворачивание
       серий, группировка по дням, пагинация, доступность для диктора.
+
+  - task: W-51
+    agent: grok
+    state: done
+    branch: grok/krona-dev-51-core-pricing
+    claimed_at: 2026-09-06
+    pr: null
+    note: Принято. Проверено 300 случайных заказов ревьюера, суммы сходятся до копейки
+
+  - task: W-52
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-52-orders-api
+    claimed_at: 2026-09-06
+    pr: null
+    note: Заказы поверх расчёта цены и автомата состояний
+
+  - task: W-53
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-53-core-inventory
+    claimed_at: 2026-09-06
+    pr: null
+    note: Остатки и резервирование
+
+  - task: W-54
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-54-bulk-in-contacts
+    claimed_at: 2026-09-06
+    pr: null
+    note: Подключить массовые операции и ленту истории к экранам
+
+  - task: W-55
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-55-responsive-shell
+    claimed_at: 2026-09-06
+    pr: null
+    note: Раскладка и навигация на узком экране
 
