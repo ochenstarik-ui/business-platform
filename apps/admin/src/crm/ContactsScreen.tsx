@@ -3,21 +3,31 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   Card,
+  ConfirmDialog,
   createColumnHelper,
   DataTable,
   EmptyState,
+  ErrorState,
   Input,
+  useNotifications,
   type ColumnDef,
   type SortSpec,
 } from '@krona/ui';
 import {
   MockCRMService,
-  type ContactDto,
   type CRMService,
   type Cursor,
+  type CursorPaginationParams,
+  type Page,
 } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
 import { ContactCard } from './ContactCard.js';
+import {
+  ContactsApiClient,
+  type ContactDto,
+  type ListContactsParams,
+} from './contacts-api-client.js';
+import { useAuthSafe } from '../auth/index.js';
 
 export { ContactCard };
 export type {
@@ -26,7 +36,16 @@ export type {
   ContactFormValues,
 } from './ContactCard.js';
 
-export type ContactSortField = 'name' | 'email' | 'created_at';
+export type ContactSortField =
+  | 'name'
+  | 'email'
+  | 'created_at'
+  | 'id'
+  | 'company_id'
+  | 'first_name'
+  | 'last_name'
+  | 'phone'
+  | 'updated_at';
 
 export interface ParsedCrmHash {
   contactId: string | null;
@@ -60,7 +79,7 @@ export function parseCrmHash(hash: string): ParsedCrmHash {
     }
     const sortField = params.get('sort');
     const sortDir = params.get('dir');
-    if (sortField === 'name' || sortField === 'email' || sortField === 'created_at') {
+    if (sortField) {
       result.sort = {
         field: sortField as ContactSortField,
         direction: sortDir === 'desc' ? 'desc' : 'asc',
@@ -72,20 +91,15 @@ export function parseCrmHash(hash: string): ParsedCrmHash {
 }
 
 export function buildCrmHash(options: {
-  contactId?: string | null;
-  query?: string;
-  sort?: SortSpec<ContactSortField> | null;
+  contactId?: string | null | undefined;
+  query?: string | undefined;
+  sort?: SortSpec<ContactSortField> | null | undefined;
 }): string {
   const params = new URLSearchParams();
   if (options.query && options.query.trim()) {
     params.set('q', options.query.trim());
   }
-  if (
-    options.sort &&
-    (options.sort.field === 'name' ||
-      options.sort.field === 'email' ||
-      options.sort.field === 'created_at')
-  ) {
+  if (options.sort) {
     params.set('sort', options.sort.field);
     params.set('dir', options.sort.direction);
   }
@@ -187,11 +201,50 @@ export function ContactCardStub({
   );
 }
 
+function useSafeNotifications() {
+  try {
+    return useNotifications();
+  } catch {
+    return null;
+  }
+}
+
+async function fetchContacts(
+  service: CRMService | ContactsApiClient,
+  params: ListContactsParams,
+): Promise<Page<ContactDto>> {
+  if (service instanceof ContactsApiClient) {
+    return service.listContacts(params);
+  }
+  return (service as CRMService).listContacts(params as unknown as CursorPaginationParams);
+}
+
+function buildListParams(
+  query: string | undefined,
+  sort: SortSpec<ContactSortField> | null,
+  cursor?: Cursor | string | null | undefined,
+): ListContactsParams {
+  const params: ListContactsParams = {};
+  if (query && query.trim()) {
+    params.query = query.trim();
+  }
+  if (sort?.field) {
+    params.sort = sort.field;
+  }
+  if (sort?.direction) {
+    params.direction = sort.direction;
+  }
+  if (cursor) {
+    params.cursor = cursor;
+  }
+  return params;
+}
+
 export interface ContactsScreenProps {
-  crmService?: CRMService | undefined;
+  crmService?: CRMService | ContactsApiClient | undefined;
   contactId?: string | null | undefined;
   initialContacts?: readonly ContactDto[] | undefined;
-  initialCursor?: Cursor | null | undefined;
+  initialCursor?: Cursor | string | null | undefined;
   initialHasMore?: boolean | undefined;
   initialLoading?: boolean | undefined;
   initialError?: string | null | undefined;
@@ -217,8 +270,19 @@ export function ContactsScreen({
   className = '',
 }: ContactsScreenProps): React.JSX.Element {
   const { t } = useTranslation('crm');
+  const notifications = useSafeNotifications();
+  const auth = useAuthSafe();
+  const accessToken = auth?.tokens?.accessToken;
 
-  const [defaultService] = useState<CRMService>(() => new MockCRMService());
+  const defaultService = useMemo<CRMService | ContactsApiClient>(() => {
+    if (accessToken) {
+      return new ContactsApiClient({
+        getAccessToken: () => accessToken,
+      });
+    }
+    return new MockCRMService();
+  }, [accessToken]);
+
   const service = crmService ?? defaultService;
 
   const initialFromHash = useMemo(() => {
@@ -239,13 +303,19 @@ export function ContactsScreen({
   );
 
   const [contacts, setContacts] = useState<readonly ContactDto[]>(() => initialContacts ?? []);
-  const [nextCursor, setNextCursor] = useState<Cursor | null>(() => initialCursor ?? null);
+  const [nextCursor, setNextCursor] = useState<Cursor | null>(() => (initialCursor ? (initialCursor as Cursor) : null));
   const [hasMore, setHasMore] = useState<boolean>(() => initialHasMore ?? false);
   const [isLoading, setIsLoading] = useState<boolean>(
     () => initialLoading ?? (initialContacts === undefined),
   );
   const [isFetchingNextPage, setIsFetchingNextPage] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(() => initialError ?? null);
+  const [isSortError, setIsSortError] = useState<boolean>(false);
+  const [paginationError, setPaginationError] = useState<string | null>(null);
+
+  // Soft delete state
+  const [contactToDelete, setContactToDelete] = useState<ContactDto | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   const updateUrl = useCallback(
     (nextQuery: string, nextSort: SortSpec<ContactSortField> | null) => {
@@ -275,7 +345,7 @@ export function ContactsScreen({
     };
   }, [propContactId]);
 
-  // Initial data loading
+  // Initial and param-driven data loading
   useEffect(() => {
     if (initialContacts !== undefined) return;
 
@@ -284,17 +354,30 @@ export function ContactsScreen({
     async function loadContacts() {
       setIsLoading(true);
       setError(null);
+      setIsSortError(false);
+      setPaginationError(null);
       try {
-        const page = await service.listContacts();
+        const page = await fetchContacts(service, buildListParams(searchQuery, sort));
         if (!isCancelled) {
-          setContacts(page.items);
-          setNextCursor(page.nextCursor ?? null);
+          setContacts(page.items as ContactDto[]);
+          setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
           setHasMore(Boolean(page.hasMore));
         }
       } catch (err) {
         if (!isCancelled) {
-          const msg = err instanceof Error ? err.message : String(err);
-          setError(msg || t('contacts.errorDescription'));
+          const isInvalidSort =
+            (err as { status?: number })?.status === 422 ||
+            (err as { code?: string })?.code === 'field_not_allowed' ||
+            String(err).includes('field_not_allowed') ||
+            String(err).includes('422');
+
+          if (isInvalidSort) {
+            setIsSortError(true);
+            setError(t('contacts.invalidSortMessage'));
+          } else {
+            const msg = err instanceof Error ? err.message : String(err);
+            setError(msg || t('contacts.errorDescription'));
+          }
         }
       } finally {
         if (!isCancelled) {
@@ -308,44 +391,59 @@ export function ContactsScreen({
     return () => {
       isCancelled = true;
     };
-  }, [service, initialContacts, t]);
+  }, [service, initialContacts, searchQuery, sort, t]);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
     setError(null);
-    void service
-      .listContacts()
+    setIsSortError(false);
+    setPaginationError(null);
+    void fetchContacts(service, buildListParams(searchQuery, sort))
       .then((page) => {
-        setContacts(page.items);
-        setNextCursor(page.nextCursor ?? null);
+        setContacts(page.items as ContactDto[]);
+        setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
         setHasMore(Boolean(page.hasMore));
       })
       .catch((err) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        setError(msg || t('contacts.errorDescription'));
+        const isInvalidSort =
+          (err as { status?: number })?.status === 422 ||
+          (err as { code?: string })?.code === 'field_not_allowed' ||
+          String(err).includes('field_not_allowed') ||
+          String(err).includes('422');
+
+        if (isInvalidSort) {
+          setIsSortError(true);
+          setError(t('contacts.invalidSortMessage'));
+        } else {
+          const msg = err instanceof Error ? err.message : String(err);
+          setError(msg || t('contacts.errorDescription'));
+        }
       })
       .finally(() => {
         setIsLoading(false);
       });
-  }, [service, t]);
+  }, [service, searchQuery, sort, t]);
 
   const handleLoadMore = useCallback(
-    async (cursor: Cursor) => {
+    async (cursor: Cursor | string) => {
       if (isFetchingNextPage || !cursor) return;
       setIsFetchingNextPage(true);
+      setPaginationError(null);
       try {
-        const page = await service.listContacts({ cursor });
-        setContacts((prev) => [...prev, ...page.items]);
-        setNextCursor(page.nextCursor ?? null);
+        const page = await fetchContacts(service, buildListParams(searchQuery, sort, cursor));
+        setContacts((prev) => [...prev, ...(page.items as ContactDto[])]);
+        setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
         setHasMore(Boolean(page.hasMore));
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        setError(msg || t('contacts.errorDescription'));
+        const errorText = msg || t('contacts.errorDescription');
+        setPaginationError(errorText);
+        notifications?.notify.error(errorText);
       } finally {
         setIsFetchingNextPage(false);
       }
     },
-    [isFetchingNextPage, service, t],
+    [isFetchingNextPage, service, searchQuery, sort, notifications, t],
   );
 
   const handleSearchChange = useCallback(
@@ -388,34 +486,60 @@ export function ContactsScreen({
     }
   }, [searchQuery, sort]);
 
-  const filteredContacts = useMemo(() => {
-    let result = [...contacts];
+  const handleConfirmDelete = useCallback(async () => {
+    if (!contactToDelete) return;
+    setIsDeleting(true);
+    try {
+      if (
+        typeof (service as unknown as Record<string, unknown>)['deleteContact'] === 'function'
+      ) {
+        await (
+          service as unknown as { deleteContact: (id: string) => Promise<void> }
+        ).deleteContact(contactToDelete.id);
+      }
+      setContacts((prev) => prev.filter((c) => c.id !== contactToDelete.id));
+      notifications?.notify.success(t('contacts.deleteSuccess'));
+      setContactToDelete(null);
+    } catch {
+      notifications?.notify.error(t('contacts.deleteError'));
+    } finally {
+      setIsDeleting(false);
+    }
+  }, [contactToDelete, service, notifications, t]);
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      result = result.filter((contact) => {
-        const name = (contact.name ?? '').toLowerCase();
-        const email = (contact.email ?? '').toLowerCase();
-        return name.includes(q) || email.includes(q);
-      });
+  const displayedContacts = useMemo(() => {
+    // Offline / static test fixture fallback for initialContacts
+    if (initialContacts !== undefined) {
+      let result = [...contacts];
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        result = result.filter((contact) => {
+          const name = (contact.name ?? '').toLowerCase();
+          const email = (contact.email ?? '').toLowerCase();
+          return name.includes(q) || email.includes(q);
+        });
+      }
+
+      if (sort) {
+        result.sort((a, b) => {
+          let comparison = 0;
+          if (sort.field === 'name' || sort.field === 'first_name') {
+            comparison = (a.name ?? '').localeCompare(b.name ?? '');
+          } else if (sort.field === 'email') {
+            comparison = (a.email ?? '').localeCompare(b.email ?? '');
+          } else if (sort.field === 'created_at') {
+            comparison = (a.created_at ?? '').localeCompare(b.created_at ?? '');
+          }
+          return sort.direction === 'desc' ? -comparison : comparison;
+        });
+      }
+
+      return result;
     }
 
-    if (sort) {
-      result.sort((a, b) => {
-        let comparison = 0;
-        if (sort.field === 'name') {
-          comparison = (a.name ?? '').localeCompare(b.name ?? '');
-        } else if (sort.field === 'email') {
-          comparison = (a.email ?? '').localeCompare(b.email ?? '');
-        } else if (sort.field === 'created_at') {
-          comparison = (a.created_at ?? '').localeCompare(b.created_at ?? '');
-        }
-        return sort.direction === 'desc' ? -comparison : comparison;
-      });
-    }
-
-    return result;
-  }, [contacts, searchQuery, sort]);
+    return contacts;
+  }, [contacts, initialContacts, searchQuery, sort]);
 
   const helper = useMemo(() => createColumnHelper<ContactDto, ContactSortField>(), []);
 
@@ -474,17 +598,37 @@ export function ContactsScreen({
         headerKey: 'crm:contacts.columns.actions',
         align: 'right',
         cell: (info) => (
-          <Button
-            variant="tertiary"
-            size="sm"
-            data-testid={`view-contact-btn-${info.row.id}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleRowClick(info.row);
+          <div
+            style={{
+              display: 'flex',
+              gap: '8px',
+              justifyContent: 'flex-end',
+              alignItems: 'center',
             }}
           >
-            {t('contacts.columns.actions')}
-          </Button>
+            <Button
+              variant="tertiary"
+              size="sm"
+              data-testid={`view-contact-btn-${info.row.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRowClick(info.row);
+              }}
+            >
+              {t('contacts.columns.actions')}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              data-testid={`delete-contact-btn-${info.row.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setContactToDelete(info.row);
+              }}
+            >
+              {t('contacts.delete')}
+            </Button>
+          </div>
         ),
       }),
     ],
@@ -500,6 +644,10 @@ export function ContactsScreen({
         crmService={service}
         initialContact={foundContact}
         onBack={handleBackToList}
+        onDeleted={(deletedId) => {
+          setContacts((prev) => prev.filter((c) => c.id !== deletedId));
+          handleBackToList();
+        }}
         className={className}
       />
     );
@@ -583,7 +731,7 @@ export function ContactsScreen({
         </div>
       </div>
 
-      {error && (
+      {error && !isSortError && (
         <div
           data-testid="contacts-error-banner"
           role="alert"
@@ -618,29 +766,83 @@ export function ContactsScreen({
         </div>
       )}
 
+      {paginationError && contacts.length > 0 && (
+        <div
+          data-testid="contacts-pagination-error"
+          role="alert"
+          style={{
+            marginBottom: '16px',
+            padding: '12px 16px',
+            borderRadius: '6px',
+            backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
+            border: '1px solid var(--krona-border-error, #F8B4B4)',
+            color: 'var(--krona-text-error, #9B1C1C)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>{paginationError}</span>
+          {nextCursor && (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="contacts-pagination-retry-btn"
+              onClick={() => handleLoadMore(nextCursor)}
+            >
+              {t('contacts.retry')}
+            </Button>
+          )}
+        </div>
+      )}
+
       <Card>
-        <DataTable<ContactDto, ContactSortField>
-          columns={columns}
-          data={filteredContacts}
-          nextCursor={nextCursor}
-          hasMore={hasMore}
-          onLoadMore={handleLoadMore}
-          isFetchingNextPage={isFetchingNextPage}
-          sort={sort}
-          onSortChange={handleSortChange}
-          isLoading={isLoading}
-          error={error ? (error === 'FAILED' ? t('contacts.errorDescription') : error) : null}
-          onRetry={handleRetry}
-          emptyTitle={t('contacts.empty')}
-          emptyDescription={t('contacts.emptyDescription')}
-          onRowClick={handleRowClick}
-          footer={
-            hasMore && nextCursor ? (
-              <span className="krona-sr-only">{t('contacts.loadMore')}</span>
-            ) : undefined
-          }
-        />
+        {isSortError ? (
+          <div style={{ padding: '32px 20px' }} data-testid="contacts-sort-error-state">
+            <ErrorState
+              title={t('contacts.invalidSortTitle')}
+              message={t('contacts.invalidSortMessage')}
+              onRetry={handleRetry}
+              retryLabel={t('contacts.retry')}
+            />
+          </div>
+        ) : (
+          <DataTable<ContactDto, ContactSortField>
+            columns={columns}
+            data={displayedContacts}
+            nextCursor={nextCursor}
+            hasMore={hasMore}
+            onLoadMore={handleLoadMore}
+            isFetchingNextPage={isFetchingNextPage}
+            sort={sort}
+            onSortChange={handleSortChange}
+            isLoading={isLoading}
+            error={error ? (error === 'FAILED' ? t('contacts.errorDescription') : error) : null}
+            onRetry={handleRetry}
+            emptyTitle={t('contacts.empty')}
+            emptyDescription={t('contacts.emptyDescription')}
+            onRowClick={handleRowClick}
+            footer={
+              hasMore && nextCursor ? (
+                <span className="krona-sr-only">{t('contacts.loadMore')}</span>
+              ) : undefined
+            }
+          />
+        )}
       </Card>
+
+      <ConfirmDialog
+        open={contactToDelete !== null}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setContactToDelete(null)}
+        title={t('contacts.deleteTitle')}
+        message={t('contacts.deleteMessage')}
+        confirmLabel={t('contacts.deleteConfirm')}
+        cancelLabel={t('contacts.deleteCancel')}
+        destructive={true}
+        loading={isDeleting}
+        data-testid="contact-delete-dialog"
+      />
     </div>
   );
 }
