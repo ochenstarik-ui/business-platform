@@ -354,12 +354,19 @@ assignments:
 
   - task: W-39
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-39-component-styles
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-39-component-styles
     note: >
-      Реализована antigravity-3: оформление всех 244 классов компонентов
-      в packages/ui/src/styles.css строго через var(--krona-*). ThemeProvider
-      динамически выставляет переменные темы в DOM. Проверено coder_2.
+      Принято. Аги3 успела начать до передачи grok — работа сделана,
+      переделывать незачем. Цвета совпадают с KRONA-COLOR-SYSTEM точно.
+
+  - task: W-41
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-41-brand-icons
+    claimed_at: 2026-09-05
+    pr: null
+    note: Иконки и логотипы из авторских исходников
 
