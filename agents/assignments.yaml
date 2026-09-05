@@ -144,14 +144,15 @@ assignments:
 
   - task: W-14
     agent: grok
-    state: in_progress
+    state: done
     branch: grok/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-14-locale-parity-check
     note: >
-      Рекурсия и 5 кейсов есть, красноту grok честно показал. Не принято:
-      проверка ложно ловит CLDR-плюралы (count_few/many) и эндонимы языка,
-      свалила бы main. Нужны освобождения для плюрал-суффиксов и эндонимов.
+      Принято. Плюрал-группы сверяются с CLDR-категориями каждой локали
+      (Intl.PluralRules), эндонимы app.language.* в белом списке. Проверено
+      мутациями: неполная группа и дословная копия вне эндонима ловятся,
+      чистый прогон OK exit 0. Подключено в CI.
 
   - task: W-15
     agent: antigravity-1
