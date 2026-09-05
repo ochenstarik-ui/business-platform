@@ -30,26 +30,54 @@ version: 1
 updated: 2026-09-05
 
 assignments:
-  - task: F-01
-    agent: antigravity
-    state: in_review
+  - task: W-01
+    agent: antigravity-1
+    state: done
     branch: antigravity/krona-dev-01-scaffold
     claimed_at: 2026-09-04
-    pr: https://github.com/ochenstarik-ui/business-platform/pull/12
-    note: KRONA-DEV-01 monorepo scaffold ready for review
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/4
+    note: Каркас монорепо влит в main
 
+  - task: W-02
+    agent: codex-2
+    state: done
+    branch: codex/krona-dev-02-backend-foundation
+    claimed_at: 2026-09-05
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
+    note: >
+      Влито в составе интеграционного PR. Коммит подписан antigravity-3 —
+      push ушёл с чужой учётки (см. KRONA-DEV-08).
 
-  - task: KRONA-DEV-07
+  - task: W-03
+    agent: antigravity-1
+    state: done
+    branch: antigravity/krona-dev-03-design-tokens
+    claimed_at: 2026-09-05
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
+    note: Токены и темы влиты в составе интеграционного PR
+
+  - task: W-04
+    agent: antigravity-2
+    state: done
+    branch: antigravity/krona-dev-04-i18n
+    claimed_at: 2026-09-05
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
+    note: i18n влит; конфликт в packages/config/package.json разрешён объединением
+
+  - task: W-05
+    agent: antigravity-3
+    state: done
+    branch: antigravity/krona-dev-05-ui-kit
+    claimed_at: 2026-09-05
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
+    note: >
+      Влито, но с долгом: свои tokens.css и i18n.tsx дублируют @krona/config.
+      Сведение — KRONA-DEV-09.
+
+  - task: W-07
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-07-core-kernel
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/6
-    note: Shared kernel ready for review (PR #6)
-  - task: KRONA-DEV-04
-    agent: antigravity-2
-    state: in_progress
-    branch: antigravity/krona-dev-04-i18n
-    claimed_at: 2026-09-05
-    pr: null
-    note: null
+    note: Ядро принято без замечаний
