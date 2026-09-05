@@ -3,8 +3,9 @@
  * KRONA-DEV-41 — regenerate brand raster package from owner source PNGs.
  *
  * Sources (read-only):
- *   assets/brand/source/logo-tree-master.png   — Celtic tree, gold on dark
- *   assets/brand/source/logo-leaves-master.png — leaves mark mockup (cream plate + shadow)
+ *   assets/brand/source/logo-tree-master.png  — Celtic tree, gold on dark
+ *   assets/brand/source/logo-leaves-clean.png — leaves mark, gold on flat cream (no plate)
+ *   assets/brand/source/logo-leaves-master.png — legacy mockup with plate+shadow (kept, unused)
  *
  * Reproducible: same Node + sharp + to-ico + sources → same sha256 outputs
  * (PNG compressionLevel fixed; ICO via to-ico).
@@ -25,7 +26,7 @@ const BRAND = join(ROOT, 'assets', 'brand');
 const SOURCE = join(BRAND, 'source');
 
 const CREAM = { r: 243, g: 241, b: 235 }; // #F3F1EB
-const CREAM_SAMPLE = { r: 245, g: 238, b: 224 }; // measured leaves mockup corner
+const CREAM_SAMPLE = { r: 250, g: 243, b: 224 }; // measured logo-leaves-clean.png corner
 const GRAPHITE = { r: 37, g: 39, b: 34 };
 const OG_TITLE = '#F7F0E3';
 const OG_SUB = '#D4B16D';
@@ -130,9 +131,14 @@ function dilateMask(mask, w, h, R) {
   return dst;
 }
 
-function largestComponent(mask, w, h) {
+/**
+ * Collect 4-connected components from a binary mask.
+ * @returns {{ components: number[][], largestArea: number }}
+ */
+function findComponents(mask, w, h) {
   const seen = new Uint8Array(w * h);
-  let best = [];
+  const components = [];
+  let largestArea = 0;
   for (let i = 0; i < w * h; i++) {
     if (!mask[i] || seen[i]) continue;
     const q = [i];
@@ -158,28 +164,77 @@ function largestComponent(mask, w, h) {
         }
       }
     }
-    if (q.length > best.length) best = q;
+    components.push(q);
+    if (q.length > largestArea) largestArea = q.length;
   }
-  const keep = new Uint8Array(w * h);
-  for (const i of best) keep[i] = 1;
-  return keep;
+  return { components, largestArea };
 }
 
 /**
- * Extract leaves mark: chroma-key cream + taupe shadows, keep gold/bronze,
- * bridge leaves↔ring via dilation, take largest component, feather edges.
+ * Keep ALL components whose area is >= minRatio of the largest
+ * (default 5%). Drops only tiny gold-mask noise — not the center leaf.
+ */
+function keepSignificantComponents(mask, w, h, minRatio = 0.05) {
+  const { components, largestArea } = findComponents(mask, w, h);
+  const threshold = Math.max(1, Math.floor(largestArea * minRatio));
+  const keep = new Uint8Array(w * h);
+  let kept = 0;
+  const sizes = [];
+  for (const q of components) {
+    sizes.push(q.length);
+    if (q.length < threshold) continue;
+    kept += 1;
+    for (const i of q) keep[i] = 1;
+  }
+  sizes.sort((a, b) => b - a);
+  return {
+    keep,
+    stats: {
+      total: components.length,
+      kept,
+      largestArea,
+      threshold,
+      minRatio,
+      sizesTop: sizes.slice(0, 8),
+    },
+  };
+}
+
+/**
+ * Extract leaves mark: chroma-key cream (+taupe if present), keep gold/bronze,
+ * optional mild dilate for fringe, keep ALL significant CCs (not largest-only),
+ * feather edges. Returns { rgba, ccStats }.
  */
 function extractLeavesMark(raw, width, height) {
   const mask = new Uint8Array(width * height);
+  let goldPixels = 0;
   for (let i = 0; i < width * height; i++) {
     const o = i * 4;
-    if (isGoldPixel(raw[o], raw[o + 1], raw[o + 2])) mask[i] = 1;
+    if (isGoldPixel(raw[o], raw[o + 1], raw[o + 2])) {
+      mask[i] = 1;
+      goldPixels += 1;
+    }
   }
 
-  const dil = dilateMask(mask, width, height, 12);
-  const dilKeep = largestComponent(dil, width, height);
+  // Mild dilate for soft fringe only — CC selection is on the undilated gold mask
+  // so separate leaves (center) are not dropped by largest-only.
+  const { keep: goldKeep, stats: ccBeforeDilate } = keepSignificantComponents(
+    mask,
+    width,
+    height,
+    0.05,
+  );
+  const dil = dilateMask(goldKeep, width, height, 6);
+  // After dilate, re-merge any bridging; still keep significant CCs (usually 1 blob).
+  const { keep: dilKeep, stats: ccAfterDilate } = keepSignificantComponents(
+    dil,
+    width,
+    height,
+    0.05,
+  );
 
   const out = Buffer.alloc(width * height * 4);
+  let keptGold = 0;
   for (let i = 0; i < width * height; i++) {
     const o = i * 4;
     const r = raw[o];
@@ -191,9 +246,10 @@ function extractLeavesMark(raw, width, height) {
 
     if (mask[i] && dilKeep[i]) {
       out[o + 3] = 255;
+      keptGold += 1;
       continue;
     }
-    // Soft fringe only inside dilated component neighborhood
+    // Soft fringe only inside dilated neighborhood of kept components
     if (dilKeep[i]) {
       const s = goldScore(r, g, b);
       out[o + 3] = s > 0.15 ? Math.round(255 * s) : 0;
@@ -201,7 +257,17 @@ function extractLeavesMark(raw, width, height) {
       out[o + 3] = 0;
     }
   }
-  return out;
+  return {
+    rgba: out,
+    ccStats: {
+      goldPixels,
+      keptGold,
+      goldRatio: goldPixels / (width * height),
+      keptGoldRatio: keptGold / (width * height),
+      ccBeforeDilate,
+      ccAfterDilate,
+    },
+  };
 }
 
 /** Extract gold tree from dark textured background. */
@@ -455,8 +521,9 @@ async function metaFor(relPath, buf, extra = {}) {
 
 async function main() {
   console.log('build-brand-assets: start');
+  const debugEdge = process.argv.includes('--debug-edge');
 
-  const leavesPath = join(SOURCE, 'logo-leaves-master.png');
+  const leavesPath = join(SOURCE, 'logo-leaves-clean.png');
   const treePath = join(SOURCE, 'logo-tree-master.png');
 
   const leavesRaw = await sharp(leavesPath)
@@ -468,11 +535,26 @@ async function main() {
     .raw()
     .toBuffer({ resolveWithObject: true });
 
-  console.log('extracting leaves mark…');
-  const leavesRgba = extractLeavesMark(
+  console.log('extracting leaves mark from logo-leaves-clean.png…');
+  const { rgba: leavesRgba, ccStats } = extractLeavesMark(
     leavesRaw.data,
     leavesRaw.info.width,
     leavesRaw.info.height,
+  );
+  console.log(
+    'CC stats:',
+    JSON.stringify(
+      {
+        goldPixels: ccStats.goldPixels,
+        keptGold: ccStats.keptGold,
+        goldRatio: Number(ccStats.goldRatio.toFixed(4)),
+        keptGoldRatio: Number(ccStats.keptGoldRatio.toFixed(4)),
+        before: ccStats.ccBeforeDilate,
+        afterDilate: ccStats.ccAfterDilate,
+      },
+      null,
+      2,
+    ),
   );
   const leavesFit = await fitWithPadding(
     leavesRgba,
@@ -483,8 +565,8 @@ async function main() {
   );
   const markBuf = await writeRawPng(join(BRAND, 'logo-mark.png'), leavesFit);
 
-  // Edge-debug crop for report (not in manifest)
-  {
+  // Optional edge debug — only under tmp/ when --debug-edge is passed (never commit).
+  if (debugEdge) {
     const { minX, minY, maxX } = alphaBounds(
       leavesRgba,
       leavesRaw.info.width,
@@ -515,8 +597,10 @@ async function main() {
       .composite([{ input: edge }])
       .png(PNG)
       .toBuffer();
-    await mkdir(join(BRAND, 'web'), { recursive: true });
-    await writeFile(join(BRAND, 'web', '_edge-crop-debug.png'), edgeOnDark);
+    const tmpDir = join(ROOT, 'tmp');
+    await mkdir(tmpDir, { recursive: true });
+    await writeFile(join(tmpDir, 'edge-crop-debug.png'), edgeOnDark);
+    console.log('wrote tmp/edge-crop-debug.png (--debug-edge)');
   }
 
   console.log('extracting tree mark…');
@@ -628,7 +712,7 @@ async function main() {
     }),
     logoIcon: await metaFor('assets/brand/logo-icon.png', logoIconBuf, {
       role: 'leaves-mark-transparent',
-      derivedFrom: 'assets/brand/source/logo-leaves-master.png',
+      derivedFrom: 'assets/brand/source/logo-leaves-clean.png',
     }),
     favicon: {
       ...(await metaFor('assets/brand/favicon.png', favPng256)),
@@ -651,9 +735,9 @@ async function main() {
     logoMark: await metaFor('assets/brand/logo-mark.png', markBuf, {
       role: 'leaves-extracted',
       safeArea: '7%',
-      derivedFrom: 'assets/brand/source/logo-leaves-master.png',
+      derivedFrom: 'assets/brand/source/logo-leaves-clean.png',
       derivation:
-        'gold/bronze mask; cream+taupe shadow reject; dilate+largest-CC; 7% pad',
+        'gold/bronze mask; cream reject; keep CCs >=5% of largest (center leaf); mild dilate fringe; 7% pad',
     }),
   };
 
@@ -700,7 +784,7 @@ async function main() {
     status: 'regenerated-from-owner-sources',
     approvedAt: '2026-09-05',
     source:
-      'assets/brand/source/logo-tree-master.png + logo-leaves-master.png',
+      'assets/brand/source/logo-tree-master.png + logo-leaves-clean.png',
     safeArea: '7% of normalized square canvas',
     generator: 'scripts/build-brand-assets.mjs',
     assets: files,

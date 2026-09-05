@@ -4,7 +4,7 @@
   "productName": "Business Platform",
   "status": "regenerated-from-owner-sources",
   "approvedAt": "2026-09-05",
-  "source": "assets/brand/source/logo-tree-master.png + logo-leaves-master.png",
+  "source": "assets/brand/source/logo-tree-master.png + logo-leaves-clean.png",
   "safeArea": "7% of normalized square canvas",
   "generator": "scripts/build-brand-assets.mjs",
   "assets": {
@@ -28,25 +28,25 @@
     "logoIcon": {
       "path": "assets/brand/logo-icon.png",
       "mimeType": "image/png",
-      "sha256": "ef633f1d0ec96c2a381d194211afaa3bc3025fd966ba10be1533ebd957e9e028",
+      "sha256": "d8fa304c5d221f1d7bdc24f90d33c17ca696b38e66e07ee87f342256194b6b9f",
       "role": "leaves-mark-transparent",
-      "derivedFrom": "assets/brand/source/logo-leaves-master.png",
+      "derivedFrom": "assets/brand/source/logo-leaves-clean.png",
       "width": 1024,
       "height": 1024
     },
     "favicon": {
       "path": "assets/brand/favicon.png",
       "mimeType": "image/png",
-      "sha256": "355247078e056fecb9bfc2ec86a1fa71950372397baefc4dba128547d65e4c00",
+      "sha256": "bd7a014499874fd9ed01d115a0d445cd92190fa188afafc59ab10a2ce2560049",
       "width": 256,
       "height": 256,
       "icoPath": "assets/brand/favicon.ico",
-      "icoSha256": "496bf71411009e72aa232c2640ad2d4c935747dba3a6ed97931fa05b0a5035a7"
+      "icoSha256": "984f6cba9da655f0afe5483860b92d9c61a14c97f78b3d68e77b3ca466c9fe61"
     },
     "applicationIcon": {
       "path": "assets/brand/application-icon.png",
       "mimeType": "image/png",
-      "sha256": "4c105a8287bc0f45c8b6b6440ace97999bc520b6c355a07daf9eed9c47e6c222",
+      "sha256": "0d9c6954e49df7056f4e15f3019ab3a0d5b69940fc723baca368ed447379dacb",
       "backgroundToken": "#F3F1EB",
       "width": 1024,
       "height": 1024
@@ -72,11 +72,11 @@
     "logoMark": {
       "path": "assets/brand/logo-mark.png",
       "mimeType": "image/png",
-      "sha256": "ef633f1d0ec96c2a381d194211afaa3bc3025fd966ba10be1533ebd957e9e028",
+      "sha256": "d8fa304c5d221f1d7bdc24f90d33c17ca696b38e66e07ee87f342256194b6b9f",
       "role": "leaves-extracted",
       "safeArea": "7%",
-      "derivedFrom": "assets/brand/source/logo-leaves-master.png",
-      "derivation": "gold/bronze mask; cream+taupe shadow reject; dilate+largest-CC; 7% pad",
+      "derivedFrom": "assets/brand/source/logo-leaves-clean.png",
+      "derivation": "gold/bronze mask; cream reject; keep CCs >=5% of largest (center leaf); mild dilate fringe; 7% pad",
       "width": 1024,
       "height": 1024
     },
@@ -90,96 +90,96 @@
     "webFaviconIco": {
       "path": "assets/brand/web/favicon.ico",
       "mimeType": "image/x-icon",
-      "sha256": "496bf71411009e72aa232c2640ad2d4c935747dba3a6ed97931fa05b0a5035a7"
+      "sha256": "984f6cba9da655f0afe5483860b92d9c61a14c97f78b3d68e77b3ca466c9fe61"
     },
     "webFavicon16": {
       "path": "assets/brand/web/favicon-16.png",
       "mimeType": "image/png",
-      "sha256": "e3ef1489cfaf00798136d1f67487d2f38ba36baa400d832f5d49fabb07af8dbc",
+      "sha256": "37c324b049d86394ec6e604480d9507dc92ed1a8e5bcf8aab6c2d35c160902fc",
       "width": 16,
       "height": 16
     },
     "webFavicon32": {
       "path": "assets/brand/web/favicon-32.png",
       "mimeType": "image/png",
-      "sha256": "71786cbcf013de500ac6a982324ceb22c5b3d84539d81c32d1919e827c089aff",
+      "sha256": "cefda70c65b046322777cb808f225556d1eb192dd05466935319cca36a85522a",
       "width": 32,
       "height": 32
     },
     "appleTouchIcon": {
       "path": "assets/brand/web/apple-touch-icon.png",
       "mimeType": "image/png",
-      "sha256": "b183fd3cb91913656bcab0bd1b5230aa6c6da0d1d0ac38e02b7da81e5f3f31cb",
+      "sha256": "cabd694868b3b17341ec14fd460ce48e139b472cd0f5a1ccc753456eb19f1bc8",
       "width": 180,
       "height": 180
     },
     "webIcon192": {
       "path": "assets/brand/web/icon-192.png",
       "mimeType": "image/png",
-      "sha256": "3b555e785af30eb8b5c7ece18d911a68c95cdf8c12e3e092d4ea1538a305ca5d",
+      "sha256": "24848f420907fdce0e307ee5ccfb8aecd3557ed7d5d3abc06302c3d4921f1ae9",
       "width": 192,
       "height": 192
     },
     "webIcon512": {
       "path": "assets/brand/web/icon-512.png",
       "mimeType": "image/png",
-      "sha256": "66e9c806105420470e6b23cd650059340fe01f7f1b1d8d9e51e8fb7437b4a478",
+      "sha256": "d3f7f322594af188b7aea369671eaa2074e415080d945ea843d554dc19ac5cab",
       "width": 512,
       "height": 512
     },
     "webIcon512Maskable": {
       "path": "assets/brand/web/icon-512-maskable.png",
       "mimeType": "image/png",
-      "sha256": "ac3f22002d8d5f55787c45ee821b4d962cd64cc635834d444263ee3475873a5b",
+      "sha256": "b74008c1acc48d25a26051f0be99606b268c78ca35d9cf84fa9dbe3953625a90",
       "width": 512,
       "height": 512
     },
     "ogImage": {
       "path": "assets/brand/web/og-image.png",
       "mimeType": "image/png",
-      "sha256": "7f5332c80bcadc3f1cba58cb15e0ee64f22acd2bf6d23b49da46d46e77b6fec2",
+      "sha256": "90e432df9944ac98a16778dd473d41ba53bc2bc61710da4e9de4c56551f40091",
       "width": 1200,
       "height": 630
     },
     "androidLauncher48": {
       "path": "assets/brand/android/ic_launcher-48.png",
       "mimeType": "image/png",
-      "sha256": "48d8d49696aa1294debd11e22b206967311f862b097caf27199952b411397fef",
+      "sha256": "73500c929532d9be1dfb9139219ea2f962bf5356b5c02a298f16276e754c2586",
       "width": 48,
       "height": 48
     },
     "androidLauncher72": {
       "path": "assets/brand/android/ic_launcher-72.png",
       "mimeType": "image/png",
-      "sha256": "6743a0284ea26a1fba6e7b7c7036bd1a5cf28c4618f694f3ee773489853f7efa",
+      "sha256": "6ab0e7aac9775b54287483ab32840c6031f88688003a293f84d2ddfc0549e6a0",
       "width": 72,
       "height": 72
     },
     "androidLauncher96": {
       "path": "assets/brand/android/ic_launcher-96.png",
       "mimeType": "image/png",
-      "sha256": "9b0553c61e2b87466ca5cff422ee5867bd00c43bd58ede7c369cac1a769f17f6",
+      "sha256": "fce94189e6c25ff0fb3c86e20dde41e9ade9c3ea1c8f3d7a055a89543e9994e8",
       "width": 96,
       "height": 96
     },
     "androidLauncher144": {
       "path": "assets/brand/android/ic_launcher-144.png",
       "mimeType": "image/png",
-      "sha256": "059fe77563b1913f3826fd934708f51457004b4417b52a1da2abd8da0dce7058",
+      "sha256": "a10e677fa8aa1c692745ab191b1bbf4bdad40146de7576c16904e749666b211b",
       "width": 144,
       "height": 144
     },
     "androidLauncher192": {
       "path": "assets/brand/android/ic_launcher-192.png",
       "mimeType": "image/png",
-      "sha256": "3b555e785af30eb8b5c7ece18d911a68c95cdf8c12e3e092d4ea1538a305ca5d",
+      "sha256": "24848f420907fdce0e307ee5ccfb8aecd3557ed7d5d3abc06302c3d4921f1ae9",
       "width": 192,
       "height": 192
     },
     "androidForeground": {
       "path": "assets/brand/android/ic_launcher_foreground.png",
       "mimeType": "image/png",
-      "sha256": "fa51e2dd5e766db4587aa7b1e1196e99cb37b354f5d592bc758afec91c5258ba",
+      "sha256": "0d1ded06b08977e8ff0ed29fbfa79a71a7530e04b702fb565710612e2ac0261b",
       "width": 432,
       "height": 432
     },
@@ -193,26 +193,26 @@
     "iosAppIcon1024": {
       "path": "assets/brand/ios/AppIcon-1024.png",
       "mimeType": "image/png",
-      "sha256": "4c105a8287bc0f45c8b6b6440ace97999bc520b6c355a07daf9eed9c47e6c222",
+      "sha256": "0d9c6954e49df7056f4e15f3019ab3a0d5b69940fc723baca368ed447379dacb",
       "width": 1024,
       "height": 1024
     },
     "desktopIconIco": {
       "path": "assets/brand/desktop/icon.ico",
       "mimeType": "image/x-icon",
-      "sha256": "655b63a3b7c3107cd51c8aeb5c7856f6edd117b35e39280facf662de52af14e6"
+      "sha256": "8a4a12c355e7795acf6a578e182edb462079dac854c62054ed23503ee789cf3c"
     },
     "desktopIcon512": {
       "path": "assets/brand/desktop/icon-512.png",
       "mimeType": "image/png",
-      "sha256": "66e9c806105420470e6b23cd650059340fe01f7f1b1d8d9e51e8fb7437b4a478",
+      "sha256": "d3f7f322594af188b7aea369671eaa2074e415080d945ea843d554dc19ac5cab",
       "width": 512,
       "height": 512
     },
     "desktopIcon1024": {
       "path": "assets/brand/desktop/icon-1024.png",
       "mimeType": "image/png",
-      "sha256": "ef633f1d0ec96c2a381d194211afaa3bc3025fd966ba10be1533ebd957e9e028",
+      "sha256": "d8fa304c5d221f1d7bdc24f90d33c17ca696b38e66e07ee87f342256194b6b9f",
       "width": 1024,
       "height": 1024
     }

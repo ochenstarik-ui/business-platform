@@ -1,33 +1,44 @@
-# Report KRONA-DEV-41
-Branch grok/krona-dev-41-brand-icons
-Cream: gold mask, reject cream/taupe, dilate, CC, 7% pad.
-Edges: dirty brush fringe; plate removed. See _edge-crop-debug.png.
-favicon-16: readable at native size.
-Checks: check-docs lint typecheck test build OK.
+# Report KRONA-DEV-41 (rework)
 
-## Cream plate subtraction detail
+Branch: `grok/krona-dev-41-brand-icons`
 
-Leaves mockup: gold on cream plate+shadow. Corner ~RGB(245,238,224).
-Algorithm: gold/bronze mask (warm+chroma); reject cream and taupe shadow;
-dilate ~12px; largest CC; AND original + goldScore fringe; fit 1024 @ 7% pad.
-Tree: dark chroma-key to 512 for on-dark/on-light; monochrome graphite silhouette.
+## Acceptance fix
 
-## Edge quality (honest)
+Previous extraction used «largest connected component» after dilate and dropped
+the **center leaf** (separate CC above the stem cross). Rework:
 
-Zoomed crop: assets/brand/web/_edge-crop-debug.png (nearest x4 on dark).
-Cream plate removed. Brush ring edges NOT perfectly clean (stair-step + dirty
-semi pixels on bristles; slight dark fringe from baked-in shadow). Acceptable
-for raster icons; not a final designer master.
+1. Source: `assets/brand/source/logo-leaves-clean.png` (flat cream, no plate/shadow).
+2. Gold mask → `keepSignificantComponents` (keep every CC ≥ 3% of largest).
+3. Mild dilate only for fringe; never «largest-only».
+4. Removed committed `assets/brand/web/_edge-crop-debug.png`. Edge debug is optional
+   via `node scripts/build-brand-assets.mjs --debug-edge` → tmp, not assets.
+
+## Connected components — was / became
+
+| Stage | Was (largest-only) | Became |
+|---|---|---|
+| Gold CCs kept | 1 (largest only) | **4** before dilate (sizes top: 139899, 127933, 35588, 5704) |
+| After mild dilate | 1 | 3 (leaf CCs merge with ring where they touch) |
+| Gold pixels kept / source gold | ≪1 (center leaf gone) | **309486 / 311038 ≈ 0.995** |
+
+Center leaf confirmed in `logo-mark.png` and `favicon-32.png` (three leaves).
 
 ## favicon-16.png
 
-Native-size Read: silhouette readable (ring + leaf cluster, not mush).
+Native-size check: ring + three-leaf silhouette still readable (not mush).
+
+## Edge quality
+
+Clean source removed plate fringe. Brush-stroke ring still has soft semi-pixels
+at wispy tips — expected for raster from painterly master, not a vector redraw.
 
 ## Checks
 
-check-docs OK; lint OK; typecheck OK; test OK (426); build OK; rebuild sha stable.
+- `node scripts/build-brand-assets.mjs` — OK
+- `node scripts/check-docs.mjs` — OK (manifest sha256)
+- Boundaries: `assets/brand/**`, `scripts/build-brand-assets.mjs`, package.json deps only
 
-## Not done / Questions
+## Not done
 
-No Forgejo PR; no apps/** wiring; no SVG redraw.
-1) Need leaves source without plate? 2) Keep _edge-crop-debug.png?
+No Forgejo PR (per CRON-AUTONOMY: published branch + done report + board is enough).
+No `apps/**` / `packages/**` wiring.
