@@ -116,6 +116,16 @@ assignments:
       Нужно решение владельца, чем запускать локальную модель.; App Shell layout, routing, providers
 
 
+  - task: W-11
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-11-history-api
+    claimed_at: 2026-09-06
+    pr: null
+    note: >
+      API истории изменений контакта/компании поверх audit_log и
+      buildFieldHistory (W-47). Питает отложенную вкладку истории аги1.
+
   - task: W-12
     agent: codex-2
     state: done
@@ -471,11 +481,13 @@ assignments:
 
   - task: W-52
     agent: codex-2
-    state: claimed
+    state: done
     branch: codex/krona-dev-52-orders-api
     claimed_at: 2026-09-06
     pr: null
-    note: Заказы поверх расчёта цены и автомата состояний
+    note: >
+      Принято. Деньги через MoneyTransport (расхождение с openapi отмечено
+      в отчёте), RLS полна, инварианты итога продублированы в БД (CHECK).
 
   - task: W-53
     agent: grok
@@ -489,11 +501,13 @@ assignments:
 
   - task: W-54
     agent: antigravity-1
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-54-bulk-in-contacts
     claimed_at: 2026-09-06
     pr: null
-    note: Подключить массовые операции к экранам
+    note: >
+      Принято. Панель из @krona/ui (не переизобретена), частичный отказ
+      сохраняет неудавшиеся для повтора, scope страница/фильтр виден.
 
   - task: W-55
     agent: antigravity-3
@@ -502,4 +516,3 @@ assignments:
     claimed_at: 2026-09-06
     pr: null
     note: Раскладка и навигация на узком экране
-

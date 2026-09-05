@@ -34,6 +34,19 @@ export {
   type DashboardServiceOptions,
 } from './dashboard.js';
 export {
+  ORDER_EVENTS,
+  ORDER_STATES,
+  ORDER_STATE_MACHINE_SPEC,
+  OrdersService,
+  parseOrderListOptions,
+  type CustomerType,
+  type Order,
+  type OrderEvent,
+  type OrderLine,
+  type OrderListOptions,
+  type OrderState,
+} from './orders.js';
+export {
   getRequestContext,
   runWithRequestContext,
   type RequestContext,

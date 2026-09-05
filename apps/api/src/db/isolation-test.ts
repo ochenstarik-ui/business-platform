@@ -27,6 +27,8 @@ const warehouseA = '01J0000000000000000000007A';
 const warehouseB = '01J0000000000000000000007B';
 const orderA = '01J0000000000000000000008A';
 const orderB = '01J0000000000000000000008B';
+const orderLineA = '01J0000000000000000000009A';
+const orderLineB = '01J0000000000000000000009B';
 await psql(migrationUrl, [
   '--command',
   `INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
@@ -61,14 +63,33 @@ await psql(migrationUrl, [
      SET name = EXCLUDED.name, deleted_at = NULL;
    INSERT INTO orders
      (id, tenant_id, customer_type, customer_id, warehouse_id, order_number,
-      status, total_amount, currency_code, created_at, updated_at)
+      status, subtotal_amount, discount_amount, base_amount, tax_amount,
+      total_amount, currency_code, tax_mode, rounding_mode, created_at, updated_at)
    VALUES
      ('${orderA}', '${tenantA}', 'contact', '${contactA}', '${warehouseA}',
-      'TENANT-A-ORDER', 'completed', 1200, 'RUB', '2026-09-06T10:00:00Z', '2026-09-06T10:00:00Z'),
+      'TENANT-A-ORDER', 'completed', 1000, 0, 1000, 200, 1200, 'RUB',
+      'exclusive', 'half_up', '2026-09-06T10:00:00Z', '2026-09-06T10:00:00Z'),
      ('${orderB}', '${tenantB}', 'contact', '${contactB}', '${warehouseB}',
-      'TENANT-B-ORDER', 'completed', 9900, 'RUB', '2026-09-06T10:00:00Z', '2026-09-06T10:00:00Z')
+      'TENANT-B-ORDER', 'completed', 9000, 0, 9000, 900, 9900, 'RUB',
+      'exclusive', 'half_up', '2026-09-06T10:00:00Z', '2026-09-06T10:00:00Z')
    ON CONFLICT (id) DO UPDATE
-     SET total_amount = EXCLUDED.total_amount, deleted_at = NULL;`,
+     SET subtotal_amount = EXCLUDED.subtotal_amount,
+         discount_amount = EXCLUDED.discount_amount,
+         base_amount = EXCLUDED.base_amount,
+         tax_amount = EXCLUDED.tax_amount,
+         total_amount = EXCLUDED.total_amount,
+         deleted_at = NULL;
+   INSERT INTO order_lines
+     (id, tenant_id, order_id, product_variant_id, name_snapshot, sku_snapshot,
+      quantity, unit_price, gross_amount, discount_amount, base_amount,
+      tax_amount, total_amount, currency_code)
+   VALUES
+     ('${orderLineA}', '${tenantA}', '${orderA}', '01J000000000000000000000VA',
+      'Tenant A Product', 'TENANT-A-SKU', 1, 1000, 1000, 0, 1000, 200, 1200, 'RUB'),
+     ('${orderLineB}', '${tenantB}', '${orderB}', '01J000000000000000000000VB',
+      'Tenant B Product', 'TENANT-B-SKU', 1, 9000, 9000, 0, 9000, 900, 9900, 'RUB')
+   ON CONFLICT (id) DO UPDATE
+     SET unit_price = EXCLUDED.unit_price, deleted_at = NULL;`,
 ]);
 
 const pool = createDatabasePool(applicationUrl);
@@ -178,6 +199,49 @@ try {
     throw new Error('An order query without tenant context returned rows');
   }
 
+  const visibleOrderLines = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query('SELECT id FROM order_lines ORDER BY id')) as QueryResult<{
+          id: string;
+        }>,
+    ),
+  );
+  const orderLineIds = visibleOrderLines.rows.map((row) => row.id);
+  if (!orderLineIds.includes(orderLineA) || orderLineIds.includes(orderLineB)) {
+    throw new Error(`Order line RLS tenant isolation failed: ${orderLineIds.join(', ')}`);
+  }
+
+  const orderLinesWithoutContext = await pool.query<{ count: string }>(
+    'SELECT count(*) FROM order_lines',
+  );
+  if (orderLinesWithoutContext.rows[0]?.count !== '0') {
+    throw new Error('An order-line query without tenant context returned rows');
+  }
+
+  let crossTenantOrderLineRejected = false;
+  try {
+    await runWithRequestContext(context, () =>
+      transaction.execute(async (client) => {
+        await client.query(
+          `INSERT INTO order_lines
+             (id, tenant_id, order_id, product_variant_id, name_snapshot, sku_snapshot,
+              quantity, unit_price, gross_amount, discount_amount, base_amount,
+              tax_amount, total_amount, currency_code)
+           VALUES ($1, $2, $3, $4, 'Cross tenant', 'CROSS', 1, 1, 1, 0, 1, 0, 1, 'RUB')`,
+          ['01J0000000000000000000009C', tenantA, orderB, '01J000000000000000000000VC'],
+        );
+      }),
+    );
+  } catch (error: unknown) {
+    crossTenantOrderLineRejected =
+      typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23503';
+    if (!crossTenantOrderLineRejected) throw error;
+  }
+  if (!crossTenantOrderLineRejected) {
+    throw new Error('Composite order-line/order tenant foreign key accepted a cross-tenant link');
+  }
+
   let crossTenantLinkRejected = false;
   try {
     await runWithRequestContext(context, () =>
@@ -257,7 +321,7 @@ const rlsState = await psql(migrationUrl, [
   '--no-align',
   '--command',
   `SELECT bool_and(relrowsecurity AND relforcerowsecurity)
-   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies', 'warehouses', 'orders');
+   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies', 'warehouses', 'orders', 'order_lines', 'order_state_transitions');
    SELECT rolbypassrls FROM pg_roles WHERE rolname = 'krona_app';`,
 ]);
 const stateLines = rlsState
@@ -269,5 +333,5 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
 }
 
 console.log(
-  'User, contact, company, dashboard, order, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
+  'User, contact, company, dashboard, order, order-line, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
 );

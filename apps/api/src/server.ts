@@ -18,6 +18,7 @@ import {
   passwordAuthenticationOptionsFromEnvironment,
   type LoginResult,
 } from './password-auth.js';
+import { OrdersService, parseOrderListOptions } from './orders.js';
 import { createReadinessChecker, type DependencyStatus } from './readiness.js';
 import { runWithRequestContext } from './request-context.js';
 import { SessionService, type SessionTokens } from './session.js';
@@ -39,6 +40,7 @@ export type ApiServerOptions = Readonly<{
   >;
   companiesService?: Pick<CompaniesService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
   dashboardService?: Pick<DashboardService, 'get'>;
+  ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -70,7 +72,7 @@ function sourceAddress(request: IncomingMessage): string {
   return request.socket.remoteAddress ?? 'unknown';
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(request: IncomingMessage, allowEmpty = false): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
@@ -79,7 +81,9 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
     if (size > MAX_REQUEST_BODY_BYTES) throw new Error('Request body is too large');
     chunks.push(buffer);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  const text = Buffer.concat(chunks).toString('utf8');
+  if (allowEmpty && text.trim() === '') return {};
+  return JSON.parse(text) as unknown;
 }
 
 function serializeTokens(tokens: SessionTokens): Readonly<{
@@ -130,6 +134,23 @@ function companyIdFromPath(pathname: string): string | undefined {
 
 function companyContactsIdFromPath(pathname: string): string | undefined {
   return /^\/companies\/([^/]+)\/contacts$/.exec(pathname)?.[1];
+}
+
+function orderIdFromPath(pathname: string): string | undefined {
+  return /^\/orders\/([^/]+)$/.exec(pathname)?.[1];
+}
+
+function orderCommandFromPath(
+  pathname: string,
+): Readonly<{ orderId: string; command: 'confirm' | 'cancel' }> | undefined {
+  const match = /^\/orders\/([^/]+)\/(confirm|cancel)$/.exec(pathname);
+  if (match === null) return undefined;
+  return { orderId: match[1]!, command: match[2] as 'confirm' | 'cancel' };
+}
+
+function commandBody(value: unknown, event: 'confirm' | 'cancel'): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { event };
+  return { ...(value as Record<string, unknown>), event };
 }
 
 export function createApiServer(options: ApiServerOptions): Server {
@@ -265,6 +286,53 @@ export function createApiServer(options: ApiServerOptions): Server {
               });
               return;
             }
+            const orders = options.ordersService;
+            if (url.pathname === '/orders') {
+              if (orders === undefined) {
+                sendJson(response, 503, { status: 'orders_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                const page = await orders.list(parseOrderListOptions(url.searchParams));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                const order = await orders.create(await readJsonBody(request));
+                sendJson(response, 201, { data: order, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const orderCommand = orderCommandFromPath(url.pathname);
+            if (orderCommand !== undefined && request.method === 'POST') {
+              if (orders === undefined) {
+                sendJson(response, 503, { status: 'orders_unavailable' });
+                return;
+              }
+              const order = await orders.transition(
+                orderCommand.orderId,
+                commandBody(await readJsonBody(request, true), orderCommand.command),
+              );
+              sendJson(response, 200, { data: order, meta: { request_id: requestId } });
+              return;
+            }
+            const orderId = orderIdFromPath(url.pathname);
+            if (orderId !== undefined && request.method === 'GET') {
+              if (orders === undefined) {
+                sendJson(response, 503, { status: 'orders_unavailable' });
+                return;
+              }
+              const order = await orders.get(orderId);
+              sendJson(response, 200, { data: order, meta: { request_id: requestId } });
+              return;
+            }
             const contacts = options.contactsService;
             if (url.pathname === '/contacts') {
               if (contacts === undefined) {
@@ -395,6 +463,7 @@ export async function startApi(): Promise<void> {
   const contactCursorSecret = process.env.CONTACT_CURSOR_SECRET;
   const companyCursorSecret = process.env.COMPANY_CURSOR_SECRET;
   const dashboardCursorSecret = process.env.DASHBOARD_CURSOR_SECRET;
+  const orderCursorSecret = process.env.ORDER_CURSOR_SECRET;
   if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
   if (signingSecret === undefined || signingSecret === '') {
     throw new Error('SESSION_SIGNING_SECRET is required');
@@ -407,6 +476,9 @@ export async function startApi(): Promise<void> {
   }
   if (dashboardCursorSecret === undefined || dashboardCursorSecret === '') {
     throw new Error('DASHBOARD_CURSOR_SECRET is required');
+  }
+  if (orderCursorSecret === undefined || orderCursorSecret === '') {
+    throw new Error('ORDER_CURSOR_SECRET is required');
   }
 
   const pool = createDatabasePool(databaseUrl);
@@ -434,6 +506,7 @@ export async function startApi(): Promise<void> {
     dashboardCursorSecret,
     dashboardOptionsFromEnvironment(),
   );
+  const ordersService = new OrdersService(new ApplicationTransaction(pool), orderCursorSecret);
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -441,6 +514,7 @@ export async function startApi(): Promise<void> {
     contactsService,
     companiesService,
     dashboardService,
+    ordersService,
   });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';

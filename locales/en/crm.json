@@ -16,6 +16,8 @@
     "retry": "Retry",
     "loadMore": "Load more",
     "delete": "Delete",
+    "deleteSuccess": "Company deleted successfully",
+    "deleteError": "Failed to delete company",
     "columns": {
       "name": "Name",
       "taxNumber": "Tax number",
