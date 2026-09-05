@@ -364,9 +364,9 @@ assignments:
 
   - task: W-41
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-41-brand-icons
     claimed_at: 2026-09-05
     pr: null
-    note: Иконки и логотипы из авторских исходников
+    note: Done — build-brand-assets.mjs + assets; edges imperfect see done report + _edge-crop-debug.png
 
