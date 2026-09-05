@@ -68,7 +68,13 @@
     "inactive": "Неактивен",
     "pending": "В ожидании",
     "completed": "Завершено",
-    "draft": "Черновик"
+    "draft": "Черновик",
+    "cancelled": "Отменено",
+    "inProgress": "В работе",
+    "archived": "В архиве",
+    "failed": "Ошибка",
+    "new": "Новый",
+    "paid": "Оплачено"
   },
   "table": {
     "selectAll": "Выбрать все строки",
@@ -170,5 +176,10 @@
     "max": "Макс.",
     "all": "Все",
     "selectPlaceholder": "Выберите значение..."
+  },
+  "value": {
+    "empty": "—",
+    "notSpecified": "Не указано",
+    "none": "Нет"
   }
 }

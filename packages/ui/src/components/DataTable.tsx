@@ -7,6 +7,7 @@ import { Checkbox } from './Checkbox.js';
 import { EmptyState } from './EmptyState.js';
 import { ErrorState } from './ErrorState.js';
 import { Skeleton } from './Skeleton.js';
+import { DEFAULT_EMPTY_PLACEHOLDER } from '../value/formatters.js';
 
 function isPageObject<T>(d: unknown): d is Page<T> {
   return Boolean(d && typeof d === 'object' && 'items' in d && Array.isArray((d as Page<T>).items));
@@ -220,7 +221,7 @@ export function DataTable<T, SortableFields extends string = string>({
       }
 
       if (value === null || value === undefined) {
-        return '—';
+        return DEFAULT_EMPTY_PLACEHOLDER;
       }
 
       if (typeof value === 'object') {
