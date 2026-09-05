@@ -1,4 +1,83 @@
 {
+  "tabs": {
+    "contacts": "Контакты",
+    "companies": "Компании"
+  },
+  "companies": {
+    "title": "Компании",
+    "createCompany": "Создать компанию",
+    "searchPlaceholder": "Поиск по названию или ИНН...",
+    "searchLabel": "Поиск компаний",
+    "loading": "Загрузка компаний...",
+    "emptyTitle": "Нет компаний",
+    "emptyDescription": "Компании не найдены",
+    "errorTitle": "Ошибка загрузки",
+    "errorDescription": "Не удалось загрузить компании. Попробуйте еще раз.",
+    "retry": "Повторить",
+    "loadMore": "Загрузить еще",
+    "delete": "Удалить",
+    "columns": {
+      "name": "Название",
+      "taxNumber": "ИНН",
+      "createdAt": "Дата создания",
+      "updatedAt": "Дата изменения",
+      "contactsCount": "Контакты",
+      "actions": "Действия"
+    },
+    "card": {
+      "title": "Карточка компании",
+      "edit": "Редактировать",
+      "save": "Сохранить",
+      "saving": "Сохранение...",
+      "cancel": "Отмена",
+      "backToList": "Назад к списку",
+      "delete": "Удалить",
+      "deleting": "Удаление...",
+      "deleteConfirmTitle": "Удаление компании",
+      "deleteConfirmMessage": "Вы уверены, что хотите удалить эту компанию? Действие необратимо.",
+      "deleteBlockedTitle": "Невозможно удалить компанию",
+      "deleteBlockedMessage": "К компании привязаны активные контакты. Сначала отвяжите или перенесите контакты компании, чтобы её удалить.",
+      "goToContacts": "Перейти к контактам",
+      "nameLabel": "Название",
+      "namePlaceholder": "Введите название компании",
+      "taxNumberLabel": "ИНН",
+      "taxNumberPlaceholder": "Введите ИНН",
+      "customFields": "Дополнительные поля",
+      "noCustomFields": "Нет дополнительных полей",
+      "loading": "Загрузка компании...",
+      "notFoundTitle": "Компания не найдена",
+      "notFoundDescription": "Запрашиваемая компания не существует или была удалена.",
+      "errorTitle": "Ошибка загрузки",
+      "errorDescription": "Не удалось загрузить данные компании. Попробуйте еще раз.",
+      "saveErrorTitle": "Ошибка сохранения",
+      "saveErrorDescription": "Не удалось сохранить компанию. Попробуйте еще раз.",
+      "unsavedWarningTitle": "Несохраненные изменения",
+      "unsavedWarningMessage": "У вас есть несохраненные изменения. Вы уверены, что хотите покинуть страницу?",
+      "unsavedConfirm": "Покинуть",
+      "unsavedStay": "Остаться"
+    },
+    "contactsSection": {
+      "title": "Связанные контакты",
+      "emptyContacts": "К компании пока не привязаны контакты",
+      "linkContact": "Привязать контакт",
+      "unlinkContact": "Отвязать",
+      "unlinkConfirmTitle": "Отвязка контакта",
+      "unlinkConfirmMessage": "Вы уверены, что хотите отвязать этот контакт от компании?",
+      "unlinkSuccess": "Контакт успешно отвязан",
+      "linkSuccess": "Контакт успешно привязан",
+      "loadMore": "Загрузить еще"
+    },
+    "linkModal": {
+      "title": "Привязать контакт",
+      "searchPlaceholder": "Поиск контакта...",
+      "selectContact": "Выберите контакт",
+      "cancel": "Отмена",
+      "link": "Привязать"
+    },
+    "validation": {
+      "nameRequired": "Название компании обязательно для заполнения"
+    }
+  },
   "contacts": {
     "title": "Контакты",
     "create": "Создать контакт",
@@ -64,6 +143,24 @@
       "company": "Компания",
       "createdAt": "Дата создания",
       "updatedAt": "Дата изменения"
+    },
+    "company": {
+      "title": "Компания",
+      "linkedCompany": "Привязанная компания",
+      "none": "Не указана",
+      "goToCompany": "Перейти к компании",
+      "change": "Изменить компанию",
+      "link": "Привязать компанию",
+      "unlink": "Отвязать компанию",
+      "unlinkConfirmTitle": "Отвязать компанию",
+      "unlinkConfirmMessage": "Вы уверены, что хотите отвязать контакт от компании?",
+      "unlinkSuccess": "Компания успешно отвязана",
+      "linkSuccess": "Компания успешно привязана",
+      "modalTitle": "Выбор компании",
+      "searchPlaceholder": "Поиск компании...",
+      "selectCompany": "Выберите компанию",
+      "cancel": "Отмена",
+      "confirmLink": "Привязать"
     },
     "validation": {
       "nameRequired": "Имя обязательно для заполнения",
