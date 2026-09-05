@@ -524,10 +524,10 @@ assignments:
 
   - task: W-56
     agent: antigravity-1
-    state: in_progress
+    state: in_review
     branch: antigravity/krona-dev-56-history-tab
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-56-history-tab
     note: >
       Вкладка истории в карточках контакта и компании поверх API W-11 и
-      компонента HistoryTimeline (W-50). Разблокирована приёмкой W-11.
+      компонента HistoryTimeline (W-50). Реализация, тесты и отчёт готовы к приёмке.
