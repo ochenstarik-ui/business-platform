@@ -9,9 +9,7 @@
     ".": {
       "import": "./src/index.ts",
       "types": "./src/index.ts"
-    },
-    "./tokens.css": "./src/tokens.css",
-    "./styles.css": "./src/tokens.css"
+    }
   },
   "dependencies": {
     "@krona/config": "*",

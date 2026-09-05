@@ -1,5 +1,5 @@
 import React, { forwardRef, useState } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
 
@@ -31,11 +31,10 @@ export const Avatar = forwardRef<HTMLSpanElement, AvatarProps>(function Avatar(
   { src, name, initials, size = 'md', alt, className = '', ...rest },
   ref,
 ) {
-  const { t } = useI18n();
   const [hasImageError, setHasImageError] = useState(false);
 
   const displayInitials = computeInitials(name, initials);
-  const accessibleLabel = name ?? alt ?? t('ui.avatar.default', 'Пользователь');
+  const accessibleLabel = name ?? alt ?? t('ui.avatar.default');
 
   const avatarClassNames = [
     'krona-avatar',

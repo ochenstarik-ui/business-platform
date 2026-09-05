@@ -1,5 +1,5 @@
 import React from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 import { Button } from './Button.js';
 
 export interface PaginationProps {
@@ -21,8 +21,6 @@ export function Pagination({
   maxVisiblePages = 5,
   className = '',
 }: PaginationProps): React.JSX.Element {
-  const { t } = useI18n();
-
   const handlePrev = () => {
     if (currentPage > 1) {
       onPageChange(currentPage - 1);
@@ -56,7 +54,7 @@ export function Pagination({
   return (
     <nav
       role="navigation"
-      aria-label={ariaLabel ?? t('ui.pagination.page', 'Пагинация')}
+      aria-label={ariaLabel ?? t('ui.pagination.nav')}
       className={`krona-pagination ${className}`.trim()}
     >
       <Button
@@ -64,7 +62,7 @@ export function Pagination({
         size="sm"
         disabled={currentPage <= 1}
         onClick={handlePrev}
-        aria-label={t('ui.pagination.prev', 'Назад')}
+        aria-label={t('ui.pagination.prev')}
       >
         <svg
           width="14"
@@ -79,7 +77,7 @@ export function Pagination({
         >
           <polyline points="15 18 9 12 15 6" />
         </svg>
-        <span>{t('ui.pagination.prev', 'Назад')}</span>
+        <span>{t('ui.pagination.prev')}</span>
       </Button>
 
       {showPageNumbers && (
@@ -94,7 +92,7 @@ export function Pagination({
                   isCurrent ? 'krona-pagination-page--active' : ''
                 }`.trim()}
                 aria-current={isCurrent ? 'page' : undefined}
-                aria-label={`${t('ui.pagination.page', 'Страница')} ${page}`}
+                aria-label={`${t('ui.pagination.page')} ${page}`}
                 onClick={() => onPageChange(page)}
               >
                 {page}
@@ -109,9 +107,9 @@ export function Pagination({
         size="sm"
         disabled={currentPage >= totalPages}
         onClick={handleNext}
-        aria-label={t('ui.pagination.next', 'Вперед')}
+        aria-label={t('ui.pagination.next')}
       >
-        <span>{t('ui.pagination.next', 'Вперед')}</span>
+        <span>{t('ui.pagination.next')}</span>
         <svg
           width="14"
           height="14"

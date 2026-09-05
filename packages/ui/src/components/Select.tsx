@@ -1,5 +1,5 @@
 import React, { forwardRef, useId } from 'react';
-import { useI18n } from '../i18n.js';
+import { t } from '@krona/config/i18n';
 
 export interface SelectOption {
   value: string;
@@ -35,7 +35,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   },
   ref,
 ) {
-  const { t } = useI18n();
   const generatedId = useId();
   const selectId = id || generatedId;
   const helperId = `${selectId}-helper`;
@@ -48,7 +47,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const describedBy = describedByParts.length > 0 ? describedByParts.join(' ') : undefined;
 
   const hasError = Boolean(error);
-  const defaultPlaceholder = placeholder ?? t('ui.select.placeholder', 'Выберите значение...');
+  const defaultPlaceholder = placeholder ?? t('ui.select.placeholder');
 
   const selectClassNames = [
     'krona-select',

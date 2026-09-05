@@ -3,8 +3,15 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
   },
-  "references": [{ "path": "../config" }],
-  "include": ["src/**/*"]
+  "references": [
+    {
+      "path": "../config"
+    }
+  ],
+  "include": [
+    "src/**/*"
+  ]
 }
