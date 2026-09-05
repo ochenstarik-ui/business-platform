@@ -26,6 +26,7 @@ async function request(
   contactsService?: Parameters<typeof createApiServer>[0]['contactsService'],
   companiesService?: Parameters<typeof createApiServer>[0]['companiesService'],
   dashboardService?: Parameters<typeof createApiServer>[0]['dashboardService'],
+  ordersService?: Parameters<typeof createApiServer>[0]['ordersService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
@@ -34,6 +35,7 @@ async function request(
     ...(contactsService === undefined ? {} : { contactsService }),
     ...(companiesService === undefined ? {} : { companiesService }),
     ...(dashboardService === undefined ? {} : { dashboardService }),
+    ...(ordersService === undefined ? {} : { ordersService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -385,5 +387,43 @@ describe('health endpoints', () => {
     expect(get).toHaveBeenCalledWith(
       expect.objectContaining({ period: 'today', branchLimit: 5, recentLimit: 6 }),
     );
+  });
+
+  it('routes order confirmation with an optional empty request body', async () => {
+    const context = {
+      tenantId: assertUlid('01J00000000000000000000000'),
+      userId: assertUlid('01J00000000000000000000001'),
+      roles: [],
+      permissions: [permission('orders:write')],
+      locale: 'en-US',
+      requestId: '01J00000000000000000000003',
+    };
+    const sessions = {
+      authenticate: vi.fn(async () => ({
+        sessionId: '01J00000000000000000000002',
+        context,
+      })),
+      refresh: vi.fn(),
+      revoke: vi.fn(),
+    };
+    const orderId = assertUlid('01J00000000000000000000010');
+    const confirmed = { id: orderId, status: 'confirmed', version: 2 };
+    const transition = vi.fn(async () => confirmed);
+
+    const response = await request(
+      `/orders/${orderId}/confirm`,
+      true,
+      { method: 'POST', headers: { authorization: 'Bearer valid-for-test' } },
+      sessions,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { list: vi.fn(), get: vi.fn(), create: vi.fn(), transition },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: confirmed });
+    expect(transition).toHaveBeenCalledWith(orderId, { event: 'confirm' });
   });
 });
