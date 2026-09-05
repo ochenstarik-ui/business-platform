@@ -118,13 +118,14 @@ assignments:
 
   - task: W-11
     agent: codex-2
-    state: in_review
+    state: done
     branch: codex/krona-dev-11-history-api
     claimed_at: 2026-09-06
-    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/64
+    pr: null
     note: >
-      API истории изменений контакта/компании поверх audit_log и
-      buildFieldHistory (W-47). Питает отложенную вкладку истории аги1.
+      Принято. Тенант из контекста + RLS на audit_log, тест изоляции снимает
+      прикладной фильтр и ловит чужой тенант. entityId валидируется, секрет
+      чист, buildFieldHistory переиспользован, аудит обогащён payload.
 
   - task: W-12
     agent: codex-2
@@ -520,3 +521,13 @@ assignments:
     note: >
       Принято. useIsMobile SSR-безопасен, ResponsiveSidebar не дублирует,
       локали парны 309/309, рефактор FilterBar гейт не сломал.
+
+  - task: W-56
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-56-history-tab
+    claimed_at: 2026-09-06
+    pr: null
+    note: >
+      Вкладка истории в карточках контакта и компании поверх API W-11 и
+      компонента HistoryTimeline (W-50). Разблокирована приёмкой W-11.
