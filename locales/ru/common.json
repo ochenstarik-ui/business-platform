@@ -238,5 +238,35 @@
     "reason": "Причина",
     "abortedMessage": "Операция прервана пользователем. Обработано {{processed}} из {{total}} записей.",
     "noPermission": "Недостаточно прав для выполнения этого действия"
+  },
+  "command": {
+    "palette": "Командная палитра",
+    "placeholder": "Поиск команд, разделов и данных...",
+    "inputLabel": "Поисковый запрос",
+    "clearInput": "Очистить поиск",
+    "close": "Закрыть командную палитру",
+    "resultsList": "Результаты поиска",
+    "emptyTitle": "Ничего не найдено",
+    "emptyDescription": "По запросу \"{{query}}\" ничего не найдено. Попробуйте изменить формулировку.",
+    "errorTitle": "Ошибка поиска",
+    "errorDescription": "Не удалось загрузить результаты поиска. Попробуйте повторить запрос.",
+    "retry": "Повторить",
+    "searching": "Поиск...",
+    "resultsCount": "Найдено результатов: {{count}}",
+    "selectedAnnouncement": "{{title}}, {{section}}, элемент {{index}} из {{total}}",
+    "shortcutHint": "Esc для закрытия, Enter для выбора, ↑↓ для перемещения",
+    "sections": {
+      "commands": "Команды",
+      "navigation": "Разделы навигации",
+      "recent": "Недавнее",
+      "contacts": "Контакты",
+      "companies": "Компании",
+      "other": "Другое"
+    }
+  },
+  "search": {
+    "global": "Глобальный поиск",
+    "shortcut": "Ctrl+K",
+    "placeholder": "Поиск..."
   }
 }

@@ -238,5 +238,35 @@
     "reason": "Reason",
     "abortedMessage": "Operation aborted by user. Processed {{processed}} of {{total}} records.",
     "noPermission": "Insufficient permissions to perform this action"
+  },
+  "command": {
+    "palette": "Command Palette",
+    "placeholder": "Search commands, sections, and data...",
+    "inputLabel": "Search query",
+    "clearInput": "Clear search",
+    "close": "Close command palette",
+    "resultsList": "Search results",
+    "emptyTitle": "No results found",
+    "emptyDescription": "No results found for \"{{query}}\". Try a different search term.",
+    "errorTitle": "Search error",
+    "errorDescription": "Failed to load search results. Please try again.",
+    "retry": "Retry",
+    "searching": "Searching...",
+    "resultsCount": "{{count}} results found",
+    "selectedAnnouncement": "{{title}}, {{section}}, item {{index}} of {{total}}",
+    "shortcutHint": "Esc to close, Enter to select, ↑↓ to navigate",
+    "sections": {
+      "commands": "Commands",
+      "navigation": "Navigation",
+      "recent": "Recent",
+      "contacts": "Contacts",
+      "companies": "Companies",
+      "other": "Other"
+    }
+  },
+  "search": {
+    "global": "Global search",
+    "shortcut": "Ctrl+K",
+    "placeholder": "Search..."
   }
 }
