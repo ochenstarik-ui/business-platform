@@ -1,8 +1,15 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, type ThemePreference } from '@krona/config';
-import { changeLanguage, getCurrentLocale, type SupportedLocale } from '@krona/config/i18n';
-import { Avatar, Select, type SelectOption } from '@krona/ui';
+import {
+  changeLanguage,
+  getCurrentLocale,
+  localizeRole,
+  type SupportedLocale,
+} from '@krona/config/i18n';
+import { Avatar, Button, Select, type SelectOption } from '@krona/ui';
+
+import { useAuthSafe } from '../auth/index.js';
 import type { RouteId } from '../types/navigation.js';
 
 export interface HeaderProps {
@@ -14,6 +21,7 @@ export function Header({ activeRoute, className = '' }: HeaderProps): React.JSX.
   const { t } = useTranslation(['navigation', 'common']);
   const { preference, setTheme } = useTheme();
   const currentLocale = getCurrentLocale();
+  const auth = useAuthSafe();
 
   const themeOptions: SelectOption[] = [
     { value: 'soft-light', label: t('common:app.theme.softLight') },
@@ -27,8 +35,8 @@ export function Header({ activeRoute, className = '' }: HeaderProps): React.JSX.
     { value: 'en', label: t('common:app.language.en') },
   ];
 
-  const userName = t('common:app.user.name');
-  const userRole = t('common:app.user.role');
+  const userName = auth?.user?.name || t('common:app.user.name');
+  const userRole = auth?.user?.role ? localizeRole(auth.user.role) : t('common:app.user.role');
 
   return (
     <header
@@ -136,6 +144,19 @@ export function Header({ activeRoute, className = '' }: HeaderProps): React.JSX.
             </span>
           </div>
         </div>
+
+        <Button
+          variant="tertiary"
+          size="sm"
+          data-testid="header-logout-btn"
+          onClick={() => {
+            if (auth?.logout) {
+              void auth.logout();
+            }
+          }}
+        >
+          {t('common:auth.logout')}
+        </Button>
       </div>
     </header>
   );

@@ -99,5 +99,22 @@
     "toast": {
       "close": "Close notification"
     }
+  },
+  "auth": {
+    "title": "Sign In",
+    "subtitle": "Enter your credentials to access the platform",
+    "email": "Email",
+    "emailPlaceholder": "admin@krona.local",
+    "password": "Password",
+    "passwordPlaceholder": "••••••••",
+    "submit": "Sign In",
+    "loading": "Signing in...",
+    "logout": "Log Out",
+    "errors": {
+      "invalid": "Invalid email or password",
+      "required": "Please fill in all required fields",
+      "expired": "Session has expired. Please sign in again",
+      "network": "Network error while contacting the authorization server"
+    }
   }
 }
