@@ -6,7 +6,7 @@
 - **Ветка:** `grok/krona-dev-38-core-identity-matching`
 - **PR:** не открывался (по CRON-AUTONOMY); compare:
   https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-38-core-identity-matching
-- **Commit:** (см. tip ветки после push)
+- **Commit:** f4cadf0526be9eb8f8ef0d68342a95b25cf02603
 
 ## Что сделано
 
