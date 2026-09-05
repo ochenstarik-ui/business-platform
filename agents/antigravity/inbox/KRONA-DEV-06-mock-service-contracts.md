@@ -1,9 +1,9 @@
 # KRONA-DEV-06 — Mock service layer и типизированные контракты (Волна 1)
 
-- **Кому:** qwen-local (через OpenCode)
+- **Кому:** antigravity-2
 - **Дата:** 2026-09-04
 - **От кого:** владелец проекта
-- **Ветка:** `qwen/krona-dev-06-mock-contracts`
+- **Ветка:** `antigravity/krona-dev-06-mock-contracts`
 - **Файл отчёта:** `../done/KRONA-DEV-06-mock-service-contracts.md`
 - **Зависит от:** KRONA-DEV-01 (каркас) влит в `main`.
 - **Ревью:** обязательно сильной моделью (claude) — задача security-нейтральная, но код проверяется.
@@ -13,7 +13,7 @@
 ```bash
 git fetch origin
 git switch main && git pull --ff-only
-git switch -c qwen/krona-dev-06-mock-contracts
+git switch -c antigravity/krona-dev-06-mock-contracts
 ```
 Перед push: `git fetch origin && git rebase origin/main`.
 
@@ -41,6 +41,6 @@ git switch -c qwen/krona-dev-06-mock-contracts
 ## Контекст и ограничения
 
 - `docs/krona/KRONA-002-FRONTEND-FOUNDATION.md` §21–22, §63–64; политика локальной модели — `../../LOCAL-MODEL-ROUTING.md`.
-- Прогон через OpenCode оборачивать в `timeout`; формулировки узкие. Каждая правка — проверяемая.
-- Ветка `qwen/...`, PR в `main`, **не мержить самому** — приёмка ревьюером (claude). Запись в `assignments.yaml` до старта.
+- Формулировки узкие: каждая правка — проверяемая.
+- Ветка `antigravity/...`, PR в `main`, **не мержить самому** — приёмка ревьюером (claude). Запись в `assignments.yaml` до старта.
 - Не определено → «не определено» в отчёт.
