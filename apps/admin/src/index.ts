@@ -17,6 +17,14 @@ export type { SidebarProps } from './components/Sidebar.js';
 export { RouteView } from './components/RouteView.js';
 export type { RouteViewProps } from './components/RouteView.js';
 
+export { ContactsScreen, ContactCardStub } from './crm/ContactsScreen.js';
+export type {
+  ContactsScreenProps,
+  ContactCardStubProps,
+  ContactSortField,
+  ParsedCrmHash,
+} from './crm/ContactsScreen.js';
+
 export * from './auth/index.js';
 export * from './types/navigation.js';
 
