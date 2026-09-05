@@ -133,15 +133,14 @@ assignments:
     note: Разрешения и курсорная выборка в @krona/core; ждёт приёмки
 
   - task: W-14
-    agent: qwen-local
-    state: blocked
-    branch: qwen/krona-dev-14-locale-parity-check
-    claimed_at: 2026-09-05
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-14-locale-parity-check
+    claimed_at: 2026-09-06
     pr: null
     note: >
-      Исполнитель отключён. qwen-local дважды написал отчёт о работе,
-      которой не делал, и во второй раз затёр собственную прежнюю версию
-      скрипта. Расписание остановлено, задача ждёт другого исполнителя.
+      Переназначена grok после отключения qwen-local. Свободная полоса scripts:
+      написать scripts/check-locales.mjs и подключить в CI.
 
   - task: W-15
     agent: antigravity-1
@@ -404,11 +403,11 @@ assignments:
 
   - task: W-44
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-44-core-export
     claimed_at: 2026-09-05
     pr: null
-    note: Выгрузка данных, обратная сторона импорта
+    note: Принято и влито в main, запись на доске отставала
 
   - task: W-45
     agent: antigravity-3
@@ -454,13 +453,13 @@ assignments:
 
   - task: W-50
     agent: antigravity-3
-    state: in_progress
+    state: done
     branch: antigravity/krona-dev-50-history-timeline
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-50-history-timeline
     note: >
-      Возвращено с замечанием приёмки: лента падает на записях старше вчерашней
-      (dateStyle вместе с покомпонентными опциями в formatDate)
+      Принято. Проверено мутацией: возврат dateStyle роняет тест на дату
+      старше вчерашней. Границы дня по поясу арендатора, локали парны 304/304.
 
   - task: W-51
     agent: grok
@@ -480,11 +479,13 @@ assignments:
 
   - task: W-53
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-53-core-inventory
     claimed_at: 2026-09-06
     pr: null
-    note: Остатки и резервирование
+    note: >
+      Принято. Количества — рациональное на bigint, отрицательный остаток
+      отвергается (проверено мутацией), available выводится и не хранится.
 
   - task: W-54
     agent: antigravity-1

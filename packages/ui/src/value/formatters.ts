@@ -49,7 +49,7 @@ export function formatValueDate(
     ...options,
     ...(timeZone ? { timeZone } : {}),
   };
-  return configFormatDate(value, mergedOptions, locale);
+  return configFormatDate(value, mergedOptions, locale || getCurrentLocale());
 }
 
 /**
@@ -65,7 +65,7 @@ export function formatValueDateTime(
     ...options,
     ...(timeZone ? { timeZone } : {}),
   };
-  return configFormatDateTime(value, mergedOptions, locale);
+  return configFormatDateTime(value, mergedOptions, locale || getCurrentLocale());
 }
 
 /**
