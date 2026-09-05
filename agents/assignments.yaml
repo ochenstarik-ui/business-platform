@@ -262,9 +262,9 @@ assignments:
 
   - task: W-29
     agent: grok
-    state: in_progress
+    state: in_review
     branch: grok/krona-dev-29-core-time-scheduling
     claimed_at: 2026-09-05
     pr: null
-    note: Периоды, расписания и рабочее время
+    note: "Shipped intervals/sets, work calendar, recurrence in packages/core; compare https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-29-core-time-scheduling"
 
