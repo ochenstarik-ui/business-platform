@@ -27,5 +27,30 @@
     "marketer": "Marketer",
     "analyst": "Analyst",
     "viewer": "Viewer"
+  },
+  "app": {
+    "title": "Krona",
+    "subtitle": "Business Platform",
+    "theme": {
+      "label": "Theme",
+      "softLight": "Soft Light",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "language": {
+      "label": "Language",
+      "ru": "Русский",
+      "en": "English"
+    },
+    "user": {
+      "name": "Alexander Smirnov",
+      "role": "Administrator"
+    },
+    "empty": {
+      "title": "Section under development",
+      "description": "This section functionality will be available in upcoming platform releases.",
+      "action": "Return to Dashboard"
+    }
   }
 }
