@@ -1,23 +1,23 @@
-# Доска задач: кто что взял и в каком состоянии.
+# Р”РѕСЃРєР° Р·Р°РґР°С‡: РєС‚Рѕ С‡С‚Рѕ РІР·СЏР» Рё РІ РєР°РєРѕРј СЃРѕСЃС‚РѕСЏРЅРёРё.
 #
-# Единственный источник истины о занятости. Агент, берущий задачу, добавляет
-# запись сюда **до** начала работы и коммитит её отдельным маленьким коммитом —
-# иначе двое возьмут одно и то же и узнают об этом только на merge.
+# Р•РґРёРЅСЃС‚РІРµРЅРЅС‹Р№ РёСЃС‚РѕС‡РЅРёРє РёСЃС‚РёРЅС‹ Рѕ Р·Р°РЅСЏС‚РѕСЃС‚Рё. РђРіРµРЅС‚, Р±РµСЂСѓС‰РёР№ Р·Р°РґР°С‡Сѓ, РґРѕР±Р°РІР»СЏРµС‚
+# Р·Р°РїРёСЃСЊ СЃСЋРґР° **РґРѕ** РЅР°С‡Р°Р»Р° СЂР°Р±РѕС‚С‹ Рё РєРѕРјРјРёС‚РёС‚ РµС‘ РѕС‚РґРµР»СЊРЅС‹Рј РјР°Р»РµРЅСЊРєРёРј РєРѕРјРјРёС‚РѕРј вЂ”
+# РёРЅР°С‡Рµ РґРІРѕРµ РІРѕР·СЊРјСѓС‚ РѕРґРЅРѕ Рё С‚Рѕ Р¶Рµ Рё СѓР·РЅР°СЋС‚ РѕР± СЌС‚РѕРј С‚РѕР»СЊРєРѕ РЅР° merge.
 #
-# Состояния:
-#   claimed     — задача взята, работа не начата
-#   in_progress — работа идёт
-#   in_review   — PR открыт, ждёт независимой приёмки
-#   done        — принято и влито в main
-#   blocked     — работа остановлена; поле note обязательно
+# РЎРѕСЃС‚РѕСЏРЅРёСЏ:
+#   claimed     вЂ” Р·Р°РґР°С‡Р° РІР·СЏС‚Р°, СЂР°Р±РѕС‚Р° РЅРµ РЅР°С‡Р°С‚Р°
+#   in_progress вЂ” СЂР°Р±РѕС‚Р° РёРґС‘С‚
+#   in_review   вЂ” PR РѕС‚РєСЂС‹С‚, Р¶РґС‘С‚ РЅРµР·Р°РІРёСЃРёРјРѕР№ РїСЂРёС‘РјРєРё
+#   done        вЂ” РїСЂРёРЅСЏС‚Рѕ Рё РІР»РёС‚Рѕ РІ main
+#   blocked     вЂ” СЂР°Р±РѕС‚Р° РѕСЃС‚Р°РЅРѕРІР»РµРЅР°; РїРѕР»Рµ note РѕР±СЏР·Р°С‚РµР»СЊРЅРѕ
 #
-# Команды:
-#   node scripts/tasks.mjs list       что можно брать прямо сейчас
-#   node scripts/tasks.mjs dispatch   предложить параллельный набор по агентам
-#   node scripts/tasks.mjs board      текущее состояние
-#   node scripts/tasks.mjs validate   проверка (выполняется в CI)
+# РљРѕРјР°РЅРґС‹:
+#   node scripts/tasks.mjs list       С‡С‚Рѕ РјРѕР¶РЅРѕ Р±СЂР°С‚СЊ РїСЂСЏРјРѕ СЃРµР№С‡Р°СЃ
+#   node scripts/tasks.mjs dispatch   РїСЂРµРґР»РѕР¶РёС‚СЊ РїР°СЂР°Р»Р»РµР»СЊРЅС‹Р№ РЅР°Р±РѕСЂ РїРѕ Р°РіРµРЅС‚Р°Рј
+#   node scripts/tasks.mjs board      С‚РµРєСѓС‰РµРµ СЃРѕСЃС‚РѕСЏРЅРёРµ
+#   node scripts/tasks.mjs validate   РїСЂРѕРІРµСЂРєР° (РІС‹РїРѕР»РЅСЏРµС‚СЃСЏ РІ CI)
 #
-# Формат записи:
+# Р¤РѕСЂРјР°С‚ Р·Р°РїРёСЃРё:
 #   - task: F-04
 #     agent: codex
 #     state: in_progress
@@ -36,7 +36,7 @@ assignments:
     branch: antigravity/krona-dev-01-scaffold
     claimed_at: 2026-09-04
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/4
-    note: Каркас монорепо влит в main
+    note: РљР°СЂРєР°СЃ РјРѕРЅРѕСЂРµРїРѕ РІР»РёС‚ РІ main
 
   - task: W-02
     agent: codex-2
@@ -45,8 +45,8 @@ assignments:
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
     note: >
-      Влито в составе интеграционного PR. Коммит подписан antigravity-3 —
-      push ушёл с чужой учётки (см. KRONA-DEV-08).
+      Р’Р»РёС‚Рѕ РІ СЃРѕСЃС‚Р°РІРµ РёРЅС‚РµРіСЂР°С†РёРѕРЅРЅРѕРіРѕ PR. РљРѕРјРјРёС‚ РїРѕРґРїРёСЃР°РЅ antigravity-3 вЂ”
+      push СѓС€С‘Р» СЃ С‡СѓР¶РѕР№ СѓС‡С‘С‚РєРё (СЃРј. KRONA-DEV-08).
 
   - task: W-03
     agent: antigravity-1
@@ -54,7 +54,7 @@ assignments:
     branch: antigravity/krona-dev-03-design-tokens
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
-    note: Токены и темы влиты в составе интеграционного PR
+    note: РўРѕРєРµРЅС‹ Рё С‚РµРјС‹ РІР»РёС‚С‹ РІ СЃРѕСЃС‚Р°РІРµ РёРЅС‚РµРіСЂР°С†РёРѕРЅРЅРѕРіРѕ PR
 
   - task: W-04
     agent: antigravity-2
@@ -62,7 +62,7 @@ assignments:
     branch: antigravity/krona-dev-04-i18n
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
-    note: i18n влит; конфликт в packages/config/package.json разрешён объединением
+    note: i18n РІР»РёС‚; РєРѕРЅС„Р»РёРєС‚ РІ packages/config/package.json СЂР°Р·СЂРµС€С‘РЅ РѕР±СЉРµРґРёРЅРµРЅРёРµРј
 
   - task: W-05
     agent: antigravity-3
@@ -71,8 +71,8 @@ assignments:
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/7
     note: >
-      Влито, но с долгом: свои tokens.css и i18n.tsx дублируют @krona/config.
-      Сведение — KRONA-DEV-09.
+      Р’Р»РёС‚Рѕ, РЅРѕ СЃ РґРѕР»РіРѕРј: СЃРІРѕРё tokens.css Рё i18n.tsx РґСѓР±Р»РёСЂСѓСЋС‚ @krona/config.
+      РЎРІРµРґРµРЅРёРµ вЂ” KRONA-DEV-09.
 
   - task: W-07
     agent: grok
@@ -80,15 +80,15 @@ assignments:
     branch: grok/krona-dev-07-core-kernel
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/6
-    note: Ядро принято без замечаний
+    note: РЇРґСЂРѕ РїСЂРёРЅСЏС‚Рѕ Р±РµР· Р·Р°РјРµС‡Р°РЅРёР№
 
   - task: W-06
     agent: antigravity-2
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-06-mock-contracts
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2; переадресовано с qwen-local. Первым коммитом — замечание приёмки по W-04
+    note: Р’РѕР»РЅР° 2; РїРµСЂРµР°РґСЂРµСЃРѕРІР°РЅРѕ СЃ qwen-local. РџРµСЂРІС‹Рј РєРѕРјРјРёС‚РѕРј вЂ” Р·Р°РјРµС‡Р°РЅРёРµ РїСЂРёС‘РјРєРё РїРѕ W-04
 
   - task: W-09
     agent: antigravity-3
@@ -96,7 +96,7 @@ assignments:
     branch: antigravity/krona-dev-09-ui-converge
     claimed_at: 2026-09-05
     pr: null
-    note: Принято. Свои токены и словарь убраны, минус 1272 строки дубля
+    note: РџСЂРёРЅСЏС‚Рѕ. РЎРІРѕРё С‚РѕРєРµРЅС‹ Рё СЃР»РѕРІР°СЂСЊ СѓР±СЂР°РЅС‹, РјРёРЅСѓСЃ 1272 СЃС‚СЂРѕРєРё РґСѓР±Р»СЏ
 
   - task: W-10
     agent: antigravity-1
@@ -104,7 +104,7 @@ assignments:
     branch: antigravity/krona-dev-10-app-shell
     claimed_at: 2026-09-05
     pr: https://github.com/ochenstarik-ui/business-platform/pull/14
-    note: Волна 2; App Shell layout, routing, providers
+    note: Р’РѕР»РЅР° 2; App Shell layout, routing, providers
 
 
   - task: W-12
@@ -113,7 +113,7 @@ assignments:
     branch: codex/krona-dev-12-api-hardening-auth
     claimed_at: 2026-09-05
     pr: null
-    note: Принято. Четыре замечания по W-02 закрыты, сессии добавлены
+    note: РџСЂРёРЅСЏС‚Рѕ. Р§РµС‚С‹СЂРµ Р·Р°РјРµС‡Р°РЅРёСЏ РїРѕ W-02 Р·Р°РєСЂС‹С‚С‹, СЃРµСЃСЃРёРё РґРѕР±Р°РІР»РµРЅС‹
 
   - task: W-13
     agent: grok
@@ -121,7 +121,7 @@ assignments:
     branch: grok/krona-dev-13-core-access-paging
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/13
-    note: Разрешения и курсорная выборка в @krona/core; ждёт приёмки
+    note: Р Р°Р·СЂРµС€РµРЅРёСЏ Рё РєСѓСЂСЃРѕСЂРЅР°СЏ РІС‹Р±РѕСЂРєР° РІ @krona/core; Р¶РґС‘С‚ РїСЂРёС‘РјРєРё
 
   - task: W-14
     agent: qwen-local
@@ -129,7 +129,7 @@ assignments:
     branch: qwen/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2
+    note: Р’РѕР»РЅР° 2
 
   - task: W-15
     agent: antigravity-1
@@ -137,7 +137,7 @@ assignments:
     branch: antigravity/krona-dev-15-login-screen
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; экран входа поверх сессий из W-12
+    note: Р’РѕР»РЅР° 3; СЌРєСЂР°РЅ РІС…РѕРґР° РїРѕРІРµСЂС… СЃРµСЃСЃРёР№ РёР· W-12
 
   - task: W-16
     agent: antigravity-3
@@ -145,7 +145,7 @@ assignments:
     branch: antigravity/krona-dev-16-forms-validation
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; формы и валидация в UI-kit
+    note: Р’РѕР»РЅР° 3; С„РѕСЂРјС‹ Рё РІР°Р»РёРґР°С†РёСЏ РІ UI-kit
 
   - task: W-17
     agent: codex-2
@@ -153,7 +153,7 @@ assignments:
     branch: codex/krona-dev-17-rbac-audit
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; права и журнал действий
+    note: Р’РѕР»РЅР° 3; РїСЂР°РІР° Рё Р¶СѓСЂРЅР°Р» РґРµР№СЃС‚РІРёР№
 
   - task: W-18
     agent: grok
@@ -161,5 +161,6 @@ assignments:
     branch: grok/krona-dev-18-core-audit-events
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; доменные события и идемпотентность
+    note: Р’РѕР»РЅР° 3; РґРѕРјРµРЅРЅС‹Рµ СЃРѕР±С‹С‚РёСЏ Рё РёРґРµРјРїРѕС‚РµРЅС‚РЅРѕСЃС‚СЊ
+
 
