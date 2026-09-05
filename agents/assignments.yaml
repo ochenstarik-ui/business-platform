@@ -144,13 +144,14 @@ assignments:
 
   - task: W-14
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-14-locale-parity-check
     claimed_at: 2026-09-06
     pr: null
     note: >
-      Переназначена grok после отключения qwen-local. Свободная полоса scripts:
-      написать scripts/check-locales.mjs и подключить в CI.
+      Рекурсия и 5 кейсов есть, красноту grok честно показал. Не принято:
+      проверка ложно ловит CLDR-плюралы (count_few/many) и эндонимы языка,
+      свалила бы main. Нужны освобождения для плюрал-суффиксов и эндонимов.
 
   - task: W-15
     agent: antigravity-1
@@ -511,8 +512,10 @@ assignments:
 
   - task: W-55
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-55-responsive-shell
     claimed_at: 2026-09-06
     pr: null
-    note: Раскладка и навигация на узком экране
+    note: >
+      Принято. useIsMobile SSR-безопасен, ResponsiveSidebar не дублирует,
+      локали парны 309/309, рефактор FilterBar гейт не сломал.
