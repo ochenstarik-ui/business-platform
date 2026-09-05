@@ -1,4 +1,83 @@
 {
+  "tabs": {
+    "contacts": "Contacts",
+    "companies": "Companies"
+  },
+  "companies": {
+    "title": "Companies",
+    "createCompany": "Create company",
+    "searchPlaceholder": "Search by name or tax number...",
+    "searchLabel": "Search companies",
+    "loading": "Loading companies...",
+    "emptyTitle": "No companies",
+    "emptyDescription": "No companies found",
+    "errorTitle": "Error loading companies",
+    "errorDescription": "Failed to load companies. Please try again.",
+    "retry": "Retry",
+    "loadMore": "Load more",
+    "delete": "Delete",
+    "columns": {
+      "name": "Name",
+      "taxNumber": "Tax number",
+      "createdAt": "Created at",
+      "updatedAt": "Updated at",
+      "contactsCount": "Contacts",
+      "actions": "Actions"
+    },
+    "card": {
+      "title": "Company Details",
+      "edit": "Edit",
+      "save": "Save",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "backToList": "Back to list",
+      "delete": "Delete",
+      "deleting": "Deleting...",
+      "deleteConfirmTitle": "Delete company",
+      "deleteConfirmMessage": "Are you sure you want to delete this company? This action cannot be undone.",
+      "deleteBlockedTitle": "Cannot delete company",
+      "deleteBlockedMessage": "This company has active linked contacts. Please unlink or transfer company contacts before deleting it.",
+      "goToContacts": "Go to contacts",
+      "nameLabel": "Name",
+      "namePlaceholder": "Enter company name",
+      "taxNumberLabel": "Tax number",
+      "taxNumberPlaceholder": "Enter tax number",
+      "customFields": "Custom fields",
+      "noCustomFields": "No custom fields",
+      "loading": "Loading company...",
+      "notFoundTitle": "Company not found",
+      "notFoundDescription": "The requested company does not exist or has been deleted.",
+      "errorTitle": "Error loading company",
+      "errorDescription": "Failed to load company data. Please try again.",
+      "saveErrorTitle": "Save error",
+      "saveErrorDescription": "Failed to save company. Please try again.",
+      "unsavedWarningTitle": "Unsaved changes",
+      "unsavedWarningMessage": "You have unsaved changes. Are you sure you want to leave?",
+      "unsavedConfirm": "Leave",
+      "unsavedStay": "Stay"
+    },
+    "contactsSection": {
+      "title": "Linked contacts",
+      "emptyContacts": "No contacts linked to this company yet",
+      "linkContact": "Link contact",
+      "unlinkContact": "Unlink",
+      "unlinkConfirmTitle": "Unlink contact",
+      "unlinkConfirmMessage": "Are you sure you want to unlink this contact from the company?",
+      "unlinkSuccess": "Contact unlinked successfully",
+      "linkSuccess": "Contact linked successfully",
+      "loadMore": "Load more"
+    },
+    "linkModal": {
+      "title": "Link contact",
+      "searchPlaceholder": "Search contact...",
+      "selectContact": "Select a contact",
+      "cancel": "Cancel",
+      "link": "Link"
+    },
+    "validation": {
+      "nameRequired": "Company name is required"
+    }
+  },
   "contacts": {
     "title": "Contacts",
     "create": "Create Contact",
@@ -62,6 +141,24 @@
       "company": "Company",
       "createdAt": "Created at",
       "updatedAt": "Updated at"
+    },
+    "company": {
+      "title": "Company",
+      "linkedCompany": "Linked company",
+      "none": "Not specified",
+      "goToCompany": "Go to company",
+      "change": "Change company",
+      "link": "Link company",
+      "unlink": "Unlink company",
+      "unlinkConfirmTitle": "Unlink company",
+      "unlinkConfirmMessage": "Are you sure you want to unlink this contact from the company?",
+      "unlinkSuccess": "Company unlinked successfully",
+      "linkSuccess": "Company linked successfully",
+      "modalTitle": "Select company",
+      "searchPlaceholder": "Search company...",
+      "selectCompany": "Select a company",
+      "cancel": "Cancel",
+      "confirmLink": "Link"
     },
     "validation": {
       "nameRequired": "Name is required",

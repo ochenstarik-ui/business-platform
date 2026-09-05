@@ -9,9 +9,11 @@ import {
   EmptyState,
   ErrorState,
   Input,
+  Tabs,
   useNotifications,
   type ColumnDef,
   type SortSpec,
+  type TabItem,
 } from '@krona/ui';
 import {
   MockCRMService,
@@ -22,6 +24,7 @@ import {
 } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
 import { ContactCard } from './ContactCard.js';
+import { CompaniesScreen } from './CompaniesScreen.js';
 import {
   ContactsApiClient,
   type ContactDto,
@@ -301,6 +304,12 @@ export function ContactsScreen({
   const [sort, setSort] = useState<SortSpec<ContactSortField> | null>(
     () => initialSort ?? initialFromHash.sort,
   );
+  const [activeTab, setActiveTab] = useState<'contacts' | 'companies'>(() => {
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#/crm/companies')) {
+      return 'companies';
+    }
+    return 'contacts';
+  });
 
   const [contacts, setContacts] = useState<readonly ContactDto[]>(() => initialContacts ?? []);
   const [nextCursor, setNextCursor] = useState<Cursor | null>(() => (initialCursor ? (initialCursor as Cursor) : null));
@@ -333,6 +342,8 @@ export function ContactsScreen({
     if (typeof window === 'undefined') return undefined;
 
     const handleHashChange = () => {
+      const isCompanies = window.location.hash.startsWith('#/crm/companies');
+      setActiveTab(isCompanies ? 'companies' : 'contacts');
       const parsed = parseCrmHash(window.location.hash);
       setSelectedContactId(propContactId ?? parsed.contactId);
       setSearchQuery(parsed.query);
@@ -653,6 +664,24 @@ export function ContactsScreen({
     );
   }
 
+  // If companies tab is active, render CompaniesScreen
+  if (activeTab === 'companies') {
+    return <CompaniesScreen className={className} />;
+  }
+
+  const crmTabs: TabItem[] = [
+    {
+      id: 'contacts',
+      label: t('tabs.contacts'),
+      content: null,
+    },
+    {
+      id: 'companies',
+      label: t('tabs.companies'),
+      content: null,
+    },
+  ];
+
   return (
     <div
       className={`krona-contacts-screen ${className}`.trim()}
@@ -665,6 +694,19 @@ export function ContactsScreen({
         boxSizing: 'border-box',
       }}
     >
+      {/* CRM Navigation Tabs */}
+      <div style={{ marginBottom: '20px' }}>
+        <Tabs
+          tabs={crmTabs}
+          activeTab={activeTab}
+          onChange={(tabId) => {
+            if (typeof window !== 'undefined') {
+              window.location.hash = tabId === 'companies' ? '#/crm/companies' : '#/crm';
+            }
+          }}
+        />
+      </div>
+
       <div
         className="krona-contacts-header"
         style={{

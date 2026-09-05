@@ -447,10 +447,10 @@ assignments:
 
   - task: W-49
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-49-companies-screens
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-49-companies-screens
     note: Экраны раздела компаний
 
   - task: W-50

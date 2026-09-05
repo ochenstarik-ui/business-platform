@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -19,6 +19,8 @@ import {
 import type { ContactDto, CRMService } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
 import type { ContactsApiClient, ContactDto as ApiContactDto } from './contacts-api-client.js';
+import { CompaniesApiClient, type CompanyDto } from './companies-api-client.js';
+import { useAuthSafe } from '../auth/index.js';
 
 export interface ContactDetails {
   id: string;
@@ -39,6 +41,7 @@ export type AnyContact = ContactDto | ContactDetails | ApiContactDto;
 export interface ContactCardProps {
   contactId: string;
   crmService?: CRMService | ContactsApiClient | undefined;
+  companiesService?: CompaniesApiClient | undefined;
   initialContact?: AnyContact | undefined;
   initialLoading?: boolean | undefined;
   initialError?: string | null | undefined;
@@ -85,10 +88,21 @@ export function ContactCard({
   onBack,
   onSave,
   onDeleted,
+  companiesService,
   className = '',
 }: ContactCardProps): React.JSX.Element {
   const { t } = useTranslation('crm');
   const notifications = useSafeNotifications();
+  const auth = useAuthSafe();
+  const accessToken = auth?.tokens?.accessToken;
+
+  const defaultCompaniesService = useMemo(() => {
+    return new CompaniesApiClient({
+      getAccessToken: () => accessToken,
+    });
+  }, [accessToken]);
+
+  const companiesApi = companiesService ?? defaultCompaniesService;
 
   const [contact, setContact] = useState<ContactDetails | null>(() => {
     if (initialContact && initialContact.id === contactId) {
@@ -96,6 +110,39 @@ export function ContactCard({
     }
     return null;
   });
+
+  const [linkedCompanyName, setLinkedCompanyName] = useState<string>('');
+
+  // Unlink company state
+  const [isUnlinkCompanyDialogOpen, setIsUnlinkCompanyDialogOpen] = useState<boolean>(false);
+  const [isUnlinkingCompany, setIsUnlinkingCompany] = useState<boolean>(false);
+
+  // Select / link company modal state
+  const [isSelectCompanyModalOpen, setIsSelectCompanyModalOpen] = useState<boolean>(false);
+  const [isLinkingCompany, setIsLinkingCompany] = useState<boolean>(false);
+  const [companySearchQuery, setCompanySearchQuery] = useState<string>('');
+  const [availableCompanies, setAvailableCompanies] = useState<readonly CompanyDto[]>([]);
+  const [isLoadingAvailableCompanies, setIsLoadingAvailableCompanies] = useState<boolean>(false);
+  const [selectedCompanyIdToLink, setSelectedCompanyIdToLink] = useState<string | null>(null);
+
+  // Load linked company name if contact has company_id
+  useEffect(() => {
+    if (contact?.company_id && !contact?.company) {
+      let isCancelled = false;
+      companiesApi
+        .getCompany(contact.company_id)
+        .then((comp: CompanyDto | null) => {
+          if (!isCancelled && comp) {
+            setLinkedCompanyName(comp.name);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        isCancelled = true;
+      };
+    }
+    return undefined;
+  }, [contact?.company_id, contact?.company, companiesApi]);
 
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     if (initialLoading !== undefined) return initialLoading;
@@ -117,6 +164,79 @@ export function ContactCard({
   // Soft delete state
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  // Handlers for unlinking and linking company
+  const handleConfirmUnlinkCompany = useCallback(async () => {
+    setIsUnlinkingCompany(true);
+    try {
+      if (companiesApi) {
+        await companiesApi.unlinkContact(contactId);
+      }
+      setContact((prev) => (prev ? { ...prev, company_id: null, company: null } : null));
+      setLinkedCompanyName('');
+      notifications?.notify.success(t('contacts.company.unlinkSuccess'));
+      setIsUnlinkCompanyDialogOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      notifications?.notify.error(msg);
+    } finally {
+      setIsUnlinkingCompany(false);
+    }
+  }, [companiesApi, contactId, notifications, t]);
+
+  const handleOpenSelectCompanyModal = useCallback(async () => {
+    setIsSelectCompanyModalOpen(true);
+    setIsLoadingAvailableCompanies(true);
+    setSelectedCompanyIdToLink(null);
+    setCompanySearchQuery('');
+    try {
+      const page = await companiesApi.listCompanies({ limit: 50 });
+      setAvailableCompanies(page.items);
+    } catch {
+      setAvailableCompanies([]);
+    } finally {
+      setIsLoadingAvailableCompanies(false);
+    }
+  }, [companiesApi]);
+
+  const handleConfirmSelectCompany = useCallback(async () => {
+    if (!selectedCompanyIdToLink) return;
+    setIsLinkingCompany(true);
+    try {
+      const selectedComp = availableCompanies.find((c) => c.id === selectedCompanyIdToLink);
+      await companiesApi.linkContact(selectedCompanyIdToLink, contactId);
+      const newName = selectedComp?.name ?? selectedCompanyIdToLink;
+      setContact((prev) =>
+        prev
+          ? {
+              ...prev,
+              company_id: selectedCompanyIdToLink,
+              company: newName,
+            }
+          : null,
+      );
+      setLinkedCompanyName(newName);
+      notifications?.notify.success(t('contacts.company.linkSuccess'));
+      setIsSelectCompanyModalOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      notifications?.notify.error(msg);
+    } finally {
+      setIsLinkingCompany(false);
+    }
+  }, [availableCompanies, companiesApi, contactId, notifications, selectedCompanyIdToLink, t]);
+
+  const filteredAvailableCompanies = useMemo(() => {
+    const q = companySearchQuery.trim().toLowerCase();
+    return availableCompanies.filter((comp) => {
+      if (comp.id === contact?.company_id) return false;
+      if (!q) return true;
+      return (
+        comp.name.toLowerCase().includes(q) ||
+        (comp.tax_number && comp.tax_number.toLowerCase().includes(q))
+      );
+    });
+  }, [availableCompanies, companySearchQuery, contact?.company_id]);
 
   const form = useForm<ContactFormValues>({
     initialValues: {
@@ -803,15 +923,61 @@ export function ContactCard({
                   >
                     {t('contacts.fields.company')}
                   </label>
-                  <span
-                    data-testid="contact-field-company"
-                    style={{
-                      fontSize: '15px',
-                      color: 'var(--krona-text-primary, #252824)',
-                    }}
-                  >
-                    {contact?.company || '\u2014'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      data-testid="contact-field-company"
+                      style={{
+                        fontSize: '15px',
+                        color: 'var(--krona-text-primary, #252824)',
+                      }}
+                    >
+                      {contact?.company_id ? (
+                        <a
+                          href={`#/crm/companies/${encodeURIComponent(contact.company_id)}`}
+                          data-testid="contact-company-link"
+                          style={{
+                            color: 'var(--krona-primary-600, #2C5E3B)',
+                            textDecoration: 'underline',
+                            fontWeight: 500,
+                          }}
+                        >
+                          {contact.company || linkedCompanyName || contact.company_id}
+                        </a>
+                      ) : (
+                        contact?.company || '\u2014'
+                      )}
+                    </span>
+
+                    {contact?.company_id || contact?.company ? (
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          data-testid="contact-change-company-btn"
+                          onClick={handleOpenSelectCompanyModal}
+                        >
+                          {t('contacts.company.change')}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          data-testid="contact-unlink-company-btn"
+                          onClick={() => setIsUnlinkCompanyDialogOpen(true)}
+                        >
+                          {t('contacts.company.unlink')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        data-testid="contact-link-company-btn"
+                        onClick={handleOpenSelectCompanyModal}
+                      >
+                        {t('contacts.company.link')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1001,6 +1167,126 @@ export function ContactCard({
         loading={isDeleting}
         data-testid="contact-card-delete-dialog"
       />
+
+      {/* Unlink company confirmation dialog */}
+      <ConfirmDialog
+        open={isUnlinkCompanyDialogOpen}
+        title={t('contacts.company.unlinkConfirmTitle')}
+        message={t('contacts.company.unlinkConfirmMessage')}
+        confirmLabel={t('contacts.company.unlink')}
+        cancelLabel={t('contacts.card.cancel')}
+        destructive
+        loading={isUnlinkingCompany}
+        onConfirm={handleConfirmUnlinkCompany}
+        onCancel={() => setIsUnlinkCompanyDialogOpen(false)}
+      />
+
+      {/* Select / link company modal */}
+      <Modal
+        open={isSelectCompanyModalOpen}
+        onClose={() => setIsSelectCompanyModalOpen(false)}
+        title={
+          <span data-testid="contact-select-company-modal-title">
+            {t('contacts.company.modalTitle')}
+          </span>
+        }
+        footer={
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+            <Button
+              variant="secondary"
+              data-testid="contact-select-company-cancel-btn"
+              onClick={() => setIsSelectCompanyModalOpen(false)}
+            >
+              {t('contacts.company.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!selectedCompanyIdToLink || isLinkingCompany}
+              loading={isLinkingCompany}
+              data-testid="contact-select-company-submit-btn"
+              onClick={handleConfirmSelectCompany}
+            >
+              {t('contacts.company.confirmLink')}
+            </Button>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div>
+            <Input
+              id="contact-company-search-input"
+              data-testid="contact-company-search-input"
+              placeholder={t('contacts.company.searchPlaceholder')}
+              value={companySearchQuery}
+              onChange={(e) => setCompanySearchQuery(e.target.value)}
+            />
+          </div>
+
+          <div
+            data-testid="contact-companies-candidate-list"
+            style={{
+              maxHeight: '280px',
+              overflowY: 'auto',
+              border: '1px solid var(--krona-border, #D8D5CB)',
+              borderRadius: '6px',
+              padding: '8px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+            }}
+          >
+            {isLoadingAvailableCompanies ? (
+              <div style={{ padding: '24px 0' }}>
+                <LoadingState message={t('companies.loading')} size="sm" />
+              </div>
+            ) : filteredAvailableCompanies.length === 0 ? (
+              <div style={{ padding: '16px', textAlign: 'center', color: 'var(--krona-text-muted, #8A8D86)' }}>
+                {t('companies.emptyDescription')}
+              </div>
+            ) : (
+              filteredAvailableCompanies.map((comp: CompanyDto) => {
+                const isSelected = selectedCompanyIdToLink === comp.id;
+                return (
+                  <button
+                    key={comp.id}
+                    type="button"
+                    data-testid={`company-candidate-row-${comp.id}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 12px',
+                      borderRadius: '4px',
+                      backgroundColor: isSelected ? 'var(--krona-primary-50, #F3FAF5)' : 'transparent',
+                      border: isSelected ? '1px solid var(--krona-primary-500, #3B8253)' : '1px solid transparent',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      font: 'inherit',
+                    }}
+                    onClick={() => setSelectedCompanyIdToLink(comp.id)}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 500, fontSize: '14px', color: 'var(--krona-text-primary, #252824)' }}>
+                        {comp.name}
+                      </div>
+                      {comp.tax_number && (
+                        <div style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}>
+                          {comp.tax_number}
+                        </div>
+                      )}
+                    </div>
+                    {isSelected && (
+                      <span style={{ fontSize: '12px', color: 'var(--krona-primary-700, #224C30)', fontWeight: 600 }}>
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
