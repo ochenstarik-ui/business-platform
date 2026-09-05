@@ -838,6 +838,18 @@
   border-left: 1px solid var(--krona-border);
 }
 
+.krona-drawer--bottom {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 85vh;
+  border-top: 1px solid var(--krona-border);
+  border-radius: var(--krona-radius-lg) var(--krona-radius-lg) 0 0;
+}
+
 .krona-drawer-header {
   padding: var(--krona-space-5);
   border-bottom: 1px solid var(--krona-divider);
@@ -3340,5 +3352,414 @@
   align-items: center;
   justify-content: center;
   padding: var(--krona-space-8) 0;
+}
+
+
+/* ==========================================================================
+   15. Responsive Shell, Navigation & Layout Primitives (KRONA-DEV-55 / W-55)
+   ========================================================================= */
+
+/* Touch Target Utility */
+.krona-touch-target {
+  min-height: var(--krona-touch-target-min, 44px);
+  min-width: var(--krona-touch-target-min, 44px);
+  box-sizing: border-box;
+}
+
+/* Responsive Sidebar Desktop Baseline */
+.krona-responsive-sidebar {
+  box-sizing: border-box;
+}
+
+.krona-responsive-sidebar--desktop {
+  width: 260px;
+  min-width: 260px;
+  height: 100vh;
+  background-color: var(--krona-sidebar);
+  border-right: 1px solid var(--krona-sidebar-border);
+  display: flex;
+  flex-direction: column;
+}
+
+.krona-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+
+.krona-sidebar-header {
+  padding: var(--krona-space-4) var(--krona-space-5);
+  border-bottom: 1px solid var(--krona-sidebar-border);
+}
+
+.krona-sidebar-nav {
+  flex: 1;
+  padding: var(--krona-space-3) var(--krona-space-2);
+  overflow-y: auto;
+}
+
+.krona-sidebar-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--krona-space-1);
+}
+
+.krona-sidebar-nav-item {
+  margin: 0;
+  padding: 0;
+}
+
+.krona-sidebar-nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--krona-space-3);
+  padding: var(--krona-space-2) var(--krona-space-3);
+  border-radius: var(--krona-radius-md);
+  text-decoration: none;
+  font-family: var(--krona-font-sans);
+  font-size: var(--krona-font-size-sm);
+  font-weight: var(--krona-font-weight-medium);
+  color: var(--krona-sidebar-text);
+  background-color: transparent;
+  border-left: 3px solid transparent;
+  min-height: var(--krona-touch-target-min, 44px);
+  box-sizing: border-box;
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+}
+
+.krona-sidebar-nav-link:hover {
+  background-color: var(--krona-sidebar-hover);
+  color: var(--krona-sidebar-text-active);
+}
+
+.krona-sidebar-nav-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--krona-bg-workspace), 0 0 0 4px var(--krona-green);
+}
+
+.krona-sidebar-nav-link--active {
+  background-color: var(--krona-sidebar-active);
+  color: var(--krona-sidebar-text-active);
+  border-left-color: var(--krona-sidebar-active-indicator);
+  font-weight: var(--krona-font-weight-semibold);
+}
+
+.krona-sidebar-nav-link--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.krona-sidebar-nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.krona-sidebar-nav-label {
+  flex: 1;
+}
+
+.krona-sidebar-nav-badge {
+  flex-shrink: 0;
+}
+
+.krona-sidebar-custom-content {
+  padding: var(--krona-space-3) var(--krona-space-4);
+}
+
+.krona-sidebar-footer {
+  padding: var(--krona-space-3) var(--krona-space-4);
+  border-top: 1px solid var(--krona-sidebar-border);
+}
+
+/* Sidebar Toggle Button (Mobile Hamburger) */
+.krona-sidebar-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--krona-touch-target-min, 44px);
+  min-height: var(--krona-touch-target-min, 44px);
+  padding: var(--krona-space-2);
+  background-color: transparent;
+  border: 1px solid var(--krona-border);
+  border-radius: var(--krona-radius-md);
+  color: var(--krona-text-primary);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.krona-sidebar-toggle:hover {
+  background-color: var(--krona-surface-hover);
+}
+
+.krona-sidebar-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--krona-bg-workspace), 0 0 0 4px var(--krona-green);
+}
+
+.krona-sidebar-drawer {
+  background-color: var(--krona-sidebar);
+  color: var(--krona-sidebar-text);
+}
+
+/* FilterBar Mobile Toggle & Bottom Sheet */
+.krona-filter-mobile-toggle-wrapper {
+  display: none;
+}
+
+.krona-filter-mobile-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--krona-space-2);
+  min-height: var(--krona-touch-target-min, 44px);
+  padding: var(--krona-space-2) var(--krona-space-3);
+  border: 1px solid var(--krona-border);
+  border-radius: var(--krona-radius-md);
+  background-color: var(--krona-surface);
+  color: var(--krona-text-primary);
+  font-family: var(--krona-font-sans);
+  font-size: var(--krona-font-size-sm);
+  font-weight: var(--krona-font-weight-medium);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.krona-filter-mobile-toggle:hover {
+  background-color: var(--krona-surface-hover);
+}
+
+.krona-filter-mobile-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--krona-bg-workspace), 0 0 0 4px var(--krona-green);
+}
+
+.krona-filter-drawer-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--krona-space-3);
+  width: 100%;
+}
+
+.krona-filter-bar-controls--drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--krona-space-4);
+  width: 100%;
+}
+
+.krona-filter-bar-controls--drawer .krona-filter-item {
+  width: 100%;
+}
+
+.krona-filter-bar-controls--drawer .krona-filter-input,
+.krona-filter-bar-controls--drawer .krona-filter-select {
+  width: 100%;
+}
+
+/* DataTable Cell Labels for Cards Transformation */
+.krona-table-cell-label {
+  display: none;
+}
+
+.krona-table-cell-value {
+  display: contents;
+}
+
+/* =========================================================================
+   Narrow Screen Media Queries (Mobile <= 768px)
+   Breakpoints defined in @krona/config:
+   sm: 640px, md: 768px, lg: 1024px, xl: 1280px, mobile: 768px
+   ========================================================================= */
+@media (max-width: 768px) {
+  /* 1. Sidebar: Desktop hidden, Mobile toggle & drawer shown */
+  .krona-responsive-sidebar--desktop {
+    display: none;
+  }
+
+  .krona-sidebar-toggle {
+    display: inline-flex;
+  }
+
+  .krona-drawer--left,
+  .krona-drawer--right {
+    width: 100%;
+    max-width: min(360px, 85vw);
+  }
+
+  /* 2. Tables: Transformed into cards (label - value pairs), NO horizontal scrolling */
+  .krona-table-wrapper {
+    overflow-x: visible;
+  }
+
+  .krona-table--responsive-cards {
+    display: block;
+    width: 100%;
+    border-collapse: separate;
+  }
+
+  .krona-table--responsive-cards thead {
+    display: none;
+  }
+
+  .krona-table--responsive-cards tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .krona-table--responsive-cards .krona-table-row {
+    display: block;
+    width: 100%;
+    margin-bottom: var(--krona-space-3);
+    border: 1px solid var(--krona-border);
+    border-radius: var(--krona-radius-md);
+    background-color: var(--krona-surface);
+    padding: var(--krona-space-3);
+    box-sizing: border-box;
+    box-shadow: var(--krona-shadow-soft);
+  }
+
+  .krona-table--responsive-cards .krona-table-row--selected {
+    border-color: var(--krona-green);
+    background-color: var(--krona-surface-selected);
+  }
+
+  .krona-table--responsive-cards .krona-table-cell {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: var(--krona-space-2) 0;
+    border-bottom: 1px solid var(--krona-divider);
+    text-align: right;
+    box-sizing: border-box;
+  }
+
+  .krona-table--responsive-cards .krona-table-cell:last-child {
+    border-bottom: none;
+  }
+
+  .krona-table--responsive-cards .krona-table-cell--select {
+    justify-content: flex-start;
+    padding-bottom: var(--krona-space-2);
+  }
+
+  .krona-table--responsive-cards .krona-table-cell--select .krona-table-cell-label {
+    display: none;
+  }
+
+  .krona-table--responsive-cards .krona-table-cell-label {
+    display: inline-block;
+    font-family: var(--krona-font-sans);
+    font-size: var(--krona-font-size-sm);
+    font-weight: var(--krona-font-weight-medium);
+    color: var(--krona-text-secondary);
+    text-align: left;
+    margin-right: var(--krona-space-3);
+    flex-shrink: 0;
+  }
+
+  .krona-table--responsive-cards .krona-table-cell-value {
+    display: inline-block;
+    text-align: right;
+    word-break: break-word;
+  }
+
+  /* 3. FilterBar: Controls hidden on page, Mobile toggle button + bottom sheet drawer */
+  .krona-filter-bar-controls--desktop {
+    display: none;
+  }
+
+  .krona-filter-mobile-toggle-wrapper {
+    display: block;
+  }
+
+  .krona-filter-mobile-toggle {
+    display: inline-flex;
+  }
+
+  /* 4. Modals, Dialogs, Alerts, Toasts fit viewport width */
+  .krona-modal-backdrop {
+    padding: var(--krona-space-3);
+  }
+
+  .krona-modal,
+  .krona-confirm-dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    box-sizing: border-box;
+  }
+
+  .krona-modal-footer,
+  .krona-confirm-dialog-footer {
+    flex-direction: column-reverse;
+    gap: var(--krona-space-2);
+  }
+
+  .krona-modal-footer > *,
+  .krona-confirm-dialog-footer > * {
+    width: 100%;
+  }
+
+  .krona-toast-container,
+  .krona-notification-stack {
+    width: 100%;
+    max-width: 100%;
+    left: 0 !important;
+    right: 0 !important;
+    padding: var(--krona-space-3);
+    box-sizing: border-box;
+  }
+
+  .krona-toast {
+    width: 100%;
+  }
+
+  .krona-alert {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* 5. Touch targets min 44px */
+  .krona-btn {
+    min-height: var(--krona-touch-target-min, 44px);
+  }
+
+  .krona-icon-btn {
+    min-height: var(--krona-touch-target-min, 44px);
+    min-width: var(--krona-touch-target-min, 44px);
+  }
+
+  .krona-input,
+  .krona-select {
+    min-height: var(--krona-touch-target-min, 44px);
+  }
+
+  .krona-tab {
+    min-height: var(--krona-touch-target-min, 44px);
+  }
+
+  .krona-pagination-btn {
+    min-height: var(--krona-touch-target-min, 44px);
+    min-width: var(--krona-touch-target-min, 44px);
+  }
+
+  .krona-filter-chip-remove {
+    min-width: var(--krona-touch-target-min, 44px);
+    min-height: var(--krona-touch-target-min, 44px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 

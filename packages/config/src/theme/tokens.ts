@@ -3,12 +3,35 @@
  * Source: docs/krona/KRONA-COLOR-SYSTEM.md, docs/37-DESIGN-SYSTEM.md, ADR-014
  */
 
-import type { KronaThemeTokens } from './types.js';
+import type { KronaBreakpoints, KronaThemeTokens, KronaTouchTargets } from './types.js';
 import { darkTheme, lightTheme, softLightTheme } from './themes.js';
 
 function toKebabCase(str: string): string {
   return str.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
 }
+
+/**
+ * Responsive breakpoint tokens.
+ * - sm: 640px (Small tablets, large mobile landscape)
+ * - md: 768px (Tablets, narrow/mobile boundary where sidebars collapse and tables switch to cards)
+ * - lg: 1024px (Small desktops, landscape tablets)
+ * - xl: 1280px (Standard desktop baseline)
+ * - mobile: 768px (Mobile breakpoint alias for md)
+ */
+export const kronaBreakpoints: KronaBreakpoints = {
+  sm: '640px',
+  md: '768px',
+  lg: '1024px',
+  xl: '1280px',
+  mobile: '768px',
+};
+
+/**
+ * Touch target minimum size token (WCAG 2.5.5 touch target minimum: 44px).
+ */
+export const kronaTouchTargets: KronaTouchTargets = {
+  min: '44px',
+};
 
 /**
  * Converts a typed KronaThemeTokens object into a map of CSS custom properties (--krona-*).
@@ -17,6 +40,14 @@ export function themeToCssVariables(theme: KronaThemeTokens): Record<string, str
   const vars: Record<string, string> = {};
 
   vars['--krona-overlay'] = theme.overlay;
+
+  // Responsive Breakpoints and Touch Targets
+  vars['--krona-breakpoint-sm'] = kronaBreakpoints.sm;
+  vars['--krona-breakpoint-md'] = kronaBreakpoints.md;
+  vars['--krona-breakpoint-lg'] = kronaBreakpoints.lg;
+  vars['--krona-breakpoint-xl'] = kronaBreakpoints.xl;
+  vars['--krona-breakpoint-mobile'] = kronaBreakpoints.mobile;
+  vars['--krona-touch-target-min'] = kronaTouchTargets.min;
 
   for (const [groupKey, groupVal] of Object.entries(theme)) {
     if (groupKey === 'overlay') continue;

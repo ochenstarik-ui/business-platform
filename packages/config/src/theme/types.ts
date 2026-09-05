@@ -236,3 +236,18 @@ export interface KronaThemeTokens {
   badge: KronaBadgeTokens;
   button: KronaButtonTokens;
 }
+
+export type KronaBreakpoint = 'sm' | 'md' | 'lg' | 'xl' | 'mobile';
+
+export interface KronaBreakpoints {
+  sm: string;
+  md: string;
+  lg: string;
+  xl: string;
+  mobile: string;
+}
+
+export interface KronaTouchTargets {
+  min: string;
+}
+

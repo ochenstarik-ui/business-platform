@@ -90,4 +90,7 @@ export interface FilterBarProps<Fields extends string = string> {
   showActiveCount?: boolean | undefined;
   ariaLabel?: string | undefined;
   ariaLabelKey?: string | undefined;
+  isMobile?: boolean | undefined;
+  mobileDrawerOpen?: boolean | undefined;
+  onMobileDrawerOpenChange?: ((open: boolean) => void) | undefined;
 }
