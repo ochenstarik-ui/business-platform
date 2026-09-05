@@ -6,10 +6,13 @@ export default defineConfig({
     environment: 'node',
     include: [
       'tests/**/*.test.ts',
+      'tests/**/*.test.tsx',
       'packages/**/__tests__/**/*.test.ts',
       'packages/**/tests/**/*.test.ts',
+      'packages/**/tests/**/*.test.tsx',
       'apps/**/__tests__/**/*.test.ts',
       'apps/**/tests/**/*.test.ts',
+      'apps/**/tests/**/*.test.tsx',
     ],
     testTimeout: 20000,
   },

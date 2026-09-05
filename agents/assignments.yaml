@@ -225,11 +225,13 @@ assignments:
 
   - task: W-25
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-25-contacts-screen
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-25-contacts-screen
-    note: Первый экран с данными; список контактов, курсорная пагинация, фильтры в адресе
+    note: >
+      Принято. Типы из @krona/contracts, фильтры в адресе страницы.
+      Её файлы-обёртки .test.ts оказались обходом дыры в vitest.config.; список контактов, курсорная пагинация, фильтры в адресе
 
   - task: W-26
     agent: antigravity-3
