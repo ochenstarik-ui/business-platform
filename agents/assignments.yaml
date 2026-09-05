@@ -262,7 +262,7 @@ assignments:
 
   - task: W-29
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-29-core-time-scheduling
     claimed_at: 2026-09-05
     pr: null
