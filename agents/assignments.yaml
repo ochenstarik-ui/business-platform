@@ -121,7 +121,7 @@ assignments:
     state: in_review
     branch: codex/krona-dev-11-history-api
     claimed_at: 2026-09-06
-    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...codex/krona-dev-11-history-api
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/64
     note: >
       API истории изменений контакта/компании поверх audit_log и
       buildFieldHistory (W-47). Питает отложенную вкладку истории аги1.

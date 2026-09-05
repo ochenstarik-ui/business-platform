@@ -3,7 +3,7 @@
 **Состояние:** `in_review`
 
 **Ветка:** `codex/krona-dev-11-history-api`
-**Сравнение:** <https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...codex/krona-dev-11-history-api>
+**Pull request:** <https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/64>
 
 ## Что сделано
 
