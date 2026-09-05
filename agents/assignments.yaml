@@ -191,9 +191,10 @@ assignments:
 
   - task: W-22
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-22-core-validation
     claimed_at: 2026-09-05
-    pr: null
-    note: Разбор и проверка недоверенных данных
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-22-core-validation
+    note: >
+      Код запушен; formal PR ждёт сессию Forgejo. Compare-ссылка для ревьюера.
 
