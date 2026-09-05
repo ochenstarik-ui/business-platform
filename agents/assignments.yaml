@@ -185,8 +185,9 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: >
-      Не принято: тест соответствия не запускается — ajv, ajv-formats и yaml
-      не объявлены в зависимостях contracts. Замечание записано в задание.
+      Не принято повторно: проверка запускается, но ничего не проверяет —
+      $ref не разрешается, три сервиса обёрнуты в it.fails. Отрицательный
+      тест ревьюера прошёл со сломанным ULID.
 
   - task: W-21
     agent: antigravity-3
@@ -232,9 +233,9 @@ assignments:
 
   - task: W-26
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-26-filter-bar
     claimed_at: 2026-09-05
     pr: null
-    note: Панель фильтров в паре с таблицей
+    note: Принято без замечаний. Состояние сериализуемо, хранилище не используется
 
