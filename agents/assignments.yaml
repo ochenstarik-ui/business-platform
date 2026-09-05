@@ -362,6 +362,14 @@ assignments:
       Принято. Аги3 успела начать до передачи grok — работа сделана,
       переделывать незачем. Цвета совпадают с KRONA-COLOR-SYSTEM точно.
 
+  - task: W-40
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-40-core-import
+    claimed_at: 2026-09-05
+    pr: null
+    note: Ядро: разбор и сопоставление данных при импорте (питает B-09)
+
   - task: W-41
     agent: grok
     state: claimed
@@ -369,4 +377,5 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Иконки и логотипы из авторских исходников
+
 
