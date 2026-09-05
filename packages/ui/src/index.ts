@@ -123,3 +123,29 @@ export type {
   SortSpec,
 } from './table/types.js';
 
+// FilterBar & Search Panel (KRONA-DEV-26)
+export { FilterBar } from './components/FilterBar.js';
+export {
+  serializeFilterValues,
+  deserializeFilterValues,
+  toFilterSpecs,
+  countActiveFilters,
+  isFilterValueEmpty,
+} from './filter/serialization.js';
+export type {
+  FilterDef,
+  BaseFilterDef,
+  TextFilterDef,
+  SelectFilterDef,
+  DateRangeFilterDef,
+  NumberRangeFilterDef,
+  FilterSelectOption,
+  DateRangeValue,
+  NumberRangeValue,
+  FilterValue,
+  FilterValues,
+  FilterBarProps,
+  FilterOperator,
+} from './filter/types.js';
+
+
