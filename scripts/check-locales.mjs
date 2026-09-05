@@ -3,8 +3,14 @@
  * Проверка полноты и согласованности локалей в locales/.
  *
  * Сравнивает деревья ключей ru/en рекурсивно (по плоским путям), ловит
- * пустые значения и заглушки, дословные копии кириллицы в en, расхождение
- * плейсхолдеров {{...}}, отсутствующие файлы-пары и тип object vs string.
+ * пустые значения и заглушки, дословные копии кириллицы в en (с белым
+ * списком эндонимов app.language.*), расхождение плейсхолдеров {{...}},
+ * отсутствующие файлы-пары и тип object vs string.
+ *
+ * Ключи плюрализации (_zero|_one|_two|_few|_many|_other) группируются по
+ * базовому имени: парность — на уровне группы; формы внутри локали сверяются
+ * с Intl.PluralRules(locale).resolvedOptions().pluralCategories, не между
+ * локалями (ru one/few/many/other vs en one/other — оба валидны).
  *
  * Запуск: node scripts/check-locales.mjs
  */
@@ -25,6 +31,28 @@ const rel = (f) => relative(ROOT, f).split('\\').join('/');
 const CYRILLIC = /[\u0400-\u04FF]/
 const PLACEHOLDER = /\{\{\s*([^}]+?)\s*\}\}/g;
 const STUBS = new Set(['TODO', 'FIXME']);
+const PLURAL_FORM_RE = /^(.*)_(zero|one|two|few|many|other)$/;
+
+/** Пути эндонимов языка: значение может совпадать с ru (например «Русский»). */
+function isEndonymPath(path) {
+  return path === 'app.language' || path.startsWith('app.language.');
+}
+
+const pluralCategoriesCache = new Map();
+function pluralCategoriesFor(locale) {
+  let cats = pluralCategoriesCache.get(locale);
+  if (!cats) {
+    cats = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
+    pluralCategoriesCache.set(locale, cats);
+  }
+  return cats;
+}
+
+function parsePluralPath(path) {
+  const match = path.match(PLURAL_FORM_RE);
+  if (!match) return null;
+  return { base: match[1], category: match[2] };
+}
 
 /** Рекурсивно собрать листья: path -> { value, kind }. */
 function flatten(node, prefix = '', out = new Map()) {
@@ -81,7 +109,7 @@ function loadLocaleFile(locale, name) {
     fail(rel(full), 'корень должен быть объектом');
     return null;
   }
-  return { full, data, flat: flatten(data) };
+  return { full, locale, data, flat: flatten(data) };
 }
 
 function checkLeafValue(fileRel, path, leaf) {
@@ -98,22 +126,80 @@ function checkLeafValue(fileRel, path, leaf) {
   }
 }
 
+/**
+ * Разбить плоские ключи на обычные пути и плюрал-группы.
+ * @returns {{ regular: Set<string>, groups: Map<string, Map<string, string>> }}
+ *   groups: base -> (category -> full path)
+ */
+function partitionKeys(flat) {
+  const regular = new Set();
+  const groups = new Map();
+  for (const path of flat.keys()) {
+    const plural = parsePluralPath(path);
+    if (!plural) {
+      regular.add(path);
+      continue;
+    }
+    let forms = groups.get(plural.base);
+    if (!forms) {
+      forms = new Map();
+      groups.set(plural.base, forms);
+    }
+    forms.set(plural.category, path);
+  }
+  return { regular, groups };
+}
+
+function checkPluralGroups(fileRel, locale, groups) {
+  const expected = pluralCategoriesFor(locale);
+  for (const base of [...groups.keys()].sort()) {
+    const forms = groups.get(base);
+    const present = new Set(forms.keys());
+    if (!setEqual(present, expected)) {
+      const missing = [...expected].filter((c) => !present.has(c)).sort();
+      const extra = [...present].filter((c) => !expected.has(c)).sort();
+      const parts = [];
+      if (missing.length) parts.push(`нет форм ${missing.join(', ')}`);
+      if (extra.length) parts.push(`лишние формы ${extra.join(', ')}`);
+      fail(
+        fileRel,
+        `плюрал ${base} (${locale}): ${parts.join('; ')} — ожидаются ${formatSet(expected)}`,
+      );
+    }
+  }
+}
+
 function comparePair(name, ruFile, enFile) {
   const ruRel = rel(ruFile.full);
   const enRel = rel(enFile.full);
-  const ruKeys = new Set(ruFile.flat.keys());
-  const enKeys = new Set(enFile.flat.keys());
 
-  for (const path of [...ruKeys].sort()) {
-    if (!enKeys.has(path)) {
+  const ruPart = partitionKeys(ruFile.flat);
+  const enPart = partitionKeys(enFile.flat);
+
+  for (const path of [...ruPart.regular].sort()) {
+    if (!enPart.regular.has(path)) {
       fail(enRel, `нет ключа ${path} (есть в ${ruRel})`);
     }
   }
-  for (const path of [...enKeys].sort()) {
-    if (!ruKeys.has(path)) {
+  for (const path of [...enPart.regular].sort()) {
+    if (!ruPart.regular.has(path)) {
       fail(enRel, `лишний ключ ${path} (нет в ${ruRel})`);
     }
   }
+
+  for (const base of [...ruPart.groups.keys()].sort()) {
+    if (!enPart.groups.has(base)) {
+      fail(enRel, `нет плюрал-группы ${base} (есть в ${ruRel})`);
+    }
+  }
+  for (const base of [...enPart.groups.keys()].sort()) {
+    if (!ruPart.groups.has(base)) {
+      fail(enRel, `лишняя плюрал-группа ${base} (нет в ${ruRel})`);
+    }
+  }
+
+  checkPluralGroups(ruRel, 'ru', ruPart.groups);
+  checkPluralGroups(enRel, 'en', enPart.groups);
 
   function walkTypeMismatch(ruNode, enNode, prefix) {
     const ruObj = ruNode !== null && typeof ruNode === 'object' && !Array.isArray(ruNode);
@@ -135,19 +221,28 @@ function comparePair(name, ruFile, enFile) {
   }
   walkTypeMismatch(ruFile.data, enFile.data, '');
 
-  for (const path of [...ruKeys].sort()) {
-    if (!enKeys.has(path)) continue;
+  for (const path of [...ruFile.flat.keys()].sort()) {
+    const ruLeaf = ruFile.flat.get(path);
+    checkLeafValue(ruRel, path, ruLeaf);
+  }
+  for (const path of [...enFile.flat.keys()].sort()) {
+    const enLeaf = enFile.flat.get(path);
+    checkLeafValue(enRel, path, enLeaf);
+  }
+
+  const sharedPaths = [...ruFile.flat.keys()]
+    .filter((path) => enFile.flat.has(path))
+    .sort();
+
+  for (const path of sharedPaths) {
     const ruLeaf = ruFile.flat.get(path);
     const enLeaf = enFile.flat.get(path);
-
-    checkLeafValue(ruRel, path, ruLeaf);
-    checkLeafValue(enRel, path, enLeaf);
 
     if (ruLeaf.kind === 'string' && enLeaf.kind === 'string') {
       const ruVal = ruLeaf.value;
       const enVal = enLeaf.value;
 
-      if (ruVal === enVal && CYRILLIC.test(ruVal)) {
+      if (!isEndonymPath(path) && ruVal === enVal && CYRILLIC.test(ruVal)) {
         fail(enRel, `${path}: английское значение дословно равно русскому (кириллица не переведена)`);
       }
 
