@@ -220,11 +220,13 @@ assignments:
 
   - task: W-24
     agent: codex-2
-    state: claimed
+    state: in_review
     branch: codex/krona-dev-24-login-endpoint
     claimed_at: 2026-09-05
-    pr: null
-    note: Вход по паролю и выдача токенов
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...codex/krona-dev-24-login-endpoint
+    note: >
+      Scrypt login, persistent account/source throttling, refresh rotation and
+      reuse detection; 25 API tests and 341 full-suite tests pass.
 
   - task: W-25
     agent: antigravity-1
@@ -269,7 +271,6 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Периоды, расписания и рабочее время
-
   - task: W-30
     agent: antigravity-2
     state: claimed
@@ -277,4 +278,3 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: Дефект в main — formatCurrency теряет копейки через float
-
