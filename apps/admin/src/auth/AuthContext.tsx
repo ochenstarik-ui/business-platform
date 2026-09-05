@@ -49,8 +49,14 @@ export function AuthProvider({
   const [error, setError] = useState<string | null>(null);
   const [intendedRoute, setIntendedRoute] = useState<RouteId | null>(initialRoute);
 
+  const userRef = useRef<SessionUser | null>(user);
+  userRef.current = user;
   const tokensRef = useRef<AuthTokens | null>(tokens);
   tokensRef.current = tokens;
+  const statusRef = useRef<AuthStatus>(status);
+  statusRef.current = status;
+  const errorRef = useRef<string | null>(error);
+  errorRef.current = error;
 
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshPromiseRef = useRef<Promise<AuthTokens | null> | null>(null);
@@ -71,13 +77,16 @@ export function AuthProvider({
     const currentTokens = tokensRef.current;
     if (!currentTokens?.refreshToken) {
       setUser(null);
+      userRef.current = null;
       setTokens(null);
       tokensRef.current = null;
       setStatus('unauthenticated');
+      statusRef.current = 'unauthenticated';
       return null;
     }
 
     setStatus((prev) => (prev === 'authenticated' ? 'refreshing' : prev));
+    statusRef.current = statusRef.current === 'authenticated' ? 'refreshing' : statusRef.current;
 
     const refreshPromise = (async () => {
       try {
@@ -85,15 +94,32 @@ export function AuthProvider({
         setTokens(newTokens);
         tokensRef.current = newTokens;
         setStatus('authenticated');
+        statusRef.current = 'authenticated';
         setError(null);
+        errorRef.current = null;
         return newTokens;
       } catch (err) {
         clearTimer();
         setUser(null);
+        userRef.current = null;
         setTokens(null);
         tokensRef.current = null;
         setStatus('unauthenticated');
-        setError('expired');
+        statusRef.current = 'unauthenticated';
+        let errCode = 'expired';
+        if (err instanceof AuthError) {
+          if (err.code === 'session_compromised') {
+            errCode = 'compromised';
+          } else if (err.code === 'too_many_requests') {
+            errCode = 'too_many_requests';
+          } else if (err.code === 'invalid_session') {
+            errCode = 'expired';
+          } else {
+            errCode = err.code;
+          }
+        }
+        setError(errCode);
+        errorRef.current = errCode;
         throw err;
       } finally {
         refreshPromiseRef.current = null;
@@ -147,7 +173,9 @@ export function AuthProvider({
   const login = useCallback(
     async (emailOrCredentials: string | AuthCredentials, maybePassword?: string): Promise<void> => {
       setStatus('authenticating');
+      statusRef.current = 'authenticating';
       setError(null);
+      errorRef.current = null;
 
       try {
         const result =
@@ -156,18 +184,33 @@ export function AuthProvider({
             : await authClient.login(emailOrCredentials);
 
         setUser(result.user);
+        userRef.current = result.user;
         setTokens(result.tokens);
         tokensRef.current = result.tokens;
         setStatus('authenticated');
+        statusRef.current = 'authenticated';
         setError(null);
+        errorRef.current = null;
         scheduleRefresh(result.tokens.accessExpiresAt);
       } catch (err) {
         setUser(null);
+        userRef.current = null;
         setTokens(null);
         tokensRef.current = null;
         setStatus('unauthenticated');
-        const errCode = err instanceof AuthError ? err.code : 'invalid_credentials';
+        statusRef.current = 'unauthenticated';
+        let errCode = 'invalid_credentials';
+        if (err instanceof AuthError) {
+          if (err.code === 'session_compromised') {
+            errCode = 'compromised';
+          } else if (err.code === 'too_many_requests') {
+            errCode = 'too_many_requests';
+          } else {
+            errCode = err.code;
+          }
+        }
         setError(errCode);
+        errorRef.current = errCode;
         throw err;
       }
     },
@@ -188,25 +231,40 @@ export function AuthProvider({
     }
 
     setUser(null);
+    userRef.current = null;
     setTokens(null);
     tokensRef.current = null;
     setStatus('unauthenticated');
+    statusRef.current = 'unauthenticated';
     setError(null);
+    errorRef.current = null;
   }, [authClient, clearTimer]);
 
   const clearError = useCallback(() => {
     setError(null);
+    errorRef.current = null;
   }, []);
-
-  const isAuthenticated = (status === 'authenticated' || status === 'refreshing') && user !== null;
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      user,
-      tokens,
-      status,
-      isAuthenticated,
-      error,
+      get user() {
+        return userRef.current;
+      },
+      get tokens() {
+        return tokensRef.current;
+      },
+      get status() {
+        return statusRef.current;
+      },
+      get isAuthenticated() {
+        return (
+          (statusRef.current === 'authenticated' || statusRef.current === 'refreshing') &&
+          userRef.current !== null
+        );
+      },
+      get error() {
+        return errorRef.current;
+      },
       intendedRoute,
       setIntendedRoute,
       login,
@@ -218,7 +276,6 @@ export function AuthProvider({
       user,
       tokens,
       status,
-      isAuthenticated,
       error,
       intendedRoute,
       login,

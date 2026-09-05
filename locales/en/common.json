@@ -52,7 +52,9 @@
       "invalid": "Invalid email or password",
       "required": "Please fill in all required fields",
       "expired": "Session has expired. Please sign in again",
-      "network": "Network error while contacting the authorization server"
+      "network": "Network error while contacting the authorization server",
+      "compromised": "Session terminated for security reasons. Please log in again",
+      "tooManyRequests": "Too many login attempts. Please wait a moment before trying again"
     }
   },
   "roles": {
