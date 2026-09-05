@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  BulkActionBar,
   Button,
   Card,
   ConfirmDialog,
@@ -15,9 +16,15 @@ import {
   Modal,
   Tabs,
   createColumnHelper,
+  useBulkSelection,
   useForm,
   useNotifications,
   validators,
+  type BulkActionContext,
+  type BulkActionDef,
+  type BulkActionResult,
+  type BulkItemError,
+  type BulkSelectionScope,
   type ColumnDef,
   type SortSpec,
   type TabItem,
@@ -136,6 +143,9 @@ export interface CompaniesScreenProps {
   initialQuery?: string | undefined;
   initialSort?: SortSpec<CompanySortField> | null | undefined;
   onSelectCompany?: ((companyId: string) => void) | undefined;
+  initialSelectedIds?: Set<string> | readonly string[] | undefined;
+  initialScope?: BulkSelectionScope | undefined;
+  totalFilteredCount?: number | undefined;
   className?: string | undefined;
 }
 
@@ -150,6 +160,9 @@ export function CompaniesScreen({
   initialQuery,
   initialSort,
   onSelectCompany,
+  initialSelectedIds,
+  initialScope,
+  totalFilteredCount,
   className = '',
 }: CompaniesScreenProps): React.JSX.Element {
   const { t } = useTranslation('crm');
@@ -197,6 +210,121 @@ export function CompaniesScreen({
   const [companyToDelete, setCompanyToDelete] = useState<CompanyDto | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [deleteBlockedCompany, setDeleteBlockedCompany] = useState<CompanyDto | null>(null);
+
+  const {
+    selection,
+    setScope,
+    selectedIds,
+    setSelectedIds,
+    clearSelection,
+  } = useBulkSelection<string>({
+    initialScope,
+    totalFilteredCount,
+  });
+
+  const [appliedInitialIds, setAppliedInitialIds] = useState<
+    Set<string> | readonly string[] | undefined
+  >(undefined);
+  if (initialSelectedIds !== undefined && appliedInitialIds !== initialSelectedIds) {
+    setAppliedInitialIds(initialSelectedIds);
+    setSelectedIds(new Set(initialSelectedIds));
+  }
+
+  const lastSucceededCompanyIdsRef = React.useRef<Set<string>>(new Set());
+
+  const handleBulkDelete = useCallback(
+    async (context: BulkActionContext<string>): Promise<BulkActionResult<string>> => {
+      const total = context.selectedIds.length;
+      let succeeded = 0;
+      let failed = 0;
+      const failedIds: string[] = [];
+      const errors: BulkItemError<string>[] = [];
+      let aborted = false;
+
+      const currentSucceededIds = new Set<string>();
+
+      for (let i = 0; i < total; i++) {
+        if (context.signal.aborted) {
+          aborted = true;
+          break;
+        }
+
+        const id = context.selectedIds[i]!;
+        try {
+          await service.deleteCompany(id);
+          succeeded++;
+          currentSucceededIds.add(id);
+        } catch (err: unknown) {
+          failed++;
+          failedIds.push(id);
+          let errorMessage: string;
+          if (
+            err instanceof CompanyHasContactsError ||
+            (err as { code?: string })?.code === 'contacts_linked' ||
+            (err as { status?: number })?.status === 409
+          ) {
+            errorMessage = t('companies.card.deleteBlockedMessage');
+          } else {
+            const msg = err instanceof Error ? err.message : String(err);
+            errorMessage = msg || t('companies.card.errorDescription');
+          }
+          errors.push({
+            id,
+            message: errorMessage,
+          });
+        }
+
+        context.reportProgress({
+          processed: succeeded + failed,
+          total,
+        });
+      }
+
+      lastSucceededCompanyIdsRef.current = currentSucceededIds;
+
+      return {
+        total,
+        succeeded,
+        failed,
+        failedIds,
+        errors: errors.length > 0 ? errors : undefined,
+        aborted,
+      };
+    },
+    [service, t],
+  );
+
+  const handleBulkActionComplete = useCallback(
+    (result: BulkActionResult<string>) => {
+      const succeededIds = lastSucceededCompanyIdsRef.current;
+      if (succeededIds.size > 0) {
+        setCompanies((prev) => prev.filter((c) => !succeededIds.has(c.id)));
+      }
+
+      if (result.failedIds && result.failedIds.length > 0) {
+        setSelectedIds(new Set(result.failedIds));
+      } else {
+        setSelectedIds(new Set());
+      }
+
+      if (result.succeeded > 0 && result.failed === 0 && !result.aborted) {
+        notifications?.notify.success(t('companies.deleteSuccess'));
+      }
+    },
+    [notifications, setSelectedIds, t],
+  );
+
+  const bulkActions = useMemo<BulkActionDef<string>[]>(
+    () => [
+      {
+        id: 'delete',
+        label: t('companies.delete'),
+        destructive: true,
+        handler: handleBulkDelete,
+      },
+    ],
+    [handleBulkDelete, t],
+  );
 
   // Create company modal states
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
@@ -368,7 +496,7 @@ export function CompaniesScreen({
     try {
       await service.deleteCompany(companyToDelete.id);
       setCompanies((prev) => prev.filter((c) => c.id !== companyToDelete.id));
-      notifications?.notify.success(t('companies.card.delete'));
+      notifications?.notify.success(t('companies.deleteSuccess'));
       setCompanyToDelete(null);
     } catch (err: unknown) {
       const targetCompany = companyToDelete;
@@ -658,6 +786,15 @@ export function CompaniesScreen({
         </div>
       )}
 
+      {/* Bulk action bar */}
+      <BulkActionBar<string>
+        selection={selection}
+        actions={bulkActions}
+        onScopeChange={setScope}
+        onClearSelection={clearSelection}
+        onActionComplete={handleBulkActionComplete}
+      />
+
       <Card>
         {isLoading ? (
           <div style={{ padding: '48px 20px' }} data-testid="companies-loading-state">
@@ -695,6 +832,10 @@ export function CompaniesScreen({
               data={companies}
               sort={sort}
               onSortChange={handleSortChange}
+              selectable={true}
+              selectedRowIds={selectedIds}
+              onSelectionChange={(ids) => setSelectedIds(ids as Set<string>)}
+              getRowId={(row) => row.id}
               onRowClick={handleSelectCompanyRow}
             />
 

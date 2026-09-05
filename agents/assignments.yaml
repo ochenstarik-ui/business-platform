@@ -489,10 +489,10 @@ assignments:
 
   - task: W-54
     agent: antigravity-1
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-54-bulk-in-contacts
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-54-bulk-in-contacts
     note: Подключить массовые операции к экранам
 
   - task: W-55

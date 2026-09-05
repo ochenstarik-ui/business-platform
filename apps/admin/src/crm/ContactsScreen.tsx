@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  BulkActionBar,
   Button,
   Card,
   ConfirmDialog,
@@ -10,7 +11,13 @@ import {
   ErrorState,
   Input,
   Tabs,
+  useBulkSelection,
   useNotifications,
+  type BulkActionContext,
+  type BulkActionDef,
+  type BulkActionResult,
+  type BulkItemError,
+  type BulkSelectionScope,
   type ColumnDef,
   type SortSpec,
   type TabItem,
@@ -255,6 +262,9 @@ export interface ContactsScreenProps {
   initialSort?: SortSpec<ContactSortField> | null | undefined;
   onNavigateBack?: (() => void) | undefined;
   onSelectContact?: ((contactId: string) => void) | undefined;
+  initialSelectedIds?: Set<string> | readonly string[] | undefined;
+  initialScope?: BulkSelectionScope | undefined;
+  totalFilteredCount?: number | undefined;
   className?: string | undefined;
 }
 
@@ -270,6 +280,9 @@ export function ContactsScreen({
   initialSort,
   onNavigateBack: _onNavigateBack,
   onSelectContact,
+  initialSelectedIds,
+  initialScope,
+  totalFilteredCount,
   className = '',
 }: ContactsScreenProps): React.JSX.Element {
   const { t } = useTranslation('crm');
@@ -325,6 +338,117 @@ export function ContactsScreen({
   // Soft delete state
   const [contactToDelete, setContactToDelete] = useState<ContactDto | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  const {
+    selection,
+    setScope,
+    selectedIds,
+    setSelectedIds,
+    clearSelection,
+  } = useBulkSelection<string>({
+    initialScope,
+    totalFilteredCount,
+  });
+
+  const [appliedInitialIds, setAppliedInitialIds] = useState<
+    Set<string> | readonly string[] | undefined
+  >(undefined);
+  if (initialSelectedIds !== undefined && appliedInitialIds !== initialSelectedIds) {
+    setAppliedInitialIds(initialSelectedIds);
+    setSelectedIds(new Set(initialSelectedIds));
+  }
+
+  const lastSucceededContactIdsRef = React.useRef<Set<string>>(new Set());
+
+  const handleBulkDelete = useCallback(
+    async (context: BulkActionContext<string>): Promise<BulkActionResult<string>> => {
+      const total = context.selectedIds.length;
+      let succeeded = 0;
+      let failed = 0;
+      const failedIds: string[] = [];
+      const errors: BulkItemError<string>[] = [];
+      let aborted = false;
+
+      const currentSucceededIds = new Set<string>();
+
+      for (let i = 0; i < total; i++) {
+        if (context.signal.aborted) {
+          aborted = true;
+          break;
+        }
+
+        const id = context.selectedIds[i]!;
+        try {
+          if (
+            typeof (service as unknown as Record<string, unknown>)['deleteContact'] === 'function'
+          ) {
+            await (
+              service as unknown as { deleteContact: (contactId: string) => Promise<void> }
+            ).deleteContact(id);
+          }
+          succeeded++;
+          currentSucceededIds.add(id);
+        } catch (err: unknown) {
+          failed++;
+          failedIds.push(id);
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push({
+            id,
+            message: msg || t('contacts.deleteError'),
+          });
+        }
+
+        context.reportProgress({
+          processed: succeeded + failed,
+          total,
+        });
+      }
+
+      lastSucceededContactIdsRef.current = currentSucceededIds;
+
+      return {
+        total,
+        succeeded,
+        failed,
+        failedIds,
+        errors: errors.length > 0 ? errors : undefined,
+        aborted,
+      };
+    },
+    [service, t],
+  );
+
+  const handleBulkActionComplete = useCallback(
+    (result: BulkActionResult<string>) => {
+      const succeededIds = lastSucceededContactIdsRef.current;
+      if (succeededIds.size > 0) {
+        setContacts((prev) => prev.filter((c) => !succeededIds.has(c.id)));
+      }
+
+      if (result.failedIds && result.failedIds.length > 0) {
+        setSelectedIds(new Set(result.failedIds));
+      } else {
+        setSelectedIds(new Set());
+      }
+
+      if (result.succeeded > 0 && result.failed === 0 && !result.aborted) {
+        notifications?.notify.success(t('contacts.deleteSuccess'));
+      }
+    },
+    [notifications, setSelectedIds, t],
+  );
+
+  const bulkActions = useMemo<BulkActionDef<string>[]>(
+    () => [
+      {
+        id: 'delete',
+        label: t('contacts.delete'),
+        destructive: true,
+        handler: handleBulkDelete,
+      },
+    ],
+    [handleBulkDelete, t],
+  );
 
   const updateUrl = useCallback(
     (nextQuery: string, nextSort: SortSpec<ContactSortField> | null) => {
@@ -838,6 +962,15 @@ export function ContactsScreen({
         </div>
       )}
 
+      {/* Bulk action bar */}
+      <BulkActionBar<string>
+        selection={selection}
+        actions={bulkActions}
+        onScopeChange={setScope}
+        onClearSelection={clearSelection}
+        onActionComplete={handleBulkActionComplete}
+      />
+
       <Card>
         {isSortError ? (
           <div style={{ padding: '32px 20px' }} data-testid="contacts-sort-error-state">
@@ -858,6 +991,10 @@ export function ContactsScreen({
             isFetchingNextPage={isFetchingNextPage}
             sort={sort}
             onSortChange={handleSortChange}
+            selectable={true}
+            selectedRowIds={selectedIds}
+            onSelectionChange={(ids) => setSelectedIds(ids as Set<string>)}
+            getRowId={(row) => row.id}
             isLoading={isLoading}
             error={error ? (error === 'FAILED' ? t('contacts.errorDescription') : error) : null}
             onRetry={handleRetry}
