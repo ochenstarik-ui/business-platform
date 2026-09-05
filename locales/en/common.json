@@ -152,5 +152,23 @@
       "loadingMore": "Loading more data...",
       "rowsSelected": "{{count}} rows selected"
     }
+  },
+  "filter": {
+    "searchRegion": "Search and filter panel",
+    "searchPlaceholder": "Search...",
+    "apply": "Apply",
+    "reset": "Reset",
+    "clearAll": "Clear all",
+    "removeFilter": "Remove filter {{label}}",
+    "activeCount": "{{count}} active filters",
+    "noActiveFilters": "No active filters",
+    "removedAnnouncement": "Filter \"{{label}}\" removed",
+    "clearedAllAnnouncement": "All filters cleared",
+    "from": "From",
+    "to": "To",
+    "min": "Min",
+    "max": "Max",
+    "all": "All",
+    "selectPlaceholder": "Select a value..."
   }
 }

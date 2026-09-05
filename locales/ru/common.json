@@ -152,5 +152,23 @@
       "loadingMore": "Догрузка данных...",
       "rowsSelected": "Выбрано строк: {{count}}"
     }
+  },
+  "filter": {
+    "searchRegion": "Панель поиска и фильтрации",
+    "searchPlaceholder": "Поиск...",
+    "apply": "Применить",
+    "reset": "Сбросить",
+    "clearAll": "Сбросить все",
+    "removeFilter": "Удалить фильтр {{label}}",
+    "activeCount": "Активных фильтров: {{count}}",
+    "noActiveFilters": "Нет активных фильтров",
+    "removedAnnouncement": "Фильтр \"{{label}}\" удален",
+    "clearedAllAnnouncement": "Все фильтры сброшены",
+    "from": "От",
+    "to": "До",
+    "min": "Мин.",
+    "max": "Макс.",
+    "all": "Все",
+    "selectPlaceholder": "Выберите значение..."
   }
 }
