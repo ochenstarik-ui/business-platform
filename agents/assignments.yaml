@@ -116,11 +116,11 @@ assignments:
 
   - task: W-13
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/krona-dev-13-core-access-paging
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2
+    note: Волна 2; разрешения и курсорная выборка в @krona/core
 
   - task: W-14
     agent: qwen-local
