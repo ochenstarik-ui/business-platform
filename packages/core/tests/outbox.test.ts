@@ -1,0 +1,265 @@
+import { describe, it, expect } from 'vitest';
+import {
+  ConflictError,
+  ValidationError,
+  generateUlid,
+  isOk,
+  isErr,
+  partitionKey,
+  canTransition,
+  assertTransition,
+  DEFAULT_RETRY_POLICY,
+  computeRetryDelayMs,
+  createDeliveryRecord,
+  beginSending,
+  markDelivered,
+  failDelivery,
+  comparePartitionOrder,
+  canDeliverInPartitionOrder,
+  assertPartitionDeliveryOrder,
+  sortByPartitionOrder,
+  type DeliveryRecord,
+  type RetryPolicy,
+} from '../src/index';
+
+const policy: RetryPolicy = {
+  baseDelayMs: 1_000,
+  maxDelayMs: 8_000,
+  maxAttempts: 4,
+  jitterFraction: 0.2,
+};
+
+function freshRecord(eventId = generateUlid()): DeliveryRecord {
+  const created = createDeliveryRecord({
+    id: generateUlid(),
+    eventId,
+    partitionKey: 'tenant-a/order-1',
+  });
+  if (!created.ok) throw created.error;
+  return created.value;
+}
+
+describe('delivery state transitions', () => {
+  it('rejects illegal transitions with ConflictError', () => {
+    expect(canTransition('pending', 'delivered')).toBe(false);
+    const bad = assertTransition('pending', 'delivered');
+    expect(isErr(bad)).toBe(true);
+    if (!bad.ok) {
+      expect(bad.error).toBeInstanceOf(ConflictError);
+      expect(bad.error.details?.reason).toBe('illegal_delivery_transition');
+    }
+
+    expect(canTransition('delivered', 'pending')).toBe(false);
+    expect(canTransition('poisoned', 'sending')).toBe(false);
+    expect(canTransition('pending', 'sending')).toBe(true);
+    expect(canTransition('sending', 'delayed')).toBe(true);
+  });
+
+  it('happy path pending → sending → delivered', () => {
+    const r0 = freshRecord();
+    const sending = beginSending(r0, 1_000);
+    expect(isOk(sending)).toBe(true);
+    if (!sending.ok) return;
+    expect(sending.value.state).toBe('sending');
+    expect(sending.value.attemptCount).toBe(1);
+
+    const done = markDelivered(sending.value);
+    expect(isOk(done)).toBe(true);
+    if (!done.ok) return;
+    expect(done.value.state).toBe('delivered');
+
+    const again = markDelivered(done.value);
+    expect(isErr(again)).toBe(true);
+  });
+});
+
+describe('retry delay: growth, ceiling, jitter', () => {
+  it('grows exponentially and respects maxDelayMs ceiling', () => {
+    // random=1 → delay = capped (upper bound)
+    const d1 = computeRetryDelayMs(policy, 1, 1);
+    const d2 = computeRetryDelayMs(policy, 2, 1);
+    const d3 = computeRetryDelayMs(policy, 3, 1);
+    const d4 = computeRetryDelayMs(policy, 4, 1);
+    const d5 = computeRetryDelayMs(policy, 5, 1);
+    expect(isOk(d1) && d1.value).toBe(1_000); // 1000 * 2^0
+    expect(isOk(d2) && d2.value).toBe(2_000); // 1000 * 2^1
+    expect(isOk(d3) && d3.value).toBe(4_000); // 1000 * 2^2
+    expect(isOk(d4) && d4.value).toBe(8_000); // 1000 * 2^3 = 8000
+    expect(isOk(d5) && d5.value).toBe(8_000); // capped at maxDelayMs
+  });
+
+  it('keeps jitter within [capped*(1-j), capped]', () => {
+    const attempt = 3; // capped = 4000
+    const capped = 4_000;
+    const low = capped * (1 - policy.jitterFraction); // 3200
+    const at0 = computeRetryDelayMs(policy, attempt, 0);
+    const at05 = computeRetryDelayMs(policy, attempt, 0.5);
+    const at1 = computeRetryDelayMs(policy, attempt, 1);
+    expect(isOk(at0) && at0.value).toBe(low);
+    expect(isOk(at1) && at1.value).toBe(capped);
+    expect(isOk(at05) && at05.value).toBe(low + (capped - low) * 0.5);
+
+    expect(isErr(computeRetryDelayMs(policy, 1, -0.01))).toBe(true);
+    expect(isErr(computeRetryDelayMs(policy, 1, 1.01))).toBe(true);
+  });
+});
+
+describe('failDelivery: exhaustion and permanent errors', () => {
+  it('poisons after maxAttempts without further delay', () => {
+    let record = freshRecord();
+    let nowMs = 10_000;
+    // Burn attempts 1..maxAttempts with transient failures
+    for (let i = 0; i < policy.maxAttempts; i += 1) {
+      if (record.state === 'delayed' && record.nextAttemptAtMs !== null) {
+        nowMs = record.nextAttemptAtMs;
+      }
+      const sending = beginSending(record, nowMs);
+      expect(isOk(sending)).toBe(true);
+      if (!sending.ok) return;
+      const failed = failDelivery({
+        record: sending.value,
+        errorKind: 'transient',
+        policy,
+        nowMs,
+        random: 1,
+      });
+      expect(isOk(failed)).toBe(true);
+      if (!failed.ok) return;
+      if (i < policy.maxAttempts - 1) {
+        expect(failed.value.state).toBe('delayed');
+        expect(failed.value.nextAttemptAtMs).not.toBeNull();
+        record = failed.value;
+      } else {
+        expect(failed.value.state).toBe('poisoned');
+        expect(failed.value.nextAttemptAtMs).toBeNull();
+        expect(failed.value.attemptCount).toBe(policy.maxAttempts);
+      }
+    }
+  });
+
+  it('permanent error poisons immediately without retry', () => {
+    const pending = freshRecord();
+    const sending = beginSending(pending, 5_000);
+    expect(isOk(sending)).toBe(true);
+    if (!sending.ok) return;
+
+    const failed = failDelivery({
+      record: sending.value,
+      errorKind: 'permanent',
+      policy,
+      nowMs: 5_000,
+      random: 0.5,
+    });
+    expect(isOk(failed)).toBe(true);
+    if (!failed.ok) return;
+    expect(failed.value.state).toBe('poisoned');
+    expect(failed.value.lastErrorKind).toBe('permanent');
+    expect(failed.value.attemptCount).toBe(1);
+    expect(failed.value.nextAttemptAtMs).toBeNull();
+
+    // Cannot restart a poisoned record
+    expect(isErr(beginSending(failed.value, 6_000))).toBe(true);
+  });
+
+  it('schedules delayed retry with injected nowMs + delay', () => {
+    const pending = freshRecord();
+    const sending = beginSending(pending, 1_000);
+    expect(isOk(sending)).toBe(true);
+    if (!sending.ok) return;
+
+    const failed = failDelivery({
+      record: sending.value,
+      errorKind: 'transient',
+      policy,
+      nowMs: 1_000,
+      random: 1, // delay = 1000
+    });
+    expect(isOk(failed)).toBe(true);
+    if (!failed.ok) return;
+    expect(failed.value.state).toBe('delayed');
+    expect(failed.value.nextAttemptAtMs).toBe(2_000);
+
+    const tooEarly = beginSending(failed.value, 1_999);
+    expect(isErr(tooEarly)).toBe(true);
+
+    const ready = beginSending(failed.value, 2_000);
+    expect(isOk(ready)).toBe(true);
+    if (!ready.ok) return;
+    expect(ready.value.state).toBe('sending');
+    expect(ready.value.attemptCount).toBe(2);
+  });
+});
+
+describe('partition ordering', () => {
+  it('preserves ULID order within the same partition key', () => {
+    // Fixed ULIDs: lexicographically a < b < c
+    const a = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const b = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+    const c = '01ARZ3NDEKTSV4RRFFQ69G5FAX';
+    expect(a < b && b < c).toBe(true);
+
+    const pk = partitionKey('tenant/x');
+    const items = [
+      { partitionKey: pk, eventId: c },
+      { partitionKey: pk, eventId: a },
+      { partitionKey: pk, eventId: b },
+    ];
+    const sorted = sortByPartitionOrder(items);
+    expect(sorted.map((x) => x.eventId)).toEqual([a, b, c]);
+
+    expect(comparePartitionOrder(items[1]!, items[0]!)).toBeLessThan(0);
+    expect(canDeliverInPartitionOrder({ partitionKey: pk, eventId: a }, null)).toBe(
+      true,
+    );
+    expect(canDeliverInPartitionOrder({ partitionKey: pk, eventId: b }, a)).toBe(true);
+    expect(canDeliverInPartitionOrder({ partitionKey: pk, eventId: a }, b)).toBe(false);
+
+    const violation = assertPartitionDeliveryOrder(
+      { partitionKey: pk, eventId: a },
+      b,
+    );
+    expect(isErr(violation)).toBe(true);
+    if (!violation.ok) {
+      expect(violation.error).toBeInstanceOf(ConflictError);
+      expect(violation.error.details?.reason).toBe('partition_order_violation');
+    }
+  });
+
+  it('does not compare across different partitions', () => {
+    const early = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const late = '01ARZ3NDEKTSV4RRFFQ69G5FAX';
+    // Different partitions: order helper sorts by key first; delivery gate is per-key.
+    expect(
+      canDeliverInPartitionOrder(
+        { partitionKey: 'p2', eventId: early },
+        late, // last delivered in another partition — caller must scope by key
+      ),
+    ).toBe(false); // same helper is key-agnostic on last id; use per-partition last
+    // Documented usage: pass lastDelivered only for the same partition.
+    expect(
+      canDeliverInPartitionOrder({ partitionKey: 'p2', eventId: early }, null),
+    ).toBe(true);
+  });
+});
+
+describe('defaults', () => {
+  it('exposes a sensible DEFAULT_RETRY_POLICY', () => {
+    expect(DEFAULT_RETRY_POLICY.baseDelayMs).toBeGreaterThan(0);
+    expect(DEFAULT_RETRY_POLICY.maxDelayMs).toBeGreaterThanOrEqual(
+      DEFAULT_RETRY_POLICY.baseDelayMs,
+    );
+    expect(DEFAULT_RETRY_POLICY.maxAttempts).toBeGreaterThanOrEqual(1);
+    expect(DEFAULT_RETRY_POLICY.jitterFraction).toBeGreaterThanOrEqual(0);
+    expect(DEFAULT_RETRY_POLICY.jitterFraction).toBeLessThanOrEqual(1);
+  });
+
+  it('rejects empty partition keys', () => {
+    expect(() => partitionKey('')).toThrow(ValidationError);
+    const bad = createDeliveryRecord({
+      id: generateUlid(),
+      eventId: generateUlid(),
+      partitionKey: '   ',
+    });
+    expect(isErr(bad)).toBe(true);
+  });
+});

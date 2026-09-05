@@ -84,11 +84,13 @@ assignments:
 
   - task: W-06
     agent: antigravity-2
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-06-mock-contracts
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 2; переадресовано с qwen-local. Первым коммитом — замечание приёмки по W-04
+    note: >
+      Принято с долгом: три замечания закрыты, но слой моков покрыт одним тестом,
+      соответствие OpenAPI не проверяется, id не ULID. Долг — W-20.
 
   - task: W-09
     agent: antigravity-3
@@ -141,11 +143,11 @@ assignments:
 
   - task: W-16
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-16-forms-validation
     claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; формы и валидация в UI-kit
+    note: Принято без замечаний. aria на месте, строк в коде нет
 
   - task: W-17
     agent: codex-2
@@ -165,9 +167,33 @@ assignments:
 
   - task: W-19
     agent: grok
-    state: claimed
+    state: done
     branch: grok/krona-dev-19-core-outbox-retry
     claimed_at: 2026-09-05
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/pulls/16
+    note: Доставка outbox и политика повторов в @krona/core; ждёт приёмки
+
+  - task: W-20
+    agent: antigravity-2
+    state: claimed
+    branch: antigravity/krona-dev-20-contracts-conformance
+    claimed_at: 2026-09-05
     pr: null
-    note: Волна 3; доставка событий и политика повторов
+    note: Долг по W-06 — сверка моков с OpenAPI, ULID в данных
+
+  - task: W-21
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-21-data-table
+    claimed_at: 2026-09-05
+    pr: null
+    note: Таблица с курсорной постраничностью
+
+  - task: W-22
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-22-core-validation
+    claimed_at: 2026-09-05
+    pr: null
+    note: Разбор и проверка недоверенных данных
 

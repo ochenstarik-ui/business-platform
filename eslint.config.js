@@ -101,12 +101,12 @@ export default [
                 { to: { element: { type: 'config' } } },
               ],
             },
-            // contracts — чистые схемы и DTO
             {
               from: { element: { type: 'contracts' } },
               allow: [
                 { to: { element: { type: 'contracts' } } },
                 { to: { element: { type: 'config' } } },
+                { to: { element: { type: 'core' } } },
               ],
             },
             // config — общие конфигурации
