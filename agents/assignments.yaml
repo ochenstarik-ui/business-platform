@@ -376,10 +376,27 @@ assignments:
 
   - task: W-41
     agent: grok
-    state: claimed
+    state: blocked
     branch: grok/krona-dev-41-brand-icons
     claimed_at: 2026-09-05
     pr: null
-    note: Иконки и логотипы из авторских исходников
+    note: >
+      Не принято: при извлечении знака потерян центральный лист —
+      шаг «крупнейшая связная область» отбросил его как отдельный объект.
 
+  - task: W-42
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-42-profile-settings
+    claimed_at: 2026-09-05
+    pr: null
+    note: Профиль и смена пароля
+
+  - task: W-43
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-43-command-palette
+    claimed_at: 2026-09-05
+    pr: null
+    note: Командная палитра и глобальный поиск
 
