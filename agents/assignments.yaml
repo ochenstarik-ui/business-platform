@@ -413,11 +413,11 @@ assignments:
 
   - task: W-45
     agent: antigravity-3
-    state: claimed
+    state: done
     branch: antigravity/krona-dev-45-dashboard-widgets
     claimed_at: 2026-09-05
     pr: null
-    note: Плитки показателей и графики по макету
+    note: Принято и влито в main, запись на доске отставала
 
   - task: W-46
     agent: antigravity-1
@@ -439,34 +439,67 @@ assignments:
 
   - task: W-48
     agent: codex-2
-    state: in_review
+    state: done
     branch: codex/krona-dev-48-dashboard-api
     claimed_at: 2026-09-05
     pr: null
-    note: Сводка, timezone-периоды, ограниченный ряд, точки и последние заказы готовы к ревью
+    note: Принято. Границы по таймзоне арендатора, период ограничен
 
   - task: W-49
     agent: antigravity-1
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-49-companies-screens
     claimed_at: 2026-09-06
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-49-companies-screens
-    note: Экраны раздела компаний
+    note: Принято. Отказ удалить компанию объяснён по-человечески
 
   - task: W-50
     agent: antigravity-3
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-50-history-timeline
     claimed_at: 2026-09-06
     pr: null
-    note: Лента истории изменений
+    note: >
+      Возвращено с замечанием приёмки: лента падает на записях старше вчерашней
+      (dateStyle вместе с покомпонентными опциями в formatDate)
+
   - task: W-51
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-51-core-pricing
     claimed_at: 2026-09-06
     pr: null
-    note: >
-      priceOrder: line gross, fixed/percent/unit_price discounts, allocateByWeights
-      for order scope, taxExclusive/taxInclusive per line; 11 tests; lint/typecheck/test/build green
+    note: Принято. Проверено 300 случайных заказов ревьюера, суммы сходятся до копейки
+
+  - task: W-52
+    agent: codex-2
+    state: claimed
+    branch: codex/krona-dev-52-orders-api
+    claimed_at: 2026-09-06
+    pr: null
+    note: Заказы поверх расчёта цены и автомата состояний
+
+  - task: W-53
+    agent: grok
+    state: claimed
+    branch: grok/krona-dev-53-core-inventory
+    claimed_at: 2026-09-06
+    pr: null
+    note: Остатки и резервирование
+
+  - task: W-54
+    agent: antigravity-1
+    state: claimed
+    branch: antigravity/krona-dev-54-bulk-in-contacts
+    claimed_at: 2026-09-06
+    pr: null
+    note: Подключить массовые операции к экранам
+
+  - task: W-55
+    agent: antigravity-3
+    state: claimed
+    branch: antigravity/krona-dev-55-responsive-shell
+    claimed_at: 2026-09-06
+    pr: null
+    note: Раскладка и навигация на узком экране
 

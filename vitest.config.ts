@@ -14,6 +14,7 @@ export default defineConfig({
       'apps/**/tests/**/*.test.ts',
       'apps/**/tests/**/*.test.tsx',
     ],
+    setupFiles: ['./tests/setup-timezone.ts'],
     testTimeout: 20000,
   },
 });
