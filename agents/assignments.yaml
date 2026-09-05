@@ -379,13 +379,13 @@ assignments:
 
   - task: W-41
     agent: grok
-    state: blocked
+    state: in_review
     branch: grok/krona-dev-41-brand-icons
     claimed_at: 2026-09-05
     pr: null
     note: >
-      Не принято: при извлечении знака потерян центральный лист —
-      шаг «крупнейшая связная область» отбросил его как отдельный объект.
+      Rework done: keep all significant gold CCs (center leaf restored);
+      source logo-leaves-clean.png; removed committed _edge-crop-debug.png.
 
   - task: W-42
     agent: antigravity-1
