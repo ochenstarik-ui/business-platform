@@ -431,7 +431,7 @@ assignments:
 
   - task: W-47
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-47-core-audit-trail
     claimed_at: 2026-09-05
     pr: null
