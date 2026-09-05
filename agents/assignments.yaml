@@ -280,10 +280,10 @@ assignments:
 
   - task: W-30
     agent: antigravity-2
-    state: claimed
+    state: in_review
     branch: antigravity/krona-dev-30-i18n-money-precision
     claimed_at: 2026-09-05
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-30-i18n-money-precision
     note: Дефект в main — formatCurrency теряет копейки через float
 
   - task: W-31
