@@ -1,0 +1,23 @@
+{
+  "contacts": {
+    "title": "Contacts",
+    "create": "Create Contact",
+    "empty": "No contacts",
+    "count_one": "{{count}} contact",
+    "count_other": "{{count}} contacts"
+  },
+  "customers": {
+    "title": "Customers"
+  },
+  "suppliers": {
+    "title": "Suppliers"
+  },
+  "deals": {
+    "status": {
+      "won": "Won",
+      "lost": "Lost",
+      "inProgress": "In progress",
+      "new": "New"
+    }
+  }
+}

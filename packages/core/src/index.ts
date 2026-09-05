@@ -1,6 +1,72 @@
 /**
  * @krona/core
- * Platform foundation: request context, tenancy, idempotency, outbox contracts.
+ * Shared kernel: Result, domain errors, ULID, Money, DateTime, actor types.
+ * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
+
 export const KRONA_CORE_VERSION = '0.1.0';
 export const KRONA_PLATFORM_NAME = 'Business Platform';
+
+export {
+  ok,
+  err,
+  isOk,
+  isErr,
+  map,
+  mapErr,
+  flatMap,
+  unwrap,
+  unwrapOr,
+  type Ok,
+  type Err,
+  type Result,
+} from './result.js';
+
+export {
+  DomainError,
+  ValidationError,
+  NotFoundError,
+  ConflictError,
+  ForbiddenError,
+  type DomainErrorCode,
+  type DomainErrorDetails,
+} from './errors.js';
+
+export {
+  generateUlid,
+  isUlid,
+  parseUlid,
+  assertUlid,
+  type Ulid,
+} from './ulid.js';
+
+export {
+  money,
+  addMoney,
+  subMoney,
+  compareMoney,
+  toTransport,
+  fromTransport,
+  parseCurrencyCode,
+  type Money,
+  type MoneyTransport,
+  type CurrencyCode,
+} from './money.js';
+
+export {
+  nowUtc,
+  fromUnixMs,
+  toUnixMs,
+  parseUtcInstant,
+  toRfc3339Utc,
+  zonedParts,
+  type UtcInstant,
+  type ZonedParts,
+} from './datetime.js';
+
+export {
+  permission,
+  type Permission,
+  type Role,
+  type ActorContext,
+} from './actor.js';

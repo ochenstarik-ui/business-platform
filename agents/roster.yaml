@@ -84,6 +84,14 @@ agents:
       Технические детали и политика — agents/LOCAL-MODEL-ROUTING.md, секция
       local_inference ниже.
 
+  - id: grok
+    role: implementer
+    tier: primary
+    branch_prefix: grok/
+    notes: >
+      Grok-исполнитель на отдельной машине. Своя учётка в Forgejo,
+      префикс веток `grok/`.
+
   - id: claude
     role: reviewer
     independent: true

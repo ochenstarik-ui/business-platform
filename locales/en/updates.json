@@ -1,0 +1,9 @@
+{
+  "currentVersion": "Current version",
+  "availableVersion": "Available version",
+  "installNow": "Install now",
+  "schedule": "Schedule update",
+  "versionAvailable": "Version {{version}} is available",
+  "checking": "Checking for updates...",
+  "upToDate": "You are running the latest version"
+}

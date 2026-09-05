@@ -1,0 +1,15 @@
+{
+  "generic": "An unexpected error occurred",
+  "notFound": "Requested resource not found",
+  "unauthorized": "Authorization required",
+  "forbidden": "Access denied",
+  "serverError": "Internal server error",
+  "badRequest": "Bad request",
+  "conflict": "Data conflict",
+  "crm": {
+    "contactNotFound": "Contact not found",
+    "dealNotFound": "Deal not found",
+    "customerNotFound": "Customer not found",
+    "duplicateEmail": "Contact with this email already exists"
+  }
+}
