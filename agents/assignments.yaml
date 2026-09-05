@@ -475,7 +475,7 @@ assignments:
     state: in_review
     branch: codex/krona-dev-52-orders-api
     claimed_at: 2026-09-06
-    pr: null
+    pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...codex/krona-dev-52-orders-api
     note: Цена и разложение зафиксированы, переходы и audit транзакционны
 
   - task: W-53

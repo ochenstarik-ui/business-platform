@@ -2,6 +2,9 @@
 
 **Состояние:** `in_review`
 
+**Ветка:** `codex/krona-dev-52-orders-api`  
+**Сравнение:** <https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...codex/krona-dev-52-orders-api>
+
 ## Что сделано
 
 - Новая обратимая миграция расширяет уже существующую таблицу `orders`,
@@ -54,3 +57,7 @@ audit не меняются. Текущий общий HTTP mapping возвра
   `api/openapi.yaml`: API использует `toTransport`, то есть строку минорных
   единиц вместе с `currency_code`, чтобы не терять значения выше безопасного
   целого JSON.
+
+CLI не авторизован на Forgejo, поэтому вместо формально открытого PR опубликована
+ветка и сохранена compare-ссылка. По `agents/CRON-AUTONOMY.md` этого достаточно
+для приёмки: ревьюер забирает опубликованную ветку самостоятельно.
