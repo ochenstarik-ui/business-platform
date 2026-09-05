@@ -6,6 +6,11 @@ import { ConflictError, NotFoundError, permission, ValidationError } from '@kron
 import { requirePermission } from './authorization.js';
 import { CompaniesService, parseCompanyListOptions } from './companies.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
+import {
+  DashboardService,
+  dashboardOptionsFromEnvironment,
+  parseDashboardQuery,
+} from './dashboard.js';
 import { createDatabasePool } from './database-pool.js';
 import {
   InvalidCredentialsError,
@@ -33,6 +38,7 @@ export type ApiServerOptions = Readonly<{
     'list' | 'listForCompany' | 'get' | 'create' | 'update' | 'delete'
   >;
   companiesService?: Pick<CompaniesService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+  dashboardService?: Pick<DashboardService, 'get'>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -228,6 +234,37 @@ export function createApiServer(options: ApiServerOptions): Server {
               response.end();
               return;
             }
+            if (url.pathname === '/dashboard' && request.method === 'GET') {
+              const dashboard = options.dashboardService;
+              if (dashboard === undefined) {
+                sendJson(response, 503, { status: 'dashboard_unavailable' });
+                return;
+              }
+              const result = await dashboard.get(parseDashboardQuery(url.searchParams));
+              sendJson(response, 200, {
+                data: {
+                  period: result.period,
+                  metrics: result.metrics,
+                  series: result.series,
+                  branches: {
+                    data: result.branches.items,
+                    meta: {
+                      next_cursor: result.branches.nextCursor,
+                      has_more: result.branches.hasMore,
+                    },
+                  },
+                  recent_orders: {
+                    data: result.recent_orders.items,
+                    meta: {
+                      next_cursor: result.recent_orders.nextCursor,
+                      has_more: result.recent_orders.hasMore,
+                    },
+                  },
+                },
+                meta: { request_id: requestId },
+              });
+              return;
+            }
             const contacts = options.contactsService;
             if (url.pathname === '/contacts') {
               if (contacts === undefined) {
@@ -357,6 +394,7 @@ export async function startApi(): Promise<void> {
   const signingSecret = process.env.SESSION_SIGNING_SECRET;
   const contactCursorSecret = process.env.CONTACT_CURSOR_SECRET;
   const companyCursorSecret = process.env.COMPANY_CURSOR_SECRET;
+  const dashboardCursorSecret = process.env.DASHBOARD_CURSOR_SECRET;
   if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
   if (signingSecret === undefined || signingSecret === '') {
     throw new Error('SESSION_SIGNING_SECRET is required');
@@ -366,6 +404,9 @@ export async function startApi(): Promise<void> {
   }
   if (companyCursorSecret === undefined || companyCursorSecret === '') {
     throw new Error('COMPANY_CURSOR_SECRET is required');
+  }
+  if (dashboardCursorSecret === undefined || dashboardCursorSecret === '') {
+    throw new Error('DASHBOARD_CURSOR_SECRET is required');
   }
 
   const pool = createDatabasePool(databaseUrl);
@@ -388,12 +429,18 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     companyCursorSecret,
   );
+  const dashboardService = new DashboardService(
+    new ApplicationTransaction(pool),
+    dashboardCursorSecret,
+    dashboardOptionsFromEnvironment(),
+  );
   const server = createApiServer({
     readinessCheck,
     sessionService,
     loginService,
     contactsService,
     companiesService,
+    dashboardService,
   });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
