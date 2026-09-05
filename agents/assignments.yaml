@@ -447,7 +447,7 @@ assignments:
 
   - task: W-49
     agent: antigravity-1
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-49-companies-screens
     claimed_at: 2026-09-06
     pr: null
