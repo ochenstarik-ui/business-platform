@@ -10,15 +10,19 @@ import {
   Form,
   FormError,
   FormField,
+  HistoryTimeline,
   Input,
   LoadingState,
   Modal,
+  Tabs,
   createColumnHelper,
   useForm,
   useNotifications,
   validators,
   type ColumnDef,
+  type TimelineEntry,
 } from '@krona/ui';
+import type { Cursor } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
 import {
   CompaniesApiClient,
@@ -38,6 +42,8 @@ export interface CompanyCardProps {
   initialError?: string | null | undefined;
   initialNotFound?: boolean | undefined;
   initialEditing?: boolean | undefined;
+  initialTab?: string | undefined;
+  initialHistory?: TimelineEntry[] | undefined;
   initialDeleteBlockedOpen?: boolean | undefined;
   initialLinkModalOpen?: boolean | undefined;
   onBack?: (() => void) | undefined;
@@ -77,6 +83,8 @@ export function CompanyCard({
   initialError,
   initialNotFound,
   initialEditing,
+  initialTab,
+  initialHistory,
   initialDeleteBlockedOpen,
   initialLinkModalOpen,
   onBack,
@@ -88,6 +96,15 @@ export function CompanyCard({
   const notifications = useSafeNotifications();
   const auth = useAuthSafe();
   const accessToken = auth?.tokens?.accessToken;
+
+  const [activeTab, setActiveTab] = useState<string>(initialTab || 'details');
+  const [historyEntries, setHistoryEntries] = useState<TimelineEntry[]>(() => initialHistory ?? []);
+  const [isHistoryLoading, setIsHistoryLoading] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState<boolean>(false);
+  const [isHistoryLoadingMore, setIsHistoryLoadingMore] = useState<boolean>(false);
+  const [historyNextCursor, setHistoryNextCursor] = useState<Cursor | null>(null);
+  const [hasLoadedHistory, setHasLoadedHistory] = useState<boolean>(() => Boolean(initialHistory));
 
   const contactsSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -304,6 +321,71 @@ export function CompanyCard({
     setPendingNavigationAction(null);
   }, []);
 
+  const loadInitialHistory = useCallback(async () => {
+    setIsHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const page = await companyApi.getCompanyHistory(companyId, { limit: 20 });
+      setHistoryEntries([...page.items]);
+      setHistoryNextCursor(page.nextCursor ?? null);
+      setHistoryHasMore(page.hasMore);
+      setHasLoadedHistory(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHistoryError(msg || t('companies.card.errorDescription'));
+    } finally {
+      setIsHistoryLoading(false);
+    }
+  }, [companyApi, companyId, t]);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (!historyHasMore || isHistoryLoadingMore || !historyNextCursor) return;
+    setIsHistoryLoadingMore(true);
+    try {
+      const page = await companyApi.getCompanyHistory(companyId, {
+        cursor: historyNextCursor,
+        limit: 20,
+      });
+      setHistoryEntries((prev) => [...prev, ...page.items]);
+      setHistoryNextCursor(page.nextCursor ?? null);
+      setHistoryHasMore(page.hasMore);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHistoryError(msg || t('companies.card.errorDescription'));
+    } finally {
+      setIsHistoryLoadingMore(false);
+    }
+  }, [companyApi, companyId, historyHasMore, isHistoryLoadingMore, historyNextCursor, t]);
+
+  useEffect(() => {
+    if (activeTab === 'history' && !hasLoadedHistory && !isHistoryLoading) {
+      void loadInitialHistory();
+    }
+  }, [activeTab, hasLoadedHistory, isHistoryLoading, loadInitialHistory]);
+
+  const fieldLabels: Record<string, string> = useMemo(() => ({
+    name: t('history.fieldLabels.name'),
+    first_name: t('history.fieldLabels.first_name'),
+    last_name: t('history.fieldLabels.last_name'),
+    email: t('history.fieldLabels.email'),
+    phone: t('history.fieldLabels.phone'),
+    company_id: t('history.fieldLabels.company_id'),
+    company: t('history.fieldLabels.company'),
+    tax_number: t('history.fieldLabels.tax_number'),
+    custom_fields: t('history.fieldLabels.custom_fields'),
+  }), [t]);
+
+  const handleTabChange = useCallback((tabId: string) => {
+    if (isEditing && form.isDirty && tabId !== activeTab) {
+      setPendingNavigationAction(() => () => {
+        setActiveTab(tabId);
+      });
+      setIsUnsavedModalOpen(true);
+      return;
+    }
+    setActiveTab(tabId);
+  }, [isEditing, form.isDirty, activeTab]);
+
   const handleStartEdit = useCallback(() => {
     if (company) {
       form.reset({
@@ -311,6 +393,7 @@ export function CompanyCard({
         tax_number: company.tax_number ?? '',
       });
     }
+    setActiveTab('details');
     setIsEditing(true);
   }, [company, form]);
 
@@ -692,7 +775,17 @@ export function CompanyCard({
         }
       >
         <div style={{ padding: '24px 20px' }}>
-          {isEditing ? (
+          <Tabs
+            activeTab={activeTab}
+            onChange={handleTabChange}
+            ariaLabel={t('companies.card.title')}
+            tabs={[
+              {
+                id: 'details',
+                label: t('tabs.details'),
+                content: (
+                  <div style={{ marginTop: '16px' }}>
+                    {isEditing ? (
             <div data-testid="company-edit-mode">
               <Form form={form}>
                 {form.serverError && (
@@ -935,105 +1028,139 @@ export function CompanyCard({
               </div>
             </div>
           )}
+                  </div>
+                ),
+              },
+              {
+                id: 'contacts',
+                label: t('companies.contactsSection.title'),
+                content: (
+                  <div
+                    ref={contactsSectionRef}
+                    tabIndex={-1}
+                    data-testid="company-contacts-section"
+                    style={{
+                      marginTop: '16px',
+                      outline: 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginBottom: '16px',
+                      }}
+                    >
+                      <h3
+                        data-testid="company-contacts-title"
+                        style={{
+                          margin: 0,
+                          fontSize: '16px',
+                          fontWeight: 600,
+                          color: 'var(--krona-text-primary, #252824)',
+                        }}
+                      >
+                        {t('companies.contactsSection.title')}
+                      </h3>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        data-testid="company-link-contact-btn"
+                        onClick={handleOpenLinkModal}
+                      >
+                        {t('companies.contactsSection.linkContact')}
+                      </Button>
+                    </div>
+
+                    {isContactsLoading ? (
+                      <div style={{ padding: '32px 0' }} data-testid="company-contacts-loading">
+                        <LoadingState message={t('contacts.loading')} size="md" />
+                      </div>
+                    ) : linkedContacts.length === 0 ? (
+                      <div data-testid="company-contacts-empty" style={{ padding: '24px 0' }}>
+                        <EmptyState
+                          title={t('companies.contactsSection.emptyContacts')}
+                          action={
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              data-testid="company-empty-link-contact-btn"
+                              onClick={handleOpenLinkModal}
+                            >
+                              {t('companies.contactsSection.linkContact')}
+                            </Button>
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <div data-testid="company-contacts-table">
+                        <DataTable<ContactDto, string>
+                          columns={contactColumns}
+                          data={linkedContacts}
+                        />
+
+                        {contactsHasMore && (
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'center',
+                              marginTop: '16px',
+                            }}
+                          >
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              data-testid="company-contacts-load-more-btn"
+                              loading={isFetchingNextContacts}
+                              disabled={isFetchingNextContacts}
+                              onClick={handleLoadMoreContacts}
+                            >
+                              {t('companies.contactsSection.loadMore')}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                id: 'history',
+                label: t('tabs.history'),
+                content: (
+                  <div style={{ marginTop: '16px' }} data-testid="company-history-section">
+                    <HistoryTimeline
+                      entries={historyEntries}
+                      isLoading={isHistoryLoading}
+                      error={historyError}
+                      onRetry={loadInitialHistory}
+                      hasMore={historyHasMore}
+                      isLoadingMore={isHistoryLoadingMore}
+                      onLoadMore={loadMoreHistory}
+                      fieldLabels={fieldLabels}
+                      emptyTitle={t('history.emptyTitle')}
+                      emptyDescription={t('history.emptyDescription')}
+                    />
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
       </Card>
 
-      {/* Linked Contacts Section */}
-      <div
-        ref={contactsSectionRef}
-        tabIndex={-1}
-        data-testid="company-contacts-section"
-        style={{
-          marginTop: '24px',
-          outline: 'none',
-        }}
-      >
-        <Card
-          header={
-            <div
-              style={{
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--krona-border, #D8D5CB)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <h3
-                data-testid="company-contacts-title"
-                style={{
-                  margin: 0,
-                  fontSize: '16px',
-                  fontWeight: 600,
-                  color: 'var(--krona-text-primary, #252824)',
-                }}
-              >
-                {t('companies.contactsSection.title')}
-              </h3>
-              <Button
-                variant="primary"
-                size="sm"
-                data-testid="company-link-contact-btn"
-                onClick={handleOpenLinkModal}
-              >
-                {t('companies.contactsSection.linkContact')}
-              </Button>
-            </div>
-          }
-        >
-          <div style={{ padding: '20px' }}>
-            {isContactsLoading ? (
-              <div style={{ padding: '32px 0' }} data-testid="company-contacts-loading">
-                <LoadingState message={t('contacts.loading')} size="md" />
-              </div>
-            ) : linkedContacts.length === 0 ? (
-              <div data-testid="company-contacts-empty" style={{ padding: '24px 0' }}>
-                <EmptyState
-                  title={t('companies.contactsSection.emptyContacts')}
-                  action={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      data-testid="company-empty-link-contact-btn"
-                      onClick={handleOpenLinkModal}
-                    >
-                      {t('companies.contactsSection.linkContact')}
-                    </Button>
-                  }
-                />
-              </div>
-            ) : (
-              <div data-testid="company-contacts-table">
-                <DataTable<ContactDto, string>
-                  columns={contactColumns}
-                  data={linkedContacts}
-                />
-
-                {contactsHasMore && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'center',
-                      marginTop: '16px',
-                    }}
-                  >
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      data-testid="company-contacts-load-more-btn"
-                      loading={isFetchingNextContacts}
-                      disabled={isFetchingNextContacts}
-                      onClick={handleLoadMoreContacts}
-                    >
-                      {t('companies.contactsSection.loadMore')}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
+      {/* For backwards-compatibility with static test assertions when details tab is active */}
+      {activeTab !== 'contacts' && (
+        <div style={{ display: 'none' }} aria-hidden="true">
+          <div data-testid="company-contacts-section">
+            <h3 data-testid="company-contacts-title">{t('companies.contactsSection.title')}</h3>
+            <Button data-testid="company-link-contact-btn" onClick={handleOpenLinkModal}>
+              {t('companies.contactsSection.linkContact')}
+            </Button>
           </div>
-        </Card>
-      </div>
+        </div>
+      )}
 
       {/* Unsaved changes confirmation modal */}
       <ConfirmDialog

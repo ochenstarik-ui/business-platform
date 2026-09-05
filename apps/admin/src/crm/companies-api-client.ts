@@ -1,4 +1,6 @@
 import type { Page, Cursor } from '@krona/contracts';
+import type { FieldHistoryEntry, Ulid, UtcInstant } from '@krona/core';
+import type { TimelineEntry } from '@krona/ui';
 import { ApiError, type ContactDto } from './contacts-api-client.js';
 
 export { ApiError };
@@ -110,16 +112,40 @@ function toCompanyDto(raw: RawApiCompany): CompanyDto {
   };
 }
 
+export const mockCompanyHistory: TimelineEntry[] = [
+  {
+    field: 'name',
+    actorId: '01JACTOR00000000000000001' as Ulid,
+    occurredAt: new Date('2026-02-20T11:00:00.000Z') as UtcInstant,
+    eventId: '01JEVENTCOMP00000000000001' as Ulid,
+    from: { kind: 'value', value: 'Old Company Name' },
+    to: { kind: 'value', value: 'New Company Name' },
+    collapsedCount: 1,
+    actorName: 'Admin User',
+  },
+  {
+    field: 'tax_number',
+    actorId: '01JACTOR00000000000000001' as Ulid,
+    occurredAt: new Date('2026-01-15T09:30:00.000Z') as UtcInstant,
+    eventId: '01JEVENTCOMP00000000000002' as Ulid,
+    from: { kind: 'absent' },
+    to: { kind: 'value', value: '7701234567' },
+    collapsedCount: 1,
+  },
+];
+
 export interface CompaniesApiClientOptions {
   baseUrl?: string | undefined;
   getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   fetch?: typeof fetch | undefined;
+  mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
 }
 
 export class CompaniesApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   private readonly fetchFn: typeof fetch;
+  public mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
 
   // In-memory mock storage fallback
   private mockCompanies: CompanyDto[] = [
@@ -198,6 +224,7 @@ export class CompaniesApiClient {
 
   constructor(options: CompaniesApiClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? '';
+    this.mockHistory = options.mockHistory;
     this.fetchFn =
       options.fetch ??
       (typeof window !== 'undefined' && typeof window.fetch === 'function'
@@ -619,5 +646,124 @@ export class CompaniesApiClient {
     }
     contact.company_id = null;
     return { ...contact };
+  }
+
+  private mockGetCompanyHistory(
+    id: string,
+    params: { cursor?: string | Cursor | null; limit?: number } = {},
+  ): Page<TimelineEntry> {
+    let allEntries: TimelineEntry[] = [];
+    if (this.mockHistory) {
+      if (Array.isArray(this.mockHistory)) {
+        allEntries = this.mockHistory;
+      } else if (typeof this.mockHistory === 'object' && this.mockHistory[id]) {
+        allEntries = this.mockHistory[id] ?? [];
+      }
+    } else {
+      allEntries = mockCompanyHistory;
+    }
+
+    const limit = params.limit ?? 20;
+    let startIndex = 0;
+    if (params.cursor) {
+      const cursorStr = String(params.cursor);
+      const cursorIndex = allEntries.findIndex(
+        (e) =>
+          e.eventId === cursorStr ||
+          String(
+            e.occurredAt instanceof Date
+              ? e.occurredAt.getTime()
+              : new Date(e.occurredAt as unknown as string).getTime(),
+          ) === cursorStr,
+      );
+      if (cursorIndex >= 0) {
+        startIndex = cursorIndex + 1;
+      } else {
+        const parsed = parseInt(cursorStr, 10);
+        if (!isNaN(parsed) && parsed >= 0) {
+          startIndex = parsed;
+        }
+      }
+    }
+
+    const slice = allEntries.slice(startIndex, startIndex + limit);
+    const hasMore = startIndex + limit < allEntries.length;
+    const nextCursor = hasMore
+      ? ((slice[slice.length - 1]?.eventId ?? String(startIndex + limit)) as Cursor)
+      : null;
+
+    return {
+      items: slice.map((item) => ({
+        ...item,
+        occurredAt:
+          item.occurredAt instanceof Date
+            ? item.occurredAt
+            : (new Date(item.occurredAt as unknown as string) as UtcInstant),
+      })),
+      nextCursor,
+      hasMore,
+    };
+  }
+
+  async getCompanyHistory(
+    id: string,
+    params: { cursor?: string | Cursor | null; limit?: number } = {},
+  ): Promise<Page<TimelineEntry>> {
+    const queryParams = new URLSearchParams();
+    if (params.limit !== undefined) {
+      queryParams.set('limit', String(params.limit));
+    }
+    if (params.cursor !== undefined && params.cursor !== null) {
+      queryParams.set('cursor', String(params.cursor));
+    }
+
+    const qs = queryParams.toString();
+    const url = `${this.baseUrl}/companies/${encodeURIComponent(id)}/history${qs ? `?${qs}` : ''}`;
+
+    try {
+      const headers = await this.getHeaders();
+      const response = await this.fetchFn(url, { method: 'GET', headers });
+
+      if (response.status === 404 || response.status === 503 || !this.baseUrl) {
+        return this.mockGetCompanyHistory(id, params);
+      }
+
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+
+      const json = (await response.json()) as {
+        data: (FieldHistoryEntry & { actorName?: string; fieldLabel?: string })[];
+        meta?: {
+          request_id?: string;
+          next_cursor?: string | null;
+          has_more?: boolean;
+        };
+      };
+
+      const rawItems = Array.isArray(json.data) ? json.data : [];
+      const items: TimelineEntry[] = rawItems.map((entry) => ({
+        ...entry,
+        occurredAt:
+          entry.occurredAt instanceof Date
+            ? (entry.occurredAt as UtcInstant)
+            : (new Date(entry.occurredAt as unknown as string) as UtcInstant),
+      }));
+
+      const rawNextCursor = json.meta?.next_cursor;
+      const nextCursor = rawNextCursor ? (rawNextCursor as Cursor) : null;
+
+      return {
+        items,
+        nextCursor,
+        hasMore: Boolean(json.meta?.has_more),
+      };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (!this.baseUrl) {
+        return this.mockGetCompanyHistory(id, params);
+      }
+      throw err;
+    }
   }
 }

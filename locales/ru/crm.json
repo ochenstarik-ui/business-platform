@@ -1,7 +1,25 @@
 {
   "tabs": {
     "contacts": "Контакты",
-    "companies": "Компании"
+    "companies": "Компании",
+    "details": "Основное",
+    "history": "История изменений"
+  },
+  "history": {
+    "title": "История изменений",
+    "emptyTitle": "История пуста",
+    "emptyDescription": "Пока нет зафиксированных изменений для этой записи",
+    "fieldLabels": {
+      "name": "Имя",
+      "first_name": "Имя",
+      "last_name": "Фамилия",
+      "email": "Email",
+      "phone": "Телефон",
+      "company_id": "Компания",
+      "company": "Компания",
+      "tax_number": "ИНН",
+      "custom_fields": "Дополнительные поля"
+    }
   },
   "companies": {
     "title": "Компании",

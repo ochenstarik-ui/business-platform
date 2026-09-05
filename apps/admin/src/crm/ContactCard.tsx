@@ -9,16 +9,19 @@ import {
   Form,
   FormError,
   FormField,
+  HistoryTimeline,
   Input,
   LoadingState,
   Modal,
+  Tabs,
   useForm,
   useNotifications,
   validators,
+  type TimelineEntry,
 } from '@krona/ui';
-import type { ContactDto, CRMService } from '@krona/contracts';
+import type { ContactDto, CRMService, Cursor } from '@krona/contracts';
 import { formatDate } from '@krona/config/i18n';
-import type { ContactsApiClient, ContactDto as ApiContactDto } from './contacts-api-client.js';
+import { ContactsApiClient, type ContactDto as ApiContactDto } from './contacts-api-client.js';
 import { CompaniesApiClient, type CompanyDto } from './companies-api-client.js';
 import { useAuthSafe } from '../auth/index.js';
 
@@ -47,6 +50,8 @@ export interface ContactCardProps {
   initialError?: string | null | undefined;
   initialNotFound?: boolean | undefined;
   initialEditing?: boolean | undefined;
+  initialTab?: string | undefined;
+  initialHistory?: TimelineEntry[] | undefined;
   onBack?: (() => void) | undefined;
   onSave?: ((contact: ContactDto) => Promise<void> | void) | undefined;
   onDeleted?: ((contactId: string) => void) | undefined;
@@ -85,6 +90,8 @@ export function ContactCard({
   initialError,
   initialNotFound,
   initialEditing,
+  initialTab,
+  initialHistory,
   onBack,
   onSave,
   onDeleted,
@@ -95,6 +102,28 @@ export function ContactCard({
   const notifications = useSafeNotifications();
   const auth = useAuthSafe();
   const accessToken = auth?.tokens?.accessToken;
+
+  const [activeTab, setActiveTab] = useState<string>(initialTab || 'details');
+  const [historyEntries, setHistoryEntries] = useState<TimelineEntry[]>(() => initialHistory ?? []);
+  const [isHistoryLoading, setIsHistoryLoading] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState<boolean>(false);
+  const [isHistoryLoadingMore, setIsHistoryLoadingMore] = useState<boolean>(false);
+  const [historyNextCursor, setHistoryNextCursor] = useState<Cursor | null>(null);
+  const [hasLoadedHistory, setHasLoadedHistory] = useState<boolean>(() => Boolean(initialHistory));
+
+  const defaultContactsApi = useMemo(() => {
+    return new ContactsApiClient({
+      getAccessToken: () => accessToken,
+    });
+  }, [accessToken]);
+
+  const contactsApi = useMemo(() => {
+    if (crmService && typeof (crmService as unknown as Record<string, unknown>)['getContactHistory'] === 'function') {
+      return crmService as ContactsApiClient;
+    }
+    return defaultContactsApi;
+  }, [crmService, defaultContactsApi]);
 
   const defaultCompaniesService = useMemo(() => {
     return new CompaniesApiClient({
@@ -418,6 +447,71 @@ export function ContactCard({
     }
   }, [isEditing, form.isDirty, onBack]);
 
+  const loadInitialHistory = useCallback(async () => {
+    setIsHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const page = await contactsApi.getContactHistory(contactId, { limit: 20 });
+      setHistoryEntries([...page.items]);
+      setHistoryNextCursor(page.nextCursor ?? null);
+      setHistoryHasMore(page.hasMore);
+      setHasLoadedHistory(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHistoryError(msg || t('contacts.card.errorDescription'));
+    } finally {
+      setIsHistoryLoading(false);
+    }
+  }, [contactsApi, contactId, t]);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (!historyHasMore || isHistoryLoadingMore || !historyNextCursor) return;
+    setIsHistoryLoadingMore(true);
+    try {
+      const page = await contactsApi.getContactHistory(contactId, {
+        cursor: historyNextCursor,
+        limit: 20,
+      });
+      setHistoryEntries((prev) => [...prev, ...page.items]);
+      setHistoryNextCursor(page.nextCursor ?? null);
+      setHistoryHasMore(page.hasMore);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHistoryError(msg || t('contacts.card.errorDescription'));
+    } finally {
+      setIsHistoryLoadingMore(false);
+    }
+  }, [contactsApi, contactId, historyHasMore, isHistoryLoadingMore, historyNextCursor, t]);
+
+  useEffect(() => {
+    if (activeTab === 'history' && !hasLoadedHistory && !isHistoryLoading) {
+      void loadInitialHistory();
+    }
+  }, [activeTab, hasLoadedHistory, isHistoryLoading, loadInitialHistory]);
+
+  const fieldLabels: Record<string, string> = useMemo(() => ({
+    name: t('history.fieldLabels.name'),
+    first_name: t('history.fieldLabels.first_name'),
+    last_name: t('history.fieldLabels.last_name'),
+    email: t('history.fieldLabels.email'),
+    phone: t('history.fieldLabels.phone'),
+    company_id: t('history.fieldLabels.company_id'),
+    company: t('history.fieldLabels.company'),
+    tax_number: t('history.fieldLabels.tax_number'),
+    custom_fields: t('history.fieldLabels.custom_fields'),
+  }), [t]);
+
+  const handleTabChange = useCallback((tabId: string) => {
+    if (isEditing && form.isDirty && tabId !== activeTab) {
+      setPendingNavigationAction(() => () => {
+        setActiveTab(tabId);
+      });
+      setIsUnsavedModalOpen(true);
+      return;
+    }
+    setActiveTab(tabId);
+  }, [isEditing, form.isDirty, activeTab]);
+
   const handleStartEdit = useCallback(() => {
     form.reset({
       name: contact?.name ?? '',
@@ -425,6 +519,7 @@ export function ContactCard({
       phone: contact?.phone ?? '',
       company: contact?.company ?? '',
     });
+    setActiveTab('details');
     setIsEditing(true);
   }, [contact, form]);
 
@@ -734,7 +829,17 @@ export function ContactCard({
         }
       >
         <div style={{ padding: '24px 20px' }}>
-          {isEditing ? (
+          <Tabs
+            activeTab={activeTab}
+            onChange={handleTabChange}
+            ariaLabel={t('contacts.card.title')}
+            tabs={[
+              {
+                id: 'details',
+                label: t('tabs.details'),
+                content: (
+                  <div style={{ marginTop: '16px' }}>
+                    {isEditing ? (
             <div data-testid="contact-edit-mode">
               <Form form={form}>
                 {form.serverError && (
@@ -1116,6 +1221,31 @@ export function ContactCard({
               </div>
             </div>
           )}
+                  </div>
+                ),
+              },
+              {
+                id: 'history',
+                label: t('tabs.history'),
+                content: (
+                  <div style={{ marginTop: '16px' }} data-testid="contact-history-section">
+                    <HistoryTimeline
+                      entries={historyEntries}
+                      isLoading={isHistoryLoading}
+                      error={historyError}
+                      onRetry={loadInitialHistory}
+                      hasMore={historyHasMore}
+                      isLoadingMore={isHistoryLoadingMore}
+                      onLoadMore={loadMoreHistory}
+                      fieldLabels={fieldLabels}
+                      emptyTitle={t('history.emptyTitle')}
+                      emptyDescription={t('history.emptyDescription')}
+                    />
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
       </Card>
 

@@ -37,6 +37,7 @@ export {
   ApiError,
   ALLOWED_CONTACT_SORT_FIELDS,
   isAllowedSortField,
+  mockContactHistory,
 } from './crm/contacts-api-client.js';
 export type {
   AllowedContactSortField,
@@ -70,6 +71,7 @@ export {
   CompanyHasContactsError,
   ALLOWED_COMPANY_SORT_FIELDS,
   isAllowedCompanySortField,
+  mockCompanyHistory,
 } from './crm/companies-api-client.js';
 export type {
   AllowedCompanySortField,

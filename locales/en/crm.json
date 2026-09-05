@@ -1,7 +1,25 @@
 {
   "tabs": {
     "contacts": "Contacts",
-    "companies": "Companies"
+    "companies": "Companies",
+    "details": "Details",
+    "history": "Change history"
+  },
+  "history": {
+    "title": "Change history",
+    "emptyTitle": "History is empty",
+    "emptyDescription": "No changes recorded for this item yet",
+    "fieldLabels": {
+      "name": "Name",
+      "first_name": "First name",
+      "last_name": "Last name",
+      "email": "Email",
+      "phone": "Phone",
+      "company_id": "Company",
+      "company": "Company",
+      "tax_number": "Tax number",
+      "custom_fields": "Custom fields"
+    }
   },
   "companies": {
     "title": "Companies",
