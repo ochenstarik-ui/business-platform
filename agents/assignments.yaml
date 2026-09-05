@@ -405,7 +405,7 @@ assignments:
 
   - task: W-44
     agent: grok
-    state: in_review
+    state: done
     branch: grok/krona-dev-44-core-export
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...grok/krona-dev-44-core-export
@@ -415,17 +415,19 @@ assignments:
 
   - task: W-45
     agent: antigravity-3
-    state: in_review
+    state: done
     branch: antigravity/krona-dev-45-dashboard-widgets
     claimed_at: 2026-09-05
     pr: https://git.ochenstarik.ru/ochenstarik/business-platform/compare/main...antigravity/krona-dev-45-dashboard-widgets
-    note: Плитки показателей и графики по макету. Двухосевой график выручки и заказов, кольцевая диаграмма, список активностей, быстрые действия, таблица-дублёр для диктора (A11y), без скачков вёрстки
+    note: Принято. Графики доступны диктору, внешних библиотек нет. Двухосевой график выручки и заказов, кольцевая диаграмма, список активностей, быстрые действия, таблица-дублёр для диктора (A11y), без скачков вёрстки
 
   - task: W-46
     agent: antigravity-1
-    state: claimed
+    state: blocked
     branch: antigravity/krona-dev-46-dashboard-screen
     claimed_at: 2026-09-05
     pr: null
-    note: Главный экран по макету
+    note: >
+      Не принято: собственные график и кольцевая диаграмма вместо виджетов
+      из @krona/ui, плюс встречные ключи локалей dashboard.charts.*
 
