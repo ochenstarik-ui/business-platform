@@ -209,11 +209,13 @@ assignments:
 
   - task: W-23
     agent: grok
-    state: claimed
+    state: in_review
     branch: grok/krona-dev-23-core-money-rounding
     claimed_at: 2026-09-05
     pr: null
-    note: Округление и распределение денег
+    note: >
+      roundDiv + Hamilton allocate/weights + tax exclusive/inclusive + FX;
+      16 тестов; lint/typecheck/test/build зелёные. Compare URL в done-отчёте.
 
   - task: W-24
     agent: codex-2
