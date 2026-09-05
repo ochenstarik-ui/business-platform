@@ -32,6 +32,21 @@ export type {
   ContactFormValues,
 } from './crm/ContactCard.js';
 
+export {
+  ContactsApiClient,
+  ApiError,
+  ALLOWED_CONTACT_SORT_FIELDS,
+  isAllowedSortField,
+} from './crm/contacts-api-client.js';
+export type {
+  AllowedContactSortField,
+  ContactDto as ApiContactDto,
+  RawApiContact,
+  ListContactsParams,
+  ContactWriteInput,
+  ContactsApiClientOptions,
+} from './crm/contacts-api-client.js';
+
 export * from './auth/index.js';
 export * from './types/navigation.js';
 
