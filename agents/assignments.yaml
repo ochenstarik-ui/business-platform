@@ -389,11 +389,11 @@ assignments:
 
   - task: W-42
     agent: antigravity-1
-    state: claimed
+    state: in_progress
     branch: antigravity/krona-dev-42-profile-settings
     claimed_at: 2026-09-05
     pr: null
-    note: Профиль и смена пароля
+    note: Профиль пользователя, смена пароля и активные сессии
 
   - task: W-43
     agent: antigravity-3
