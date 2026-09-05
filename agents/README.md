@@ -88,3 +88,8 @@ git fetch origin && git rebase origin/main
 доска занятости — `assignments.yaml`. Схема папок выше их не отменяет: задание
 и отчёт лежат в `agents/<id>/`, а факт «задача взята» фиксируется в
 `assignments.yaml` отдельным коммитом до начала работы (`node scripts/tasks.mjs`).
+
+## Парные задачи
+
+Для задач, где цена ошибки высока, работа и её проверка разводятся между
+двумя исполнителями: правила в [PAIRED-TESTING.md](PAIRED-TESTING.md).
