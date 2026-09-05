@@ -117,7 +117,11 @@ export default [
             // ui — дизайн-система без бизнес-логики (не импортирует доменные модули)
             {
               from: { element: { type: 'ui' } },
-              allow: [{ to: { element: { type: 'ui' } } }, { to: { element: { type: 'config' } } }],
+              allow: [
+                { to: { element: { type: 'ui' } } },
+                { to: { element: { type: 'config' } } },
+                { to: { element: { type: 'core' } } },
+              ],
             },
             // db — миграции, схемы, RLS
             {

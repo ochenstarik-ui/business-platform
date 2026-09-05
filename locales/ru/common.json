@@ -38,6 +38,23 @@
       "action": "Вернуться на главную"
     }
   },
+  "auth": {
+    "title": "Вход в систему",
+    "subtitle": "Введите учетные данные для доступа к платформе",
+    "email": "Электронная почта",
+    "emailPlaceholder": "admin@krona.local",
+    "password": "Пароль",
+    "passwordPlaceholder": "••••••••",
+    "submit": "Войти",
+    "loading": "Вход...",
+    "logout": "Выйти",
+    "errors": {
+      "invalid": "Неверный email или пароль",
+      "required": "Заполните все обязательные поля",
+      "expired": "Срок действия сессии истек. Войдите снова",
+      "network": "Ошибка сети при обращении к серверу авторизации"
+    }
+  },
   "roles": {
     "owner": "Владелец",
     "admin": "Администратор",
@@ -52,6 +69,24 @@
     "pending": "В ожидании",
     "completed": "Завершено",
     "draft": "Черновик"
+  },
+  "table": {
+    "selectAll": "Выбрать все строки",
+    "selectRow": "Выбрать строку",
+    "sortAsc": "по возрастанию",
+    "sortDesc": "по убыванию",
+    "sortNone": "без сортировки",
+    "sortAction": "Сортировать",
+    "sortAnnouncement": "Сортировка: {{field}}, {{direction}}",
+    "sortAnnouncementNone": "Сортировка отключена для поля {{field}}",
+    "empty": "Нет данных",
+    "emptyDescription": "В таблице нет данных для отображения",
+    "error": "Не удалось загрузить данные",
+    "retry": "Повторить",
+    "loadMore": "Загрузить ещё",
+    "loading": "Загрузка данных...",
+    "loadingMore": "Догрузка данных...",
+    "rowsSelected": "Выбрано строк: {{count}}"
   },
   "ui": {
     "common": {
@@ -98,23 +133,24 @@
     },
     "toast": {
       "close": "Закрыть оповещение"
-    }
-  },
-  "auth": {
-    "title": "Вход в систему",
-    "subtitle": "Введите учетные данные для доступа к платформе",
-    "email": "Электронная почта",
-    "emailPlaceholder": "admin@krona.local",
-    "password": "Пароль",
-    "passwordPlaceholder": "••••••••",
-    "submit": "Войти",
-    "loading": "Вход...",
-    "logout": "Выйти",
-    "errors": {
-      "invalid": "Неверный email или пароль",
-      "required": "Заполните все обязательные поля",
-      "expired": "Срок действия сессии истек. Войдите снова",
-      "network": "Ошибка сети при обращении к серверу авторизации"
+    },
+    "table": {
+      "selectAll": "Выбрать все строки",
+      "selectRow": "Выбрать строку",
+      "sortAsc": "по возрастанию",
+      "sortDesc": "по убыванию",
+      "sortNone": "без сортировки",
+      "sortAction": "Сортировать",
+      "sortAnnouncement": "Сортировка: {{field}}, {{direction}}",
+      "sortAnnouncementNone": "Сортировка отключена для поля {{field}}",
+      "empty": "Нет данных",
+      "emptyDescription": "В таблице нет данных для отображения",
+      "error": "Не удалось загрузить данные",
+      "retry": "Повторить",
+      "loadMore": "Загрузить ещё",
+      "loading": "Загрузка данных...",
+      "loadingMore": "Догрузка данных...",
+      "rowsSelected": "Выбрано строк: {{count}}"
     }
   }
 }
