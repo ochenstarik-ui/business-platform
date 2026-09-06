@@ -535,7 +535,7 @@ assignments:
 
   - task: OPS-01
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/ops-01-restore-cron
     claimed_at: 2026-09-06
     pr: null
