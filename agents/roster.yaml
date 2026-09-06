@@ -166,3 +166,19 @@ local_inference:
     role_note: контекст-компрессор для Hermes (в паре с qwen-local)
     endpoint: http://127.0.0.1:8082/v1
     hardware: CPU (-ngl 0)
+
+  - id: pair-coder
+    role: implementer
+    tier: primary
+    branch_prefix: pair/
+    notes: >
+      Antigravity CLI, кодер пары. Работает только в src/**, тесты не трогает.
+      Петля — agents/pair/PAIR-LOOP.md. Крон 30 минут.
+
+  - id: pair-tester
+    role: implementer
+    tier: primary
+    branch_prefix: pair/
+    notes: >
+      Antigravity CLI, тестировщик пары. Работает только в tests/**, реализацию
+      не трогает и не смотрит. Петля — agents/pair/PAIR-LOOP.md. Крон 10 минут.
