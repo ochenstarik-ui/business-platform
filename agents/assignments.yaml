@@ -533,12 +533,3 @@ assignments:
       encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
       цветов нет, рефактор карточек поведение сохранил.
 
-  - task: OPS-01
-    agent: grok
-    state: in_review
-    branch: grok/ops-01-restore-cron
-    claimed_at: 2026-09-06
-    pr: null
-    note: >
-      Расписание через Grok Bot routine KRONA grok inbox (*/30 * * * *);
-      системного crontab на машине нет. SSH Forgejo ок.
