@@ -78,6 +78,10 @@ export {
 } from './money-ops.js';
 
 export {
+  splitMoney,
+} from './money-split.js';
+
+export {
   nowUtc,
   fromUnixMs,
   toUnixMs,
