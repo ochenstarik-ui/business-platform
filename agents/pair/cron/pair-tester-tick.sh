@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Обёртка крона тестировщика (agy-test). Ставить на крон КАЖДЫЕ 5 МИНУТ.
+# Ритм 30/5: пока в review лежит отчёт кодера — реагирует каждые 5 мин;
+# вхолостую (ждём задачу) — будит агента не чаще раза в 30 мин.
+set -euo pipefail
+
+# --- настрой под свою машину ---
+REPO="/path/to/business-platform"
+RUN_AGENT='antigravity run --headless --prompt-file '"$REPO"'/agents/pair/cron/tester-prompt.txt'
+# --------------------------------
+
+IDLE_SECONDS=1800
+STAMP="$HOME/.krona-pair-tester-stamp"
+
+cd "$REPO"
+git fetch -q origin && git switch -q main && git pull -q --ff-only || exit 0
+
+have() { compgen -G "$1"/*.md >/dev/null 2>&1; }
+
+if have agents/pair/review; then
+  # активная петля: кодер прислал отчёт — прогоняем тесты сразу (5 мин)
+  exec $RUN_AGENT
+elif have agents/pair/coder-inbox; then
+  # есть задача — пишем тесты по её тексту; холостой ритм 30 минут
+  now=$(date +%s); last=$(cat "$STAMP" 2>/dev/null || echo 0)
+  if [ $(( now - last )) -ge "$IDLE_SECONDS" ]; then
+    echo "$now" > "$STAMP"
+    exec $RUN_AGENT
+  fi
+fi
+exit 0

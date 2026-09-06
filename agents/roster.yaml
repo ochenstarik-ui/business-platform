@@ -167,18 +167,27 @@ local_inference:
     endpoint: http://127.0.0.1:8082/v1
     hardware: CPU (-ngl 0)
 
-  - id: pair-coder
+  - id: agy-codex
     role: implementer
     tier: primary
     branch_prefix: pair/
     notes: >
-      Antigravity CLI, кодер пары. Работает только в src/**, тесты не трогает.
-      Петля — agents/pair/PAIR-LOOP.md. Крон 30 минут.
+      Antigravity CLI (оркестратор), кодер пары. Только src/**, тесты не трогает.
+      Оркестрация: черновик Flash(high) -> доработка Gemini Pro(high). Ритм 30/5
+      через обёртку. Петля — agents/pair/PAIR-LOOP.md.
 
-  - id: pair-tester
+  - id: agy-test
     role: implementer
     tier: primary
     branch_prefix: pair/
     notes: >
-      Antigravity CLI, тестировщик пары. Работает только в tests/**, реализацию
-      не трогает и не смотрит. Петля — agents/pair/PAIR-LOOP.md. Крон 10 минут.
+      Antigravity CLI, тестировщик пары. Только tests/**, реализацию не смотрит.
+      Ритм 30/5 через обёртку. Петля — agents/pair/PAIR-LOOP.md.
+
+  - id: agy-analitiks
+    role: analyst
+    tier: primary
+    branch_prefix: agy-analitiks/
+    notes: >
+      Antigravity CLI, аналитик. Независимые аудиты/анализ, отчёты в git.
+      Кода не меняет.
