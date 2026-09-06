@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Аналитик. Крон */5. Свой worktree wt-analyst, свой замок. Модель — только на
-# код-мерж в main (docs/task-мержи пропускаются).
+# Обёртка крона аналитика панели. Крон */5 или */30.
+# Личность аналитика — KRONA_ANALYST_ID (agy-analitiks по умолчанию; grok,
+# codex-1 и т.д.). Свой worktree, свой замок, своя метка SHA, своё авторство.
+# Модель будится ТОЛЬКО на новый код-мерж в main (docs/task-мержи пропускаются).
 set -euo pipefail
 
+ANALYST_ID="${KRONA_ANALYST_ID:-agy-analitiks}"; export KRONA_ANALYST_ID="$ANALYST_ID"
 REPO_MAIN="${KRONA_REPO_MAIN:-/srv/projects/Agent projects/business-platform}"
-WT="${KRONA_WT_BASE:-/srv/projects}/wt-analyst"
+WT="${KRONA_WT_BASE:-/srv/projects}/wt-analyst-$ANALYST_ID"
 AGY="${KRONA_AGY:-/home/ochenstarik/.local/bin/agy}"
-STAMP="$HOME/.krona-analyst-sha"
-export GIT_AUTHOR_NAME="agy-analitiks" GIT_AUTHOR_EMAIL="agy-analitiks@krona.local"
-export GIT_COMMITTER_NAME="agy-analitiks" GIT_COMMITTER_EMAIL="agy-analitiks@krona.local"
+STAMP="$HOME/.krona-analyst-$ANALYST_ID-sha"
+export GIT_AUTHOR_NAME="$ANALYST_ID" GIT_AUTHOR_EMAIL="$ANALYST_ID@krona.local"
+export GIT_COMMITTER_NAME="$ANALYST_ID" GIT_COMMITTER_EMAIL="$ANALYST_ID@krona.local"
 
-exec 9>/tmp/krona-analyst.lock
-flock -n 9 || { echo "$(date -Is) [analyst] занят — пропуск"; exit 0; }
+exec 9>"/tmp/krona-analyst-$ANALYST_ID.lock"
+flock -n 9 || { echo "$(date -Is) [$ANALYST_ID] занят — пропуск"; exit 0; }
 
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck disable=SC1091
@@ -27,11 +30,11 @@ CUR="$(git rev-parse origin/main)"; LAST="$(cat "$STAMP" 2>/dev/null || echo '')
 [ "$CUR" = "$LAST" ] && exit 0
 BASE="${LAST:-$(git rev-parse origin/main~1 2>/dev/null || echo "$CUR")}"
 if ! git diff --name-only "$BASE" "$CUR" | grep -Eq '^(apps/|packages/|api/openapi\.yaml|scripts/)'; then
-  echo "$(date -Is) [analyst] merge без кода ($BASE..$CUR) — пропуск"; echo "$CUR" > "$STAMP"; exit 0
+  echo "$(date -Is) [$ANALYST_ID] merge без кода ($BASE..$CUR) — пропуск"; echo "$CUR" > "$STAMP"; exit 0
 fi
 export KRONA_AUDIT_FROM="$BASE" KRONA_AUDIT_TO="$CUR"
 P="$(git show origin/main:agents/audit/cron/analyst-prompt.txt)"
-echo "$(date -Is) [analyst] код-merge $BASE..$CUR"
+echo "$(date -Is) [$ANALYST_ID] код-merge $BASE..$CUR"
 "$AGY" -p "$P" --dangerously-skip-permissions || true
 echo "$CUR" > "$STAMP"
 exit 0
