@@ -192,3 +192,19 @@ local_inference:
       Antigravity CLI, аналитик панели пост-мерж аудита. Просыпается на новый
       код-мерж в main, аудитит только его диапазон, отчёт в git. Кода не меняет.
       Протокол — agents/audit/POST-MERGE-AUDIT.md, обёртка — agents/audit/cron/.
+
+  - id: agy-codex2
+    role: implementer
+    tier: primary
+    branch_prefix: pair2/
+    notes: >
+      Antigravity CLI, кодер второй пары (полоса pair2, KRONA_PAIR_LANE=pair2).
+      Только src/**. Оркестрация Flash(high)->Gemini Pro(high). Пакет — НЕ
+      packages/core (там пара-1), чтобы полосы файлов не пересекались.
+
+  - id: agy-test2
+    role: implementer
+    tier: primary
+    branch_prefix: pair2/
+    notes: >
+      Antigravity CLI, тестировщик второй пары (полоса pair2). Только tests/**.
