@@ -11,7 +11,7 @@ export interface DealDto {
   pipeline_id?: string;
   stage_id: string;
   amount: MoneyTransport;
-  currency_code: string; // From OpenAPI, but core says MoneyTransport. I'll include both to satisfy TS if needed, or just follow OpenAPI? Wait, DealWriteRequest needs amount & currency_code. I will make amount MoneyTransport.
+  currency_code: string;
   status: DealStatus;
   owner_id?: string;
   expected_close_date?: string | null;

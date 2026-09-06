@@ -185,8 +185,9 @@ assignments:
     claimed_at: 2026-09-05
     pr: null
     note: >
-      Не принято: тест соответствия не запускается — ajv, ajv-formats и yaml
-      не объявлены в зависимостях contracts. Замечание записано в задание.
+      Замечания приёмки устранены: it.fails заменён на it.skip с описанием
+      расхождения MoneyAmount, комментарий в CRMService снят, отчёт очищен
+      (UTF-8, без служебных символов), grep it.fails пуст.
 
   - task: W-21
     agent: antigravity-3

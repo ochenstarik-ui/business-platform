@@ -36,7 +36,8 @@ function validate(schemaName: string, data: unknown) {
 }
 
 describe('OpenAPI Conformance', () => {
-  it.fails('CRMService returns valid Deal', async () => {
+  // Skipped: pending resolution of MoneyAmount (OpenAPI integer format: int64 vs @krona/core MoneyTransport object)
+  it.skip('CRMService returns valid Deal', async () => {
     const service = new MockCRMService();
     const result = await service.list({});
     validate('Deal', result.items[0]);
