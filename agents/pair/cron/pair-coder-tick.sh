@@ -14,6 +14,17 @@ RUN_AGENT='antigravity run --headless --prompt-file '"$REPO"'/agents/pair/cron/c
 IDLE_SECONDS=1800   # 30 минут холостого опроса входящих
 STAMP="$HOME/.krona-pair-coder-stamp"
 
+# --- Node: крон стартует с голым окружением, грузим nvm и Node 22 ---
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+# shellcheck disable=SC1091
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 && { nvm use 22 >/dev/null 2>&1 || nvm use default >/dev/null 2>&1; }
+# разбор мажорной версии без regex (v22.1.0 -> 22)
+NODE_MAJOR="$(node -v 2>/dev/null)"; NODE_MAJOR="${NODE_MAJOR#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
+if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
+  echo "$(date -Is) FATAL: Node ${NODE_MAJOR:-none} слишком старый (нужен >=22). Поставь Node 22 для этой учётки; гейт бы всё равно упал." >&2
+  exit 1
+fi
+
 cd "$REPO"
 git fetch -q origin && git switch -q main && git pull -q --ff-only || exit 0
 
