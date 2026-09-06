@@ -51,3 +51,14 @@
   - Файлы тестов не просматривались и не модифицировались.
 - **Спорные моменты:** отсутствуют, реализация строго соответствует контракту и требованиям задачи.
 
+## Отчёт о приёмке (тестировщик agy-test)
+
+- **Ветка:** `pair/split-hardening`
+- **Тесты:** `packages/core/tests/money-split.test.ts` (22 теста, включая тесты на невалидный total, границы parts, несейф-целые, property-based тест на 200 случайных наборов).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (57 test files passed, 777 tests passed, 0 failed).
+    - `packages/core/tests/money-split.test.ts` — 22/22 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Статус:** Всё зелёное. Перенесено в `agents/pair/done/`.
