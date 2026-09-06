@@ -1,0 +1,33 @@
+# Свои правила Semgrep под инварианты «Кроны». Дополнять по мере находок аудита.
+# Прогон: semgrep scan --config agents/audit/security/semgrep-krona.yml .
+rules:
+  - id: krona-no-number-on-money-minor
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Денежные минорные единицы нельзя приводить к number / toFixed / parseFloat —
+      теряется точность за 2^53. Держи bigint или строку amount_minor.
+    patterns:
+      - pattern-either:
+          - pattern: Number($X)
+          - pattern: parseFloat($X)
+          - pattern: $X.toFixed(...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*(amount_minor|revenueminor|_minor|minorunits).*
+
+  - id: krona-no-raw-hex-color-in-ui
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >
+      Сырой hex-цвет в UI — используй токены дизайна, не хардкод. Исключение —
+      файл определения токенов.
+    pattern-regex: '#[0-9a-fA-F]{6}\b'
+    paths:
+      include:
+        - 'packages/ui/**'
+        - 'apps/admin/**'
+      exclude:
+        - '**/tokens.css'
+        - '**/tokens.ts'
+        - '**/theme*.ts'
