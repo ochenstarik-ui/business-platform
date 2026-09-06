@@ -4,12 +4,10 @@
 # (ждём новую задачу) — будит оркестратор не чаще раза в 30 мин.
 set -euo pipefail
 
-# --- настрой под свою машину ---
-REPO="/path/to/business-platform"
-# Headless-запуск твоего Antigravity-агента с подсказкой роли кодера
-# (режим оркестратора: черновик Flash high -> доработка Gemini Pro high):
-RUN_AGENT='antigravity run --headless --prompt-file '"$REPO"'/agents/pair/cron/coder-prompt.txt'
-# --------------------------------
+# --- машинный конфиг (НЕ в git): задаёт KRONA_PAIR_REPO и KRONA_PAIR_RUN_AGENT ---
+[ -f "$HOME/.krona-pair.env" ] && . "$HOME/.krona-pair.env"
+REPO="${KRONA_PAIR_REPO:?нужен KRONA_PAIR_REPO (положи в ~/.krona-pair.env)}"
+RUN_AGENT="${KRONA_PAIR_RUN_AGENT:?нужен KRONA_PAIR_RUN_AGENT (положи в ~/.krona-pair.env)}"
 
 IDLE_SECONDS=1800   # 30 минут холостого опроса входящих
 STAMP="$HOME/.krona-pair-coder-stamp"
