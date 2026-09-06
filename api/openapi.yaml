@@ -14,7 +14,7 @@ info:
     Соглашения:
 
     * все ответы обёрнуты в конверт `data` / `meta` / `errors`;
-    * деньги передаются целым числом в минимальных единицах валюты плюс `currency_code` (ISO 4217); дробные значения запрещены;
+    * деньги передаются объектом `MoneyTransport` (`amount_minor` строкой целых минорных единиц + `currency_code` ISO 4217); числом не передаются (точность за 2^53); дробные значения запрещены;
     * идентификаторы — ULID (26 символов, Crockford base32);
     * `tenant_id` в запросах не передаётся: он берётся из контекста аутентификации;
     * запись чужого tenant возвращает `404`, а не `403`;
@@ -1071,13 +1071,21 @@ components:
       description: Код валюты ISO 4217.
       examples: ['RUB']
 
-    MoneyAmount:
-      type: integer
-      format: int64
-      description: |
-        Сумма в минимальных единицах валюты (копейки, центы). Значение 500000
-        при `currency_code: RUB` означает 5000,00 ₽. Дробные значения запрещены.
-      examples: [500000]
+    MoneyTransport:
+      type: object
+      required: [amount_minor, currency_code]
+      properties:
+        amount_minor:
+          type: string
+          pattern: '^-?[0-9]+$'
+          description: Целые минорные единицы строкой (точность за 2^53)
+          examples: ['500000']
+        currency_code:
+          type: string
+          minLength: 3
+          maxLength: 3
+          description: Код валюты ISO 4217.
+          examples: ['RUB']
 
     Meta:
       type: object
@@ -1271,7 +1279,7 @@ components:
             pipeline_id: { $ref: '#/components/schemas/Ulid' }
             stage_id: { $ref: '#/components/schemas/Ulid' }
             status: { type: string, enum: [open, won, lost] }
-            amount: { $ref: '#/components/schemas/MoneyAmount' }
+            amount: { $ref: '#/components/schemas/MoneyTransport' }
             currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             owner_id: { $ref: '#/components/schemas/Ulid' }
             expected_close_date: { type: ['null', string], format: date }
@@ -1284,7 +1292,7 @@ components:
           properties:
             title: { type: string, minLength: 1, maxLength: 255 }
             stage_id: { $ref: '#/components/schemas/Ulid' }
-            amount: { $ref: '#/components/schemas/MoneyAmount' }
+            amount: { $ref: '#/components/schemas/MoneyTransport' }
             currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             owner_id: { $ref: '#/components/schemas/Ulid' }
             expected_close_date: { type: string, format: date }
@@ -1334,7 +1342,7 @@ components:
         id: { $ref: '#/components/schemas/Ulid' }
         sku: { type: string, minLength: 1, maxLength: 64 }
         barcode: { type: ['null', string], maxLength: 64 }
-        price: { $ref: '#/components/schemas/MoneyAmount' }
+        price: { $ref: '#/components/schemas/MoneyTransport' }
         currency_code: { $ref: '#/components/schemas/CurrencyCode' }
 
     ProductWriteRequest:
@@ -1353,7 +1361,7 @@ components:
             properties:
               sku: { type: string, minLength: 1, maxLength: 64 }
               barcode: { type: string, maxLength: 64 }
-              price: { $ref: '#/components/schemas/MoneyAmount' }
+              price: { $ref: '#/components/schemas/MoneyTransport' }
               currency_code: { $ref: '#/components/schemas/CurrencyCode' }
 
     OrderStatus:
@@ -1373,7 +1381,7 @@ components:
             deal_id: { type: ['null', string] }
             warehouse_id: { $ref: '#/components/schemas/Ulid' }
             status: { $ref: '#/components/schemas/OrderStatus' }
-            total_amount: { $ref: '#/components/schemas/MoneyAmount' }
+            total_amount: { $ref: '#/components/schemas/MoneyTransport' }
             currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             version:
               type: integer
@@ -1394,8 +1402,8 @@ components:
         name_snapshot: { type: string }
         sku_snapshot: { type: string }
         quantity: { type: integer, minimum: 1 }
-        unit_price: { $ref: '#/components/schemas/MoneyAmount' }
-        line_total: { $ref: '#/components/schemas/MoneyAmount' }
+        unit_price: { $ref: '#/components/schemas/MoneyTransport' }
+        line_total: { $ref: '#/components/schemas/MoneyTransport' }
         currency_code: { $ref: '#/components/schemas/CurrencyCode' }
 
     OrderWriteRequest:
@@ -1550,7 +1558,7 @@ components:
             account_id: { $ref: '#/components/schemas/Ulid' }
             status: { type: string, enum: [pending, succeeded, failed, refunded] }
             method: { type: string, enum: [card, cash, bank_transfer] }
-            amount: { $ref: '#/components/schemas/MoneyAmount' }
+            amount: { $ref: '#/components/schemas/MoneyTransport' }
             currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             provider_reference: { type: ['null', string] }
 
@@ -1561,7 +1569,7 @@ components:
         order_id: { $ref: '#/components/schemas/Ulid' }
         account_id: { $ref: '#/components/schemas/Ulid' }
         method: { type: string, enum: [card, cash, bank_transfer] }
-        amount: { $ref: '#/components/schemas/MoneyAmount' }
+        amount: { $ref: '#/components/schemas/MoneyTransport' }
         currency_code: { $ref: '#/components/schemas/CurrencyCode' }
         provider_reference:
           type: string
@@ -1574,9 +1582,9 @@ components:
         date_from: { type: string, format: date }
         date_to: { type: string, format: date }
         currency_code: { $ref: '#/components/schemas/CurrencyCode' }
-        inflow: { $ref: '#/components/schemas/MoneyAmount' }
-        outflow: { $ref: '#/components/schemas/MoneyAmount' }
-        net: { $ref: '#/components/schemas/MoneyAmount' }
+        inflow: { $ref: '#/components/schemas/MoneyTransport' }
+        outflow: { $ref: '#/components/schemas/MoneyTransport' }
+        net: { $ref: '#/components/schemas/MoneyTransport' }
         lines:
           type: array
           items:
@@ -1584,8 +1592,8 @@ components:
             required: [account_id, inflow, outflow]
             properties:
               account_id: { $ref: '#/components/schemas/Ulid' }
-              inflow: { $ref: '#/components/schemas/MoneyAmount' }
-              outflow: { $ref: '#/components/schemas/MoneyAmount' }
+              inflow: { $ref: '#/components/schemas/MoneyTransport' }
+              outflow: { $ref: '#/components/schemas/MoneyTransport' }
 
     ImportJob:
       allOf:
