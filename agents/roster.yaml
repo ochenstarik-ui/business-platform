@@ -193,12 +193,12 @@ local_inference:
       код-мерж в main, аудитит только его диапазон, отчёт в git. Кода не меняет.
       Протокол — agents/audit/POST-MERGE-AUDIT.md, обёртка — agents/audit/cron/.
 
-  - id: agy2-coder
+  - id: agy2-codex
     role: implementer
     tier: primary
     branch_prefix: pair2/
     notes: >
-      Antigravity CLI, кодер второй пары agy2-coder (полоса pair2, KRONA_PAIR_LANE=pair2).
+      Antigravity CLI, кодер второй пары agy2-codex (полоса pair2, KRONA_PAIR_LANE=pair2).
       Только src/**. Оркестрация Flash(high)->Gemini Pro(high). Пакет — НЕ
       packages/core (там пара-1), чтобы полосы файлов не пересекались.
 

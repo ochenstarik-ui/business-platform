@@ -9,7 +9,7 @@ LANE="${KRONA_PAIR_LANE:-pair}"; export KRONA_PAIR_LANE="$LANE"
 REPO_MAIN="${KRONA_REPO_MAIN:-/srv/projects/Agent projects/business-platform}"
 WT="${KRONA_WT_BASE:-/srv/projects}/wt-$LANE"
 AGY="${KRONA_AGY:-/home/ochenstarik/.local/bin/agy}"
-case "$LANE" in pair2) ID="agy2-coder";; *) ID="agy-codex";; esac
+case "$LANE" in pair2) ID="agy2-codex";; *) ID="agy-codex";; esac
 export GIT_AUTHOR_NAME="$ID" GIT_AUTHOR_EMAIL="$ID@krona.local"
 export GIT_COMMITTER_NAME="$ID" GIT_COMMITTER_EMAIL="$ID@krona.local"
 
