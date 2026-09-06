@@ -49,6 +49,11 @@ KRONA_PAIR_RUN_AGENT='<реальная headless-команда Antigravity со
   ```
   */5 * * * * /home/agy-test/business-platform/agents/pair/cron/pair-tester-tick.sh >> ~/krona-pair-tester.log 2>&1
   ```
+- аналитик (agy-analitiks):
+  ```
+  */5 * * * * /home/agy-analitiks/business-platform/agents/audit/cron/analyst-tick.sh >> ~/krona-analyst.log 2>&1
+  ```
+  (просыпается только на код-мерж в main; протокол agents/audit/POST-MERGE-AUDIT.md)
 Проверь: `crontab -l` показывает строку; `systemctl is-active cron` = active.
 
 ## 5. Сухой прогон (до кроновского тика)
@@ -71,6 +76,22 @@ KRONA_PAIR_RUN_AGENT='<реальная headless-команда Antigravity со
 tail ~/krona-pair-coder.log
 ```
 Тики должны идти **без открытых окон**.
+
+## 6a. Переживание перезагрузки сервера
+
+Периодические `crontab -e` записи лежат в спуле и переживают ребут сами — cron
+перечитает их при старте и агенты возобновятся на ближайшем тике. Нужно лишь
+убедиться, что **служба cron стартует на буте**:
+
+```
+systemctl is-enabled cron   # или crond — должно быть "enabled"
+```
+Если вдруг "disabled" — включить: `sudo systemctl enable --now cron` (или `crond`).
+(На 192.168.1.81 проверено: уже `enabled` + `active`.)
+
+Отдельная строка `@reboot` для периодических задач НЕ нужна — они и так
+возобновятся. Интерактивные PuTTY-сессии перезагрузку не переживают, крон —
+переживает; в этом и смысл.
 
 ## 7. Отчёт (верни владельцу)
 - путь репозитория у каждой учётки и `node -v`;
