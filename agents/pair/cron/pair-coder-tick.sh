@@ -1,37 +1,36 @@
 #!/usr/bin/env bash
-# Обёртка крона кодера. Крон КАЖДЫЕ 5 МИНУТ.
-# Полоса задаётся KRONA_PAIR_LANE (по умолчанию "pair"; вторая пара — "pair2").
-# Модель будится только при реальной работе; flock не наслаивает запуски.
+# Кодер пары. Крон */5, юзер ochenstarik, общий .git.
+# Пара (кодер+тестер) работает в СВОЁМ git-worktree wt-<lane> под ОБЩИМ замком
+# /tmp/krona-<lane>.lock — они передают эстафету по очереди, поэтому конфликта
+# веток в одном рабочем дереве нет. Другие пары/аналитик — в своих worktree.
 set -euo pipefail
 
-# машинный конфиг (НЕ в git): KRONA_PAIR_REPO, KRONA_PAIR_RUN_AGENT, [KRONA_PAIR_LANE]
-[ -f "$HOME/.krona-pair.env" ] && . "$HOME/.krona-pair.env"
-REPO="${KRONA_PAIR_REPO:?нужен KRONA_PAIR_REPO (в ~/.krona-pair.env)}"
-RUN_AGENT="${KRONA_PAIR_RUN_AGENT:?нужен KRONA_PAIR_RUN_AGENT (в ~/.krona-pair.env)}"
-LANE="${KRONA_PAIR_LANE:-pair}"
-export KRONA_PAIR_LANE="$LANE"
+LANE="${KRONA_PAIR_LANE:-pair}"; export KRONA_PAIR_LANE="$LANE"
+REPO_MAIN="${KRONA_REPO_MAIN:-/srv/projects/Agent projects/business-platform}"
+WT="${KRONA_WT_BASE:-/srv/projects}/wt-$LANE"
+AGY="${KRONA_AGY:-/home/ochenstarik/.local/bin/agy}"
+case "$LANE" in pair2) ID="agy2-coder";; *) ID="agy-codex";; esac
+export GIT_AUTHOR_NAME="$ID" GIT_AUTHOR_EMAIL="$ID@krona.local"
+export GIT_COMMITTER_NAME="$ID" GIT_COMMITTER_EMAIL="$ID@krona.local"
 
-# не наслаивать запуски (замок свой на полосу)
-exec 9>"/tmp/krona-${LANE}-coder.lock"
-flock -n 9 || { echo "$(date -Is) [$LANE] уже идёт — пропуск"; exit 0; }
+exec 9>"/tmp/krona-${LANE}.lock"
+flock -n 9 || { echo "$(date -Is) [$LANE] пара занята — пропуск"; exit 0; }
 
-# Node 22 (крон стартует с голым окружением)
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 && { nvm use 22 >/dev/null 2>&1 || nvm use default >/dev/null 2>&1; }
-NODE_MAJOR="$(node -v 2>/dev/null)"; NODE_MAJOR="${NODE_MAJOR#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
-if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-  echo "$(date -Is) FATAL: Node ${NODE_MAJOR:-none} слишком старый (нужен >=22)." >&2
-  exit 1
-fi
+NM="$(node -v 2>/dev/null)"; NM="${NM#v}"; NM="${NM%%.*}"
+[ "${NM:-0}" -lt 20 ] && { echo "$(date -Is) FATAL: Node ${NM:-none} <22" >&2; exit 1; }
 
-cd "$REPO"
-git fetch -q origin && git switch -q main && git pull -q --ff-only || exit 0
+[ -d "$WT" ] || git -C "$REPO_MAIN" worktree add "$WT" main >/dev/null 2>&1 || true
+cd "$WT" || { echo "$(date -Is) нет worktree $WT" >&2; exit 1; }
+git fetch -q origin || exit 0
 
-have() { compgen -G "$1"/*.md >/dev/null 2>&1; }
-
-if have "agents/$LANE/rework" || have "agents/$LANE/coder-inbox"; then
-  echo "$(date -Is) [$LANE] есть работа — запуск кодера"
-  $RUN_AGENT
+# наличие работы смотрим по origin/main (не по текущей ветке worktree)
+has_md() { git ls-tree -r --name-only origin/main -- "$1" 2>/dev/null | grep -q '\.md$'; }
+if has_md "agents/$LANE/rework" || has_md "agents/$LANE/coder-inbox"; then
+  P="$(git show "origin/main:agents/pair/cron/coder-prompt.txt")"; P="${P//\$KRONA_PAIR_LANE/$LANE}"
+  echo "$(date -Is) [$LANE] кодер ($ID): есть работа"
+  "$AGY" -p "$P" --dangerously-skip-permissions
 fi
 exit 0

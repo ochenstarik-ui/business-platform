@@ -1,46 +1,40 @@
 #!/usr/bin/env bash
-# Обёртка крона тестировщика. Крон КАЖДЫЕ 5 МИНУТ.
-# Полоса — KRONA_PAIR_LANE (по умолчанию "pair"). Триггер — НОВЫЙ коммит кодера
-# в ветке <LANE>/*; один SHA дважды не тестируется. flock не наслаивает.
+# Тестер пары. Крон */5. Общий с кодером worktree wt-<lane> и ОБЩИЙ замок.
+# Триггер — новый коммит кодера в ветке <lane>/*; один SHA дважды не тестируется.
 set -euo pipefail
 
-[ -f "$HOME/.krona-pair.env" ] && . "$HOME/.krona-pair.env"
-REPO="${KRONA_PAIR_REPO:?нужен KRONA_PAIR_REPO (в ~/.krona-pair.env)}"
-RUN_AGENT="${KRONA_PAIR_RUN_AGENT:?нужен KRONA_PAIR_RUN_AGENT (в ~/.krona-pair.env)}"
-LANE="${KRONA_PAIR_LANE:-pair}"
-export KRONA_PAIR_LANE="$LANE"
+LANE="${KRONA_PAIR_LANE:-pair}"; export KRONA_PAIR_LANE="$LANE"
+REPO_MAIN="${KRONA_REPO_MAIN:-/srv/projects/Agent projects/business-platform}"
+WT="${KRONA_WT_BASE:-/srv/projects}/wt-$LANE"
+AGY="${KRONA_AGY:-/home/ochenstarik/.local/bin/agy}"
+STAMP="$HOME/.krona-${LANE}-tester-sha"
+case "$LANE" in pair2) ID="agy2-test";; *) ID="agy-test";; esac
+export GIT_AUTHOR_NAME="$ID" GIT_AUTHOR_EMAIL="$ID@krona.local"
+export GIT_COMMITTER_NAME="$ID" GIT_COMMITTER_EMAIL="$ID@krona.local"
 
-exec 9>"/tmp/krona-${LANE}-tester.lock"
-flock -n 9 || { echo "$(date -Is) [$LANE] уже идёт — пропуск"; exit 0; }
+exec 9>"/tmp/krona-${LANE}.lock"
+flock -n 9 || { echo "$(date -Is) [$LANE] пара занята — пропуск"; exit 0; }
 
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 && { nvm use 22 >/dev/null 2>&1 || nvm use default >/dev/null 2>&1; }
-NODE_MAJOR="$(node -v 2>/dev/null)"; NODE_MAJOR="${NODE_MAJOR#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
-if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-  echo "$(date -Is) FATAL: Node ${NODE_MAJOR:-none} слишком старый (нужен >=22)." >&2
-  exit 1
-fi
+NM="$(node -v 2>/dev/null)"; NM="${NM#v}"; NM="${NM%%.*}"
+[ "${NM:-0}" -lt 20 ] && { echo "$(date -Is) FATAL: Node ${NM:-none} <22" >&2; exit 1; }
 
-cd "$REPO"
-git fetch -q origin --prune && git switch -q main && git pull -q --ff-only || exit 0
+[ -d "$WT" ] || git -C "$REPO_MAIN" worktree add "$WT" main >/dev/null 2>&1 || true
+cd "$WT" || { echo "$(date -Is) нет worktree $WT" >&2; exit 1; }
+git fetch -q origin --prune || exit 0
 
-have() { compgen -G "$1"/*.md >/dev/null 2>&1; }
-STAMP="$HOME/.krona-${LANE}-tester-sha"
-
-if have "agents/$LANE/review" || have "agents/$LANE/coder-inbox"; then
-  BRANCH="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$LANE/*" 2>/dev/null | head -1)"
-  if [ -z "$BRANCH" ]; then
-    exit 0   # кодер ещё не запушил сигнатуры
-  fi
-  CURRENT_SHA="$(git rev-parse "$BRANCH")"
-  LAST_SHA="$(cat "$STAMP" 2>/dev/null || echo '')"
-  if [ "$CURRENT_SHA" = "$LAST_SHA" ]; then
-    exit 0   # эту версию уже отработали
-  fi
-  echo "$(date -Is) [$LANE] новый SHA $CURRENT_SHA в $BRANCH — запуск тестера"
-  $RUN_AGENT || true
+has_md() { git ls-tree -r --name-only origin/main -- "$1" 2>/dev/null | grep -q '\.md$'; }
+if has_md "agents/$LANE/review" || has_md "agents/$LANE/coder-inbox"; then
+  BR="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$LANE/*" 2>/dev/null | head -1)"
+  [ -z "$BR" ] && exit 0
+  CUR="$(git rev-parse "$BR")"; LAST="$(cat "$STAMP" 2>/dev/null || echo '')"
+  [ "$CUR" = "$LAST" ] && exit 0
+  P="$(git show "origin/main:agents/pair/cron/tester-prompt.txt")"; P="${P//\$KRONA_PAIR_LANE/$LANE}"
+  echo "$(date -Is) [$LANE] тестер ($ID): новый SHA $CUR в $BR"
+  "$AGY" -p "$P" --dangerously-skip-permissions || true
   git fetch -q origin --prune 2>/dev/null || true
-  echo "$(git rev-parse "$BRANCH" 2>/dev/null || echo "$CURRENT_SHA")" > "$STAMP"
+  echo "$(git rev-parse "$BR" 2>/dev/null || echo "$CUR")" > "$STAMP"
 fi
 exit 0
