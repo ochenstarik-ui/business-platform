@@ -35,3 +35,19 @@
 ## Границы
 Только `packages/core/src/money-split.ts` (кодер) и
 `packages/core/tests/money-split.test.ts` (тестер). Больше ничего не трогать.
+
+## Отчёт о выполнении (кодер agy-codex)
+
+- **Ветка:** `pair/split-hardening`
+- **Файлы:**
+  - `packages/core/src/money-split.ts` (упрочнение `splitMoney` по замечаниям аудита)
+- **Выполнено:**
+  - Сигнатура (поверхность) опубликована первым коммитом (`9b28ed5`).
+  - Добавлена строгая валидация `parts`: проверка на тип `number`, `Number.isSafeInteger(parts)`, `parts > 0` и верхнюю границу `parts <= 1_000_000`. При нарушении возвращается `err(new ValidationError({ field: 'parts', reason: 'invalid_parts' }))` до вызова `new Array(parts)` без выброса `RangeError`.
+  - Добавлена валидация входного `total`: проверка `total === null || typeof total !== 'object' || Array.isArray(total)`. При нарушении возвращается `err(new ValidationError({ field: 'total', reason: 'invalid_money_transport' }))` без выброса исключений.
+  - Убран `Number(rem)` с денежного пути: распределение остатка вычисляется исключительно на `bigint` через сравнение `BigInt(i) < rem`.
+  - Сохранены все математические инварианты: точная сумма частей, корректное распределение остатка, поддержка отрицательных сумм.
+  - Пройдены `npm run lint` и `npm run typecheck`, сборка пакета успешна.
+  - Файлы тестов не просматривались и не модифицировались.
+- **Спорные моменты:** отсутствуют, реализация строго соответствует контракту и требованиям задачи.
+
