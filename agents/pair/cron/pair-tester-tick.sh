@@ -1,42 +1,51 @@
 #!/usr/bin/env bash
-# Обёртка крона тестировщика (agy-test). Ставить на крон КАЖДЫЕ 5 МИНУТ.
-# Ритм 30/5: пока в review лежит отчёт кодера — реагирует каждые 5 мин;
-# вхолостую (ждём задачу) — будит агента не чаще раза в 30 мин.
+# Обёртка крона тестировщика (agy-test). Крон КАЖДЫЕ 5 МИНУТ.
+# Триггер — НОВЫЙ коммит кодера в ветке pair/*, а не сам факт задания.
+# Один и тот же SHA дважды не тестируется (дедуп по метке). flock не
+# наслаивает запуски.
 set -euo pipefail
 
-# --- машинный конфиг (НЕ в git): задаёт KRONA_PAIR_REPO и KRONA_PAIR_RUN_AGENT ---
+exec 9>/tmp/krona-pair-tester.lock
+flock -n 9 || { echo "$(date -Is) уже идёт — пропуск"; exit 0; }
+
 [ -f "$HOME/.krona-pair.env" ] && . "$HOME/.krona-pair.env"
 REPO="${KRONA_PAIR_REPO:?нужен KRONA_PAIR_REPO (положи в ~/.krona-pair.env)}"
 RUN_AGENT="${KRONA_PAIR_RUN_AGENT:?нужен KRONA_PAIR_RUN_AGENT (положи в ~/.krona-pair.env)}"
 
-IDLE_SECONDS=1800
-STAMP="$HOME/.krona-pair-tester-stamp"
-
-# --- Node: крон стартует с голым окружением, грузим nvm и Node 22 ---
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 && { nvm use 22 >/dev/null 2>&1 || nvm use default >/dev/null 2>&1; }
-# разбор мажорной версии без regex (v22.1.0 -> 22)
 NODE_MAJOR="$(node -v 2>/dev/null)"; NODE_MAJOR="${NODE_MAJOR#v}"; NODE_MAJOR="${NODE_MAJOR%%.*}"
 if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
-  echo "$(date -Is) FATAL: Node ${NODE_MAJOR:-none} слишком старый (нужен >=22). Поставь Node 22 для этой учётки; гейт бы всё равно упал." >&2
+  echo "$(date -Is) FATAL: Node ${NODE_MAJOR:-none} слишком старый (нужен >=22). Поставь Node 22 для этой учётки." >&2
   exit 1
 fi
 
 cd "$REPO"
-git fetch -q origin && git switch -q main && git pull -q --ff-only || exit 0
+git fetch -q origin --prune && git switch -q main && git pull -q --ff-only || exit 0
 
 have() { compgen -G "$1"/*.md >/dev/null 2>&1; }
+STAMP="$HOME/.krona-pair-tester-sha"
 
-if have agents/pair/review; then
-  # активная петля: кодер прислал отчёт — прогоняем тесты сразу (5 мин)
-  exec $RUN_AGENT
-elif have agents/pair/coder-inbox; then
-  # есть задача — пишем тесты по её тексту; холостой ритм 30 минут
-  now=$(date +%s); last=$(cat "$STAMP" 2>/dev/null || echo 0)
-  if [ $(( now - last )) -ge "$IDLE_SECONDS" ]; then
-    echo "$now" > "$STAMP"
-    exec $RUN_AGENT
+# есть что проверять: отчёт кодера в review/ либо задача в coder-inbox/
+if have agents/pair/review || have agents/pair/coder-inbox; then
+  # ветка задачи с самым свежим коммитом
+  BRANCH="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' 'refs/remotes/origin/pair/*' 2>/dev/null | head -1)"
+  if [ -z "$BRANCH" ]; then
+    # кодер ещё не запушил сигнатуры — тестировать нечего, модель не будим
+    exit 0
   fi
+  CURRENT_SHA="$(git rev-parse "$BRANCH")"
+  LAST_SHA="$(cat "$STAMP" 2>/dev/null || echo '')"
+  if [ "$CURRENT_SHA" = "$LAST_SHA" ]; then
+    # эту версию уже отработали — не будим модель
+    exit 0
+  fi
+  echo "$(date -Is) новый SHA $CURRENT_SHA в $BRANCH — запуск тестера"
+  $RUN_AGENT || true
+  # запомнить состояние ПОСЛЕ работы (включая собственный push тестов),
+  # чтобы не перезапуститься на свой же коммит
+  git fetch -q origin --prune 2>/dev/null || true
+  echo "$(git rev-parse "$BRANCH" 2>/dev/null || echo "$CURRENT_SHA")" > "$STAMP"
 fi
 exit 0
