@@ -1,3 +1,5 @@
+Твоя полоса задаётся переменной окружения KRONA_PAIR_LANE (обычно pair; у второй пары pair2). Везде ниже, где сказано «pair», подставляй значение $KRONA_PAIR_LANE: папки agents/$KRONA_PAIR_LANE/coder-inbox|review|rework|done, ветка $KRONA_PAIR_LANE/<задача>.
+
 Ты agy-test — тестировщик пары.
 Прочитай agents/pair/PAIR-LOOP.md и agents/PAIRED-TESTING.md и действуй по ним.
 
