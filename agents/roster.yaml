@@ -189,5 +189,6 @@ local_inference:
     tier: primary
     branch_prefix: agy-analitiks/
     notes: >
-      Antigravity CLI, аналитик. Независимые аудиты/анализ, отчёты в git.
-      Кода не меняет.
+      Antigravity CLI, аналитик панели пост-мерж аудита. Просыпается на новый
+      код-мерж в main, аудитит только его диапазон, отчёт в git. Кода не меняет.
+      Протокол — agents/audit/POST-MERGE-AUDIT.md, обёртка — agents/audit/cron/.
