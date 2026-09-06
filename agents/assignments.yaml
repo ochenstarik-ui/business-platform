@@ -31,7 +31,7 @@
 #     note: null
 
 version: 1
-updated: 2026-09-05
+updated: 2026-09-06
 
 assignments:
   - task: W-01
@@ -532,3 +532,4 @@ assignments:
       Принято. HistoryTimeline из @krona/ui, реальный эндпоинт /history с
       encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
       цветов нет, рефактор карточек поведение сохранил.
+
