@@ -78,3 +78,16 @@ API и дальше входа не пройти. Нужен демо-режим
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации FE-1 выполнены в границах `apps/admin/src/**`.
 
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/fe-1-demo-mode`
+- **Тесты:** `apps/admin/tests/DemoMode.test.tsx` (29 тестов, все требования спецификации FE-1 покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (59 test files passed, 822 passed, 0 failed).
+    - `apps/admin/tests/DemoMode.test.tsx` — 29/29 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
+
