@@ -13,8 +13,10 @@ import type {
 
 export interface AuthContextValue extends AuthState {
   isAuthenticated: boolean;
+  login(): Promise<void>;
   login(credentials: AuthCredentials): Promise<void>;
   login(email: string, password: string): Promise<void>;
+  login(emailOrCredentials?: string | AuthCredentials, password?: string): Promise<void>;
   logout(): Promise<void>;
   refresh(): Promise<AuthTokens | null>;
   intendedRoute: RouteId | null;
@@ -171,7 +173,7 @@ export function AuthProvider({
   }, [tokens?.accessExpiresAt, status, scheduleRefresh, clearTimer]);
 
   const login = useCallback(
-    async (emailOrCredentials: string | AuthCredentials, maybePassword?: string): Promise<void> => {
+    async (emailOrCredentials?: string | AuthCredentials, maybePassword?: string): Promise<void> => {
       setStatus('authenticating');
       statusRef.current = 'authenticating';
       setError(null);
@@ -181,7 +183,9 @@ export function AuthProvider({
         const result =
           typeof emailOrCredentials === 'string'
             ? await authClient.login(emailOrCredentials, maybePassword ?? '')
-            : await authClient.login(emailOrCredentials);
+            : emailOrCredentials
+              ? await authClient.login(emailOrCredentials)
+              : await authClient.login();
 
         setUser(result.user);
         userRef.current = result.user;

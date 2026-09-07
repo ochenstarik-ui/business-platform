@@ -1,6 +1,7 @@
 import type { Page, Cursor } from '@krona/contracts';
 import type { FieldHistoryEntry, Ulid, UtcInstant } from '@krona/core';
 import type { TimelineEntry } from '@krona/ui';
+import { isDemoMode } from '../demo/index.js';
 
 export const ALLOWED_CONTACT_SORT_FIELDS = [
   'id',
@@ -183,13 +184,55 @@ export interface ContactsApiClientOptions {
   getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   fetch?: typeof fetch | undefined;
   mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
+  demo?: boolean | undefined;
 }
+
+const DEFAULT_DEMO_CONTACTS: ContactDto[] = [
+  {
+    id: 'C1',
+    name: 'John Doe',
+    first_name: 'John',
+    last_name: 'Doe',
+    email: 'john@example.com',
+    phone: '+7 999 111-22-33',
+    company_id: '01JCOMP0000000000000000001',
+    custom_fields: {},
+    created_at: '2023-01-01T00:00:00.000Z',
+    updated_at: '2023-01-01T00:00:00.000Z',
+  },
+  {
+    id: '01JCONT0000000000000000001',
+    name: 'Иван Иванов',
+    first_name: 'Иван',
+    last_name: 'Иванов',
+    email: 'ivanov@example.com',
+    phone: '+7 999 111-22-33',
+    company_id: '01JCOMP0000000000000000001',
+    custom_fields: {},
+    created_at: '2026-01-20T10:00:00.000Z',
+    updated_at: '2026-01-20T10:00:00.000Z',
+  },
+  {
+    id: '01JCONT0000000000000000002',
+    name: 'Анна Смирнова',
+    first_name: 'Анна',
+    last_name: 'Смирнова',
+    email: 'smirnova@example.com',
+    phone: '+7 999 222-33-44',
+    company_id: '01JCOMP0000000000000000002',
+    custom_fields: {},
+    created_at: '2026-02-05T14:30:00.000Z',
+    updated_at: '2026-02-05T14:30:00.000Z',
+  },
+];
 
 export class ContactsApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   private readonly fetchFn: typeof fetch;
   public mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
+  private readonly demo?: boolean | undefined;
+  private inMemoryContacts: ContactDto[];
 
   constructor(options: ContactsApiClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? '';
@@ -202,6 +245,12 @@ export class ContactsApiClient {
           ? globalThis.fetch.bind(globalThis)
           : () => Promise.reject(new Error('fetch unavailable')));
     this.mockHistory = options.mockHistory;
+    this.demo = options.demo;
+    this.inMemoryContacts = DEFAULT_DEMO_CONTACTS.map((c) => ({ ...c }));
+  }
+
+  private isDemo(): boolean {
+    return this.demo !== undefined ? this.demo : isDemoMode();
   }
 
   private async getHeaders(): Promise<Record<string, string>> {
@@ -216,6 +265,43 @@ export class ContactsApiClient {
   }
 
   async listContacts(params: ListContactsParams = {}): Promise<Page<ContactDto>> {
+    if (this.isDemo()) {
+      let items = [...this.inMemoryContacts];
+      if (params.query) {
+        const q = params.query.toLowerCase();
+        items = items.filter(
+          (c) =>
+            c.name.toLowerCase().includes(q) ||
+            c.email.toLowerCase().includes(q) ||
+            (c.phone && c.phone.includes(q)),
+        );
+      }
+      if (params.sort) {
+        const sortField = params.sort as keyof ContactDto;
+        const isDesc = params.direction === 'desc';
+        items.sort((a, b) => {
+          const valA = String(a[sortField] ?? '');
+          const valB = String(b[sortField] ?? '');
+          const cmp = valA.localeCompare(valB, undefined, { numeric: true });
+          return isDesc ? -cmp : cmp;
+        });
+      }
+      const limit = params.limit ?? 25;
+      const startIndex = params.cursor
+        ? Math.max(0, items.findIndex((c) => c.id === params.cursor) + 1)
+        : 0;
+      const paged = items.slice(startIndex, startIndex + limit);
+      const hasMore = startIndex + limit < items.length;
+      const lastItem = paged[paged.length - 1];
+      const nextCursor = hasMore && lastItem ? (lastItem.id as unknown as Cursor) : null;
+
+      return {
+        items: paged,
+        nextCursor,
+        hasMore,
+      };
+    }
+
     const queryParams = new URLSearchParams();
 
     if (params.limit !== undefined) {
@@ -277,6 +363,11 @@ export class ContactsApiClient {
   }
 
   async getContact(id: string): Promise<ContactDto | null> {
+    if (this.isDemo()) {
+      const found = this.inMemoryContacts.find((c) => c.id === id);
+      return found ? { ...found } : null;
+    }
+
     const url = `${this.baseUrl}/contacts/${encodeURIComponent(id)}`;
     const headers = await this.getHeaders();
 
@@ -298,6 +389,16 @@ export class ContactsApiClient {
   }
 
   async createContact(data: ContactWriteInput): Promise<ContactDto> {
+    if (this.isDemo()) {
+      const newContact = toContactDto({
+        id: `01JCONT${Date.now()}`,
+        ...data,
+        created_at: new Date().toISOString(),
+      });
+      this.inMemoryContacts.unshift(newContact);
+      return newContact;
+    }
+
     const url = `${this.baseUrl}/contacts`;
     const headers = await this.getHeaders();
     headers['Content-Type'] = 'application/json';
@@ -317,6 +418,23 @@ export class ContactsApiClient {
   }
 
   async updateContact(id: string, data: ContactWriteInput): Promise<ContactDto> {
+    if (this.isDemo()) {
+      const index = this.inMemoryContacts.findIndex((c) => c.id === id);
+      if (index === -1) {
+        throw new ApiError('not_found', 'Contact not found', 404);
+      }
+      const existing = this.inMemoryContacts[index]!;
+      const updated = toContactDto({
+        ...existing,
+        ...data,
+        name: data.name ?? existing.name,
+        email: data.email !== undefined ? (data.email ?? '') : existing.email,
+        updated_at: new Date().toISOString(),
+      });
+      this.inMemoryContacts[index] = updated;
+      return updated;
+    }
+
     const url = `${this.baseUrl}/contacts/${encodeURIComponent(id)}`;
     const headers = await this.getHeaders();
     headers['Content-Type'] = 'application/json';
@@ -336,6 +454,11 @@ export class ContactsApiClient {
   }
 
   async deleteContact(id: string): Promise<void> {
+    if (this.isDemo()) {
+      this.inMemoryContacts = this.inMemoryContacts.filter((c) => c.id !== id);
+      return Promise.resolve();
+    }
+
     const url = `${this.baseUrl}/contacts/${encodeURIComponent(id)}`;
     const headers = await this.getHeaders();
 
@@ -412,6 +535,10 @@ export class ContactsApiClient {
     id: string,
     params: { cursor?: string | Cursor | null; limit?: number } = {},
   ): Promise<Page<TimelineEntry>> {
+    if (this.isDemo()) {
+      return this.mockGetContactHistory(id, params);
+    }
+
     const queryParams = new URLSearchParams();
     if (params.limit !== undefined) {
       queryParams.set('limit', String(params.limit));

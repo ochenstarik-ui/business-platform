@@ -15,18 +15,27 @@ import { Header } from './components/Header.js';
 import { LoginScreen } from './components/LoginScreen.js';
 import { RouteView } from './components/RouteView.js';
 import { Sidebar } from './components/Sidebar.js';
+import { getDemoTokens, getDemoUser, isDemoMode, setDemoMode } from './demo/index.js';
 import { DEFAULT_ROUTE, parseRouteFromHash, type RouteId } from './types/navigation.js';
 
 export interface AppLayoutProps {
   initialRoute?: RouteId | undefined;
   activeRoute?: RouteId | undefined;
   onNavigate?: ((route: RouteId) => void) | undefined;
+  crmService?: import('@krona/contracts').CRMService | import('./crm/contacts-api-client.js').ContactsApiClient | undefined;
+  companiesService?: import('./crm/companies-api-client.js').CompaniesApiClient | undefined;
+  settingsClient?: import('./settings/index.js').SettingsClientInterface | undefined;
+  dashboardService?: import('./dashboard/index.js').DashboardServiceInterface | undefined;
 }
 
 export function AppLayout({
   initialRoute,
   activeRoute: controlledRoute,
   onNavigate: controlledOnNavigate,
+  crmService,
+  companiesService,
+  settingsClient,
+  dashboardService,
 }: AppLayoutProps): React.JSX.Element {
   const [internalRoute, setInternalRoute] = useState<RouteId>(() => {
     if (initialRoute) return initialRoute;
@@ -94,7 +103,14 @@ export function AppLayout({
             backgroundColor: 'var(--krona-bg-workspace, #F3F1EB)',
           }}
         >
-          <RouteView activeRoute={activeRoute} onNavigate={handleNavigate} />
+          <RouteView
+            activeRoute={activeRoute}
+            onNavigate={handleNavigate}
+            crmService={crmService}
+            companiesService={companiesService}
+            settingsClient={settingsClient}
+            dashboardService={dashboardService}
+          />
         </main>
       </div>
     </div>
@@ -103,10 +119,22 @@ export function AppLayout({
 
 export interface AppContentProps {
   initialRoute?: RouteId | undefined;
+  crmService?: import('@krona/contracts').CRMService | import('./crm/contacts-api-client.js').ContactsApiClient | undefined;
+  companiesService?: import('./crm/companies-api-client.js').CompaniesApiClient | undefined;
+  settingsClient?: import('./settings/index.js').SettingsClientInterface | undefined;
+  dashboardService?: import('./dashboard/index.js').DashboardServiceInterface | undefined;
+  demo?: boolean | undefined;
 }
 
-export function AppContent({ initialRoute }: AppContentProps): React.JSX.Element {
-  const { isAuthenticated, intendedRoute, setIntendedRoute } = useAuth();
+export function AppContent({
+  initialRoute,
+  crmService,
+  companiesService,
+  settingsClient,
+  dashboardService,
+  demo,
+}: AppContentProps): React.JSX.Element {
+  const { isAuthenticated, intendedRoute, setIntendedRoute, logout } = useAuth();
 
   const [currentRoute, setCurrentRoute] = useState<RouteId>(() => {
     if (initialRoute) return initialRoute;
@@ -120,7 +148,12 @@ export function AppContent({ initialRoute }: AppContentProps): React.JSX.Element
     if (typeof window === 'undefined') return undefined;
 
     const handleHashChange = () => {
-      const parsed = parseRouteFromHash(window.location.hash);
+      const hash = window.location.hash;
+      if (hash.startsWith('#/logout') || hash === '#logout') {
+        void logout();
+        return;
+      }
+      const parsed = parseRouteFromHash(hash);
       if (!isAuthenticated) {
         setIntendedRoute(parsed);
       } else {
@@ -132,7 +165,7 @@ export function AppContent({ initialRoute }: AppContentProps): React.JSX.Element
     return () => {
       window.removeEventListener('hashchange', handleHashChange);
     };
-  }, [isAuthenticated, setIntendedRoute]);
+  }, [isAuthenticated, setIntendedRoute, logout]);
 
   // Route guard: preserve requested route in AuthProvider via effect instead of during render
   useEffect(() => {
@@ -164,7 +197,7 @@ export function AppContent({ initialRoute }: AppContentProps): React.JSX.Element
       setIntendedRoute(null);
     };
 
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    return <LoginScreen demo={demo} onLoginSuccess={handleLoginSuccess} />;
   }
 
   return (
@@ -176,6 +209,10 @@ export function AppContent({ initialRoute }: AppContentProps): React.JSX.Element
           window.location.hash = `#/${nextRoute}`;
         }
       }}
+      crmService={crmService}
+      companiesService={companiesService}
+      settingsClient={settingsClient}
+      dashboardService={dashboardService}
     />
   );
 }
@@ -187,6 +224,11 @@ export interface AppProps {
   initialTokens?: AuthTokens | null | undefined;
   initialStatus?: AuthStatus | undefined;
   initialAuthenticated?: boolean | undefined;
+  crmService?: import('@krona/contracts').CRMService | import('./crm/contacts-api-client.js').ContactsApiClient | undefined;
+  companiesService?: import('./crm/companies-api-client.js').CompaniesApiClient | undefined;
+  settingsClient?: import('./settings/index.js').SettingsClientInterface | undefined;
+  dashboardService?: import('./dashboard/index.js').DashboardServiceInterface | undefined;
+  demo?: boolean | undefined;
 }
 
 export function App({
@@ -196,29 +238,49 @@ export function App({
   initialTokens,
   initialStatus,
   initialAuthenticated,
+  crmService,
+  companiesService,
+  settingsClient,
+  dashboardService,
+  demo,
 }: AppProps = {}): React.JSX.Element {
+  if (demo !== undefined) {
+    setDemoMode(demo);
+  }
+  useEffect(() => {
+    if (demo !== undefined) {
+      setDemoMode(demo);
+    }
+  }, [demo]);
+
+  const isDemo = demo !== undefined ? demo : isDemoMode();
+
   const resolvedInitialTokens =
     initialTokens ??
     (initialAuthenticated
-      ? {
-          accessToken: 'mock-initial-token',
-          refreshToken: 'mock-initial-refresh',
-          accessExpiresAt: Date.now() + 15 * 60 * 1000,
-          refreshExpiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-        }
+      ? (isDemo
+          ? getDemoTokens()
+          : {
+              accessToken: 'mock-initial-token',
+              refreshToken: 'mock-initial-refresh',
+              accessExpiresAt: Date.now() + 15 * 60 * 1000,
+              refreshExpiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+            })
       : null);
 
   const resolvedInitialUser =
     initialUser ??
     (initialAuthenticated
-      ? {
-          id: '01J00000000000000000000001',
-          email: 'admin@krona.local',
-          name: 'Alexander Smirnov',
-          role: 'admin',
-          tenantId: '01J00000000000000000000000',
-          permissions: ['*'],
-        }
+      ? (isDemo
+          ? getDemoUser()
+          : {
+              id: '01J00000000000000000000001',
+              email: 'admin@krona.local',
+              name: 'Alexander Smirnov',
+              role: 'admin',
+              tenantId: '01J00000000000000000000000',
+              permissions: ['*'],
+            })
       : null);
 
   return (
@@ -232,7 +294,14 @@ export function App({
             initialStatus={initialStatus}
             initialRoute={initialRoute}
           >
-            <AppContent initialRoute={initialRoute} />
+            <AppContent
+              initialRoute={initialRoute}
+              crmService={crmService}
+              companiesService={companiesService}
+              settingsClient={settingsClient}
+              dashboardService={dashboardService}
+              demo={demo}
+            />
           </AuthProvider>
         </NotificationProvider>
       </ThemeProvider>

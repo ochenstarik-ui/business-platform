@@ -1,4 +1,5 @@
 import type { SessionUser } from '../auth/types.js';
+import { isDemoMode } from '../demo/index.js';
 import type {
   ChangePasswordPayload,
   PasswordStrengthResult,
@@ -68,6 +69,7 @@ export interface SettingsApiClientOptions {
   baseUrl?: string | undefined;
   getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   fetchFn?: typeof fetch | undefined;
+  demo?: boolean | undefined;
 }
 
 const DEFAULT_MOCK_PROFILE: UserProfile = {
@@ -148,6 +150,7 @@ export class SettingsApiClient implements SettingsClientInterface {
   private readonly baseUrl: string;
   private readonly getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   private readonly fetchFn: typeof fetch;
+  private readonly demo?: boolean | undefined;
 
   private mockProfile: UserProfile;
   private mockSessions: UserSession[];
@@ -156,8 +159,13 @@ export class SettingsApiClient implements SettingsClientInterface {
     this.baseUrl = options.baseUrl ?? '';
     this.getAccessToken = options.getAccessToken;
     this.fetchFn = options.fetchFn ?? (typeof window !== 'undefined' ? window.fetch.bind(window) : globalThis.fetch);
+    this.demo = options.demo;
     this.mockProfile = { ...DEFAULT_MOCK_PROFILE };
     this.mockSessions = DEFAULT_MOCK_SESSIONS.map((s) => ({ ...s }));
+  }
+
+  private isDemo(): boolean {
+    return this.demo !== undefined ? this.demo : isDemoMode();
   }
 
   resetMockState(profile?: Partial<UserProfile>, sessions?: UserSession[]): void {
@@ -188,6 +196,20 @@ export class SettingsApiClient implements SettingsClientInterface {
   }
 
   async getProfile(token?: string, user?: SessionUser | null): Promise<UserProfile> {
+    if (this.isDemo()) {
+      if (user) {
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          locale: this.mockProfile.locale,
+          timezone: this.mockProfile.timezone,
+          role: user.role,
+        };
+      }
+      return { ...this.mockProfile };
+    }
+
     const url = `${this.baseUrl}/users/me`;
     const headers = await this.resolveAuthHeader(token);
 
@@ -241,6 +263,14 @@ export class SettingsApiClient implements SettingsClientInterface {
   }
 
   async updateProfile(token: string | undefined, data: Partial<UserProfile>): Promise<UserProfile> {
+    if (this.isDemo()) {
+      this.mockProfile = {
+        ...this.mockProfile,
+        ...data,
+      };
+      return { ...this.mockProfile };
+    }
+
     const url = `${this.baseUrl}/users/me`;
     const headers = await this.resolveAuthHeader(token);
     headers['Content-Type'] = 'application/json';
@@ -286,6 +316,18 @@ export class SettingsApiClient implements SettingsClientInterface {
   }
 
   async changePassword(token: string | undefined, payload: ChangePasswordPayload): Promise<void> {
+    if (this.isDemo()) {
+      if (
+        payload.currentPassword === 'wrong' ||
+        payload.currentPassword === 'invalid' ||
+        payload.currentPassword === 'wrong_password'
+      ) {
+        throw new SettingsError('invalid_current_password', 'Invalid current password', 400);
+      }
+      this.mockSessions = this.mockSessions.filter((s) => s.isCurrent);
+      return;
+    }
+
     const url = `${this.baseUrl}/users/me/password`;
     const headers = await this.resolveAuthHeader(token);
     headers['Content-Type'] = 'application/json';
@@ -342,6 +384,10 @@ export class SettingsApiClient implements SettingsClientInterface {
   }
 
   async listSessions(token?: string): Promise<UserSession[]> {
+    if (this.isDemo()) {
+      return this.mockSessions.map((s) => ({ ...s }));
+    }
+
     const url = `${this.baseUrl}/sessions`;
     const headers = await this.resolveAuthHeader(token);
 
@@ -373,6 +419,11 @@ export class SettingsApiClient implements SettingsClientInterface {
   }
 
   async revokeSession(token: string | undefined, sessionId: string): Promise<void> {
+    if (this.isDemo()) {
+      this.mockSessions = this.mockSessions.filter((s) => s.id !== sessionId);
+      return;
+    }
+
     const url = `${this.baseUrl}/sessions/${encodeURIComponent(sessionId)}`;
     const headers = await this.resolveAuthHeader(token);
 

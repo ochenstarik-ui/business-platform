@@ -2,7 +2,17 @@
  * Navigation types and route definitions for Krona Admin SPA.
  */
 
-export type RouteId = 'dashboard' | 'crm' | 'orders' | 'inventory' | 'finance' | 'settings';
+export type RouteId =
+  | 'dashboard'
+  | 'crm'
+  | 'contacts'
+  | 'companies'
+  | 'orders'
+  | 'inventory'
+  | 'finance'
+  | 'settings'
+  | 'settings/profile';
+
 
 export interface NavItem {
   id: RouteId;
@@ -22,10 +32,30 @@ export const NAV_ITEMS: readonly NavItem[] = [
 export const DEFAULT_ROUTE: RouteId = 'dashboard';
 
 export function parseRouteFromHash(hash: string): RouteId {
-  const clean = hash.replace(/^#\/?/, '').split('/')[0]?.split('?')[0];
-  const validRoutes: RouteId[] = ['dashboard', 'crm', 'orders', 'inventory', 'finance', 'settings'];
-  if (validRoutes.includes(clean as RouteId)) {
-    return clean as RouteId;
+  const cleanPath = hash.replace(/^#\/?/, '').split('?')[0]?.replace(/\/+$/, '') ?? '';
+  if (cleanPath === 'settings/profile' || cleanPath.startsWith('settings/profile/')) {
+    return 'settings/profile';
+  }
+  if (cleanPath === 'crm/companies' || cleanPath.startsWith('crm/companies/')) {
+    return 'companies';
+  }
+  if (cleanPath === 'crm/contacts' || cleanPath.startsWith('crm/contacts/')) {
+    return 'contacts';
+  }
+  const topSegment = cleanPath.split('/')[0] ?? '';
+  const validRoutes: RouteId[] = [
+    'dashboard',
+    'crm',
+    'contacts',
+    'companies',
+    'orders',
+    'inventory',
+    'finance',
+    'settings',
+  ];
+  if (validRoutes.includes(topSegment as RouteId)) {
+    return topSegment as RouteId;
   }
   return DEFAULT_ROUTE;
 }
+

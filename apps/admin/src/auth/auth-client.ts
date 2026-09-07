@@ -1,4 +1,5 @@
 import type { AuthClientInterface, AuthCredentials, AuthTokens, SessionUser } from './types.js';
+import { getDemoTokens, getDemoUser, isDemoMode } from '../demo/index.js';
 
 export class AuthError extends Error {
   readonly code: string;
@@ -19,6 +20,7 @@ export interface AuthClientOptions {
   logoutUrl?: string | undefined;
   contextUrl?: string | undefined;
   fetchFn?: typeof fetch | undefined;
+  demo?: boolean | undefined;
 }
 
 export class AuthClient implements AuthClientInterface {
@@ -28,6 +30,7 @@ export class AuthClient implements AuthClientInterface {
   private readonly logoutUrl: string;
   private readonly contextUrl: string;
   private readonly fetchFn?: typeof fetch | undefined;
+  private readonly demo?: boolean | undefined;
 
   constructor(options?: AuthClientOptions | undefined) {
     this.baseUrl = options?.baseUrl ?? '';
@@ -36,6 +39,7 @@ export class AuthClient implements AuthClientInterface {
     this.logoutUrl = options?.logoutUrl ?? `${this.baseUrl}/sessions/current`;
     this.contextUrl = options?.contextUrl ?? `${this.baseUrl}/context`;
     this.fetchFn = options?.fetchFn;
+    this.demo = options?.demo;
   }
 
   private async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -54,12 +58,28 @@ export class AuthClient implements AuthClientInterface {
     }
   }
 
+  private isDemo(): boolean {
+    return this.demo !== undefined ? this.demo : isDemoMode();
+  }
+
+  async login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(email: string, password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(
-    emailOrCredentials: string | AuthCredentials,
+    emailOrCredentials?: string | AuthCredentials,
     maybePassword?: string,
   ): Promise<{ user: SessionUser; tokens: AuthTokens }> {
+    if (this.isDemo()) {
+      return {
+        user: getDemoUser(),
+        tokens: getDemoTokens(),
+      };
+    }
+
+    if (!emailOrCredentials) {
+      throw new AuthError('required_fields', 'Email and password are required');
+    }
+
     const email =
       typeof emailOrCredentials === 'string'
         ? emailOrCredentials.trim()
@@ -159,7 +179,11 @@ export class AuthClient implements AuthClientInterface {
     );
   }
 
-  async refresh(refreshToken: string): Promise<AuthTokens> {
+  async refresh(refreshToken?: string): Promise<AuthTokens> {
+    if (this.isDemo()) {
+      return getDemoTokens();
+    }
+
     if (!refreshToken) {
       throw new AuthError('invalid_session', 'Refresh token is required');
     }
@@ -237,7 +261,8 @@ export class AuthClient implements AuthClientInterface {
     );
   }
 
-  async logout(accessToken: string): Promise<void> {
+  async logout(accessToken?: string): Promise<void> {
+    if (this.isDemo()) return Promise.resolve();
     if (!accessToken) return;
 
     try {
@@ -252,7 +277,11 @@ export class AuthClient implements AuthClientInterface {
     }
   }
 
-  async getContext(accessToken: string): Promise<SessionUser> {
+  async getContext(accessToken?: string): Promise<SessionUser> {
+    if (this.isDemo()) {
+      return getDemoUser();
+    }
+
     if (!accessToken) {
       throw new AuthError('invalid_session', 'Access token is required');
     }
