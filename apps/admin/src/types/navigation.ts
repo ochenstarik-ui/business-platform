@@ -2,7 +2,17 @@
  * Navigation types and route definitions for Krona Admin SPA.
  */
 
-export type RouteId = 'dashboard' | 'crm' | 'orders' | 'inventory' | 'finance' | 'settings';
+export type RouteId =
+  | 'dashboard'
+  | 'crm'
+  | 'contacts'
+  | 'companies'
+  | 'orders'
+  | 'inventory'
+  | 'finance'
+  | 'settings'
+  | 'settings/profile';
+
 
 export interface NavItem {
   id: RouteId;
