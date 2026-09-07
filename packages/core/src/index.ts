@@ -82,6 +82,10 @@ export {
 } from './money-split.js';
 
 export {
+  sumMoney,
+} from './money-sum.js';
+
+export {
   nowUtc,
   fromUnixMs,
   toUnixMs,
