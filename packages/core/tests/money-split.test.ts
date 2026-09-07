@@ -23,6 +23,9 @@ function getErrorReason(error: ValidationError): string | undefined {
   if (error.message.includes('invalid_parts')) {
     return 'invalid_parts';
   }
+  if (error.message.includes('invalid_money_transport')) {
+    return 'invalid_money_transport';
+  }
   return error.message;
 }
 
@@ -308,11 +311,11 @@ describe('splitMoney specification requirements', () => {
           // Invariant 3: Larger remainder units go to first (abs(amount) mod parts) parts
           const bigParts = BigInt(parts);
           const absAmount = amount < 0n ? -amount : amount;
-          const remainder = Number(absAmount % bigParts);
+          const remainder = absAmount % bigParts;
           const baseQuotient = absAmount / bigParts;
 
           for (let idx = 0; idx < parts; idx++) {
-            const expectedAbs = idx < remainder ? baseQuotient + 1n : baseQuotient;
+            const expectedAbs = BigInt(idx) < remainder ? baseQuotient + 1n : baseQuotient;
             const actualAbs = minors[idx]! < 0n ? -minors[idx]! : minors[idx]!;
             expect(actualAbs).toBe(expectedAbs);
 
@@ -374,6 +377,50 @@ describe('splitMoney specification requirements', () => {
 
       const nonNum: MoneyTransport = { amount_minor: 'hello', currency_code: 'RUB' };
       expect(isErr(splitMoney(nonNum, 3))).toBe(true);
+    });
+
+    it('rejects parts exceeding upper boundary or non-safe-integer without throwing', () => {
+      const boundaryCases = [
+        1_000_001,
+        2_000_000,
+        2 ** 31,
+        Number.MAX_SAFE_INTEGER + 1,
+        Number.MAX_SAFE_INTEGER + 2,
+        1e20,
+      ];
+
+      for (const p of boundaryCases) {
+        expect(() => splitMoney(validTotal, p)).not.toThrow();
+        const res = splitMoney(validTotal, p);
+        expect(isErr(res), `Expected parts=${p} to return Err Result`).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(getErrorReason(res.error)).toBe('invalid_parts');
+        }
+      }
+    });
+
+    it('rejects invalid total (null, non-object, array) with invalid_money_transport without throwing', () => {
+      const invalidTotals = [
+        null,
+        undefined,
+        'not-an-object',
+        123,
+        true,
+        Symbol('invalid'),
+        [],
+        [{ amount_minor: '1000', currency_code: 'RUB' }],
+      ];
+
+      for (const invalidTotal of invalidTotals) {
+        expect(() => splitMoney(invalidTotal as unknown as MoneyTransport, 3)).not.toThrow();
+        const res = splitMoney(invalidTotal as unknown as MoneyTransport, 3);
+        expect(isErr(res), `Expected invalid total (${String(invalidTotal)}) to return Err Result`).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(getErrorReason(res.error)).toBe('invalid_money_transport');
+        }
+      }
     });
   });
 });
