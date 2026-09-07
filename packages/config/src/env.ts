@@ -1,0 +1,115 @@
+export type EnvKind = 'string' | 'number' | 'boolean' | 'url';
+
+export interface EnvField {
+  key: string;
+  kind: EnvKind;
+  required?: boolean;
+}
+
+export type EnvResult =
+  | { ok: true; value: Record<string, string | number | boolean> }
+  | { ok: false; errors: Array<{ key: string; reason: string }> };
+
+function isValidUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    if (/^\s*[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+      return parsed.host !== '' || parsed.pathname !== '';
+    }
+    return ['mailto:', 'tel:', 'urn:'].includes(parsed.protocol) && parsed.pathname !== '';
+  } catch {
+    return false;
+  }
+}
+
+export function readEnv(
+  source: Record<string, string | undefined>,
+  spec: readonly EnvField[],
+): EnvResult {
+  const value: Record<string, string | number | boolean> = {};
+  const errors: Array<{ key: string; reason: string }> = [];
+
+  for (const field of spec) {
+    const raw = Object.prototype.hasOwnProperty.call(source, field.key)
+      ? source[field.key]
+      : undefined;
+
+    if (raw === undefined) {
+      if (field.required === true) {
+        errors.push({ key: field.key, reason: 'missing' });
+      }
+      continue;
+    }
+
+    switch (field.kind) {
+      case 'string': {
+        Object.defineProperty(value, field.key, {
+          value: raw,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+        break;
+      }
+      case 'number': {
+        const trimmed = raw.trim();
+        if (trimmed === '') {
+          errors.push({ key: field.key, reason: 'not_a_number' });
+          break;
+        }
+        const num = Number(trimmed);
+        if (!Number.isFinite(num)) {
+          errors.push({ key: field.key, reason: 'not_a_number' });
+          break;
+        }
+        Object.defineProperty(value, field.key, {
+          value: num,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+        break;
+      }
+      case 'boolean': {
+        const normalized = raw.trim().toLowerCase();
+        if (normalized === 'true') {
+          Object.defineProperty(value, field.key, {
+            value: true,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        } else if (normalized === 'false') {
+          Object.defineProperty(value, field.key, {
+            value: false,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        } else {
+          errors.push({ key: field.key, reason: 'not_a_boolean' });
+        }
+        break;
+      }
+      case 'url': {
+        if (!isValidUrl(raw)) {
+          errors.push({ key: field.key, reason: 'invalid_url' });
+          break;
+        }
+        Object.defineProperty(value, field.key, {
+          value: raw,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+        break;
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+
+  return { ok: true, value };
+}
