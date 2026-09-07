@@ -1084,6 +1084,7 @@ components:
           type: string
           minLength: 3
           maxLength: 3
+          pattern: '^[A-Z]{3}$'
           description: Код валюты ISO 4217.
           examples: ['RUB']
 
@@ -1128,7 +1129,41 @@ components:
       properties:
         code:
           type: string
-          description: Код из docs/pilot1/PILOT-1-ERROR-CATALOG.md
+          description: |
+            Машинный код ошибки. Единственный источник истины —
+            docs/pilot1/PILOT-1-ERROR-CATALOG.md (порядок совпадает с каталогом).
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - IDEMPOTENCY_KEY_REUSED
+            - UNPROCESSABLE
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+            - SERVICE_UNAVAILABLE
+            - INVALID_STATE_TRANSITION
+            - INSUFFICIENT_STOCK
+            - ORDER_EMPTY
+            - ORDER_ALREADY_SHIPPED
+            - SHIPMENT_INCOMPLETE
+            - RESERVATION_NOT_FOUND
+            - RETURN_NOT_ALLOWED
+            - WAREHOUSE_MISMATCH
+            - PAYMENT_AMOUNT_MISMATCH
+            - CURRENCY_MISMATCH
+            - PAYMENT_ALREADY_SETTLED
+            - LEDGER_IMMUTABLE
+            - ACCOUNT_CURRENCY_MISMATCH
+            - DUPLICATE_CONTACT
+            - DUPLICATE_SKU
+            - CUSTOMER_REFERENCE_INVALID
+            - DEAL_STAGE_INVALID
+            - IMPORT_FILE_INVALID
+            - IMPORT_COLUMN_MISSING
+            - IMPORT_TOO_LARGE
+            - IMPORT_PARTIAL_FAILURE
         message: { type: string }
         field: { type: ['null', string] }
         details: { type: object, additionalProperties: true }
@@ -1272,7 +1307,7 @@ components:
         - $ref: '#/components/schemas/Timestamps'
         - $ref: '#/components/schemas/CustomerRef'
         - type: object
-          required: [id, title, stage_id, status, amount, currency_code]
+          required: [id, title, stage_id, status, amount]
           properties:
             id: { $ref: '#/components/schemas/Ulid' }
             title: { type: string }
@@ -1280,7 +1315,6 @@ components:
             stage_id: { $ref: '#/components/schemas/Ulid' }
             status: { type: string, enum: [open, won, lost] }
             amount: { $ref: '#/components/schemas/MoneyTransport' }
-            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             owner_id: { $ref: '#/components/schemas/Ulid' }
             expected_close_date: { type: ['null', string], format: date }
 
@@ -1288,12 +1322,11 @@ components:
       allOf:
         - $ref: '#/components/schemas/CustomerRef'
         - type: object
-          required: [title, stage_id, amount, currency_code]
+          required: [title, stage_id, amount]
           properties:
             title: { type: string, minLength: 1, maxLength: 255 }
             stage_id: { $ref: '#/components/schemas/Ulid' }
             amount: { $ref: '#/components/schemas/MoneyTransport' }
-            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             owner_id: { $ref: '#/components/schemas/Ulid' }
             expected_close_date: { type: string, format: date }
 
@@ -1337,13 +1370,12 @@ components:
 
     ProductVariant:
       type: object
-      required: [id, sku, price, currency_code]
+      required: [id, sku, price]
       properties:
         id: { $ref: '#/components/schemas/Ulid' }
         sku: { type: string, minLength: 1, maxLength: 64 }
         barcode: { type: ['null', string], maxLength: 64 }
         price: { $ref: '#/components/schemas/MoneyTransport' }
-        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
 
     ProductWriteRequest:
       type: object
@@ -1357,12 +1389,11 @@ components:
           minItems: 1
           items:
             type: object
-            required: [sku, price, currency_code]
+            required: [sku, price]
             properties:
               sku: { type: string, minLength: 1, maxLength: 64 }
               barcode: { type: string, maxLength: 64 }
               price: { $ref: '#/components/schemas/MoneyTransport' }
-              currency_code: { $ref: '#/components/schemas/CurrencyCode' }
 
     OrderStatus:
       type: string
@@ -1374,7 +1405,7 @@ components:
         - $ref: '#/components/schemas/Timestamps'
         - $ref: '#/components/schemas/CustomerRef'
         - type: object
-          required: [id, order_number, status, total_amount, currency_code, items, version]
+          required: [id, order_number, status, total_amount, items, version]
           properties:
             id: { $ref: '#/components/schemas/Ulid' }
             order_number: { type: string }
@@ -1382,7 +1413,6 @@ components:
             warehouse_id: { $ref: '#/components/schemas/Ulid' }
             status: { $ref: '#/components/schemas/OrderStatus' }
             total_amount: { $ref: '#/components/schemas/MoneyTransport' }
-            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             version:
               type: integer
               description: Оптимистичная блокировка. Устаревшее значение даёт 409.
@@ -1392,7 +1422,7 @@ components:
 
     OrderItem:
       type: object
-      required: [id, product_variant_id, name_snapshot, sku_snapshot, quantity, unit_price, line_total, currency_code]
+      required: [id, product_variant_id, name_snapshot, sku_snapshot, quantity, unit_price, line_total]
       description: |
         Название, sku и цена фиксируются на момент подтверждения заказа и не меняются
         при последующем изменении товара (REQ-ORD-002).
@@ -1404,7 +1434,6 @@ components:
         quantity: { type: integer, minimum: 1 }
         unit_price: { $ref: '#/components/schemas/MoneyTransport' }
         line_total: { $ref: '#/components/schemas/MoneyTransport' }
-        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
 
     OrderWriteRequest:
       allOf:
@@ -1551,7 +1580,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Timestamps'
         - type: object
-          required: [id, order_id, account_id, status, amount, currency_code, method]
+          required: [id, order_id, account_id, status, amount, method]
           properties:
             id: { $ref: '#/components/schemas/Ulid' }
             order_id: { $ref: '#/components/schemas/Ulid' }
@@ -1559,29 +1588,26 @@ components:
             status: { type: string, enum: [pending, succeeded, failed, refunded] }
             method: { type: string, enum: [card, cash, bank_transfer] }
             amount: { $ref: '#/components/schemas/MoneyTransport' }
-            currency_code: { $ref: '#/components/schemas/CurrencyCode' }
             provider_reference: { type: ['null', string] }
 
     PaymentWriteRequest:
       type: object
-      required: [order_id, account_id, method, amount, currency_code]
+      required: [order_id, account_id, method, amount]
       properties:
         order_id: { $ref: '#/components/schemas/Ulid' }
         account_id: { $ref: '#/components/schemas/Ulid' }
         method: { type: string, enum: [card, cash, bank_transfer] }
         amount: { $ref: '#/components/schemas/MoneyTransport' }
-        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
         provider_reference:
           type: string
           description: Идентификатор платежа у провайдера. Уникален в пределах tenant.
 
     CashFlowReport:
       type: object
-      required: [date_from, date_to, currency_code, inflow, outflow, net, lines]
+      required: [date_from, date_to, inflow, outflow, net, lines]
       properties:
         date_from: { type: string, format: date }
         date_to: { type: string, format: date }
-        currency_code: { $ref: '#/components/schemas/CurrencyCode' }
         inflow: { $ref: '#/components/schemas/MoneyTransport' }
         outflow: { $ref: '#/components/schemas/MoneyTransport' }
         net: { $ref: '#/components/schemas/MoneyTransport' }
