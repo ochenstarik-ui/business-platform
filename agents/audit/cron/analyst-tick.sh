@@ -35,6 +35,9 @@ fi
 export KRONA_AUDIT_FROM="$BASE" KRONA_AUDIT_TO="$CUR"
 P="$(git show origin/main:agents/audit/cron/analyst-prompt.txt)"
 echo "$(date -Is) [$ANALYST_ID] код-merge $BASE..$CUR"
-"$AGY" -p "$P" --dangerously-skip-permissions || true
-echo "$CUR" > "$STAMP"
+if "$AGY" -p "$P" --dangerously-skip-permissions; then
+  echo "$CUR" > "$STAMP"
+else
+  echo "$(date -Is) [$ANALYST_ID] agy упал — метку не двигаю, повтор на след. тике" >&2
+fi
 exit 0
