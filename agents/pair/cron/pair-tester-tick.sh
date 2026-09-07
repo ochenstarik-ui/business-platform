@@ -33,8 +33,11 @@ if has_md "agents/$LANE/review" || has_md "agents/$LANE/coder-inbox"; then
   [ "$CUR" = "$LAST" ] && exit 0
   P="$(git show "origin/main:agents/pair/cron/tester-prompt.txt")"; P="${P//\$KRONA_PAIR_LANE/$LANE}"
   echo "$(date -Is) [$LANE] тестер ($ID): новый SHA $CUR в $BR"
-  "$AGY" -p "$P" --dangerously-skip-permissions || true
-  git fetch -q origin --prune 2>/dev/null || true
-  echo "$(git rev-parse "$BR" 2>/dev/null || echo "$CUR")" > "$STAMP"
+  if "$AGY" -p "$P" --dangerously-skip-permissions; then
+    git fetch -q origin --prune 2>/dev/null || true
+    echo "$(git rev-parse "$BR" 2>/dev/null || echo "$CUR")" > "$STAMP"
+  else
+    echo "$(date -Is) [$LANE] agy упал — метку не двигаю, повтор на след. тике" >&2
+  fi
 fi
 exit 0
