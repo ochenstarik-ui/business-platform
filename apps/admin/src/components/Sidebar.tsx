@@ -221,7 +221,10 @@ export function Sidebar({
           }}
         >
           {NAV_ITEMS.map((item) => {
-            const isActive = item.id === activeRoute;
+            const isActive =
+              item.id === activeRoute ||
+              (item.id === 'crm' && (activeRoute === 'contacts' || activeRoute === 'companies')) ||
+              (item.id === 'settings' && activeRoute === 'settings/profile');
             return (
               <li key={item.id}>
                 <a

@@ -8,10 +8,15 @@ import { ProfileSettingsScreen } from '../settings/index.js';
 import type { SettingsClientInterface } from '../settings/index.js';
 import { DashboardScreen, type DashboardServiceInterface } from '../dashboard/index.js';
 
+import { CompaniesScreen } from '../crm/CompaniesScreen.js';
+import type { CompaniesApiClient } from '../crm/companies-api-client.js';
+import type { ContactsApiClient } from '../crm/contacts-api-client.js';
+
 export interface RouteViewProps {
   activeRoute: RouteId;
   onNavigate?: ((route: RouteId) => void) | undefined;
-  crmService?: CRMService | undefined;
+  crmService?: CRMService | ContactsApiClient | undefined;
+  companiesService?: CompaniesApiClient | undefined;
   settingsClient?: SettingsClientInterface | undefined;
   dashboardService?: DashboardServiceInterface | undefined;
   className?: string | undefined;
@@ -21,6 +26,7 @@ export function RouteView({
   activeRoute,
   onNavigate,
   crmService,
+  companiesService,
   settingsClient,
   dashboardService,
   className = '',
@@ -37,7 +43,7 @@ export function RouteView({
     );
   }
 
-  if (activeRoute === 'crm') {
+  if (activeRoute === 'crm' || activeRoute === 'contacts') {
     return (
       <ContactsScreen
         crmService={crmService}
@@ -46,7 +52,16 @@ export function RouteView({
     );
   }
 
-  if (activeRoute === 'settings') {
+  if (activeRoute === 'companies') {
+    return (
+      <CompaniesScreen
+        companiesService={companiesService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'settings' || activeRoute === 'settings/profile') {
     return (
       <ProfileSettingsScreen
         settingsClient={settingsClient}

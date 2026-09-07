@@ -33,13 +33,14 @@ export interface AuthCredentials {
 }
 
 export interface AuthClientInterface {
+  login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   login(email: string, password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   login(
-    emailOrCredentials: string | AuthCredentials,
+    emailOrCredentials?: string | AuthCredentials,
     password?: string,
   ): Promise<{ user: SessionUser; tokens: AuthTokens }>;
-  refresh(refreshToken: string): Promise<AuthTokens>;
-  logout(accessToken: string): Promise<void>;
-  getContext(accessToken: string): Promise<SessionUser>;
+  refresh(refreshToken?: string): Promise<AuthTokens>;
+  logout(accessToken?: string): Promise<void>;
+  getContext(accessToken?: string): Promise<SessionUser>;
 }

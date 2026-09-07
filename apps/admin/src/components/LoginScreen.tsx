@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, type ThemePreference } from '@krona/config';
 import { changeLanguage, getCurrentLocale, type SupportedLocale } from '@krona/config/i18n';
@@ -6,23 +6,34 @@ import { Alert, Button, Card, Input, Select, type SelectOption } from '@krona/ui
 
 import { AuthError } from '../auth/auth-client.js';
 import { useAuth } from '../auth/useAuth.js';
+import { DEMO_USER, isDemoMode, setDemoMode } from '../demo/index.js';
 
 export interface LoginScreenProps {
   onLoginSuccess?: () => void;
   className?: string;
+  demo?: boolean | undefined;
 }
 
 export function LoginScreen({
   onLoginSuccess,
   className = '',
+  demo,
 }: LoginScreenProps): React.JSX.Element {
+  if (demo !== undefined) {
+    setDemoMode(demo);
+  }
+  useEffect(() => {
+    if (demo !== undefined) {
+      setDemoMode(demo);
+    }
+  }, [demo]);
   const { t } = useTranslation(['common']);
   const { preference, setTheme } = useTheme();
   const currentLocale = getCurrentLocale();
   const { login, status, error: authError, clearError } = useAuth();
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(() => (demo || isDemoMode() ? DEMO_USER.email : ''));
+  const [password, setPassword] = useState(() => (demo || isDemoMode() ? 'demo-password' : ''));
   const [localError, setLocalError] = useState<string | null>(null);
 
   const themeOptions: SelectOption[] = [
@@ -79,6 +90,22 @@ export function LoginScreen({
 
     try {
       await login(trimmedEmail, password);
+      onLoginSuccess?.();
+    } catch (err) {
+      if (err instanceof AuthError) {
+        setLocalError(err.code);
+      } else {
+        setLocalError('invalid_credentials');
+      }
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setDemoMode(true);
+    setLocalError(null);
+    clearError();
+    try {
+      await login(DEMO_USER.email, 'demo-password');
       onLoginSuccess?.();
     } catch (err) {
       if (err instanceof AuthError) {
@@ -275,7 +302,7 @@ export function LoginScreen({
                 data-testid="login-password-input"
               />
 
-              <div style={{ marginTop: '8px' }}>
+              <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <Button
                   type="submit"
                   variant="primary"
@@ -285,6 +312,16 @@ export function LoginScreen({
                   style={{ width: '100%' }}
                 >
                   {isLoading ? t('common:auth.loading') : t('common:auth.submit')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isLoading}
+                  onClick={handleDemoLogin}
+                  data-testid="demo-login-btn"
+                  style={{ width: '100%' }}
+                >
+                  {t('common:auth.demoLogin')}
                 </Button>
               </div>
             </form>

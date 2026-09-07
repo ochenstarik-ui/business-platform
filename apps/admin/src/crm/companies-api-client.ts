@@ -2,6 +2,7 @@ import type { Page, Cursor } from '@krona/contracts';
 import type { FieldHistoryEntry, Ulid, UtcInstant } from '@krona/core';
 import type { TimelineEntry } from '@krona/ui';
 import { ApiError, type ContactDto } from './contacts-api-client.js';
+import { isDemoMode } from '../demo/index.js';
 
 export { ApiError };
 
@@ -139,6 +140,7 @@ export interface CompaniesApiClientOptions {
   getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   fetch?: typeof fetch | undefined;
   mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
+  demo?: boolean | undefined;
 }
 
 export class CompaniesApiClient {
@@ -146,6 +148,7 @@ export class CompaniesApiClient {
   private readonly getAccessToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
   private readonly fetchFn: typeof fetch;
   public mockHistory?: Record<string, TimelineEntry[]> | TimelineEntry[] | undefined;
+  private readonly demo?: boolean | undefined;
 
   // In-memory mock storage fallback
   private mockCompanies: CompanyDto[] = [
@@ -225,6 +228,7 @@ export class CompaniesApiClient {
   constructor(options: CompaniesApiClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? '';
     this.mockHistory = options.mockHistory;
+    this.demo = options.demo;
     this.fetchFn =
       options.fetch ??
       (typeof window !== 'undefined' && typeof window.fetch === 'function'
@@ -232,6 +236,10 @@ export class CompaniesApiClient {
         : typeof globalThis.fetch === 'function'
           ? globalThis.fetch.bind(globalThis)
           : () => Promise.reject(new Error('fetch unavailable')));
+  }
+
+  private isDemo(): boolean {
+    return this.demo !== undefined ? this.demo : isDemoMode();
   }
 
   private async getHeaders(): Promise<Record<string, string>> {
@@ -246,6 +254,10 @@ export class CompaniesApiClient {
   }
 
   async listCompanies(params: ListCompaniesParams = {}): Promise<Page<CompanyDto>> {
+    if (this.isDemo()) {
+      return this.mockListCompanies(params);
+    }
+
     const queryParams = new URLSearchParams();
 
     const limit = params.limit ?? 25;
@@ -316,6 +328,11 @@ export class CompaniesApiClient {
   }
 
   async getCompany(id: string): Promise<CompanyDto | null> {
+    if (this.isDemo()) {
+      const mock = this.mockCompanies.find((c) => c.id === id);
+      return mock ? { ...mock } : null;
+    }
+
     const url = `${this.baseUrl}/companies/${encodeURIComponent(id)}`;
 
     try {
@@ -344,6 +361,10 @@ export class CompaniesApiClient {
   }
 
   async createCompany(data: CompanyWrite): Promise<CompanyDto> {
+    if (this.isDemo()) {
+      return this.mockCreateCompany(data);
+    }
+
     const url = `${this.baseUrl}/companies`;
 
     try {
@@ -373,6 +394,10 @@ export class CompaniesApiClient {
   }
 
   async updateCompany(id: string, data: CompanyWrite): Promise<CompanyDto> {
+    if (this.isDemo()) {
+      return this.mockUpdateCompany(id, data);
+    }
+
     const url = `${this.baseUrl}/companies/${encodeURIComponent(id)}`;
 
     try {
@@ -402,6 +427,11 @@ export class CompaniesApiClient {
   }
 
   async deleteCompany(id: string): Promise<void> {
+    if (this.isDemo()) {
+      this.mockDeleteCompany(id);
+      return;
+    }
+
     const url = `${this.baseUrl}/companies/${encodeURIComponent(id)}`;
 
     try {
@@ -437,6 +467,10 @@ export class CompaniesApiClient {
     companyId: string,
     params: ListCompaniesParams = {},
   ): Promise<Page<ContactDto>> {
+    if (this.isDemo()) {
+      return this.mockListCompanyContacts(companyId, params);
+    }
+
     const queryParams = new URLSearchParams();
     if (params.limit) queryParams.set('limit', String(params.limit));
     if (params.cursor) queryParams.set('cursor', String(params.cursor));
@@ -473,6 +507,10 @@ export class CompaniesApiClient {
   }
 
   async linkContact(companyId: string, contactId: string): Promise<ContactDto> {
+    if (this.isDemo()) {
+      return this.mockLinkContact(companyId, contactId);
+    }
+
     const url = `${this.baseUrl}/contacts/${encodeURIComponent(contactId)}`;
 
     try {
@@ -497,6 +535,10 @@ export class CompaniesApiClient {
   }
 
   async unlinkContact(contactId: string): Promise<ContactDto> {
+    if (this.isDemo()) {
+      return this.mockUnlinkContact(contactId);
+    }
+
     const url = `${this.baseUrl}/contacts/${encodeURIComponent(contactId)}`;
 
     try {
@@ -709,6 +751,10 @@ export class CompaniesApiClient {
     id: string,
     params: { cursor?: string | Cursor | null; limit?: number } = {},
   ): Promise<Page<TimelineEntry>> {
+    if (this.isDemo()) {
+      return this.mockGetCompanyHistory(id, params);
+    }
+
     const queryParams = new URLSearchParams();
     if (params.limit !== undefined) {
       queryParams.set('limit', String(params.limit));
