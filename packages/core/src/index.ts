@@ -86,6 +86,11 @@ export {
 } from './money-sum.js';
 
 export {
+  formatMoney,
+  type FormatMoneyOptions,
+} from './money-format.js';
+
+export {
   nowUtc,
   fromUnixMs,
   toUnixMs,
