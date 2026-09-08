@@ -3,10 +3,20 @@
 }
 
 :80 {
-  reverse_proxy api:3000
+  handle_path /api/v1/* {
+    reverse_proxy api:3000
+  }
+  handle {
+    reverse_proxy api:3000
+  }
 }
 
 :443 {
   tls internal
-  reverse_proxy api:3000
+  handle_path /api/v1/* {
+    reverse_proxy api:3000
+  }
+  handle {
+    reverse_proxy api:3000
+  }
 }
