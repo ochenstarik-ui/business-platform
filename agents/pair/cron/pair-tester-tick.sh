@@ -5,14 +5,17 @@ set -euo pipefail
 
 LANE="${KRONA_PAIR_LANE:-pair}"; export KRONA_PAIR_LANE="$LANE"
 REPO_MAIN="${KRONA_REPO_MAIN:-/srv/projects/Agent projects/business-platform}"
-WT="${KRONA_WT_BASE:-/srv/projects}/wt-$LANE"
+# Свой worktree можно задать явно (KRONA_WT) — нужно, когда роли пары идут под
+# РАЗНЫМИ OS-юзерами и не могут делить один рабочий каталог/замок.
+WT="${KRONA_WT:-${KRONA_WT_BASE:-/srv/projects}/wt-$LANE}"
 AGY="${KRONA_AGY:-/home/ochenstarik/.local/bin/agy}"
 STAMP="$HOME/.krona-${LANE}-tester-sha"
-case "$LANE" in pair2) ID="agy2-test";; *) ID="agy-test";; esac
+# Аккаунт тестера выводится из полосы: pair->agy-test, pair2->agy2-test, pair3->agy3-test, ...
+N="${LANE#pair}"; ID="agy${N}-test"
 export GIT_AUTHOR_NAME="$ID" GIT_AUTHOR_EMAIL="$ID@krona.local"
 export GIT_COMMITTER_NAME="$ID" GIT_COMMITTER_EMAIL="$ID@krona.local"
 
-exec 9>"/tmp/krona-${LANE}.lock"
+exec 9>"${KRONA_LOCK:-/tmp/krona-${LANE}.lock}"
 flock -n 9 || { echo "$(date -Is) [$LANE] пара занята — пропуск"; exit 0; }
 
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
