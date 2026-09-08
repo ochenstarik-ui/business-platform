@@ -42,6 +42,41 @@ systemctl is-enabled cron       # enabled (переживёт ребут)
 */5 * * * * KRONA_PAIR_LANE=pair2 "/srv/projects/Agent projects/business-platform/agents/pair/cron/pair-tester-tick.sh" >> ~/krona-pair2-tester.log 2>&1
 ```
 
+### Пара под РАЗДЕЛЬНЫМИ OS-юзерами (pair3 и далее)
+Пары 1/2 крутятся под `ochenstarik` (оба роли в общем worktree под общим замком).
+Пара-3 сделана иначе: **кодер под юзером `agy3-codex`, тестер под `agy3-test`** —
+чтобы каждый использовал СВОЙ лимит модели (agy-логин своего юзера) и СВОЙ
+ssh-ключ (пуш под своим именем). Разные юзеры не могут делить один worktree/замок,
+поэтому у каждого — свой worktree и свой замок (override'ы `KRONA_WT`/`KRONA_LOCK`).
+Обёртка сама выводит аккаунт из полосы: `pair3`→`agy3-codex`/`agy3-test`.
+
+Подготовка worktree (под `ochenstarik`, владельцем `.git`), затем отдать доступ
+рабочим юзерам через общую группу:
+```bash
+REPO="/srv/projects/Agent projects/business-platform"
+git -C "$REPO" worktree add /srv/projects/wt-pair3-codex main
+git -C "$REPO" worktree add /srv/projects/wt-pair3-test  main
+# доступ на запись рабочим юзерам (группа + write на worktree и на служебные
+# записи .git/worktrees/*): вариант — общая группа krona-agents
+sudo groupadd -f krona-agents
+sudo usermod -aG krona-agents agy3-codex; sudo usermod -aG krona-agents agy3-test
+sudo chgrp -R krona-agents /srv/projects/wt-pair3-codex /srv/projects/wt-pair3-test "$REPO/.git/worktrees"
+sudo chmod -R g+rwX          /srv/projects/wt-pair3-codex /srv/projects/wt-pair3-test "$REPO/.git/worktrees"
+# сам объектный store .git тоже должен быть читаем группой (чтение объектов)
+sudo chgrp -R krona-agents "$REPO/.git"; sudo chmod -R g+rX "$REPO/.git"
+```
+Крон КОДЕРА — под `agy3-codex` (`sudo -u agy3-codex crontab -e`):
+```
+*/5 * * * * KRONA_PAIR_LANE=pair3 KRONA_WT=/srv/projects/wt-pair3-codex KRONA_LOCK=/tmp/krona-pair3-codex.lock "/srv/projects/Agent projects/business-platform/agents/pair/cron/pair-coder-tick.sh" >> ~/krona-pair3-coder.log 2>&1
+```
+Крон ТЕСТЕРА — под `agy3-test` (`sudo -u agy3-test crontab -e`):
+```
+*/5 * * * * KRONA_PAIR_LANE=pair3 KRONA_WT=/srv/projects/wt-pair3-test KRONA_LOCK=/tmp/krona-pair3-test.lock "/srv/projects/Agent projects/business-platform/agents/pair/cron/pair-tester-tick.sh" >> ~/krona-pair3-tester.log 2>&1
+```
+Если `agy` не в PATH у этих юзеров — добавь в строку `KRONA_AGY=/путь/к/agy`.
+Проверка перед кроном (под каждым юзером): сухой прогон обёртки; в логе не должно
+быть `Permission denied` на worktree/`.git` и `command not found` на `node`/`agy`.
+
 ## 4. Авторство и доступ git
 - Обёртка сама ставит `GIT_AUTHOR_*`/`GIT_COMMITTER_*` по роли (кодер →
   `agy-codex`, тестер → `agy-test`, аналитик → `agy-analitiks`; pair2 →
