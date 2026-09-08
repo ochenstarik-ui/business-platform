@@ -57,6 +57,14 @@ export function resolveRequestId(header: string | string[] | undefined): string 
   return randomUUID();
 }
 
+const API_V1_PREFIX = '/api/v1';
+
+export function normalizeApiPath(pathname: string): string {
+  if (pathname === API_V1_PREFIX) return '/';
+  if (pathname.startsWith(`${API_V1_PREFIX}/`)) return pathname.slice(API_V1_PREFIX.length);
+  return pathname;
+}
+
 function bearerToken(request: IncomingMessage): string | undefined {
   const authorization = request.headers.authorization;
   if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return undefined;
@@ -171,11 +179,14 @@ export function createApiServer(options: ApiServerOptions): Server {
     const requestId = resolveRequestId(request.headers['x-request-id']);
     response.setHeader('x-request-id', requestId);
 
-    if (request.method === 'GET' && request.url === '/health') {
+    const url = new URL(request.url ?? '/', 'http://api.local');
+    const pathname = normalizeApiPath(url.pathname);
+
+    if (request.method === 'GET' && pathname === '/health') {
       sendJson(response, 200, { status: 'ok' });
       return;
     }
-    if (request.method === 'GET' && request.url === '/ready') {
+    if (request.method === 'GET' && pathname === '/ready') {
       void options
         .readinessCheck()
         .then((dependencies) => {
@@ -191,7 +202,7 @@ export function createApiServer(options: ApiServerOptions): Server {
 
     if (
       request.method === 'POST' &&
-      (request.url === '/sessions' || request.url === '/sessions/login')
+      (pathname === '/sessions' || pathname === '/sessions/login')
     ) {
       const login = options.loginService;
       if (login === undefined) {
@@ -230,7 +241,7 @@ export function createApiServer(options: ApiServerOptions): Server {
       return;
     }
 
-    if (request.method === 'POST' && request.url === '/sessions/refresh') {
+    if (request.method === 'POST' && pathname === '/sessions/refresh') {
       void readJsonBody(request)
         .then((body) => {
           const refreshToken =
@@ -256,19 +267,18 @@ export function createApiServer(options: ApiServerOptions): Server {
       .then((authenticated) =>
         runWithRequestContext(authenticated.context, async () => {
           try {
-            const url = new URL(request.url ?? '/', 'http://api.local');
-            if (request.method === 'GET' && request.url === '/context') {
+            if (request.method === 'GET' && pathname === '/context') {
               requirePermission(authenticated.context, permission('context:read'));
               sendJson(response, 200, authenticated.context);
               return;
             }
-            if (request.method === 'DELETE' && request.url === '/sessions/current') {
+            if (request.method === 'DELETE' && pathname === '/sessions/current') {
               await sessions.revoke(authenticated);
               response.writeHead(204);
               response.end();
               return;
             }
-            if (url.pathname === '/dashboard' && request.method === 'GET') {
+            if (pathname === '/dashboard' && request.method === 'GET') {
               const dashboard = options.dashboardService;
               if (dashboard === undefined) {
                 sendJson(response, 503, { status: 'dashboard_unavailable' });
@@ -300,7 +310,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               return;
             }
             const orders = options.ordersService;
-            if (url.pathname === '/orders') {
+            if (pathname === '/orders') {
               if (orders === undefined) {
                 sendJson(response, 503, { status: 'orders_unavailable' });
                 return;
@@ -323,7 +333,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
-            const orderCommand = orderCommandFromPath(url.pathname);
+            const orderCommand = orderCommandFromPath(pathname);
             if (orderCommand !== undefined && request.method === 'POST') {
               if (orders === undefined) {
                 sendJson(response, 503, { status: 'orders_unavailable' });
@@ -336,7 +346,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               sendJson(response, 200, { data: order, meta: { request_id: requestId } });
               return;
             }
-            const orderId = orderIdFromPath(url.pathname);
+            const orderId = orderIdFromPath(pathname);
             if (orderId !== undefined && request.method === 'GET') {
               if (orders === undefined) {
                 sendJson(response, 503, { status: 'orders_unavailable' });
@@ -346,7 +356,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               sendJson(response, 200, { data: order, meta: { request_id: requestId } });
               return;
             }
-            const historyTarget = historyTargetFromPath(url.pathname);
+            const historyTarget = historyTargetFromPath(pathname);
             if (historyTarget !== undefined && request.method === 'GET') {
               const history = options.historyService;
               if (history === undefined) {
@@ -369,7 +379,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               return;
             }
             const contacts = options.contactsService;
-            if (url.pathname === '/contacts') {
+            if (pathname === '/contacts') {
               if (contacts === undefined) {
                 sendJson(response, 503, { status: 'contacts_unavailable' });
                 return;
@@ -392,7 +402,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
-            const contactId = contactIdFromPath(url.pathname);
+            const contactId = contactIdFromPath(pathname);
             if (contactId !== undefined) {
               if (contacts === undefined) {
                 sendJson(response, 503, { status: 'contacts_unavailable' });
@@ -416,7 +426,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
             }
             const companies = options.companiesService;
-            if (url.pathname === '/companies') {
+            if (pathname === '/companies') {
               if (companies === undefined) {
                 sendJson(response, 503, { status: 'companies_unavailable' });
                 return;
@@ -439,7 +449,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
-            const contactsCompanyId = companyContactsIdFromPath(url.pathname);
+            const contactsCompanyId = companyContactsIdFromPath(pathname);
             if (contactsCompanyId !== undefined && request.method === 'GET') {
               if (contacts === undefined) {
                 sendJson(response, 503, { status: 'contacts_unavailable' });
@@ -459,7 +469,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               });
               return;
             }
-            const companyId = companyIdFromPath(url.pathname);
+            const companyId = companyIdFromPath(pathname);
             if (companyId !== undefined) {
               if (companies === undefined) {
                 sendJson(response, 503, { status: 'companies_unavailable' });
