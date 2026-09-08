@@ -72,3 +72,16 @@ export function redactSecrets<T extends Record<string, unknown>>(input: T, opts?
 - **Спорные моменты:**
   - Обработка циклических ссылок реализована через сохранение циклов в результирующей структуре с помощью `seen Map`, что предотвращает бесконечную рекурсию и сохраняет изоморфизм графа объектов.
 
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/redact-secrets`
+- **Тесты:** `packages/config/tests/redact.test.ts` (20 тестов, все требования спецификации CFG-2 покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (63 test files passed, 908 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/redact.test.ts` — 20/20 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
+
+
