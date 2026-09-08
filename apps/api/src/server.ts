@@ -57,6 +57,11 @@ export function resolveRequestId(header: string | string[] | undefined): string 
   return randomUUID();
 }
 
+export function normalizeApiPath(pathname: string): string {
+  void pathname;
+  throw new Error('Not implemented');
+}
+
 function bearerToken(request: IncomingMessage): string | undefined {
   const authorization = request.headers.authorization;
   if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return undefined;
