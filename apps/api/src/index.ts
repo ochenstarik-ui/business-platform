@@ -1,4 +1,10 @@
-export { createApiServer, startApi } from './server.js';
+export {
+  assertJsonContentType,
+  createApiServer,
+  startApi,
+  UnsupportedMediaTypeError,
+} from './server.js';
+export { requireJsonContentType } from './content-type.js';
 export { requirePermission } from './authorization.js';
 export { AuthorizedActionExecutor, type AuditTarget } from './audit.js';
 export {
