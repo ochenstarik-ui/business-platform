@@ -71,3 +71,35 @@
      - `npm run build` (`turbo run build`) — ОК (все 15 пакетов monorepo собраны успешно).
 - **Что спорно:**
   - Спорных моментов нет. Поведение строго соответствует требованиям спецификации API-10.
+
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/wire-security-headers`
+- **Тесты:** `apps/api/tests/security-headers-wiring.test.ts` (13 тестов, полное покрытие требований API-10):
+  1. Поверхность и модульный контракт `applySecurityHeaders`:
+     - Экспорт функции `applySecurityHeaders(response, options?)`;
+     - Установка всех 6 базовых заголовков (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-DNS-Prefetch-Control: off`);
+     - Включение `Strict-Transport-Security` при явном `options.hsts: true`;
+     - Отсутствие `Strict-Transport-Security` при `options.hsts: false` или отсутствии опций.
+  2. Интеграция с HTTP-сервером (`createApiServer`):
+     - `GET /health` (`200 OK`): несёт все 6 базовых заголовков, `x-request-id` присутствует, `Strict-Transport-Security` отсутствует, отсутствие дублирования ключей в `rawHeaders` (проверка точных имён и значений);
+     - `GET /api/v1/health`: все 6 заголовков и `x-request-id`;
+     - `GET /ready`: все 6 заголовков и `x-request-id` как на `200 OK`, так и на `503 Service Unavailable`;
+     - Ошибки (Requirement 2):
+       - `404 Not Found`: все 6 заголовков и `x-request-id`;
+       - `415 Unsupported Media Type`: все 6 заголовков и `x-request-id`;
+       - `401 Unauthorized`: все 6 заголовков и `x-request-id`;
+       - `413 Payload Too Large`: все 6 заголовков и `x-request-id`;
+     - Успешный ответ `200 OK` на `POST /sessions/login`: все 6 заголовков и `x-request-id`;
+     - Опция `securityHeaderOptions: { hsts: true }`: проставляет HSTS с `max-age` и `includeSubDomains`.
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок во всех пакетах).
+  - `npm test` (`vitest run`) — ОК (76 test files passed, 1 skipped, 1315 passed, **0 failed**):
+    - `apps/api/tests/security-headers-wiring.test.ts` — 13/13 passed.
+  - `npm run build` (`turbo run build`) — ОК (все 15 пакетов monorepo собраны успешно).
+  - `npm run test:boundaries` — ОК (4/4 passed).
+- **Дисциплина ролей:**
+  - Тестировщик владеет исключительно `tests/**` (`apps/api/tests/security-headers-wiring.test.ts`).
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный запуск гейта, заглушек нет). Перенесено в `agents/pair3/done/`.
