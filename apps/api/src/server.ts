@@ -50,6 +50,7 @@ export type ApiServerOptions = Readonly<{
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
+  securityHeaderOptions?: SecurityHeaderOptions;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -69,11 +70,13 @@ export function resolveRequestId(header: string | string[] | undefined): string 
 }
 
 export function applySecurityHeaders(
-  _response: ServerResponse,
-  _options?: SecurityHeaderOptions,
+  response: ServerResponse,
+  options?: SecurityHeaderOptions,
 ): void {
-  void securityHeaders;
-  throw new Error('не реализовано');
+  const headers = securityHeaders(options);
+  for (const [name, value] of Object.entries(headers)) {
+    response.setHeader(name, value);
+  }
 }
 
 const API_V1_PREFIX = '/api/v1';
@@ -279,6 +282,7 @@ export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
     response.setHeader('x-request-id', requestId);
+    applySecurityHeaders(response, options.securityHeaderOptions);
 
     const url = new URL(request.url ?? '/', 'http://api.local');
     const pathname = normalizeApiPath(url.pathname);
