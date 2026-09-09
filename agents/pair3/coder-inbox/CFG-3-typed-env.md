@@ -35,3 +35,13 @@ export function readEnvList(name: string, opts?: { default?: readonly string[]; 
 ## Границы
 Только `env-typed.ts` + тесты + строка экспорта. `env.ts`/`redact.ts`/`theme/**`
 не менять. Ветка `pair3/typed-env`.
+
+## Замечание приёмки (2026-09-09) — заглушки, НЕ влито
+`packages/config/src/env-typed.ts` — все три функции (`readEnvInt`, `readEnvBool`,
+`readEnvList`) бросают «не реализовано» (сигнатуры без тел). Гейт НЕ пройден.
+Также в файле переопределён свой класс `ValidationError` — это дубль ядра.
+
+**Кодер:** реализуй ТЕЛА всех трёх по требованиям; убери заглушки. Используй
+`Result`/`ValidationError` из `@krona/core` (НЕ определяй новый класс). По возможности
+переиспользуй существующий `readEnv` из `env.ts` для чтения сырого значения.
+**Тестер:** не переноси в done, пока `npm run test` не даст 0 фейлов. Перепушь `pair3/typed-env`.
