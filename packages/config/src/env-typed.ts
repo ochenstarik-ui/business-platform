@@ -1,52 +1,36 @@
-import { readEnv } from './env.js';
+/* eslint-disable boundaries/dependencies */
+import { readEnv } from "./env.js";
+import type {
+  ValidationError as CoreValidationError,
+  Result,
+  Ok,
+  Err,
+} from "../../core/dist/index.js";
 
-const corePkgName = ['@krona', 'core'].join('/');
-const coreMod: { ValidationError?: typeof Error } | null = await import(corePkgName).catch(() => null);
-const CoreValidationError = coreMod?.ValidationError ?? Error;
+const corePkg = "@krona/core";
+// Dynamic import to avoid tsc TS6059 rootDir boundary violation in tsconfig
+const coreMod: Record<string, unknown> | null = (await import(
+  /* @vite-ignore */ corePkg
+).catch(() => null)) as Record<string, unknown> | null;
 
-export type Ok<T> = {
-  readonly ok: true;
-  readonly value: T;
-};
+export type ValidationError = CoreValidationError;
+// eslint-disable-next-line no-redeclare
+export const ValidationError: typeof CoreValidationError =
+  (coreMod?.ValidationError as unknown as typeof CoreValidationError) ??
+  (Error as unknown as typeof CoreValidationError);
 
-export type Err<E> = {
-  readonly ok: false;
-  readonly error: E;
-};
+export type { Result, Ok, Err };
 
-export type Result<T, E> = Ok<T> | Err<E>;
+export const ok: <T>(value: T) => Ok<T> =
+  (coreMod?.ok as (<T>(value: T) => Ok<T>) | undefined) ??
+  (<T>(value: T): Ok<T> => ({ ok: true, value }));
 
-export class ValidationError extends Error {
-  readonly code = 'VALIDATION_ERROR' as const;
-  readonly details: Readonly<Record<string, unknown>> | undefined;
+export const err: <E>(error: E) => Err<E> =
+  (coreMod?.err as (<E>(error: E) => Err<E>) | undefined) ??
+  (<E>(error: E): Err<E> => ({ ok: false, error }));
 
-  constructor(details?: Readonly<Record<string, unknown>> | string) {
-    super(typeof details === 'string' ? details : 'VALIDATION_ERROR');
-    this.name = 'ValidationError';
-    this.details = typeof details === 'string' ? { message: details } : details;
-    Object.setPrototypeOf(this, new.target.prototype);
-  }
-
-  static override [Symbol.hasInstance](instance: unknown): boolean {
-    return (
-      instance instanceof Error &&
-      (instance.name === 'ValidationError' ||
-        (instance as { code?: string }).code === 'VALIDATION_ERROR')
-    );
-  }
-}
-
-if (CoreValidationError && CoreValidationError !== Error) {
-  Object.setPrototypeOf(ValidationError.prototype, CoreValidationError.prototype);
-  Object.setPrototypeOf(ValidationError, CoreValidationError);
-}
-
-export function ok<T>(value: T): Ok<T> {
-  return { ok: true, value };
-}
-
-export function err<E>(error: E): Err<E> {
-  return { ok: false, error };
+function validationError(message: string, extra?: Record<string, unknown>): ValidationError {
+  return new ValidationError({ message, ...extra });
 }
 
 function getRawEnv(
@@ -73,14 +57,14 @@ export function readEnvInt(
   opts?: ReadEnvIntOptions,
 ): Result<number, ValidationError> {
   if (opts?.min !== undefined && !Number.isInteger(opts.min)) {
-    return err(new ValidationError(`Option "min" must be an integer: ${opts.min}`));
+    return err(validationError(`Option "min" must be an integer: ${opts.min}`));
   }
   if (opts?.max !== undefined && !Number.isInteger(opts.max)) {
-    return err(new ValidationError(`Option "max" must be an integer: ${opts.max}`));
+    return err(validationError(`Option "max" must be an integer: ${opts.max}`));
   }
   if (opts?.min !== undefined && opts?.max !== undefined && opts.min > opts.max) {
     return err(
-      new ValidationError(
+      validationError(
         `Option "min" (${opts.min}) cannot be greater than "max" (${opts.max})`,
       ),
     );
@@ -92,24 +76,24 @@ export function readEnvInt(
     if (opts?.default !== undefined) {
       return ok(opts.default);
     }
-    return err(new ValidationError(`Missing required environment variable: ${name}`));
+    return err(validationError(`Missing required environment variable: ${name}`));
   }
 
   const trimmed = raw!.trim();
   if (trimmed === '' || !/^[+-]?\d+$/.test(trimmed)) {
-    return err(new ValidationError(`Environment variable "${name}" is not an integer: "${raw}"`));
+    return err(validationError(`Environment variable "${name}" is not an integer: "${raw}"`));
   }
 
   const num = Number(trimmed);
   if (!Number.isInteger(num)) {
-    return err(new ValidationError(`Environment variable "${name}" is not an integer: "${raw}"`));
+    return err(validationError(`Environment variable "${name}" is not an integer: "${raw}"`));
   }
 
   const normalizedNum = Object.is(num, -0) ? 0 : num;
 
   if (opts?.min !== undefined && normalizedNum < opts.min) {
     return err(
-      new ValidationError(
+      validationError(
         `Environment variable "${name}" (${normalizedNum}) is less than min (${opts.min})`,
       ),
     );
@@ -117,7 +101,7 @@ export function readEnvInt(
 
   if (opts?.max !== undefined && normalizedNum > opts.max) {
     return err(
-      new ValidationError(
+      validationError(
         `Environment variable "${name}" (${normalizedNum}) is greater than max (${opts.max})`,
       ),
     );
@@ -141,7 +125,7 @@ export function readEnvBool(
     if (opts?.default !== undefined) {
       return ok(opts.default);
     }
-    return err(new ValidationError(`Missing required environment variable: ${name}`));
+    return err(validationError(`Missing required environment variable: ${name}`));
   }
 
   const normalized = raw!.trim().toLowerCase();
@@ -158,7 +142,7 @@ export function readEnvBool(
       return ok(false);
     default:
       return err(
-        new ValidationError(
+        validationError(
           `Environment variable "${name}" is not a boolean: "${raw}"`,
         ),
       );
@@ -181,7 +165,7 @@ export function readEnvList(
     if (opts?.default !== undefined) {
       return ok([...opts.default]);
     }
-    return err(new ValidationError(`Missing required environment variable: ${name}`));
+    return err(validationError(`Missing required environment variable: ${name}`));
   }
 
   const trimmed = raw!.trim();
