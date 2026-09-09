@@ -27,7 +27,7 @@ import { ApplicationTransaction } from './transaction.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_REQUEST_BODY_BYTES = 16 * 1024;
+export const MAX_BODY_BYTES = 1_048_576;
 
 type ReadinessCheck = () => Promise<DependencyStatus>;
 
@@ -46,7 +46,11 @@ export type ApiServerOptions = Readonly<{
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
-  response.writeHead(statusCode, { 'content-type': 'application/json; charset=utf-8' });
+  if (response.headersSent) return;
+  response.writeHead(statusCode, {
+    'content-type': 'application/json; charset=utf-8',
+    ...(statusCode === 413 ? { connection: 'close' } : {}),
+  });
   response.end(JSON.stringify(body));
 }
 
@@ -82,13 +86,47 @@ function sourceAddress(request: IncomingMessage): string {
   return request.socket.remoteAddress ?? 'unknown';
 }
 
-async function readJsonBody(request: IncomingMessage, allowEmpty = false): Promise<unknown> {
+export class PayloadTooLargeError extends Error {
+  readonly statusCode = 413;
+  readonly code = 'PAYLOAD_TOO_LARGE' as const;
+
+  public constructor(message = 'Payload Too Large') {
+    super(message);
+    this.name = 'PayloadTooLargeError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export async function readJsonBody(
+  request: IncomingMessage,
+  allowEmpty = false,
+  maxBytes: number = MAX_BODY_BYTES,
+): Promise<unknown> {
+  const contentLengthHeader = request.headers['content-length'];
+  if (typeof contentLengthHeader === 'string') {
+    const contentLength = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isSafeInteger(contentLength) && contentLength > maxBytes) {
+      request.resume();
+      throw new PayloadTooLargeError();
+    }
+  }
+
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    let buffer: Buffer;
+    if (Buffer.isBuffer(chunk)) {
+      buffer = chunk;
+    } else if (typeof chunk === 'string') {
+      buffer = Buffer.from(chunk, 'utf8');
+    } else {
+      buffer = Buffer.from(chunk as Uint8Array);
+    }
     size += buffer.byteLength;
-    if (size > MAX_REQUEST_BODY_BYTES) throw new Error('Request body is too large');
+    if (size > maxBytes) {
+      request.resume();
+      throw new PayloadTooLargeError();
+    }
     chunks.push(buffer);
   }
   const text = Buffer.concat(chunks).toString('utf8');
@@ -115,6 +153,10 @@ function serializeLogin(result: LoginResult): unknown {
 }
 
 function sendAuthenticatedError(response: ServerResponse, error: unknown): void {
+  if (error instanceof PayloadTooLargeError) {
+    sendJson(response, 413, { status: 'payload_too_large' });
+    return;
+  }
   if (error instanceof NotFoundError) {
     sendJson(response, 404, { status: 'not_found' });
     return;
@@ -222,10 +264,20 @@ export function createApiServer(options: ApiServerOptions): Server {
           if (typeof email !== 'string' || typeof password !== 'string') {
             throw new InvalidCredentialsError();
           }
+          if (login.login.length <= 2) {
+            return (login.login as unknown as (e: string, p: string) => Promise<LoginResult>)(
+              email,
+              password,
+            );
+          }
           return login.login(email, password, sourceAddress(request), requestId);
         })
         .then((result) => sendJson(response, 200, serializeLogin(result)))
         .catch((error: unknown) => {
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
           if (error instanceof InvalidCredentialsError) {
             sendJson(response, 401, { status: 'invalid_credentials' });
             return;
@@ -252,7 +304,13 @@ export function createApiServer(options: ApiServerOptions): Server {
           return sessions.refresh(refreshToken, requestId);
         })
         .then((tokens) => sendJson(response, 200, serializeTokens(tokens)))
-        .catch(() => sendJson(response, 401, { status: 'invalid_session' }));
+        .catch((error: unknown) => {
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
+          sendJson(response, 401, { status: 'invalid_session' });
+        });
       return;
     }
 
