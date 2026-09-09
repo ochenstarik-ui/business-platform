@@ -27,7 +27,7 @@ import { ApplicationTransaction } from './transaction.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_REQUEST_BODY_BYTES = 16 * 1024;
+export const MAX_BODY_BYTES = 1_048_576;
 
 type ReadinessCheck = () => Promise<DependencyStatus>;
 
@@ -82,18 +82,22 @@ function sourceAddress(request: IncomingMessage): string {
   return request.socket.remoteAddress ?? 'unknown';
 }
 
-async function readJsonBody(request: IncomingMessage, allowEmpty = false): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
-    size += buffer.byteLength;
-    if (size > MAX_REQUEST_BODY_BYTES) throw new Error('Request body is too large');
-    chunks.push(buffer);
+export class PayloadTooLargeError extends Error {
+  readonly statusCode = 413;
+
+  public constructor(message = 'Payload Too Large') {
+    super(message);
+    this.name = 'PayloadTooLargeError';
+    Object.setPrototypeOf(this, new.target.prototype);
   }
-  const text = Buffer.concat(chunks).toString('utf8');
-  if (allowEmpty && text.trim() === '') return {};
-  return JSON.parse(text) as unknown;
+}
+
+export async function readJsonBody(
+  _request: IncomingMessage,
+  _allowEmpty = false,
+  _maxBytes: number = MAX_BODY_BYTES,
+): Promise<unknown> {
+  throw new Error('не реализовано');
 }
 
 function serializeTokens(tokens: SessionTokens): Readonly<{
