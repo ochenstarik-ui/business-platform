@@ -35,7 +35,7 @@ function isValidCivilDate(year: number, month: number, day: number): boolean {
 
 const DATE_ONLY_REGEX = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DATE_TIME_REGEX =
-  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[Tt]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?:[.,](\d+))?([Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)$/;
+  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[Tt ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?:[.,](\d+))?([Zz]|(?:[+-]|%2[Bb]|%2[Dd]|\s)(?:[01]\d|2[0-3])(?::?[0-5]\d)?)$/;
 
 function parseIsoDate(value: string): Date | null {
   if (typeof value !== 'string' || value.length === 0) {
@@ -77,8 +77,25 @@ function parseIsoDate(value: string): Date | null {
 
     let offsetMinutes = 0;
     if (tz !== 'Z' && tz !== 'z') {
-      const sign = tz[0] === '-' ? -1 : 1;
-      const cleanTz = tz.slice(1).replace(':', '');
+      let sign = 1;
+      let rawOffset = tz;
+      if (rawOffset.startsWith('+') || rawOffset.startsWith(' ')) {
+        sign = 1;
+        rawOffset = rawOffset.slice(1);
+      } else if (rawOffset.startsWith('-')) {
+        sign = -1;
+        rawOffset = rawOffset.slice(1);
+      } else if (rawOffset.startsWith('%2B') || rawOffset.startsWith('%2b')) {
+        sign = 1;
+        rawOffset = rawOffset.slice(3);
+      } else if (rawOffset.startsWith('%2D') || rawOffset.startsWith('%2d')) {
+        sign = -1;
+        rawOffset = rawOffset.slice(3);
+      } else {
+        return null;
+      }
+
+      const cleanTz = rawOffset.replace(':', '');
       const tzHours = Number(cleanTz.slice(0, 2));
       const tzMinutes = cleanTz.length > 2 ? Number(cleanTz.slice(2, 4)) : 0;
       if (tzMinutes > 59) {
@@ -105,13 +122,17 @@ export function parseDateRange(
   }
 
   const maxSpanDays = opts?.maxSpanDays ?? DEFAULT_MAX_SPAN_DAYS;
-  if (typeof maxSpanDays !== 'number' || !Number.isFinite(maxSpanDays) || maxSpanDays < 0) {
+  if (typeof maxSpanDays !== 'number' || !Number.isInteger(maxSpanDays) || maxSpanDays < 0) {
     return err(validation('maxSpanDays', 'invalid_max_span_days'));
   }
 
   const defaultSpanDays = opts?.defaultSpanDays ?? DEFAULT_SPAN_DAYS;
-  if (typeof defaultSpanDays !== 'number' || !Number.isFinite(defaultSpanDays) || defaultSpanDays < 0) {
+  if (typeof defaultSpanDays !== 'number' || !Number.isInteger(defaultSpanDays) || defaultSpanDays < 0) {
     return err(validation('defaultSpanDays', 'invalid_default_span_days'));
+  }
+
+  if (opts?.defaultSpanDays !== undefined && defaultSpanDays > maxSpanDays) {
+    return err(validation('defaultSpanDays', 'exceeds_max_span'));
   }
 
   const rawFrom = query.get('from');
