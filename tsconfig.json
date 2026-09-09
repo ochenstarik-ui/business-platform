@@ -1,20 +1,50 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/config" },
-    { "path": "packages/core" },
-    { "path": "packages/contracts" },
-    { "path": "packages/db" },
-    { "path": "packages/ui" },
-    { "path": "packages/modules/crm" },
-    { "path": "packages/modules/catalog" },
-    { "path": "packages/modules/orders" },
-    { "path": "packages/modules/inventory" },
-    { "path": "packages/modules/finance" },
-    { "path": "packages/modules/tasks" },
-    { "path": "packages/modules/import" },
-    { "path": "apps/api" },
-    { "path": "apps/worker" },
-    { "path": "apps/admin" }
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/config"
+    },
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "packages/db"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/modules/crm"
+    },
+    {
+      "path": "packages/modules/catalog"
+    },
+    {
+      "path": "packages/modules/orders"
+    },
+    {
+      "path": "packages/modules/inventory"
+    },
+    {
+      "path": "packages/modules/finance"
+    },
+    {
+      "path": "packages/modules/tasks"
+    },
+    {
+      "path": "packages/modules/import"
+    },
+    {
+      "path": "apps/api"
+    },
+    {
+      "path": "apps/worker"
+    },
+    {
+      "path": "apps/admin"
+    }
   ]
 }

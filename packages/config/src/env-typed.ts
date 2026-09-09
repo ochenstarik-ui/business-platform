@@ -1,33 +1,6 @@
 /* eslint-disable boundaries/dependencies */
-import { readEnv } from "./env.js";
-import type {
-  ValidationError as CoreValidationError,
-  Result,
-  Ok,
-  Err,
-} from "../../core/dist/index.js";
-
-const corePkg = "@krona/core";
-// Dynamic import to avoid tsc TS6059 rootDir boundary violation in tsconfig
-const coreMod: Record<string, unknown> | null = (await import(
-  /* @vite-ignore */ corePkg
-).catch(() => null)) as Record<string, unknown> | null;
-
-export type ValidationError = CoreValidationError;
-// eslint-disable-next-line no-redeclare
-export const ValidationError: typeof CoreValidationError =
-  (coreMod?.ValidationError as unknown as typeof CoreValidationError) ??
-  (Error as unknown as typeof CoreValidationError);
-
-export type { Result, Ok, Err };
-
-export const ok: <T>(value: T) => Ok<T> =
-  (coreMod?.ok as (<T>(value: T) => Ok<T>) | undefined) ??
-  (<T>(value: T): Ok<T> => ({ ok: true, value }));
-
-export const err: <E>(error: E) => Err<E> =
-  (coreMod?.err as (<E>(error: E) => Err<E>) | undefined) ??
-  (<E>(error: E): Err<E> => ({ ok: false, error }));
+import { ValidationError, ok, err, type Result } from '@krona/core';
+import { readEnv } from './env.js';
 
 function validationError(message: string, extra?: Record<string, unknown>): ValidationError {
   return new ValidationError({ message, ...extra });
