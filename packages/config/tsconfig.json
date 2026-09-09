@@ -5,6 +5,12 @@
     "rootDir": "./src",
     "jsx": "react-jsx"
   },
-  "include": ["src/**/*"],
-  "references": [{ "path": "../core" }]
+  "include": [
+    "src/**/*"
+  ],
+  "references": [
+    {
+      "path": "../core"
+    }
+  ]
 }
