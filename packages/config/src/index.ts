@@ -12,3 +12,4 @@ export * from './env-typed.js';
 export * from './redis-url.js';
 export * from './env-enum.js';
 export * from './redact-url.js';
+export * from './env-json.js';
