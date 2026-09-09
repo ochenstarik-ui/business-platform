@@ -63,3 +63,19 @@
   - Docs CI проверки (`npm run check:docs`, `check-locales.mjs`, `tasks.mjs validate`, `npm run lint:api`, `npm run status:apply`, UTF-8) — все зелёные.
 - **Спорные моменты:**
   - Отсутствуют. Замечание приёмки полностью закрыто, ветка синхронизирована с `origin/main`, все джобы локально и в CI проходят успешно.
+
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/typed-env`
+- **Тесты:** `packages/config/tests/env-typed.test.ts` (90 тестов, все пройдены).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок компиляции во всех 15 пакетах и приложениях).
+  - `npm test` — ОК (72 test files passed, 1 skipped, 1225 passed, 0 failed; `env-typed.test.ts` — 90/90 passed).
+  - `npm run build` (`npx turbo run build --force`) — ОК (все 15 пакетов и приложений успешно собраны с нуля без кэша, включая `@krona/admin: tsc && vite build`).
+  - `npm run test:boundaries` — ОК (4/4 passed).
+  - `npm run check:docs` — ОК (285 Markdown-файлов, замечаний нет).
+  - Проверки Docs CI (`node scripts/check-locales.mjs`, `node scripts/tasks.mjs validate`, `npm run lint:api`, `npm run status:apply`) — все ОК.
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Границы строго соблюдены: тестировщик владеет исключительно `tests/**` (`packages/config/tests/env-typed.test.ts`), файлы реализации `src/**` тестировщиком не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон всех шагов гейта, заглушек нет, сборка admin с vite v6.4.3 и браузерным бандлом config проходит чисто без ошибок). Задача перенесена в `agents/pair3/done/`.
