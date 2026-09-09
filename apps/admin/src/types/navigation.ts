@@ -9,7 +9,13 @@ export type RouteId =
   | 'companies'
   | 'orders'
   | 'inventory'
+  | 'documents'
   | 'finance'
+  | 'tasks'
+  | 'marketing'
+  | 'analytics'
+  | 'site'
+  | 'ai-team'
   | 'settings'
   | 'settings/profile';
 
@@ -25,7 +31,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'crm', labelKey: 'navigation:crm', path: '#/crm' },
   { id: 'orders', labelKey: 'navigation:orders', path: '#/orders' },
   { id: 'inventory', labelKey: 'navigation:inventory', path: '#/inventory' },
+  { id: 'documents', labelKey: 'navigation:documents', path: '#/documents' },
   { id: 'finance', labelKey: 'navigation:finance', path: '#/finance' },
+  { id: 'tasks', labelKey: 'navigation:tasks', path: '#/tasks' },
+  { id: 'marketing', labelKey: 'navigation:marketing', path: '#/marketing' },
+  { id: 'analytics', labelKey: 'navigation:analytics', path: '#/analytics' },
+  { id: 'site', labelKey: 'navigation:site', path: '#/site' },
+  { id: 'ai-team', labelKey: 'navigation:aiTeam', path: '#/ai-team' },
   { id: 'settings', labelKey: 'navigation:settings', path: '#/settings' },
 ] as const;
 
@@ -50,7 +62,13 @@ export function parseRouteFromHash(hash: string): RouteId {
     'companies',
     'orders',
     'inventory',
+    'documents',
     'finance',
+    'tasks',
+    'marketing',
+    'analytics',
+    'site',
+    'ai-team',
     'settings',
   ];
   if (validRoutes.includes(topSegment as RouteId)) {
@@ -58,4 +76,3 @@ export function parseRouteFromHash(hash: string): RouteId {
   }
   return DEFAULT_ROUTE;
 }
-

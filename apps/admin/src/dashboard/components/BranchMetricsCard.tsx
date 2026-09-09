@@ -22,7 +22,7 @@ export function BranchMetricsCard({
         <div
           style={{
             padding: '16px 20px',
-            borderBottom: '1px solid var(--krona-border, #E5E7EB)',
+            borderBottom: '1px solid var(--krona-border)',
           }}
         >
           <h3
@@ -30,7 +30,7 @@ export function BranchMetricsCard({
               margin: 0,
               fontSize: '16px',
               fontWeight: 600,
-              color: 'var(--krona-text-primary, #1F2937)',
+              color: 'var(--krona-text-primary)',
             }}
             data-testid="branch-metrics-title"
           >
@@ -61,14 +61,14 @@ export function BranchMetricsCard({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px',
-                borderBottom: isLast ? 'none' : '1px solid var(--krona-border, #F3F4F6)',
+                borderBottom: isLast ? 'none' : '1px solid var(--krona-border)',
               }}
             >
               <div
                 style={{
                   fontSize: '14px',
                   fontWeight: 500,
-                  color: 'var(--krona-text-secondary, #4B5563)',
+                  color: 'var(--krona-text-secondary)',
                 }}
                 data-testid={`branch-name-${item.id}`}
               >
@@ -89,7 +89,7 @@ export function BranchMetricsCard({
                     style={{
                       fontSize: '18px',
                       fontWeight: 700,
-                      color: 'var(--krona-text-primary, #1F2937)',
+                      color: 'var(--krona-text-primary)',
                     }}
                     data-testid={`branch-revenue-${item.id}`}
                   >
@@ -99,7 +99,7 @@ export function BranchMetricsCard({
                   <span
                     style={{
                       fontSize: '13px',
-                      color: 'var(--krona-text-secondary, #6B7280)',
+                      color: 'var(--krona-text-secondary)',
                     }}
                     data-testid={`branch-orders-${item.id}`}
                   >
@@ -111,7 +111,7 @@ export function BranchMetricsCard({
                   style={{
                     fontSize: '13px',
                     fontWeight: 600,
-                    color: isPositive ? 'var(--krona-color-success, #16A34A)' : 'var(--krona-color-danger, #DC2626)',
+                    color: isPositive ? 'var(--krona-success)' : 'var(--krona-danger)',
                   }}
                   data-testid={`branch-trend-${item.id}`}
                 >

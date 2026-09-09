@@ -73,36 +73,11 @@ export function AppLayout({
   };
 
   return (
-    <div
-      className="krona-admin-shell"
-      style={{
-        display: 'flex',
-        minHeight: '100vh',
-        backgroundColor: 'var(--krona-bg-workspace, #F3F1EB)',
-        color: 'var(--krona-text-primary, #252824)',
-        fontFamily:
-          'var(--krona-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)',
-      }}
-    >
+    <div className="krona-admin-shell" style={{ backgroundColor: 'var(--krona-bg-workspace)' }}>
       <Sidebar activeRoute={activeRoute} onNavigate={handleNavigate} />
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          minWidth: 0,
-          height: '100vh',
-          overflow: 'hidden',
-        }}
-      >
+      <div className="krona-admin-content">
         <Header activeRoute={activeRoute} />
-        <main
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            backgroundColor: 'var(--krona-bg-workspace, #F3F1EB)',
-          }}
-        >
+        <main className="krona-admin-main">
           <RouteView
             activeRoute={activeRoute}
             onNavigate={handleNavigate}
