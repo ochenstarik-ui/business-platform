@@ -91,6 +91,10 @@ export {
 } from './money-format.js';
 
 export {
+  parseMoney,
+} from './money-parse.js';
+
+export {
   nowUtc,
   fromUnixMs,
   toUnixMs,
