@@ -1,6 +1,6 @@
 # CFG-3 — типизированные env-геттеры (int / bool / list)
 
-> Полоса `pair2`. Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
+> Полоса `pair3` (взято у стоящей пары-2). Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
 
 - **Пакет:** `packages/config`
 - **Новый файл:** `packages/config/src/env-typed.ts`
@@ -34,4 +34,4 @@ export function readEnvList(name: string, opts?: { default?: readonly string[]; 
 
 ## Границы
 Только `env-typed.ts` + тесты + строка экспорта. `env.ts`/`redact.ts`/`theme/**`
-не менять. Ветка `pair2/typed-env`.
+не менять. Ветка `pair3/typed-env`.
