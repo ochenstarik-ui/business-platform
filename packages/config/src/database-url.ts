@@ -29,29 +29,49 @@ export function parseDatabaseUrl(url: string): Result<DatabaseUrlParts, Validati
       return err(new ValidationError({ field: 'url', reason: 'empty_url' }));
     }
 
-    // Scheme validation: must have valid URI scheme format
-    const schemeMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//);
-    const rawScheme = schemeMatch?.[1];
-    if (!rawScheme) {
+    const schemeMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(.*)$/s);
+    if (!schemeMatch) {
       return err(new ValidationError({ field: 'url', reason: 'invalid_url' }));
     }
 
+    const rawScheme = schemeMatch[1]!;
     const scheme = rawScheme.toLowerCase();
     if (!SUPPORTED_SCHEMES.has(scheme)) {
       return err(new ValidationError({ field: 'scheme', reason: 'invalid_scheme' }));
     }
 
-    // Inspect authority before URL parsing to cleanly detect invalid/missing host or port
-    const rest = trimmed.slice(schemeMatch[0].length);
-    const authority = rest.split(/[/?#]/)[0] ?? '';
-    const atIdx = authority.lastIndexOf('@');
-    const hostPort = atIdx >= 0 ? authority.slice(atIdx + 1) : authority;
+    const afterScheme = schemeMatch[2]!;
+
+    const firstSlashIdx = afterScheme.indexOf('/');
+    if (firstSlashIdx === -1) {
+      return err(new ValidationError({ field: 'database', reason: 'missing_database' }));
+    }
+
+    const authority = afterScheme.slice(0, firstSlashIdx);
+    const pathAndRest = afterScheme.slice(firstSlashIdx + 1);
+
+    const lastAtIdx = authority.lastIndexOf('@');
+    const hostPort = lastAtIdx >= 0 ? authority.slice(lastAtIdx + 1) : authority;
+    const userInfo = lastAtIdx >= 0 ? authority.slice(0, lastAtIdx) : undefined;
 
     if (hostPort === '' || hostPort.startsWith(':')) {
       return err(new ValidationError({ field: 'host', reason: 'missing_host' }));
     }
 
-    let hostCandidate = hostPort;
+    let user: string | undefined;
+    if (userInfo !== undefined) {
+      const colonIdx = userInfo.indexOf(':');
+      const rawUser = colonIdx >= 0 ? userInfo.slice(0, colonIdx) : userInfo;
+      if (rawUser !== '') {
+        try {
+          user = decodeURIComponent(rawUser);
+        } catch {
+          return err(new ValidationError({ field: 'user', reason: 'invalid_user' }));
+        }
+      }
+    }
+
+    let hostCandidate: string;
     let portStr: string | undefined;
 
     if (hostPort.startsWith('[')) {
@@ -72,13 +92,18 @@ export function parseDatabaseUrl(url: string): Result<DatabaseUrlParts, Validati
       if (colonIdx >= 0) {
         hostCandidate = hostPort.slice(0, colonIdx);
         portStr = hostPort.slice(colonIdx + 1);
+      } else {
+        hostCandidate = hostPort;
       }
     }
 
-    if (!hostCandidate || hostCandidate.trim() === '') {
+    if (!hostCandidate || hostCandidate.trim() === '' || /\s/.test(hostCandidate)) {
       return err(new ValidationError({ field: 'host', reason: 'missing_host' }));
     }
 
+    const host = hostCandidate;
+
+    let port = DEFAULT_PORT;
     if (portStr !== undefined) {
       if (portStr === '' || !/^\d+$/.test(portStr)) {
         return err(new ValidationError({ field: 'port', reason: 'invalid_port' }));
@@ -87,43 +112,37 @@ export function parseDatabaseUrl(url: string): Result<DatabaseUrlParts, Validati
       if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
         return err(new ValidationError({ field: 'port', reason: 'invalid_port' }));
       }
+      port = portNum;
     }
 
-    let parsed: URL;
-    try {
-      parsed = new URL(trimmed);
-    } catch {
-      return err(new ValidationError({ field: 'url', reason: 'invalid_url' }));
+    const questionIdx = pathAndRest.indexOf('?');
+    let rawPath = questionIdx >= 0 ? pathAndRest.slice(0, questionIdx) : pathAndRest;
+    let rawQuery = questionIdx >= 0 ? pathAndRest.slice(questionIdx + 1) : undefined;
+
+    if (rawQuery !== undefined) {
+      const hashIdx = rawQuery.indexOf('#');
+      if (hashIdx >= 0) {
+        rawQuery = rawQuery.slice(0, hashIdx);
+      }
+    } else {
+      const hashIdx = rawPath.indexOf('#');
+      if (hashIdx >= 0) {
+        rawPath = rawPath.slice(0, hashIdx);
+      }
     }
 
-    // Host validation
-    const host = parsed.hostname;
-    if (!host || host.trim() === '') {
-      return err(new ValidationError({ field: 'host', reason: 'missing_host' }));
-    }
-
-    // Port validation: default 5432, or explicitly parsed integer
-    const port = portStr !== undefined ? Number(portStr) : DEFAULT_PORT;
-
-    // Database validation: pathname after '/' must be non-empty and single segment
-    const pathname = parsed.pathname;
-    if (!pathname || pathname === '/' || pathname === '') {
+    const trimmedPath = rawPath.replace(/^\/+/, '').replace(/\/+$/, '');
+    if (trimmedPath === '') {
       return err(new ValidationError({ field: 'database', reason: 'missing_database' }));
     }
 
-    // Strip leading and trailing slashes
-    const rawDb = pathname.replace(/^\/+/, '').replace(/\/+$/, '');
-    if (rawDb === '') {
-      return err(new ValidationError({ field: 'database', reason: 'missing_database' }));
-    }
-
-    if (rawDb.includes('/')) {
+    if (trimmedPath.includes('/')) {
       return err(new ValidationError({ field: 'database', reason: 'invalid_database' }));
     }
 
     let database: string;
     try {
-      database = decodeURIComponent(rawDb);
+      database = decodeURIComponent(trimmedPath);
     } catch {
       return err(new ValidationError({ field: 'database', reason: 'invalid_database' }));
     }
@@ -136,27 +155,39 @@ export function parseDatabaseUrl(url: string): Result<DatabaseUrlParts, Validati
       return err(new ValidationError({ field: 'database', reason: 'invalid_database' }));
     }
 
-    // User extraction (optional, never include password)
-    let user: string | undefined;
-    if (parsed.username !== '') {
-      try {
-        user = decodeURIComponent(parsed.username);
-      } catch {
-        return err(new ValidationError({ field: 'user', reason: 'invalid_user' }));
-      }
-    }
-
-    // Query parameters extraction (secrets excluded)
     const params: Record<string, string> = {};
-    for (const [key, value] of parsed.searchParams.entries()) {
-      if (!key) {
-        continue;
+    if (rawQuery !== undefined && rawQuery !== '') {
+      try {
+        decodeURIComponent(rawQuery.replace(/\+/g, ' '));
+      } catch {
+        return err(new ValidationError({ field: 'params', reason: 'invalid_query' }));
       }
-      const lowerKey = key.toLowerCase();
-      if (lowerKey === 'password' || lowerKey === 'pass' || lowerKey === 'pwd') {
-        continue;
+
+      const pairs = rawQuery.split('&');
+      for (const pair of pairs) {
+        if (!pair) {
+          continue;
+        }
+        const eqIdx = pair.indexOf('=');
+        const rawKey = eqIdx >= 0 ? pair.slice(0, eqIdx) : pair;
+        const rawVal = eqIdx >= 0 ? pair.slice(eqIdx + 1) : '';
+        let key: string;
+        let val: string;
+        try {
+          key = decodeURIComponent(rawKey.replace(/\+/g, ' '));
+          val = decodeURIComponent(rawVal.replace(/\+/g, ' '));
+        } catch {
+          return err(new ValidationError({ field: 'params', reason: 'invalid_query' }));
+        }
+        if (!key) {
+          continue;
+        }
+        const lowerKey = key.toLowerCase();
+        if (lowerKey === 'password' || lowerKey === 'pass' || lowerKey === 'pwd') {
+          continue;
+        }
+        params[key] = val;
       }
-      params[key] = value;
     }
 
     const parts: DatabaseUrlParts = {
