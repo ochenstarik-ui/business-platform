@@ -9,3 +9,4 @@ export * from './env.js';
 export * from './redact.js';
 export * from './database-url.js';
 export * from './env-typed.js';
+export * from './redis-url.js';
