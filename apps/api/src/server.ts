@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError, permission, ValidationError } from '@kron
 
 import { requirePermission } from './authorization.js';
 import { CompaniesService, parseCompanyListOptions } from './companies.js';
+import { requireJsonContentType } from './content-type.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import {
   DashboardService,
@@ -95,6 +96,24 @@ export class PayloadTooLargeError extends Error {
     this.name = 'PayloadTooLargeError';
     Object.setPrototypeOf(this, new.target.prototype);
   }
+}
+
+export class UnsupportedMediaTypeError extends Error {
+  readonly statusCode = 415;
+  readonly code = 'UNSUPPORTED_MEDIA_TYPE' as const;
+
+  public constructor(message = 'Unsupported Media Type') {
+    super(message);
+    this.name = 'UnsupportedMediaTypeError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export function assertJsonContentType(
+  _headerOrRequest: IncomingMessage | string | undefined,
+): void {
+  void requireJsonContentType;
+  throw new Error('не реализовано');
 }
 
 export async function readJsonBody(
