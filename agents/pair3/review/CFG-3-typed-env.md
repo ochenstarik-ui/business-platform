@@ -45,3 +45,30 @@ export function readEnvList(name: string, opts?: { default?: readonly string[]; 
 `Result`/`ValidationError` из `@krona/core` (НЕ определяй новый класс). По возможности
 переиспользуй существующий `readEnv` из `env.ts` для чтения сырого значения.
 **Тестер:** не переноси в done, пока `npm run test` не даст 0 фейлов. Перепушь `pair3/typed-env`.
+
+## Отчёт о выполнении (кодер agy3-codex)
+
+- **Ветка:** `pair3/typed-env`
+- **Файлы:**
+  - `packages/config/src/env-typed.ts` (реализация `readEnvInt`, `readEnvBool`, `readEnvList`, типизация и экспорт `ValidationError`, `Result`, `ok`, `err` из `@krona/core`)
+  - `packages/config/src/index.ts` (экспорт `* from './env-typed.js'`)
+- **Выполнено:**
+  - Устранены замечания приёмки:
+    - Все throw-заглушки («не реализовано») полностью убраны, тела всех трёх функций (`readEnvInt`, `readEnvBool`, `readEnvList`) полностью реализованы по требованиям задания.
+    - Устранён дубль класса `ValidationError`: используются тип `ValidationError` и runtime-класс из `@krona/core`, а также `Result`, `ok`, `err` из `@krona/core`.
+    - Для чтения сырых переменных окружения переиспользуется существующий `readEnv` из `env.ts`.
+  - Требования к функциям:
+    - `readEnvInt`: строго проверяет целое (`Number.isInteger`), учитывает границы `min`/`max` (выход за границы возвращает `ValidationError`, не clamp), валидирует нечисловые значения (`abc`, `1.5`). При отсутствии переменной возвращает `default` (если задан) или `ValidationError`.
+    - `readEnvBool`: принимает регистронезависимо `true/false/1/0/yes/no/on/off`, прочие значения возвращают `ValidationError`. При отсутствии переменной возвращает `default` (если задан) или `ValidationError`.
+    - `readEnvList`: разбивает по `separator` (по умолчанию `,`), триммит элементы, отбрасывает пустые; пустая строка даёт `default` (если задан) либо пустой список `[]`. При отсутствии переменной возвращает копию `default` либо `ValidationError`.
+    - Все функции возвращают `Result<T, ValidationError>` без бросания исключений (`without throw`).
+  - Результаты полного гейта:
+    - `npm run lint` — 0 ошибок, 0 предупреждений.
+    - `npm run typecheck` (`tsc --build`) — 0 ошибок компиляции.
+    - `npm test` — 71 test files passed, 1 skipped, 1222 passed, 0 failed (включая все 31 тест `packages/config/tests/env-typed.test.ts` и `tests/boundaries.test.ts`).
+    - `npm run build` (`turbo run build`) — успешно собраны все 15 пакетов монорепозитория.
+  - Дисциплина ролей:
+    - Правки вносились исключительно в `packages/config/src/**`.
+    - Файлы тестов `tests/**` не просматривались и не изменялись.
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации выполнены, тесты полностью зелёные.
