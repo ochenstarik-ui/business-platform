@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
-import { ConflictError, NotFoundError, permission, ValidationError } from '@krona/core';
+import {
+  ConflictError,
+  NotFoundError,
+  permission,
+  ValidationError,
+} from '@krona/core';
 
 import { requirePermission } from './authorization.js';
 import { CompaniesService, parseCompanyListOptions } from './companies.js';
@@ -110,10 +115,24 @@ export class UnsupportedMediaTypeError extends Error {
 }
 
 export function assertJsonContentType(
-  _headerOrRequest: IncomingMessage | string | undefined,
+  headerOrRequest: IncomingMessage | string | undefined,
 ): void {
-  void requireJsonContentType;
-  throw new Error('не реализовано');
+  const header =
+    typeof headerOrRequest === 'object' && headerOrRequest !== null && 'headers' in headerOrRequest
+      ? (headerOrRequest as IncomingMessage).headers['content-type']
+      : (headerOrRequest as string | undefined);
+  const result = requireJsonContentType(header);
+  if (!result.ok) {
+    if (
+      typeof headerOrRequest === 'object' &&
+      headerOrRequest !== null &&
+      'resume' in headerOrRequest &&
+      typeof (headerOrRequest as IncomingMessage).resume === 'function'
+    ) {
+      (headerOrRequest as IncomingMessage).resume();
+    }
+    throw new UnsupportedMediaTypeError();
+  }
 }
 
 export async function readJsonBody(
@@ -171,7 +190,19 @@ function serializeLogin(result: LoginResult): unknown {
   return { user: result.user, ...serializeTokens(result.tokens) };
 }
 
+function sendUnsupportedMediaTypeError(response: ServerResponse): void {
+  sendJson(response, 415, { status: 'unsupported_media_type' });
+}
+
 function sendAuthenticatedError(response: ServerResponse, error: unknown): void {
+  if (
+    error instanceof UnsupportedMediaTypeError ||
+    (error instanceof ValidationError &&
+      (error.details as Record<string, unknown> | undefined)?.reason === 'unsupported_media_type')
+  ) {
+    sendUnsupportedMediaTypeError(response);
+    return;
+  }
   if (error instanceof PayloadTooLargeError) {
     sendJson(response, 413, { status: 'payload_too_large' });
     return;
@@ -265,6 +296,12 @@ export function createApiServer(options: ApiServerOptions): Server {
       request.method === 'POST' &&
       (pathname === '/sessions' || pathname === '/sessions/login')
     ) {
+      const contentTypeResult = requireJsonContentType(request.headers['content-type']);
+      if (!contentTypeResult.ok) {
+        request.resume();
+        sendUnsupportedMediaTypeError(response);
+        return;
+      }
       const login = options.loginService;
       if (login === undefined) {
         sendJson(response, 503, { status: 'authentication_unavailable' });
@@ -293,6 +330,15 @@ export function createApiServer(options: ApiServerOptions): Server {
         })
         .then((result) => sendJson(response, 200, serializeLogin(result)))
         .catch((error: unknown) => {
+          if (
+            error instanceof UnsupportedMediaTypeError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason ===
+                'unsupported_media_type')
+          ) {
+            sendUnsupportedMediaTypeError(response);
+            return;
+          }
           if (error instanceof PayloadTooLargeError) {
             sendJson(response, 413, { status: 'payload_too_large' });
             return;
@@ -313,6 +359,12 @@ export function createApiServer(options: ApiServerOptions): Server {
     }
 
     if (request.method === 'POST' && pathname === '/sessions/refresh') {
+      const contentTypeResult = requireJsonContentType(request.headers['content-type']);
+      if (!contentTypeResult.ok) {
+        request.resume();
+        sendUnsupportedMediaTypeError(response);
+        return;
+      }
       void readJsonBody(request)
         .then((body) => {
           const refreshToken =
@@ -324,6 +376,15 @@ export function createApiServer(options: ApiServerOptions): Server {
         })
         .then((tokens) => sendJson(response, 200, serializeTokens(tokens)))
         .catch((error: unknown) => {
+          if (
+            error instanceof UnsupportedMediaTypeError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason ===
+                'unsupported_media_type')
+          ) {
+            sendUnsupportedMediaTypeError(response);
+            return;
+          }
           if (error instanceof PayloadTooLargeError) {
             sendJson(response, 413, { status: 'payload_too_large' });
             return;
@@ -405,6 +466,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'POST') {
+                assertJsonContentType(request);
                 const order = await orders.create(await readJsonBody(request));
                 sendJson(response, 201, { data: order, meta: { request_id: requestId } });
                 return;
@@ -415,6 +477,15 @@ export function createApiServer(options: ApiServerOptions): Server {
               if (orders === undefined) {
                 sendJson(response, 503, { status: 'orders_unavailable' });
                 return;
+              }
+              const contentType = request.headers['content-type'];
+              const contentLength = request.headers['content-length'];
+              const hasBody =
+                contentType !== undefined ||
+                (contentLength !== undefined && contentLength !== '0') ||
+                request.headers['transfer-encoding'] !== undefined;
+              if (hasBody) {
+                assertJsonContentType(request);
               }
               const order = await orders.transition(
                 orderCommand.orderId,
@@ -474,6 +545,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'POST') {
+                assertJsonContentType(request);
                 const contact = await contacts.create(await readJsonBody(request));
                 sendJson(response, 201, { data: contact, meta: { request_id: requestId } });
                 return;
@@ -491,6 +563,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'PATCH') {
+                assertJsonContentType(request);
                 const contact = await contacts.update(contactId, await readJsonBody(request));
                 sendJson(response, 200, { data: contact, meta: { request_id: requestId } });
                 return;
@@ -521,6 +594,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'POST') {
+                assertJsonContentType(request);
                 const company = await companies.create(await readJsonBody(request));
                 sendJson(response, 201, { data: company, meta: { request_id: requestId } });
                 return;
@@ -558,6 +632,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'PATCH') {
+                assertJsonContentType(request);
                 const company = await companies.update(companyId, await readJsonBody(request));
                 sendJson(response, 200, { data: company, meta: { request_id: requestId } });
                 return;
