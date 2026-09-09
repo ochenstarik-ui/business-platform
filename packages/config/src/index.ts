@@ -16,3 +16,5 @@ export * from './env-json.js';
 export * from './kv-list.js';
 export * from './bytes.js';
 export * from './cors-origins.js';
+export * from './merge-layers.js';
+export * from './freeze-deep.js';
