@@ -8,3 +8,4 @@ export { quoteIdentifier } from './quote-identifier.js';
 export { buildLimitOffsetClause, type LimitOffsetOptions } from './limit-offset.js';
 export { quoteQualifiedIdentifier } from './quote-qualified.js';
 export { buildInClause } from './in-clause.js';
+export { buildOrderByClause, type SortSpec } from './order-by.js';
