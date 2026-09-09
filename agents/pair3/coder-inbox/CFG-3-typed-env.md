@@ -45,3 +45,14 @@ export function readEnvList(name: string, opts?: { default?: readonly string[]; 
 `Result`/`ValidationError` из `@krona/core` (НЕ определяй новый класс). По возможности
 переиспользуй существующий `readEnv` из `env.ts` для чтения сырого значения.
 **Тестер:** не переноси в done, пока `npm run test` не даст 0 фейлов. Перепушь `pair3/typed-env`.
+
+## Замечание приёмки (2026-09-09) — typecheck красный, НЕ влито
+Реализация верная (тесты 90/90 зелёные), но `packages/config/src/env-typed.ts`
+импортирует `Result`/`ValidationError` из `'../../core/dist/index.js'` — это хрупкий
+относительный путь в артефакт сборки. `tsc --build` его не находит → `error TS2307`,
+и падает typecheck (каскадом и по другим пакетам). CI «App and packages» красный.
+
+**Кодер:** замени импорт на пакетный: `import { ... } from '@krona/core'`
+(как в apps/api и остальном коде). Никаких `../../core/dist/...`.
+**Тестер:** после фикса прогони `npm run typecheck` (из корня) — должен быть зелёным,
+и `npm test`. Перепушь `pair3/typed-env`.
