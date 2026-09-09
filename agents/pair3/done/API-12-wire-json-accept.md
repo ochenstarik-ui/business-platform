@@ -73,3 +73,44 @@
      - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны).
 - **Что спорно:**
   - Спорных моментов нет. Подключение строго следует контракту задачи API-12 и консистентно с существующей структурой `server.ts` (по аналогии с 415 / `requireJsonContentType`).
+
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/wire-json-accept`
+- **Тесты:** `apps/api/tests/json-accept-wiring.test.ts` (29 тестов, полное покрытие требований API-12):
+  1. Поверхность экспортов и контракт ошибки:
+     - Экспорт `NotAcceptableError` (класс ошибки со `statusCode = 406`, `code = 'NOT_ACCEPTABLE'`, дефолтным и кастомным сообщением);
+     - Экспорт функции `assertJsonAccept`;
+     - Экспорт функции `sendNotAcceptableError`.
+  2. Модульный контракт `assertJsonAccept`:
+     - Корректно принимает `application/json` (включая параметры charset/q, регистронезависимость, граничные пробелы);
+     - Принимает `undefined`, `''`, пробельные строки (трактуются как `*/*`);
+     - Принимает джокеры `*/*`, `application/*` и списки через запятую (включая типичный браузерный заголовок с `*/*;q=0.8`);
+     - Принимает объект `IncomingMessage` с валидным или отсутствующим `Accept`;
+     - Бросает `NotAcceptableError` на не-JSON типах (`text/html`, `text/plain`, `application/xml`, `image/*`, `text/*`);
+     - Бросает `NotAcceptableError` при явном отказе `q=0` (`application/json;q=0`, `application/json;q=0.0`, `application/json;q=0.000`, `*/*;q=0`);
+     - Бросает `NotAcceptableError` для `IncomingMessage` с неприемлемым заголовком `Accept`.
+  3. Вспомогательная функция `sendNotAcceptableError`:
+     - Выставляет HTTP-статус 406, Content-Type `application/json` и возвращает тело `{ status: 'not_acceptable' }`.
+  4. Интеграция с HTTP-сервером (`createApiServer`):
+     - **Требование 1:** Запрос к JSON-эндпоинту с `Accept: text/html` возвращает 406 `{ status: 'not_acceptable' }`.
+     - **Требование 2:** `Accept: application/json` или отсутствующий `Accept` обрабатывается штатно (200 OK, не 406).
+     - **Требование 3:** `Accept: */*`, `Accept: application/*` и типичный браузерный заголовок с `*/*;q=0.8` обрабатываются штатно (200 OK, не 406).
+     - **Требование 4:** `Accept: application/json;q=0` и `application/json;q=0.0` возвращают 406 `{ status: 'not_acceptable' }`.
+     - **Проверка GET-эндпоинтов:** Проверка `Accept` выполняется и для GET-запросов (`GET /api/v1/contacts` с `Accept: text/html` -> 406, без Accept или с `application/json` -> не 406).
+     - **Покрытие маршрутов:** Проверены `/sessions`, `/sessions/refresh`, `/api/v1/sessions/login`, `/api/v1/sessions/refresh`, `/api/v1/companies`, `/api/v1/dashboard`, `/api/v1/orders`, `/api/v1/history`, `/context` — все возвращают 406 при неподдерживаемом `Accept`.
+     - **Требование 6:** Ответ 406 содержит все базовые защитные заголовки (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-DNS-Prefetch-Control: off`).
+     - **Требование 5:** Ответ 406 сохраняет `x-request-id`.
+     - **Требование 5 (отсутствие регрессий):** Проверка Content-Type (415 `unsupported_media_type`) сохранена и работает при некорректном теле запроса.
+     - Процесс сервера стабилен: последующие корректные запросы и healthcheck успешно выполняются после ответов 406.
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок во всех 15 пакетах).
+  - `npm test` (`vitest run`) — ОК (79 test files passed, 1 skipped, 1418 passed, **0 failed**):
+    - `apps/api/tests/json-accept-wiring.test.ts` — 29/29 passed.
+  - `npm run build` (`turbo run build`) — ОК (все 15 пакетов monorepo собраны успешно, full turbo).
+  - `tests/boundaries.test.ts` — ОК (4/4 passed).
+- **Дисциплина ролей:**
+  - Тестировщик владеет исключительно `tests/**` (`apps/api/tests/json-accept-wiring.test.ts`).
+  - Файлы реализации `src/**` не изменялись и не просматривались.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон гейта подтверждён, заглушек нет). Задача перенесена в `agents/pair3/done/`.
