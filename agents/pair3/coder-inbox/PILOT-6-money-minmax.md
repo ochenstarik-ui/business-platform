@@ -1,6 +1,6 @@
 # PILOT-6 — minMoney / maxMoney / clampMoney
 
-> Полоса `pair`. Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
+> Полоса `pair3` (взято у стоящей пары-1). Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
 
 - **Пакет:** `packages/core`
 - **Новый файл:** `packages/core/src/money-compare.ts`
@@ -33,4 +33,4 @@ export function clampMoney(v: Money, lo: Money, hi: Money): Result<Money, Valida
 
 ## Границы
 Только `money-compare.ts` + тесты + строка экспорта. `money.ts`/`money-ops.ts` не
-менять. Ветка `pair/money-minmax`.
+менять. Ветка `pair3/money-minmax`.
