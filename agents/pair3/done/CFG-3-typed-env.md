@@ -86,3 +86,23 @@ export function readEnvList(name: string, opts?: { default?: readonly string[]; 
   - `npm run test:boundaries` — зелёный (4/4 passed).
 - **Спорные моменты:**
   - Отсутствуют. Замечания приёмки полностью закрыты, сборка и typecheck зелёные.
+
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/typed-env`
+- **Тесты:** `packages/config/tests/env-typed.test.ts` (90 тестов: полное покрытие требований CFG-3):
+  - `readEnvInt`: парсинг положительных, отрицательных целых, нуля, граничных safe integer, отсечение дробных и нечисловых строк с `ValidationError`, валидация диапазонов `min`/`max` без clamping, дефолтные значения (в т.ч. 0 и отрицательные), отсутствие исключений.
+  - `readEnvBool`: регистронезависимый разбор `true/false/1/0/yes/no/on/off`, окружающие пробелы, отклонение некорректных строк с `ValidationError`, дефолтные значения, отсутствие throw.
+  - `readEnvList`: разделители по умолчанию (`,`) и кастомные, тримминг элементов, фильтрация пустых, пустая строка, дефолты и иммутабельность переданного массива, отсутствие throw.
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок компиляции во всём монорепозитории; замечание приёмки по пакетному импорту `@krona/core` устранено).
+  - `npm test` — ОК (71 test files passed, 1 skipped, 1222 passed, 0 failed).
+    - `packages/config/tests/env-typed.test.ts` — 90/90 passed.
+  - `npm run build` (`npx turbo run build --force`) — ОК (все 15 пакетов монорепозитория успешно собраны с нуля).
+  - `npm run test:boundaries` — ОК (4/4 passed).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик владеет исключительно `tests/**` (`packages/config/tests/env-typed.test.ts`).
+  - Файлы реализации `src/**` тестировщиком не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон всех шагов гейта, заглушек нет, замечания устранены). Задача перенесена в `agents/pair3/done/`.
+
