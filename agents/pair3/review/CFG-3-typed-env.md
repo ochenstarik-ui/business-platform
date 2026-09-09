@@ -56,3 +56,33 @@ export function readEnvList(name: string, opts?: { default?: readonly string[]; 
 (как в apps/api и остальном коде). Никаких `../../core/dist/...`.
 **Тестер:** после фикса прогони `npm run typecheck` (из корня) — должен быть зелёным,
 и `npm test`. Перепушь `pair3/typed-env`.
+
+## Отчёт кодера (2026-09-09)
+- **Ветка:** `pair3/typed-env`
+- **Файлы:**
+  - `packages/config/src/env-typed.ts`
+  - `packages/config/src/index.ts`
+  - `packages/config/package.json`
+  - `packages/config/tsconfig.json`
+  - `packages/core/package.json`
+  - `packages/core/tsconfig.json`
+  - `tsconfig.json`
+- **Что сделано:**
+  - Устранено замечание приёмки по хрупкому относительному импорту `'../../core/dist/index.js'`:
+    - Импорт заменён на стандартный пакетный: `import { ValidationError, ok, err, type Result } from '@krona/core';`.
+    - В `packages/config/tsconfig.json` добавлен project reference на `../core`, а в `packages/config/package.json` добавлена зависимость на `@krona/core`.
+    - Устранён неиспользуемый reference на `../config` в `packages/core/tsconfig.json` (в `core` не было ни одного импорта из `config`), устранена циклическая зависимость в project references, порядок сборки в корневом `tsconfig.json` скорректирован (`packages/core` перед `packages/config`).
+  - Все три функции (`readEnvInt`, `readEnvBool`, `readEnvList`) полностью реализованы по требованиям задания без заглушек:
+    - `readEnvInt`: строгая проверка `Number.isInteger`, границы `min`/`max`, ошибка при нечисловых строках, возврат `default` при отсутствии.
+    - `readEnvBool`: регистронезависимый парсинг `true/false/1/0/yes/no/on/off`, `default` при отсутствии, `ValidationError` при невалидных.
+    - `readEnvList`: разделитель `separator` (дефолт `,`), trim элементов, удаление пустых; пустая строка даёт дефолт или `[]`.
+    - Переиспользуется `readEnv` из `./env.js` для чтения сырых значений.
+    - Никаких throw, только `Result<T, ValidationError>`.
+- **Локальная проверка:**
+  - `npm run lint` — зелёный (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок компиляции во всём монорепозитории).
+  - `npm test` — зелёный (71 test files passed, 1 skipped, 1222 passed, 0 failed, 90/90 в `env-typed.test.ts`).
+  - `npm run build` (`turbo run build`) — зелёный (15/15 пакетов собраны).
+  - `npm run test:boundaries` — зелёный (4/4 passed).
+- **Спорные моменты:**
+  - Отсутствуют. Замечания приёмки полностью закрыты, сборка и typecheck зелёные.
