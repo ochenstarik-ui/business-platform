@@ -80,3 +80,16 @@ export function readEnvJson(name: string, opts?: ReadEnvJsonOptions): Result<unk
 
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации CFG-8 выполнены в полном соответствии.
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/env-json`
+- **Тесты:** `packages/config/tests/env-json.test.ts` (31 тест, все 7 требований спецификации CFG-8 и секрет-безопасность покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (81 test files passed, 1475 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/env-json.test.ts` — 31/31 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Границы:** Кодер изменял только `packages/config/src/**` (`env-json.ts` и экспорт в `index.ts`), тестер — `packages/config/tests/**` (`env-json.test.ts`). Заглушки отсутствуют, реализация полная.
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
