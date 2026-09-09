@@ -160,7 +160,7 @@ export function DashboardScreen({
           onBranchChange={handleBranchChange}
         />
         <div style={{ padding: '32px', textAlign: 'center' }} data-testid="dashboard-empty-wrapper">
-          <p style={{ color: 'var(--krona-text-secondary, #6B7280)' }}>
+          <p style={{ color: 'var(--krona-text-secondary)' }}>
             {t('dashboard.states.empty')}
           </p>
         </div>
@@ -172,16 +172,6 @@ export function DashboardScreen({
     <div
       className={`krona-route-view krona-dashboard-container ${className}`.trim()}
       data-testid="dashboard-screen-container"
-      style={{
-        padding: '24px',
-        maxWidth: '1280px',
-        margin: '0 auto',
-        width: '100%',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '24px',
-      }}
     >
       {/* Header with greeting and period/branch filters */}
       <DashboardHeader
@@ -198,16 +188,7 @@ export function DashboardScreen({
       <RevenueChartSlot data={data.hourlyRevenue} />
 
       {/* Row 3: Recent Orders and Kitchen Status */}
-      <div
-        className="krona-dashboard-middle-row"
-        data-testid="dashboard-middle-row"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-          gap: '24px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="krona-dashboard-middle-row" data-testid="dashboard-middle-row">
         <RecentOrdersCard orders={data.recentOrders} onNavigate={onNavigate} />
         <KitchenStatusSlot kitchenStatus={data.kitchenStatus} />
       </div>
@@ -216,19 +197,11 @@ export function DashboardScreen({
       <QuickActionsCard onNavigate={onNavigate} />
 
       {/* Row 5: Branch Metrics and Notifications */}
-      <div
-        className="krona-dashboard-bottom-row"
-        data-testid="dashboard-bottom-row"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '24px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="krona-dashboard-bottom-row" data-testid="dashboard-bottom-row">
         <BranchMetricsCard metrics={data.branchMetrics} />
         <NotificationsCard notifications={data.notifications} onNavigate={onNavigate} />
       </div>
+      <footer className="krona-brand-slogans"><span>{t('app.slogan')}</span><i/><strong>KRONA</strong><small>{t('app.brandSlogan')}</small></footer>
     </div>
   );
 }
