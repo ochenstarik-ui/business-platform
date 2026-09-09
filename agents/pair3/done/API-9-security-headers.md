@@ -65,3 +65,19 @@ export function securityHeaders(options?: SecurityHeaderOptions): Record<string,
   - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны успешно).
 - **Спорные моменты:**
   - Отсутствуют. Требования спецификации выполнены в точности.
+
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/security-headers`
+- **Тесты:** `apps/api/tests/security-headers.test.ts` (27 тестов, полное покрытие требований API-9: точные базовые заголовки X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Cross-Origin-Resource-Policy, Content-Security-Policy, X-DNS-Prefetch-Control, включение Strict-Transport-Security с директивами max-age >= 15552000 и includeSubDomains только при hsts: true, отсутствие HSTS при false/undefined, детерминированность, возврат нового независимого объекта при каждом вызове, отсутствие зависимостей от process.env и отсутствие выбросов исключений).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок во всех пакетах).
+  - `npm test` (`vitest run`) — ОК (74 test files passed, 1 skipped, 1273 passed, 0 failed).
+    - `apps/api/tests/security-headers.test.ts` — 27/27 passed.
+  - `npm run build` (`turbo run build`) — ОК (все 15 пакетов monorepo собраны успешно).
+  - `npm run test:boundaries` — ОК (4/4 passed).
+- **Дисциплина ролей:**
+  - Тестировщик владеет исключительно `tests/**` (`apps/api/tests/security-headers.test.ts`).
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный запуск гейта, заглушек нет). Перенесено в `agents/pair3/done/`.
