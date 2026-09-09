@@ -90,3 +90,16 @@ export function readEnvEnum<T extends string>(
 
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации CFG-6 реализованы в строгом соответствии.
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/env-enum`
+- **Тесты:** `packages/config/tests/env-enum.test.ts` (38 тестов, все требования спецификации CFG-6 покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (75 test files passed, 1313 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/env-enum.test.ts` — 38/38 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны, включая production Vite-бандл `apps/admin`).
+- **Границы:** Кодер изменял только `packages/config/src/**` (`env-enum.ts` и экспорт в `index.ts`), тестер — `packages/config/tests/**` (`env-enum.test.ts`). Заглушки отсутствуют. Браузерная изоляция сохранена (`index.browser.ts` не затронут).
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
