@@ -6,3 +6,4 @@ export const KRONA_DB_VERSION = '0.1.0';
 
 export { quoteIdentifier } from './quote-identifier.js';
 export { buildLimitOffsetClause, type LimitOffsetOptions } from './limit-offset.js';
+export { quoteQualifiedIdentifier } from './quote-qualified.js';
