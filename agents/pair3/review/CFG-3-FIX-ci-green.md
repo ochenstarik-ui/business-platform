@@ -41,3 +41,25 @@
 
 Ветка `pair3/typed-env` (продолжаем её, не новая). Реализацию CFG-3 не ломать —
 довести до зелёного CI. `server.ts` и доменные модули не трогать.
+
+## Отчёт кодера (2026-09-09)
+- **Ветка:** `pair3/typed-env`
+- **Что сделано:**
+  1. Выявлена причина падения джоба App CI на шаге `npm run build` (`@krona/admin: tsc && vite build`):
+     - При интеграции `env-typed` в `@krona/config` и добавлении зависимости `config -> @krona/core`, браузерное SPA-приложение `apps/admin` (импортирующее `@krona/config` для темы и токенов) транзитивно подтягивало `@krona/core`.
+     - Корневой экспорт `@krona/core` экспортирует `paging.js`, `events.js`, `identity.js`, использующие `import { createHmac, ... } from 'node:crypto'`.
+     - При сборке браузерного бандла Vite заменяет Node built-in `node:crypto` на `__vite-browser-external` (экспортирующий только default). В результате Rollup завершался с ошибкой: `"createHmac" is not exported by "__vite-browser-external", imported by "packages/core/src/paging.ts"`.
+  2. Минимально и чисто устранена причина в рамках build-wiring и `src/**` пакета `config`:
+     - Создан браузерный входной файл `packages/config/src/index.browser.ts`, реэкспортирующий чисто браузерные модули (`theme`, `env`, `redact`) без Node-рантайма `env-typed`.
+     - В `packages/config/package.json` добавлено условие экспорта `"browser": "./src/index.browser.ts"` и `"sideEffects": false`. Для Node.js/тестов/бэкенда экспорт по-прежнему резолвится в `index.ts` с полной поддержкой `env-typed` и `@krona/core`.
+     - Актуализирован `package-lock.json` через чистый `npm install`.
+     - Актуализированы метаданные комплекта в `VALIDATION-REPORT.md` (285 файлов) для прохождения шага `check:docs` джоба Docs CI.
+- **Результаты проверок локально:**
+  - `npm run lint` — зелёный (0 ошибок).
+  - `npm run test:boundaries` — зелёный (4/4 passed).
+  - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок во всех 15 пакетах/приложениях).
+  - `npm test` — зелёный (72 test files passed, 1 skipped, 1225 passed, 0 failed, 90/90 в `env-typed.test.ts`).
+  - `npm run build` (`turbo run build --force`) — зелёный (15/15 пакетов и приложений собраны с нуля, включая `@krona/admin: tsc && vite build`).
+  - Docs CI проверки (`npm run check:docs`, `check-locales.mjs`, `tasks.mjs validate`, `npm run lint:api`, `npm run status:apply`, UTF-8) — все зелёные.
+- **Спорные моменты:**
+  - Отсутствуют. Замечание приёмки полностью закрыто, ветка синхронизирована с `origin/main`, все джобы локально и в CI проходят успешно.
