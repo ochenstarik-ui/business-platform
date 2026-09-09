@@ -11,6 +11,7 @@ import {
 import { requirePermission } from './authorization.js';
 import { CompaniesService, parseCompanyListOptions } from './companies.js';
 import { requireJsonContentType } from './content-type.js';
+import { requireJsonAccept } from './json-accept.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import {
   DashboardService,
@@ -147,6 +148,43 @@ export function assertJsonContentType(
   }
 }
 
+export class NotAcceptableError extends Error {
+  readonly statusCode = 406;
+  readonly code = 'NOT_ACCEPTABLE' as const;
+
+  public constructor(message = 'Not Acceptable') {
+    super(message);
+    this.name = 'NotAcceptableError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export function sendNotAcceptableError(response: ServerResponse): void {
+  sendJson(response, 406, { status: 'not_acceptable' });
+}
+
+export function assertJsonAccept(
+  headerOrRequest: IncomingMessage | string | string[] | undefined,
+): void {
+  const rawHeader =
+    typeof headerOrRequest === 'object' && headerOrRequest !== null && 'headers' in headerOrRequest
+      ? (headerOrRequest as IncomingMessage).headers['accept']
+      : headerOrRequest;
+  const header = Array.isArray(rawHeader) ? rawHeader.join(',') : rawHeader;
+  const result = requireJsonAccept(header);
+  if (!result.ok) {
+    if (
+      typeof headerOrRequest === 'object' &&
+      headerOrRequest !== null &&
+      'resume' in headerOrRequest &&
+      typeof (headerOrRequest as IncomingMessage).resume === 'function'
+    ) {
+      (headerOrRequest as IncomingMessage).resume();
+    }
+    throw new NotAcceptableError();
+  }
+}
+
 export async function readJsonBody(
   request: IncomingMessage,
   allowEmpty = false,
@@ -213,6 +251,14 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
       (error.details as Record<string, unknown> | undefined)?.reason === 'unsupported_media_type')
   ) {
     sendUnsupportedMediaTypeError(response);
+    return;
+  }
+  if (
+    error instanceof NotAcceptableError ||
+    (error instanceof ValidationError &&
+      (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+  ) {
+    sendNotAcceptableError(response);
     return;
   }
   if (error instanceof PayloadTooLargeError) {
@@ -305,6 +351,15 @@ export function createApiServer(options: ApiServerOptions): Server {
       return;
     }
 
+    const rawAccept = request.headers.accept;
+    const acceptHeader = Array.isArray(rawAccept) ? rawAccept.join(',') : rawAccept;
+    const acceptResult = requireJsonAccept(acceptHeader);
+    if (!acceptResult.ok) {
+      request.resume();
+      sendNotAcceptableError(response);
+      return;
+    }
+
     if (
       request.method === 'POST' &&
       (pathname === '/sessions' || pathname === '/sessions/login')
@@ -352,6 +407,14 @@ export function createApiServer(options: ApiServerOptions): Server {
             sendUnsupportedMediaTypeError(response);
             return;
           }
+          if (
+            error instanceof NotAcceptableError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+          ) {
+            sendNotAcceptableError(response);
+            return;
+          }
           if (error instanceof PayloadTooLargeError) {
             sendJson(response, 413, { status: 'payload_too_large' });
             return;
@@ -396,6 +459,14 @@ export function createApiServer(options: ApiServerOptions): Server {
                 'unsupported_media_type')
           ) {
             sendUnsupportedMediaTypeError(response);
+            return;
+          }
+          if (
+            error instanceof NotAcceptableError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+          ) {
+            sendNotAcceptableError(response);
             return;
           }
           if (error instanceof PayloadTooLargeError) {
