@@ -4,6 +4,8 @@
     "outDir": "./dist",
     "rootDir": "./src"
   },
-  "references": [{ "path": "../config" }],
-  "include": ["src/**/*"]
+  "references": [],
+  "include": [
+    "src/**/*"
+  ]
 }
