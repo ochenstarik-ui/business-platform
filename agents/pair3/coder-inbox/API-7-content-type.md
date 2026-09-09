@@ -34,3 +34,9 @@ export function requireJsonContentType(header: string | undefined): Result<void,
 ## Границы
 Только `apps/api/src/content-type.ts` + тесты. `server.ts` и прочие модули не менять.
 Ветка `pair3/content-type`.
+
+## Замечание приёмки (2026-09-09) — заглушка, НЕ влито
+`apps/api/src/content-type.ts` — только сигнатура-заглушка (`throw 'Not implemented'`,
+параметр `_header` не используется), тело не реализовано → тесты красные, гейт НЕ пройден.
+**Кодер:** реализуй `requireJsonContentType` полностью по требованиям выше; убери заглушку.
+**Тестер:** не переноси в done, пока `npm run test` не зелёный (0 фейлов). Перепушь `pair3/content-type`.
