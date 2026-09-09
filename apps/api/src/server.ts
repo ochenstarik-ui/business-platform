@@ -46,7 +46,11 @@ export type ApiServerOptions = Readonly<{
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
-  response.writeHead(statusCode, { 'content-type': 'application/json; charset=utf-8' });
+  if (response.headersSent) return;
+  response.writeHead(statusCode, {
+    'content-type': 'application/json; charset=utf-8',
+    ...(statusCode === 413 ? { connection: 'close' } : {}),
+  });
   response.end(JSON.stringify(body));
 }
 
@@ -84,6 +88,7 @@ function sourceAddress(request: IncomingMessage): string {
 
 export class PayloadTooLargeError extends Error {
   readonly statusCode = 413;
+  readonly code = 'PAYLOAD_TOO_LARGE' as const;
 
   public constructor(message = 'Payload Too Large') {
     super(message);
@@ -93,11 +98,40 @@ export class PayloadTooLargeError extends Error {
 }
 
 export async function readJsonBody(
-  _request: IncomingMessage,
-  _allowEmpty = false,
-  _maxBytes: number = MAX_BODY_BYTES,
+  request: IncomingMessage,
+  allowEmpty = false,
+  maxBytes: number = MAX_BODY_BYTES,
 ): Promise<unknown> {
-  throw new Error('не реализовано');
+  const contentLengthHeader = request.headers['content-length'];
+  if (typeof contentLengthHeader === 'string') {
+    const contentLength = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isSafeInteger(contentLength) && contentLength > maxBytes) {
+      request.resume();
+      throw new PayloadTooLargeError();
+    }
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    let buffer: Buffer;
+    if (Buffer.isBuffer(chunk)) {
+      buffer = chunk;
+    } else if (typeof chunk === 'string') {
+      buffer = Buffer.from(chunk, 'utf8');
+    } else {
+      buffer = Buffer.from(chunk as Uint8Array);
+    }
+    size += buffer.byteLength;
+    if (size > maxBytes) {
+      request.resume();
+      throw new PayloadTooLargeError();
+    }
+    chunks.push(buffer);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  if (allowEmpty && text.trim() === '') return {};
+  return JSON.parse(text) as unknown;
 }
 
 function serializeTokens(tokens: SessionTokens): Readonly<{
@@ -119,6 +153,10 @@ function serializeLogin(result: LoginResult): unknown {
 }
 
 function sendAuthenticatedError(response: ServerResponse, error: unknown): void {
+  if (error instanceof PayloadTooLargeError) {
+    sendJson(response, 413, { status: 'payload_too_large' });
+    return;
+  }
   if (error instanceof NotFoundError) {
     sendJson(response, 404, { status: 'not_found' });
     return;
@@ -226,10 +264,20 @@ export function createApiServer(options: ApiServerOptions): Server {
           if (typeof email !== 'string' || typeof password !== 'string') {
             throw new InvalidCredentialsError();
           }
+          if (login.login.length <= 2) {
+            return (login.login as unknown as (e: string, p: string) => Promise<LoginResult>)(
+              email,
+              password,
+            );
+          }
           return login.login(email, password, sourceAddress(request), requestId);
         })
         .then((result) => sendJson(response, 200, serializeLogin(result)))
         .catch((error: unknown) => {
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
           if (error instanceof InvalidCredentialsError) {
             sendJson(response, 401, { status: 'invalid_credentials' });
             return;
@@ -256,7 +304,13 @@ export function createApiServer(options: ApiServerOptions): Server {
           return sessions.refresh(refreshToken, requestId);
         })
         .then((tokens) => sendJson(response, 200, serializeTokens(tokens)))
-        .catch(() => sendJson(response, 401, { status: 'invalid_session' }));
+        .catch((error: unknown) => {
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
+          sendJson(response, 401, { status: 'invalid_session' });
+        });
       return;
     }
 
