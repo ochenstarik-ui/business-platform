@@ -41,3 +41,27 @@ export function securityHeaders(options?: SecurityHeaderOptions): Record<string,
 ## Границы
 Только `apps/api/src/security-headers.ts` + тесты. `server.ts` и прочие модули не трогать.
 Ветка `pair3/security-headers`.
+
+## Отчёт кодера (2026-09-09)
+- **Ветка:** `pair3/security-headers`
+- **Что сделано:**
+  1. Опубликована и запушена сигнатура функции `securityHeaders(options?: SecurityHeaderOptions): Record<string, string>` и интерфейса `SecurityHeaderOptions` в `apps/api/src/security-headers.ts` (первый сигнал тестеру).
+  2. Полностью реализовано рабочее тело функции `securityHeaders`:
+     - Всегда возвращаются базовые защитные заголовки:
+       - `X-Content-Type-Options: nosniff`
+       - `X-Frame-Options: DENY`
+       - `Referrer-Policy: no-referrer`
+       - `Cross-Origin-Resource-Policy: same-origin`
+       - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`
+       - `X-DNS-Prefetch-Control: off`
+     - При `options?.hsts === true` добавляется заголовок `Strict-Transport-Security: max-age=15552000; includeSubDomains` (180 дней, `max-age >= 15552000`).
+     - При отсутствии `hsts` или `hsts: false` заголовок `Strict-Transport-Security` отсутствует.
+     - Функция является чистой: возвращает новый независимый объект при каждом вызове (мутация результата не влияет на последующие вызовы), детерминирована, не содержит `throw`, не читает `process.env`, не имеет побочных эффектов.
+  3. Соблюдены границы: изменён только `apps/api/src/security-headers.ts`, `server.ts` и другие модули не модифицировались.
+- **Локальные проверки (гейт):**
+  - `npm run lint` — зелёный (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок во всех пакетах).
+  - `npm test` (`vitest run`) — зелёный (73 test files passed, 1 skipped, 1246 passed, 0 failed).
+  - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны успешно).
+- **Спорные моменты:**
+  - Отсутствуют. Требования спецификации выполнены в точности.
