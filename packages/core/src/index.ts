@@ -95,6 +95,12 @@ export {
 } from './money-parse.js';
 
 export {
+  minMoney,
+  maxMoney,
+  clampMoney,
+} from './money-compare.js';
+
+export {
   nowUtc,
   fromUnixMs,
   toUnixMs,
