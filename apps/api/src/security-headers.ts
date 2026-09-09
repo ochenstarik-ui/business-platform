@@ -3,6 +3,22 @@ export interface SecurityHeaderOptions {
   readonly hsts?: boolean;
 }
 
-export function securityHeaders(_options?: SecurityHeaderOptions): Record<string, string> {
-  throw new Error('не реализовано');
+const HSTS_MAX_AGE_SECONDS = 15552000; // 180 days
+const HSTS_VALUE = `max-age=${HSTS_MAX_AGE_SECONDS}; includeSubDomains`;
+
+export function securityHeaders(options?: SecurityHeaderOptions): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'X-DNS-Prefetch-Control': 'off',
+  };
+
+  if (options?.hsts === true) {
+    headers['Strict-Transport-Security'] = HSTS_VALUE;
+  }
+
+  return headers;
 }
