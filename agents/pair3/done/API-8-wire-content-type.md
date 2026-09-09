@@ -62,3 +62,18 @@
 - **Что спорно:**
   - Спорных моментов нет. Поведение полностью согласуется с контрактом HTTP 415 и спецификацией API-8.
 
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/wire-content-type`
+- **Тесты:** `apps/api/tests/wire-content-type.test.ts` (30 тестов, полное покрытие требований API-8: ошибки 415 при отсутствии или некорректном Content-Type на write-эндпоинтах, успешные вызовы с application/json, сохранение GET без заголовка, юнит-тесты контракта assertJsonContentType и UnsupportedMediaTypeError).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (0 ошибок компиляции TypeScript).
+  - `npm test` — ОК (69 test files passed, 1 skipped, 1050 passed, 0 failed).
+    - `apps/api/tests/wire-content-type.test.ts` — 30/30 passed.
+    - `apps/api/tests/content-type.test.ts` — 19/19 passed.
+  - `npm run build` (`-- --force`) — ОК (все 15 пакетов monorepo успешно собраны).
+- **Дисциплина ролей:**
+  - Тестировщик владеет исключительно `tests/**` (`apps/api/tests/wire-content-type.test.ts`).
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон всех проверок гейта, заглушек нет). Перенесено в `agents/pair3/done/`.
