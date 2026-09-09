@@ -11,6 +11,7 @@ import {
 import { requirePermission } from './authorization.js';
 import { CompaniesService, parseCompanyListOptions } from './companies.js';
 import { requireJsonContentType } from './content-type.js';
+import { requireJsonAccept } from './json-accept.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import {
   DashboardService,
@@ -145,6 +146,30 @@ export function assertJsonContentType(
     }
     throw new UnsupportedMediaTypeError();
   }
+}
+
+export class NotAcceptableError extends Error {
+  readonly statusCode = 406;
+  readonly code = 'NOT_ACCEPTABLE' as const;
+
+  public constructor(message = 'Not Acceptable') {
+    super(message);
+    this.name = 'NotAcceptableError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export function sendNotAcceptableError(response: ServerResponse): void {
+  void response;
+  throw new Error('не реализовано');
+}
+
+export function assertJsonAccept(
+  headerOrRequest: IncomingMessage | string | string[] | undefined,
+): void {
+  void headerOrRequest;
+  void requireJsonAccept;
+  throw new Error('не реализовано');
 }
 
 export async function readJsonBody(
