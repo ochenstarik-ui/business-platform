@@ -3,3 +3,5 @@
  * Database schemas, migrations, RLS policies, and connection factories.
  */
 export const KRONA_DB_VERSION = '0.1.0';
+
+export { quoteIdentifier } from './quote-identifier.js';
