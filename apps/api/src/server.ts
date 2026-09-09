@@ -160,16 +160,29 @@ export class NotAcceptableError extends Error {
 }
 
 export function sendNotAcceptableError(response: ServerResponse): void {
-  void response;
-  throw new Error('не реализовано');
+  sendJson(response, 406, { status: 'not_acceptable' });
 }
 
 export function assertJsonAccept(
   headerOrRequest: IncomingMessage | string | string[] | undefined,
 ): void {
-  void headerOrRequest;
-  void requireJsonAccept;
-  throw new Error('не реализовано');
+  const rawHeader =
+    typeof headerOrRequest === 'object' && headerOrRequest !== null && 'headers' in headerOrRequest
+      ? (headerOrRequest as IncomingMessage).headers['accept']
+      : headerOrRequest;
+  const header = Array.isArray(rawHeader) ? rawHeader.join(',') : rawHeader;
+  const result = requireJsonAccept(header);
+  if (!result.ok) {
+    if (
+      typeof headerOrRequest === 'object' &&
+      headerOrRequest !== null &&
+      'resume' in headerOrRequest &&
+      typeof (headerOrRequest as IncomingMessage).resume === 'function'
+    ) {
+      (headerOrRequest as IncomingMessage).resume();
+    }
+    throw new NotAcceptableError();
+  }
 }
 
 export async function readJsonBody(
@@ -238,6 +251,14 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
       (error.details as Record<string, unknown> | undefined)?.reason === 'unsupported_media_type')
   ) {
     sendUnsupportedMediaTypeError(response);
+    return;
+  }
+  if (
+    error instanceof NotAcceptableError ||
+    (error instanceof ValidationError &&
+      (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+  ) {
+    sendNotAcceptableError(response);
     return;
   }
   if (error instanceof PayloadTooLargeError) {
@@ -330,6 +351,15 @@ export function createApiServer(options: ApiServerOptions): Server {
       return;
     }
 
+    const rawAccept = request.headers.accept;
+    const acceptHeader = Array.isArray(rawAccept) ? rawAccept.join(',') : rawAccept;
+    const acceptResult = requireJsonAccept(acceptHeader);
+    if (!acceptResult.ok) {
+      request.resume();
+      sendNotAcceptableError(response);
+      return;
+    }
+
     if (
       request.method === 'POST' &&
       (pathname === '/sessions' || pathname === '/sessions/login')
@@ -377,6 +407,14 @@ export function createApiServer(options: ApiServerOptions): Server {
             sendUnsupportedMediaTypeError(response);
             return;
           }
+          if (
+            error instanceof NotAcceptableError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+          ) {
+            sendNotAcceptableError(response);
+            return;
+          }
           if (error instanceof PayloadTooLargeError) {
             sendJson(response, 413, { status: 'payload_too_large' });
             return;
@@ -421,6 +459,14 @@ export function createApiServer(options: ApiServerOptions): Server {
                 'unsupported_media_type')
           ) {
             sendUnsupportedMediaTypeError(response);
+            return;
+          }
+          if (
+            error instanceof NotAcceptableError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+          ) {
+            sendNotAcceptableError(response);
             return;
           }
           if (error instanceof PayloadTooLargeError) {
