@@ -34,7 +34,7 @@ function getNotificationIcon(type: NotificationType): React.JSX.Element {
           height="18"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="var(--krona-color-danger, #DC2626)"
+          stroke="var(--krona-danger)"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -52,7 +52,7 @@ function getNotificationIcon(type: NotificationType): React.JSX.Element {
           height="18"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="var(--krona-color-warning, #D97706)"
+          stroke="var(--krona-warning)"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -69,7 +69,7 @@ function getNotificationIcon(type: NotificationType): React.JSX.Element {
           height="18"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="var(--krona-color-info, #2563EB)"
+          stroke="var(--krona-info)"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -86,7 +86,7 @@ function getNotificationIcon(type: NotificationType): React.JSX.Element {
           height="18"
           viewBox="0 0 24 24"
           fill="none"
-          stroke="var(--krona-accent, #1B4D3E)"
+          stroke="var(--krona-green)"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -119,7 +119,7 @@ export function NotificationsCard({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid var(--krona-border, #E5E7EB)',
+            borderBottom: '1px solid var(--krona-border)',
           }}
         >
           <h3
@@ -127,7 +127,7 @@ export function NotificationsCard({
               margin: 0,
               fontSize: '16px',
               fontWeight: 600,
-              color: 'var(--krona-text-primary, #1F2937)',
+              color: 'var(--krona-text-primary)',
             }}
             data-testid="notifications-title"
           >
@@ -142,7 +142,7 @@ export function NotificationsCard({
               background: 'none',
               border: 'none',
               padding: 0,
-              color: 'var(--krona-accent, #1B4D3E)',
+              color: 'var(--krona-green)',
               fontSize: '13px',
               fontWeight: 500,
               cursor: 'pointer',
@@ -176,7 +176,7 @@ export function NotificationsCard({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                borderBottom: isLast ? 'none' : '1px solid var(--krona-border, #F3F4F6)',
+                borderBottom: isLast ? 'none' : '1px solid var(--krona-border)',
                 gap: '12px',
               }}
             >
@@ -188,7 +188,7 @@ export function NotificationsCard({
                   style={{
                     fontSize: '13px',
                     fontWeight: 500,
-                    color: 'var(--krona-text-primary, #1F2937)',
+                    color: 'var(--krona-text-primary)',
                   }}
                   data-testid={`notification-title-${item.id}`}
                 >

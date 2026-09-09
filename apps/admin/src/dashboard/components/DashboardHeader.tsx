@@ -120,7 +120,7 @@ export function DashboardHeader({
             margin: 0,
             fontSize: '24px',
             fontWeight: 700,
-            color: 'var(--krona-text-primary, #1F2937)',
+            color: 'var(--krona-text-primary)',
             lineHeight: 1.25,
           }}
           data-testid="dashboard-greeting-title"
@@ -131,7 +131,7 @@ export function DashboardHeader({
           style={{
             margin: '4px 0 0 0',
             fontSize: '14px',
-            color: 'var(--krona-text-secondary, #6B7280)',
+            color: 'var(--krona-text-secondary)',
           }}
           data-testid="dashboard-greeting-subtitle"
         >
@@ -155,8 +155,8 @@ export function DashboardHeader({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            background: 'var(--krona-bg-surface, #FFFFFF)',
-            border: '1px solid var(--krona-border, #E5E7EB)',
+            background: 'var(--krona-surface)',
+            border: '1px solid var(--krona-border)',
             borderRadius: '6px',
             padding: '2px 8px',
           }}
@@ -167,7 +167,7 @@ export function DashboardHeader({
             height="16"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="var(--krona-text-secondary, #6B7280)"
+            stroke="var(--krona-text-secondary)"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -201,8 +201,8 @@ export function DashboardHeader({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            background: 'var(--krona-bg-surface, #FFFFFF)',
-            border: '1px solid var(--krona-border, #E5E7EB)',
+            background: 'var(--krona-surface)',
+            border: '1px solid var(--krona-border)',
             borderRadius: '6px',
             padding: '2px 8px',
           }}
@@ -213,7 +213,7 @@ export function DashboardHeader({
             height="16"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="var(--krona-text-secondary, #6B7280)"
+            stroke="var(--krona-text-secondary)"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"

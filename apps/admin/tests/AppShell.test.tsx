@@ -65,9 +65,12 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
   // Navigation & Routing helpers
   // =========================================================================
   describe('Navigation & Route Helpers', () => {
-    it('defines all 6 required routes in NAV_ITEMS', () => {
+    it('defines all required shell routes in NAV_ITEMS', () => {
       const routeIds = NAV_ITEMS.map((item) => item.id);
-      expect(routeIds).toEqual(['dashboard', 'crm', 'orders', 'inventory', 'finance', 'settings']);
+      expect(routeIds).toEqual([
+        'dashboard', 'crm', 'orders', 'inventory', 'documents', 'finance',
+        'tasks', 'marketing', 'analytics', 'site', 'ai-team', 'settings',
+      ]);
     });
 
     it('correctly parses routes from URL hashes', () => {
@@ -110,13 +113,13 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
       // Gold brand badge
       expect(html).toContain('var(--krona-gold');
       expect(html).toContain('krona-brand-logo-badge');
-      expect(html).toContain('Krona');
+      expect(html).toContain('KRONA');
       expect(html).toContain('Business Platform');
 
       // Navigation items with Russian labels
-      expect(html).toContain('Панель управления');
+      expect(html).toContain('Главная');
       expect(html).toContain('CRM');
-      expect(html).toContain('Заказы');
+      expect(html).toContain('Продажи');
       expect(html).toContain('Склад');
       expect(html).toContain('Финансы');
       expect(html).toContain('Настройки');
@@ -138,7 +141,7 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
 
       // Active section title in header
       expect(html).toContain('data-testid="header-active-route-title"');
-      expect(html).toContain('Заказы');
+      expect(html).toContain('Продажи');
 
       // Theme switcher options
       expect(html).toContain('data-testid="theme-select"');
@@ -149,8 +152,8 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
 
       // Language switcher options
       expect(html).toContain('data-testid="language-select"');
-      expect(html).toContain('Русский');
-      expect(html).toContain('English');
+      expect(html).toContain('RU');
+      expect(html).toContain('EN');
 
       // User profile & Avatar
       expect(html).toContain('krona-avatar');
@@ -228,8 +231,8 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
       );
 
       // Header and Sidebar navigation in English
-      expect(html).toContain('Orders');
-      expect(html).toContain('Dashboard');
+      expect(html).toContain('Sales');
+      expect(html).toContain('Home');
       expect(html).toContain('Inventory');
       expect(html).toContain('Finance');
       expect(html).toContain('Settings');
@@ -259,8 +262,8 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
         </I18nextProvider>,
       );
 
-      expect(html).toContain('Заказы');
-      expect(html).toContain('Панель управления');
+      expect(html).toContain('Продажи');
+      expect(html).toContain('Главная');
       expect(html).toContain('Раздел находится в разработке');
       expect(html).toContain('Александр Смирнов');
       expect(html).toContain('Администратор');
@@ -312,4 +315,3 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
     });
   });
 });
-

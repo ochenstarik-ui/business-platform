@@ -15,12 +15,6 @@ export function KpiRow({ kpis, className = '' }: KpiRowProps): React.JSX.Element
     <div
       className={`krona-dashboard-kpis ${className}`.trim()}
       data-testid="dashboard-kpis-grid"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        gap: '16px',
-        width: '100%',
-      }}
     >
       <MetricTile
         testId="kpi-card-revenue"

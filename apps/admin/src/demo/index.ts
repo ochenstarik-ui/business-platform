@@ -10,14 +10,14 @@ if (i18n) {
     i18n.addResourceBundle(
       'ru',
       'common',
-      { auth: { demoLogin: 'Демо-вход' } },
+      { auth: { demoLogin: 'Демо-вход' }, app: { search: 'Поиск по системе…', notifications: 'Уведомления', locationName: 'Суши & Пицца', promo: 'Вкус в каждой детали', slogan: 'Один продукт. Любой бизнес. Больше возможностей.', brandSlogan: 'Идеи превращаются в развитие.' } },
       true,
       true,
     );
     i18n.addResourceBundle(
       'en',
       'common',
-      { auth: { demoLogin: 'Demo Login' } },
+      { auth: { demoLogin: 'Demo Login' }, app: { search: 'Search the system…', notifications: 'Notifications', locationName: 'Sushi & Pizza', promo: 'Taste in every detail', slogan: 'One product. Any business. More possibilities.', brandSlogan: 'Ideas turn into growth.' } },
       true,
       true,
     );
@@ -27,6 +27,17 @@ if (i18n) {
       {
         contacts: 'Контакты',
         companies: 'Компании',
+        dashboard: 'Главная',
+        orders: 'Продажи',
+        inventory: 'Склад',
+        documents: 'Документы',
+        finance: 'Финансы',
+        tasks: 'Задачи',
+        marketing: 'Маркетинг',
+        analytics: 'Аналитика',
+        site: 'Сайт',
+        aiTeam: 'AI-команда',
+        settings: 'Настройки',
         'settings/profile': 'Профиль',
       },
       true,
@@ -38,6 +49,17 @@ if (i18n) {
       {
         contacts: 'Contacts',
         companies: 'Companies',
+        dashboard: 'Home',
+        orders: 'Sales',
+        inventory: 'Inventory',
+        documents: 'Documents',
+        finance: 'Finance',
+        tasks: 'Tasks',
+        marketing: 'Marketing',
+        analytics: 'Analytics',
+        site: 'Website',
+        aiTeam: 'AI team',
+        settings: 'Settings',
         'settings/profile': 'Profile',
       },
       true,
@@ -207,4 +229,3 @@ export class DemoAuthClient implements AuthClientInterface {
 }
 
 export const defaultDemoAuthClient = new DemoAuthClient();
-
