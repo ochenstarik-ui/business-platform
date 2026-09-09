@@ -68,3 +68,62 @@ export function requireJsonAccept(header: string | undefined): Result<void, Vali
      - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
 - **Что спорно:**
   - Спорных моментов нет. Реализация строго удовлетворяет всем 8 требованиям спецификации и RFC 9110.
+
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/json-accept`
+- **Тесты:** `apps/api/tests/json-accept.test.ts` (36 тестов, полное покрытие требований API-11):
+  1. Поверхность и контракт Result:
+     - Экспорт функции `requireJsonAccept(header: string | undefined): Result<void, ValidationError>`;
+     - Возврат Ok Result (`value: undefined`) при подходящих типах;
+     - Возврат Err Result (`error: ValidationError`, `code: 'VALIDATION_ERROR'`) при неподходящих типах.
+  2. Требование 1 (отсутствующий, пустой или заголовок из пробелов):
+     - `undefined` -> OK;
+     - пустая строка `''` -> OK;
+     - пробельные строки (`' '`, `'   '`, `'\t'`, `'\n'`, `'\r\n'`, `'  \t  \n  '`) -> OK.
+  3. Требование 2 (`application/json`, регистронезависимость, параметры):
+     - точное совпадение `application/json` -> OK;
+     - любые регистры (`APPLICATION/JSON`, `Application/Json`, `aPpLiCaTiOn/JsOn`) -> OK;
+     - параметры (`charset=utf-8`, `charset=UTF-8`, `charset="utf-8"`, `boundary`, `profile`, `q=1.0`, `q=0.9`, `q=0.5`) -> OK;
+     - пробелы до/после и вокруг параметров -> OK.
+  4. Требование 3 (джокеры `*/*` и `application/*`):
+     - `*/*` -> OK;
+     - `application/*` -> OK;
+     - с пробелами, в верхнем/смешанном регистре -> OK;
+     - с параметрами и `q > 0` (`*/*; q=0.8`, `application/*; q=0.9`) -> OK.
+  5. Требование 4 (список через запятую):
+     - `text/html, application/json` -> OK;
+     - `application/json` в разных позициях списка -> OK;
+     - списки с джокерами (`text/html, */*`, `text/plain, application/*`) -> OK;
+     - типичные браузерные Accept-заголовки -> OK;
+     - произвольные пробелы вокруг запятых и точек с запятой -> OK.
+  6. Требование 5 (явный отказ через `q=0`):
+     - `application/json;q=0` -> Err (`ValidationError`, `{ field: 'accept', reason: 'not_acceptable' }`);
+     - различные форматы `q=0` (`q=0`, `q=0.0`, `q=0.00`, `q=0.000`, верхний регистр `Q=0`) -> Err;
+     - `*/*;q=0` при отсутствии других подходящих типов -> Err;
+     - `application/*;q=0` при отсутствии других подходящих типов -> Err;
+     - `application/json;q=0` даже при наличии других типов с `q > 0` (`text/html, application/json;q=0`) -> Err;
+     - явный отказ `application/json;q=0` переопределяет джокеры (`*/*;q=0.8, application/json;q=0`, `application/*;q=0.9, application/json;q=0`) -> Err;
+     - джокер `*/*;q=0`, но явный `application/json` с `q > 0` (`*/*;q=0, application/json`) -> OK.
+  7. Требование 6 (неподходящие типы):
+     - одиночные неподходящие типы (`text/html`, `text/plain`, `application/xml`, `application/octet-stream`, `image/png`, и др.) -> Err;
+     - несовпадающие джокеры (`text/*`, `image/*`, `audio/*`, `video/*`) -> Err;
+     - списки неподходящих типов -> Err.
+  8. Требование 7 (робастность парсинга):
+     - пробелы вокруг знака равенства (`application/json; q = 0.8`, `application/json; q = 0`) -> корректная обработка;
+     - параметры в различном порядке -> OK;
+     - некорректные MIME-типы (`not-a-valid-mime`, `application/`, `/json`, `???`, `;;;`) -> Err без падений.
+  9. Требование 8 (Result-контракт, безопасность исключений, отсутствие отражения заголовка):
+     - отсутствие исключений на враждебных входах (длинные строки, null-байты, инъекции XSS/LDAP);
+     - отсутствие отражения заголовка в тексте или деталях ошибки (`details` строго `{ field: 'accept', reason: 'not_acceptable' }`);
+     - чистота и идемпотентность функции.
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок во всех пакетах).
+  - `npm test` (`vitest run`) — ОК (78 test files passed, 1 skipped, 1389 passed, **0 failed**):
+    - `apps/api/tests/json-accept.test.ts` — 36/36 passed.
+  - `npm run build` (`turbo run build`) — ОК (все 15 пакетов monorepo собраны успешно).
+- **Дисциплина ролей:**
+  - Тестировщик владеет исключительно `tests/**` (`apps/api/tests/json-accept.test.ts`).
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный запуск гейта, заглушек нет). Перенесено в `agents/pair3/done/`.
