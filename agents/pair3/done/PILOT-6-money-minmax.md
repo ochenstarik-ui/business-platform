@@ -59,3 +59,23 @@ export function clampMoney(v: Money, lo: Money, hi: Money): Result<Money, Valida
 - **Что спорно:**
   - Спорных моментов нет. Реализация точно следует требованиям PILOT-6 и инвариантам предметной области ядра.
 
+## Отчёт о приёмке (тестировщик agy3-test)
+
+- **Ветка:** `pair3/money-minmax`
+- **Тесты:** `packages/core/tests/money-compare.test.ts` (82 теста: полное покрытие требований PILOT-6):
+  - Сравнение сумм строго через `compareMoney` (bigint минорные единицы, отсутствие Number/parseFloat).
+  - Обработка несовпадения валют через `ValidationError` без исключений (`minMoney`, `maxMoney`, `clampMoney`).
+  - Поведение `clampMoney`: `lo > hi` → `ValidationError`; внутри диапазона → `v`; ниже `lo` → `lo`; выше `hi` → `hi`; включительные границы.
+  - Равные суммы: `minMoney`/`maxMoney` возвращают эквивалентные значения `Money`.
+  - Корректная обработка крупных чисел за пределами safe integer (`2^53`).
+  - Алгебраические инварианты (коммутативность, упорядоченность, закон сохранения сумм, композиция clamp) и property-based тесты на 200 случайных кейсах.
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (0 ошибок компиляции TypeScript).
+  - `npm test` — ОК (70 test files passed, 1 skipped, 1132 passed, 0 failed).
+    - `packages/core/tests/money-compare.test.ts` — 82/82 passed.
+  - `npm run build` (`turbo run build --force`) — ОК (все 15 пакетов monorepo успешно собраны).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик владеет исключительно `tests/**` (`packages/core/tests/money-compare.test.ts`).
+  - Файлы реализации `src/**` не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон всех проверок гейта, заглушек нет). Задача перенесена в `agents/pair3/done/`.
