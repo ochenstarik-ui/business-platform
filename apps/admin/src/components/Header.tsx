@@ -23,7 +23,7 @@ export function Header({ activeRoute, className = '' }: HeaderProps): React.JSX.
       <div className="krona-compact-select"><Select id="theme-select" data-testid="theme-select" aria-label={t('common:app.theme.label')} value={preference} onChange={(event) => setTheme(event.target.value as ThemePreference)} options={themeOptions}/></div>
       <div className="krona-language-select"><Select id="language-select" data-testid="language-select" aria-label={t('common:app.language.label')} value={getCurrentLocale()} onChange={(event) => void changeLanguage(event.target.value as SupportedLocale)} options={languageOptions}/></div>
       <button className="krona-notification-button" type="button" aria-label={t('common:app.notifications')}><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>3</span></button>
-      <div className="krona-header-user-profile"><Avatar name={userName} size="md"/><span><strong>{userName}</strong><small>{userRole}</small></span><button type="button" aria-label={t('common:auth.logout')} onClick={() => void auth?.logout?.()}>⌄</button></div>
+      <div className="krona-header-user-profile"><Avatar name={userName} size="md"/><span><strong>{userName}</strong><small>{userRole}</small></span><button type="button" data-testid="header-logout-btn" aria-label={t('common:auth.logout')} onClick={() => void auth?.logout?.()}>⌄</button></div>
     </div>
   </header>;
 }
