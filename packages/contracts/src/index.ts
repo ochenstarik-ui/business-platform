@@ -5,6 +5,7 @@
 export const KRONA_CONTRACTS_VERSION = '0.1.0';
 
 export * from './types.js';
+export * from './BlockContract.js';
 export * from './ProjectsService.js';
 export * from './CRMService.js';
 export * from './SettingsService.js';
