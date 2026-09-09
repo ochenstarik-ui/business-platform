@@ -33,3 +33,14 @@ export function parseDateRange(query: URLSearchParams, opts?: { maxSpanDays?: nu
 ## Границы
 Только `apps/api/src/date-range.ts` + тесты. Существующие модули не менять
 (не дублировать sort/pagination). Ветка `pair3/date-range`.
+
+## Замечание приёмки (2026-09-09) — НЕ реализовано, НЕ влито
+`apps/api/src/date-range.ts` содержит только **сигнатуру-заглушку**: `parseDateRange`
+бросает `Error('Not implemented')`, тело не написано → **все 26 тестов**
+`date-range.test.ts` падают («Not implemented»). Гейт не был пройден.
+
+**Кодер:** реализуй ТЕЛО `parseDateRange` по требованиям выше (ISO-8601 в UTC,
+`from ≤ to`, `maxSpanDays` как ошибка (не clamp), дефолты, без throw — только `Result`).
+Заглушку `throw` убрать.
+**Тестер:** НЕ переноси задачу в `done`, пока `npm run test` (из корня) не даёт **0 фейлов**
+по `date-range`. Перепушь ту же ветку `pair3/date-range`.
