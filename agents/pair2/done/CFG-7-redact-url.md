@@ -80,3 +80,15 @@ export function redactUrl(url: string, mask?: string): string;
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации CFG-7 выполнены в полном объёме.
 
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/redact-url`
+- **Тесты:** `packages/config/tests/redact-url.test.ts` (26 тестов, все требования спецификации CFG-7 покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (78 test files passed, 1379 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/redact-url.test.ts` — 26/26 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Границы:** Кодер изменял только `packages/config/src/**`, тестер — `packages/config/tests/**`. Заглушки отсутствуют, реализация полная.
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
