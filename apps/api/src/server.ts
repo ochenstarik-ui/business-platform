@@ -30,6 +30,7 @@ import { createReadinessChecker, type DependencyStatus } from './readiness.js';
 import { runWithRequestContext } from './request-context.js';
 import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
+import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -49,6 +50,7 @@ export type ApiServerOptions = Readonly<{
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
+  securityHeaderOptions?: SecurityHeaderOptions;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -65,6 +67,16 @@ export function resolveRequestId(header: string | string[] | undefined): string 
     return header;
   }
   return randomUUID();
+}
+
+export function applySecurityHeaders(
+  response: ServerResponse,
+  options?: SecurityHeaderOptions,
+): void {
+  const headers = securityHeaders(options);
+  for (const [name, value] of Object.entries(headers)) {
+    response.setHeader(name, value);
+  }
 }
 
 const API_V1_PREFIX = '/api/v1';
@@ -270,6 +282,7 @@ export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
     response.setHeader('x-request-id', requestId);
+    applySecurityHeaders(response, options.securityHeaderOptions);
 
     const url = new URL(request.url ?? '/', 'http://api.local');
     const pathname = normalizeApiPath(url.pathname);
