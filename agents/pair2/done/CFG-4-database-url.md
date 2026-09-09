@@ -73,3 +73,16 @@ export function parseDatabaseUrl(url: string): Result<DatabaseUrlParts, Validati
 
 - **Спорные моменты:**
   - Неэкранированные спецсимволы в пароле (`#`, `@`) обрабатываются отделением authority от пути по первому `/` и хоста по последнему `@` перед портом, что предотвращает трактовку символа `#` в пароле как URL hash fragment.
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/database-url`
+- **Тесты:** `packages/config/tests/database-url.test.ts` (21 тест, все требования спецификации CFG-4 покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (72 test files passed, 1156 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/database-url.test.ts` — 21/21 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Границы:** Кодер изменял только `packages/config/src/**`, тестер — `packages/config/tests/**`. Заглушки отсутствуют.
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
