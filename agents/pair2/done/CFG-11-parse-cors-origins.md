@@ -75,3 +75,17 @@ export function parseCorsOrigins(raw: string | undefined): Result<string[], Vali
 
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации CFG-11 выполнены в точном соответствии.
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/cors-origins`
+- **Тесты:** `packages/config/tests/cors-origins.test.ts` (33 теста, полное покрытие требований CFG-11: undefined/пустая строка/пробелы -> ok([]), джокер '*', разбор списка через запятую, обрезка пробелов, дедупликация с сохранением порядка, строгий формат scheme://host[:port] без слэша/пути/query/fragment через `new URL` и `o === u.origin`, джокер-конфликт wildcard_conflict, игнорирование пустых сегментов, чистые ошибки { field: 'cors', reason } без reflected-ввода, безопасность Result без throw).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (91 test files passed, 1851 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/cors-origins.test.ts` — 33/33 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Границы:** Кодер изменял только `packages/config/src/**` (`cors-origins.ts`, экспорт в `index.ts`), тестировщик — `packages/config/tests/**` (`cors-origins.test.ts`). Заглушки `throw 'не реализовано'` отсутствуют, реализация полная.
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
+
