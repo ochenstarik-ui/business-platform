@@ -85,3 +85,16 @@ export function parseBytes(spec: string): Result<number, ValidationError>;
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации CFG-10 реализованы в точном соответствии.
 
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/bytes`
+- **Тесты:** `packages/config/tests/bytes.test.ts` (29 тестов, все требования спецификации CFG-10: разбор единиц B, KB, MB, GB, KiB, MiB, GiB, регистронезависимость, обрезка пробелов, валидация положительного целого, ошибки invalid_value, invalid_unit, invalid_size, overflow, отсутствие reflected-ввода и безопасность без исключений).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (86 test files passed, 1654 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/bytes.test.ts` — 29/29 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Границы:** Кодер изменял только `packages/config/src/**` (`bytes.ts` и экспорт в `index.ts`), тестер — `packages/config/tests/**` (`bytes.test.ts`). Реализация полная, заглушки отсутствуют.
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
