@@ -46,3 +46,10 @@
 Ветка `codex/fe-visual-overhaul`, отчёт в `agents/codex/done`. Если объём
 большой — можно частями (шелл+бренд, потом дашборд), каждый кусок отдельной
 приёмкой. PR не открывать — заберёт ревьюер.
+
+## Ассеты (предоставлены владельцем, лежат в git)
+- `apps/admin/public/logo-dark.png` — лого для тёмного фона
+- `apps/admin/public/logo-light.png` — лого для светлого фона
+- `apps/admin/design/design-mockup.png` — макет 3 тем (референс)
+- `apps/admin/design/KRONA_COLOR_SYSTEM_V1.md` — цветовая система (референс для токенов)
+Ассеты на месте — блокер снят, можно выполнять.
