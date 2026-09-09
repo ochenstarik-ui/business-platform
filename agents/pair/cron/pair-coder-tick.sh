@@ -34,6 +34,6 @@ has_md() { git ls-tree -r --name-only origin/main -- "$1" 2>/dev/null | grep -q 
 if has_md "agents/$LANE/rework" || has_md "agents/$LANE/coder-inbox"; then
   P="$(git show "origin/main:agents/pair/cron/coder-prompt.txt")"; P="${P//\$KRONA_PAIR_LANE/$LANE}"
   echo "$(date -Is) [$LANE] кодер ($ID): есть работа"
-  "$AGY" -p "$P" --dangerously-skip-permissions
+  "$AGY" -p "$P" --print-timeout "${KRONA_AGY_TIMEOUT:-25m}" --dangerously-skip-permissions
 fi
 exit 0
