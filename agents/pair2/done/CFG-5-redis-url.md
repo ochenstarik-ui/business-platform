@@ -88,3 +88,16 @@ export function parseRedisUrl(url: string): Result<RedisUrlParts, ValidationErro
 
 - **Спорные моменты:**
   - Отсутствуют. Поведение строго согласовано со спецификацией CFG-5 и паттерном CFG-4 (`parseDatabaseUrl`).
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/redis-url`
+- **Тесты:** `packages/config/tests/redis-url.test.ts` (29 тестов, все требования спецификации CFG-5 покрыты).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (74 test files passed, 1275 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/redis-url.test.ts` — 29/29 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны).
+- **Границы:** Кодер изменял только `packages/config/src/**`, тестер — `packages/config/tests/**`. Заглушки отсутствуют.
+- **Статус:** Всё зелёное. Перенесено в `agents/pair2/done/`.
