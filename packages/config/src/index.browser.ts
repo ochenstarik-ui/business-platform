@@ -9,3 +9,4 @@ export * from './env.js';
 export * from './redact.js';
 export * from './freeze-deep.js';
 export * from './get-path.js';
+export * from './set-path.js';
