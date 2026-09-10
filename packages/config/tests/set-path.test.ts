@@ -211,7 +211,11 @@ describe('CFG-16 — setConfigPath', () => {
       expect(({} as Record<string, unknown>).polluted).toBeUndefined();
 
       const res3 = setConfigPath(initial, 'a.constructor.b', 42);
-      expect(res3).toEqual({ a: { b: 1 } });
+      expect(res3).toEqual({ a: 1 });
+
+      const nested = { a: { b: 1 } };
+      const res4 = setConfigPath(nested, 'a.constructor.b', 42);
+      expect(res4).toEqual({ a: { b: 1 } });
     });
 
     it('is a no-op when path segment is "prototype"', () => {
@@ -224,7 +228,11 @@ describe('CFG-16 — setConfigPath', () => {
       expect(({} as Record<string, unknown>).polluted).toBeUndefined();
 
       const res3 = setConfigPath(initial, 'a.prototype.b', 42);
-      expect(res3).toEqual({ a: { b: 1 } });
+      expect(res3).toEqual({ a: 1 });
+
+      const nested = { a: { b: 1 } };
+      const res4 = setConfigPath(nested, 'a.prototype.b', 42);
+      expect(res4).toEqual({ a: { b: 1 } });
     });
 
     it('does not pollute Object.prototype under any attempt', () => {
