@@ -8,3 +8,4 @@ export * from './theme/index.js';
 export * from './env.js';
 export * from './redact.js';
 export * from './freeze-deep.js';
+export * from './get-path.js';
