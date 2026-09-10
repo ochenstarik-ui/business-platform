@@ -9,3 +9,4 @@ export { buildLimitOffsetClause, type LimitOffsetOptions } from './limit-offset.
 export { quoteQualifiedIdentifier } from './quote-qualified.js';
 export { buildInClause } from './in-clause.js';
 export { buildOrderByClause, type SortSpec } from './order-by.js';
+export { buildSetClause } from './set-clause.js';
