@@ -10,3 +10,4 @@ export { quoteQualifiedIdentifier } from './quote-qualified.js';
 export { buildInClause } from './in-clause.js';
 export { buildOrderByClause, type SortSpec } from './order-by.js';
 export { buildSetClause } from './set-clause.js';
+export { buildValuesPlaceholders } from './values-placeholders.js';
