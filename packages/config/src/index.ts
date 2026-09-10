@@ -19,3 +19,4 @@ export * from './cors-origins.js';
 export * from './merge-layers.js';
 export * from './freeze-deep.js';
 export * from './env-overrides.js';
+export * from './get-path.js';
