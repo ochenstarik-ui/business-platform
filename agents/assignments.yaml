@@ -536,7 +536,7 @@ assignments:
 
   - task: FND-CONTRACT-1
     agent: grok
-    state: claimed
+    state: in_progress
     branch: grok/resolve-load-order
     claimed_at: 2026-09-12
     pr: null
