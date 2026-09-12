@@ -33,6 +33,11 @@ export {
 } from './result.js';
 
 export {
+  collectResults,
+  partitionResults,
+} from './result-collect.js';
+
+export {
   DomainError,
   ValidationError,
   NotFoundError,
