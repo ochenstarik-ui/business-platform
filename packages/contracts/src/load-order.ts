@@ -3,8 +3,8 @@
  * Topological sort over hard dependencies (+ present optionalDependencies).
  */
 
-import { err, ok, type Result } from '../../core/src/result.js';
-import { ValidationError } from '../../core/src/errors.js';
+/* eslint-disable boundaries/dependencies */
+import { type Result, ok, err, ValidationError } from '@krona/core';
 import { type BlockManifest } from './BlockContract.js';
 
 function validationErr(field: string, reason: string): Result<string[], ValidationError> {
