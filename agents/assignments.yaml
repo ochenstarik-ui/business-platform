@@ -536,8 +536,8 @@ assignments:
 
   - task: FND-CONTRACT-1
     agent: grok
-    state: in_progress
+    state: in_review
     branch: grok/resolve-load-order
     claimed_at: 2026-09-12
     pr: null
-    note: resolveModuleLoadOrder — топосорт зависимостей модулей (packages/contracts)
+    note: resolveModuleLoadOrder — ветка запушена, ждёт приёмки
