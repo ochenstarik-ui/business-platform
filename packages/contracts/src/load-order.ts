@@ -3,7 +3,6 @@
  * Topological sort over hard dependencies (+ present optionalDependencies).
  */
 
-/* eslint-disable boundaries/dependencies */
 import { type Result, ok, err, ValidationError } from '@krona/core';
 import { type BlockManifest } from './BlockContract.js';
 
