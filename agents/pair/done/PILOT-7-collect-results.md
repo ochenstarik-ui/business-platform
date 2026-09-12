@@ -56,3 +56,15 @@ export function partitionResults<T, E>(results: readonly Result<T, E>[]): { valu
   - Дисциплина границ: файлы тестов `tests/**` не просматривались и не изменялись; `result.ts` не изменялся.
 - **Спорные моменты:** отсутствуют.
 
+
+## Отчёт о приёмке (тестировщик agy-test)
+
+- **Ветка:** `pair/collect-results`
+- **Тесты:** `packages/core/tests/result-collect.test.ts` (30 тестов: пустые массивы, единичные ok/err, сборка всех ok в исходном порядке, сохранение типов (включая BigInt, Symbol, объекты), обработка falsy значений, возврат первого err, строгое короткое замыкание в collectResults без обращения к последующим элементам, разделение в partitionResults без короткого замыкания, неизменяемость входных массивов (Object.freeze), чистота функций без throw, алгебраические инварианты связи collectResults и partitionResults, property-based тестирование на 100 случайных последовательностях).
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (компиляция TypeScript без ошибок).
+  - `npm test` — ОК (100 test files passed, 2211 tests passed, 0 failures).
+    - `packages/core/tests/result-collect.test.ts` — 30/30 passed.
+  - `npm run build` — ОК (все 15 пакетов monorepo успешно собраны Turbo).
+- **Статус:** Всё зелёное. Перенесено в `agents/pair/done/`.
