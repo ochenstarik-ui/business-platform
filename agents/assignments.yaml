@@ -533,11 +533,3 @@ assignments:
       encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
       цветов нет, рефактор карточек поведение сохранил.
 
-
-  - task: FND-CONTRACT-1
-    agent: grok
-    state: in_review
-    branch: grok/resolve-load-order
-    claimed_at: 2026-09-12
-    pr: null
-    note: доработка приёмки: @krona/core + browser entry; ждёт приёмки
