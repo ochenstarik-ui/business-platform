@@ -11,4 +11,4 @@ export * from './CRMService.js';
 export * from './SettingsService.js';
 export * from './UpdateService.js';
 export * from './mock/index.js';
-
+export { validateBlockManifest } from './validate-manifest.js';
