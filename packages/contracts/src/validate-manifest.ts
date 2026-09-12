@@ -3,8 +3,7 @@
  * Returns Result — never throws for expected invalid input.
  */
 
-import { err, ok, type Result } from '../../core/src/result.js';
-import { ValidationError } from '../../core/src/errors.js';
+import { type Result, ok, err, ValidationError } from '@krona/core';
 import { type BlockManifest, type PromoteTarget } from './BlockContract.js';
 
 /** Own-property only (prototype-safe). */
