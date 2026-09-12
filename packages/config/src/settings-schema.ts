@@ -167,7 +167,7 @@ export function normalizeSettingsSchema(
             if (
               !isPlainObject(rawOpt) ||
               !hasOwn(rawOpt, 'value') ||
-              typeof rawOpt.value !== 'string' ||
+              !isNonEmptyString(rawOpt.value) ||
               !hasOwn(rawOpt, 'label') ||
               !isNonEmptyString(rawOpt.label)
             ) {

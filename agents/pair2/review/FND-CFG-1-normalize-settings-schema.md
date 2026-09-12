@@ -46,13 +46,14 @@ export function normalizeSettingsSchema(input: unknown): Result<NormalizedSettin
 - **Что сделано:**
   - Опубликованы типы, интерфейсы (`SettingsFieldType`, `SettingsField`, `SettingsGroup`, `NormalizedSettingsSchema`, `FIELD_TYPES`) и функция `normalizeSettingsSchema` в `packages/config/src/settings-schema.ts`.
   - Реализована полная валидация структуры входного дескриптора схемы настроек (проверка объекта, массива `groups`, обязательных непустых `key`, `label`, массива `fields`).
-  - Реализована валидация полей: проверка типов из допустимого списка `FIELD_TYPES`, уникальность ключей групп и полей в пределах группы, валидация `options` для `select`/`multiselect` (`{value, label}` с непустым label).
+  - Реализована валидация полей: проверка типов из допустимого списка `FIELD_TYPES`, уникальность ключей групп и полей в пределах группы, валидация `options` для `select`/`multiselect` (`{value, label}` с непустыми строками `value` и `label`).
   - Нормализация: выставлен `required: false` по умолчанию, отброшены лишние свойства с входных объектов, входной объект не мутируется.
   - Ошибки возвращаются через `Result<..., ValidationError>` без `throw`, без reflected-ввода (только статические `{ field, reason }`), полностью prototype-safe (защита от `__proto__`, `constructor`, `Object.create(null)`).
   - Модуль server-only, экспортирован в `packages/config/src/index.ts` (не экспортируется в `index.browser.ts`).
   - Проведена оркестрация черновика (Flash high) и доработки (Gemini Pro high) по инвариантам и краевым случаям.
 - **Ветка:** `pair2/settings-schema`
 - **Что спорно:**
-  - Пустая строка в `value` опции селекта разрешена (типичный кейс для дефолтного/пустого выбора в UI), тогда как `label` обязан быть непустой строкой.
   - Поля `options`, переданные для типов, отличных от `select`/`multiselect`, отбрасываются в соответствии с требованием об отбрасывании лишних ключей.
-- **Гейт:** `npm run lint && npm run typecheck && npm test && npm run build` локально зелёные (0 фейлов).
+- **Доработка (rework / pro-аудит):**
+  - Уточнена валидация `options` для `select`/`multiselect`: свойство `value` строго обязано быть непустой строкой (ранее допускалась пустая строка).
+- **Гейт:** `npm run lint && npm run typecheck && npm test && npm run build` локально зелёные (0 фейлов, 105 test files passed).
