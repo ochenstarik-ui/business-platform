@@ -536,8 +536,8 @@ assignments:
 
   - task: FND-CONTRACT-2
     agent: grok
-    state: in_progress
+    state: in_review
     branch: grok/validate-manifest
     claimed_at: 2026-09-12
     pr: null
-    note: validateBlockManifest — в работе
+    note: validateBlockManifest — ветка запушена, ждёт приёмки
