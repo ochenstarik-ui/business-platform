@@ -536,8 +536,8 @@ assignments:
 
   - task: FND-CONTRACT-1
     agent: grok
-    state: in_review
+    state: in_progress
     branch: grok/resolve-load-order
     claimed_at: 2026-09-12
     pr: null
-    note: resolveModuleLoadOrder — ветка запушена, ждёт приёмки
+    note: доработка приёмки — импорт через @krona/core
