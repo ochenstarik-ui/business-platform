@@ -26,11 +26,7 @@ export type {
 } from './crm/ContactsScreen.js';
 
 export { ContactCard } from './crm/ContactCard.js';
-export type {
-  ContactCardProps,
-  ContactDetails,
-  ContactFormValues,
-} from './crm/ContactCard.js';
+export type { ContactCardProps, ContactDetails, ContactFormValues } from './crm/ContactCard.js';
 
 export {
   ContactsApiClient,
@@ -48,11 +44,7 @@ export type {
   ContactsApiClientOptions,
 } from './crm/contacts-api-client.js';
 
-export {
-  CompaniesScreen,
-  parseCompaniesHash,
-  buildCompaniesHash,
-} from './crm/CompaniesScreen.js';
+export { CompaniesScreen, parseCompaniesHash, buildCompaniesHash } from './crm/CompaniesScreen.js';
 export type {
   CompaniesScreenProps,
   CompanySortField,
@@ -61,10 +53,7 @@ export type {
 } from './crm/CompaniesScreen.js';
 
 export { CompanyCard } from './crm/CompanyCard.js';
-export type {
-  CompanyCardProps,
-  CompanyFormValues,
-} from './crm/CompanyCard.js';
+export type { CompanyCardProps, CompanyFormValues } from './crm/CompanyCard.js';
 
 export {
   CompaniesApiClient,
@@ -87,6 +76,6 @@ export * from './dashboard/index.js';
 export * from './settings/index.js';
 export * from './types/navigation.js';
 export * from './demo/index.js';
+export * from './platform/PlatformGeneratedSettings.js';
 
 export const ADMIN_APP_NAME = 'krona-admin';
-

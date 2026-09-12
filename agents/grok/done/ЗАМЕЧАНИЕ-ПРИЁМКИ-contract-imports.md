@@ -6,4 +6,4 @@
 
 ## Суть
 Обе реализации переведены на `import { … } from '@krona/core'`.
-Для зелёного admin/Vite у `@krona/contracts` добавлен `index.browser.ts` + `exports.browser`.
+Для зелёного `npm run build` (admin/Vite) у `@krona/contracts` добавлен `index.browser.ts` + `exports.browser`, иначе barrel `@krona/core` тащит `node:crypto`.
