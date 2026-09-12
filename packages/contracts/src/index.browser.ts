@@ -1,7 +1,7 @@
 /**
  * @krona/contracts (browser entry point)
  * DTO contracts and service interfaces safe for the admin Vite bundle.
- * Server-only modules (load-order, etc.) stay on the Node entry.
+ * Server-only modules (load-order, validate-manifest, etc.) stay on the Node entry.
  */
 export const KRONA_CONTRACTS_VERSION = '0.1.0';
 

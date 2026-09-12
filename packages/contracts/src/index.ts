@@ -12,3 +12,4 @@ export * from './SettingsService.js';
 export * from './UpdateService.js';
 export * from './mock/index.js';
 export { resolveModuleLoadOrder } from './load-order.js';
+export { validateBlockManifest } from './validate-manifest.js';
