@@ -533,3 +533,11 @@ assignments:
       encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
       цветов нет, рефактор карточек поведение сохранил.
 
+
+  - task: FND-CONTRACT-1
+    agent: grok
+    state: claimed
+    branch: grok/resolve-load-order
+    claimed_at: 2026-09-12
+    pr: null
+    note: resolveModuleLoadOrder — топосорт зависимостей модулей (packages/contracts)
