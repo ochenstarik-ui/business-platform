@@ -64,3 +64,27 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
      - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны).
 - **Что спорно:**
   - Спорных моментов нет, все 7 требований спецификации FND-API-2 выполнены в точности.
+
+## Отчёт тестировщика (2026-09-12)
+- **Ветка:** `pair3/module-mount`
+- **Что сделано:**
+  1. Создан тестовый комплект в `apps/api/tests/module-mount.test.ts` строго по спецификации FND-API-2, без просмотра и изменения файлов реализации (`src/**`).
+  2. Покрыты все 7 требований:
+     - Требование 1: отказ для всех не-массивов с ошибкой `err(field: 'modules', reason: 'invalid_type')`, пустой массив `[]` возвращает `ok({ modules: [] })`.
+     - Требование 2: валидация формата `id` (reverse-DNS `ru.krona.<segment>`, >=3 сегмента, строчные) с ошибкой `err(field: 'id', reason: 'invalid_id')`; валидация `apiPrefix` (начинается со слэша, непустой) с ошибкой `err(field: 'apiPrefix', reason: 'invalid_prefix')`; корректная обработка `enabled` (по умолчанию `true`, если не задан или `undefined`, и сохранение явных `true` / `false`).
+     - Требование 3: нормализация `apiPrefix` (обрезка пробелов `trim()`, ведущий `/`, срезание хвостовых слэшей `/`), отказ при пустом префиксе после нормализации (`'/'`, `'///'`).
+     - Требование 4: обнаружение дубликатов `id` среди модулей с `err(reason: 'duplicate_module_id')`; обнаружение дубликатов нормализованного `apiPrefix` (включая совпадения после очистки хвостовых слэшей) с `err(reason: 'duplicate_prefix')`.
+     - Требование 5: сортировка `modules` по убыванию длины `apiPrefix` (longest-prefix first), а при равной длине — по `id` (детерминированная стабильная сортировка).
+     - Требование 6: иммутабельность входа (проверка с `Object.freeze`), отбрасывание посторонних полей (в результирующих объектах только `id`, `apiPrefix`, `enabled`), prototype-safe (поддержка `Object.create(null)` и отсутствие утечек свойств прототипа).
+     - Требование 7: возврат первой обнаруженной ошибки, отсутствие `throw`, возвращается `ValidationError` с `{ field, reason }`, отсутствие отражения сырых данных в деталях ошибки.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (109 test files passed, 1 skipped, 2567 passed, **0 failed**):
+    - `apps/api/tests/module-mount.test.ts` — 87 passed, 0 failed.
+    - `tests/boundaries.test.ts` — 4 passed, 0 failed.
+  - `npm run build` (`turbo run build`) — **ОК** (15 successful, 0 failed).
+- **Дисциплина ролей:**
+  - Тестировщик создал исключительно файл `apps/api/tests/module-mount.test.ts` в `tests/**`.
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон гейта подтверждён, заглушек нет). Задача перенесена в `agents/pair3/done/`.
