@@ -57,3 +57,24 @@ export function normalizeSettingsSchema(input: unknown): Result<NormalizedSettin
 - **Доработка (rework / pro-аудит):**
   - Уточнена валидация `options` для `select`/`multiselect`: свойство `value` строго обязано быть непустой строкой (ранее допускалась пустая строка).
 - **Гейт:** `npm run lint && npm run typecheck && npm test && npm run build` локально зелёные (0 фейлов, 105 test files passed).
+
+## Отчёт о приёмке (тестировщик agy2-test)
+
+- **Ветка:** `pair2/settings-schema`
+- **Проверено:**
+  1. Не-объект / отсутствие массива `groups` (null, undefined, числа, строки, булевы значения, bigint, символы, функции, массивы, пустые объекты, не-массивы в `groups`) → `ValidationError` с `{ field: 'settings_schema', reason: 'invalid_type' }`.
+  2. Валидация групп: пустой массив `groups: []` разрешён; каждая группа обязана иметь непустые строковые `key` и `label`, а также массив `fields` (пустой массив полей допустим), иначе `ValidationError` с `{ reason: 'invalid_group' }`.
+  3. Валидация полей: не-объекты отклоняются; обязательны непустые `key` и `label`; проверены все 9 допустимых типов `FIELD_TYPES` (`text`, `integer`, `boolean`, `date`, `datetime`, `money`, `select`, `multiselect`, `json`), неизвестные типы отклоняются с `{ reason: 'invalid_field_type' }`; `required` приводится к boolean (по умолчанию `false`, заданные `true`/`false` сохраняются).
+  4. Валидация `options` для `select` и `multiselect`: пустые/отсутствующие `options` или элементы с отсутствующим/пустым/не-строковым `value` или `label` отклоняются с `{ reason: 'missing_options' }`. Корректные опции валидируются и сохраняются.
+  5. Проверка дубликатов: дубликат `key` группы отклоняется с `{ reason: 'duplicate_group_key' }`; дубликат `key` поля в пределах одной группы отклоняется с `{ reason: 'duplicate_field_key' }`; одинаковые ключи полей в разных группах разрешены.
+  6. Нормализация и безопасность: лишние ключи на уровне схемы, групп и полей отбрасываются; опциональный `description` сохраняется; входной объект не мутируется (проверено на `Object.freeze`, ссылки на группы/поля новые).
+  7. Контракт `Result`: чистая функция без `throw`, только `Result<NormalizedSettingsSchema, ValidationError>`. Prototype-safe (`Object.create(null)`, защита от прототипного загрязнения и переопределённого `hasOwnProperty`). Без reflected-ввода в деталях ошибки.
+  8. Полный реалистичный сценарий Block Manifest (`docs/109 §4`) успешно проходит валидацию и нормализацию.
+- **Результаты прогона гейта:**
+  - `npm run lint` — ОК (0 ошибок).
+  - `npm run typecheck` — ОК (0 ошибок компиляции).
+  - `npm test` — ОК (104 test files passed, 1 skipped; 2382 passed, 0 failed, 1 skipped).
+    - `packages/config/tests/settings-schema.test.ts` — 41/41 passed.
+  - `npm run build` — ОК (все 15 пакетов монорепозитория собраны успешно).
+- **Границы:** Кодер изменял исключительно `packages/config/src/**` (`settings-schema.ts`, экспорт в `index.ts`), тестировщик — `packages/config/tests/**` (`settings-schema.test.ts`). Заглушки отсутствуют, реализация полная и работоспособная.
+- **Статус:** Всё зелёное (0 фейлов). Перенесено в `agents/pair2/done/`.
