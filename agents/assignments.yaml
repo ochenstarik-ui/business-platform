@@ -533,3 +533,11 @@ assignments:
       encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
       цветов нет, рефактор карточек поведение сохранил.
 
+
+  - task: FND-CONTRACT-2
+    agent: grok
+    state: claimed
+    branch: grok/validate-manifest
+    claimed_at: 2026-09-12
+    pr: null
+    note: validateBlockManifest — рантайм-валидация манифеста блока (packages/contracts)
