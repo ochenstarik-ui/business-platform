@@ -1,6 +1,11 @@
 /* eslint-disable boundaries/dependencies */
-import { type Result, ValidationError } from '@krona/core';
-import { type NormalizedSettingsSchema } from './settings-schema.js';
+import { type Result, type ValidationError, ok } from '@krona/core';
+
+import { type NormalizedSettingsSchema, normalizeSettingsSchema } from './settings-schema.js';
+import { applySettingsDefaults } from './settings-defaults.js';
+import { validateSettingsValues } from './settings-values.js';
+import { diffSettingsValues } from './settings-diff.js';
+import { parseSettingsValues, serializeSettingsValues } from './settings-storage.js';
 
 export type SettingsValue = string | boolean | readonly string[];
 
@@ -18,7 +23,43 @@ export interface SettingsEngine {
 }
 
 export function createSettingsEngine(
-  _rawSchema: unknown,
+  rawSchema: unknown,
 ): Result<SettingsEngine, ValidationError> {
-  throw new Error('не реализовано');
+  const normResult = normalizeSettingsSchema(rawSchema);
+  if (!normResult.ok) {
+    return normResult;
+  }
+
+  const schema = normResult.value;
+
+  const engine: SettingsEngine = Object.freeze({
+    schema,
+    defaults: (): Result<Record<string, SettingsValue>, ValidationError> => {
+      return applySettingsDefaults(schema, {});
+    },
+    accept: (incoming: unknown): Result<Record<string, SettingsValue>, ValidationError> => {
+      const defaultsResult = applySettingsDefaults(schema, incoming);
+      if (!defaultsResult.ok) {
+        return defaultsResult;
+      }
+
+      const validateResult = validateSettingsValues(schema, defaultsResult.value);
+      if (!validateResult.ok) {
+        return validateResult;
+      }
+
+      return ok(validateResult.value.values);
+    },
+    changes: (previous: unknown, next: unknown): Result<unknown, ValidationError> => {
+      return diffSettingsValues(previous, next);
+    },
+    store: (values: unknown): Result<string, ValidationError> => {
+      return serializeSettingsValues(values);
+    },
+    load: (raw: unknown): Result<Record<string, SettingsValue>, ValidationError> => {
+      return parseSettingsValues(raw);
+    },
+  });
+
+  return ok(engine);
 }
