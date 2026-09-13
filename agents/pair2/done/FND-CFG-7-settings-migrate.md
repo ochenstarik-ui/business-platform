@@ -103,8 +103,8 @@ export function migrateSettingsValues(
 - **Ветка:** `pair2/settings-migrate`
 - **Что сделано:**
   1. **Поверхность (первый коммит):**
-     - Объявлены интерфейсы `SettingsMigrationConflict`, `SettingsMigration` и сигнатура функции `migrateSettingsValues` в [`packages/config/src/settings-migrate.ts`](packages/config/src/settings-migrate.ts).
-     - Добавлен экспорт в [`packages/config/src/index.ts`](packages/config/src/index.ts).
+     - Объявлены интерфейсы `SettingsMigrationConflict`, `SettingsMigration` и сигнатура функции `migrateSettingsValues` в `packages/config/src/settings-migrate.ts`.
+     - Добавлен экспорт в `packages/config/src/index.ts`.
      - Опубликована ветка `pair2/settings-migrate` — сигнал тестировщику.
   2. **Реализация (оркестрация Flash + Gemini Pro):**
      - Черновик подготовлен Flash (high); доработка краевых случаев, чистоты и инвариантов выполнена Gemini Pro (high).
