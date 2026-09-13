@@ -10,7 +10,8 @@
  * tabular export (streaming CSV, formula-injection safety),
  * audit trail (field history, point-in-time, collapse, sensitive redaction),
  * order pricing (line totals, discounts, tax breakdown),
- * stock balances / reservation / lot consumption (FEFO|FIFO).
+ * stock balances / reservation / lot consumption (FEFO|FIFO),
+ * field value coercion by Entity Engine field type.
  * Pure TypeScript — no UI / DB / HTTP dependencies.
  */
 
@@ -367,4 +368,7 @@ export {
   type ConsumeFromLotsResult,
 } from './inventory.js';
 
-
+export {
+  coerceFieldValue,
+  type CoreFieldType,
+} from './field-coerce.js';
