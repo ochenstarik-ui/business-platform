@@ -20,3 +20,8 @@ export {
   type UpdateQuerySpec,
   type BuiltQuery,
 } from './write-query.js';
+export {
+  buildDeleteQuery,
+  type DeleteQuerySpec,
+  type BuiltDeleteQuery,
+} from './delete-query.js';
