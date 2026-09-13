@@ -66,3 +66,41 @@ export function buildCustomFieldColumns(
 
 ## Границы
 Только `packages/db/src/custom-field-columns.ts` (+ экспорт в `index.ts`) и тесты. Ветка `pair2/custom-field-columns`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/custom-field-columns`
+- **Что сделано:**
+  1. Опубликованы интерфейс `CustomFieldColumns` и сигнатура функции `buildCustomFieldColumns` в `packages/db/src/custom-field-columns.ts` с экспортом в `packages/db/src/index.ts`. Первым коммитом (`5f5c4dc`) опубликована поверхность (заглушка «не реализовано») и запушена в ветку `pair2/custom-field-columns` как сигнал тестировщику.
+  2. Полностью реализована функция `buildCustomFieldColumns` в `packages/db/src/custom-field-columns.ts`:
+     - Заглушки «не реализовано» и `throw` полностью устранены, все возвраты строго типизированы через `Result<CustomFieldColumns, ValidationError>`.
+     - Валидация входных данных: `systemColumns` и `fieldKeys` проверяются на массив, при нарушении возвращается `err(field: <имя>, reason: 'invalid_type')`.
+     - Валидация системных колонок:
+       - Каждый элемент прогоняется через `quoteIdentifier(col as string)`, ошибки возвращаются как есть (включая `invalid_type`, `empty`, `invalid_char`, `too_long`).
+       - Проверка на дубликаты системных колонок: при повторе возвращается `err(field: 'systemColumns', reason: 'duplicate_column')`.
+     - Валидация ключей кастом-полей `fieldKeys`:
+       - Проверка типа и формата ключа регулярным выражением `/^[a-z][a-z0-9_]{0,59}$/`, при несовпадении — `err(field: 'fieldKeys', reason: 'invalid_key')`.
+       - Проверка на повторы ключей в `fieldKeys`: при дубликате — `err(field: 'fieldKeys', reason: 'duplicate_key')`.
+       - Формирование имени колонки `cf_<key>` и проверка через `quoteIdentifier(colName)` с пробросом ошибок как есть.
+       - Проверка конфликтов с системными колонками: если колонка `cf_<key>` уже есть среди системных колонок — `err(field: 'fieldKeys', reason: 'column_conflict')`.
+     - Формирование `mapping`:
+       - Кастом-ключи отсортированы строго через операторы `<` и `>` (без `localeCompare` для детерминизма).
+       - Объекты `{ key, column: 'cf_' + key }` содержат незакавыченные имена колонок и заморожены через `Object.freeze`.
+       - Массив `mapping` заморожен через `Object.freeze`.
+     - Формирование `allowedColumns`:
+       - Системные колонки сохраняют исходный порядок.
+       - Кастом-колонки добавляются следом в порядке возрастания ключа.
+       - Итоговый массив заморожен через `Object.freeze`.
+     - Заморозка результата: возвращаемый объект `{ mapping, allowedColumns }` заморожен через `Object.freeze`. Входы не мутируются. Prototype-safe.
+     - Ошибки возвращаются в порядке первой встреченной, без reflected-ввода в `reason`.
+     - В файле полностью отсутствуют `Number`, `parseFloat`, `toFixed`.
+  3. Оркестрация двумя моделями:
+     - Черновик реализации подготовлен Flash (high).
+     - Доработка краевых случаев, инвариантов и чистоты кода проведена Gemini Pro (high).
+  4. Пройден полный локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings).
+     - `npm run typecheck` — ОК (0 errors).
+     - `npm test` — ОК (128 test files passed, 3556 passed, 0 failures, включая 37 тестов тестировщика в `packages/db/tests/custom-field-columns.test.ts`).
+     - `npm run build` — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет, реализация строго соответствует спецификации FND-DB-4.
+
