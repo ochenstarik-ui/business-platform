@@ -57,3 +57,31 @@ export function diffSettingsValues(
 
 ## Границы
 Только `packages/config/src/settings-diff.ts` (+ экспорт в `index.ts`) и тесты. `settings-values.ts` и `settings-schema.ts` не менять. Ветка `pair2/settings-diff`.
+
+## Отчёт кодера (agy-codex / pair2)
+
+- **Что сделано:**
+  - Реализована функция `diffSettingsValues(previous: unknown, next: unknown): Result<SettingsDiff, ValidationError>` в `packages/config/src/settings-diff.ts`.
+  - Добавлен экспорт `diffSettingsValues`, интерфейсов `SettingsDiff`, `SettingsChange`, типов `SettingsChangeKind`, `SettingsValue` в server-only точку входа `packages/config/src/index.ts` (без включения в `index.browser.ts`).
+  - Обеспечено строгое соблюдение безопасности данных: в результат не попадают сами значения или их свойства, возвращаются исключительно объекты `{ key, change }`.
+  - Реализована проверка типов входов: если `previous` или `next` не является объектом, либо равен `null`, либо является массивом — возвращается `err(field: 'previous' | 'next', reason: 'invalid_type')`.
+  - Реализована проверка значений: допускаются строго `string`, `boolean`, `readonly string[]` (только массивы строк); при нарушении типа возвращается `err(field: <key>, reason: 'invalid_value')` без утечки значения в деталях ошибки.
+  - Реализовано выявление изменений:
+    - новый ключ в `next`, отсутствующий в `previous` → `'added'`;
+    - ключ в `previous`, отсутствующий в `next` → `'removed'`;
+    - ключ в обоих с различающимися значениями → `'changed'`;
+    - одинаковые значения исключаются из результата;
+    - отсутствие изменений или оба пустых объекта возвращают `ok({ changes: [] })`.
+  - Реализовано строгое сравнение:
+    - строки и boolean сравниваются строго через `===` без приведения типов;
+    - массивы (multiselect) сравниваются по содержимому независимо от порядка элементов (`['a', 'b']` равно `['b', 'a']`), разные длины или состав дают `'changed'`;
+    - изменение типа у ключа (например, строка vs массив) дает `'changed'`;
+    - денежные и числовые величины представлены строками минорных единиц и сравниваются как строки (без `Number`/`parseFloat`/`parseInt`/`toFixed`).
+  - Гарантирован детерминированный порядок: элементы `changes` отсортированы по `key` строго по возрастанию через `<`/`>` без использования `localeCompare`, что исключает зависимость от локали хоста.
+  - Обеспечена prototype-safety: используются только собственные ключи через `Object.prototype.hasOwnProperty.call`, входные объекты не мутируются.
+  - Результат и все вложенные структуры глубоко заморожены (`Object.freeze`).
+  - Выполнена оркестрация двумя моделями: Flash (high) черновик и Gemini Pro (high) аудит/доработка краевых случаев.
+- **Ветка:** `pair2/settings-diff`
+- **Что спорно:**
+  - Никаких спорных моментов; все требования и инварианты спецификации FND-CFG-3 выполнены в точности.
+- **Гейт:** `npm run lint && npm run typecheck && npm test && npm run build` локально зелёные (0 ошибок линтера, 0 ошибок tsc, 110 test files passed, 2609 passed, 15/15 пакетов собраны).
