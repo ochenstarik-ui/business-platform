@@ -93,3 +93,29 @@ export function buildModulePermissionRegistry(
 - **Что спорно:**
   - Спорных моментов нет, все 9 требований спецификации FND-API-3 выполнены в точности.
 
+
+## Отчёт тестировщика (2026-09-13)
+- **Ветка:** `pair3/module-permissions`
+- **Что сделано:**
+  1. Создан тестовый комплект в `apps/api/tests/module-permissions.test.ts` строго по спецификации FND-API-3, без просмотра и изменения файлов реализации (`src/**`).
+  2. Покрыты все 9 требований:
+     - Требование 1: отказ для всех не-массивов с ошибкой `err(field: 'modules', reason: 'invalid_type')`, пустой массив `[]` возвращает `ok({ permissions: [] })`.
+     - Требование 2: валидация формата `moduleId` (reverse-DNS `ru.krona.<segment>`, >=3 сегмента, строчные) с ошибкой `err(field: 'moduleId', reason: 'invalid_id')`; проверка, что `permissions` массив с ошибкой `err(field: 'permissions', reason: 'invalid_type')`; пустой `permissions` у модуля разрешён.
+     - Требование 3: формат права (строчные сегменты через точку `^[a-z0-9]+(?:\.[a-z0-9_]+)+$`, >=2 сегмента) с ошибкой `err(field: 'permissions', reason: 'invalid_permission')`.
+     - Требование 4 (инвариант пространства имён): первый сегмент права обязан совпадать с короткой частью `moduleId` (последний сегмент reverse-DNS, например `ru.krona.staff` → `staff`, `ru.krona.help.desk` → `desk`), иначе `err(field: 'permissions', reason: 'permission_out_of_namespace')`.
+     - Требование 5: повтор одного и того же права внутри модуля или между модулями возвращает `err(reason: 'duplicate_permission')`.
+     - Требование 6: дубликат `moduleId` среди элементов возвращает `err(field: 'moduleId', reason: 'duplicate_module_id')`.
+     - Требование 7: сортировка результата по `permission` по возрастанию через `<`/`>` (детерминированно, без `localeCompare`), результат заморожен (`Object.freeze`), вход не мутируется.
+     - Требование 8: prototype-safe (проверка отсутствия чтения из прототипа, безопасность прототипа), лишние поля отбрасываются.
+     - Требование 9: возврат первой ошибки в порядке обхода, отсутствие `throw`, возвращается `ValidationError` с `{ field, reason }`, отсутствие отражения сырых данных в ошибке.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (111 test files passed, 1 skipped, 2718 passed, **0 failed**):
+    - `apps/api/tests/module-permissions.test.ts` — 109 passed, 0 failed.
+    - `tests/boundaries.test.ts` — 4 passed, 0 failed.
+  - `npm run build` (`turbo run build`) — **ОК** (15 successful, 0 failed).
+- **Дисциплина ролей:**
+  - Тестировщик создал исключительно файл `apps/api/tests/module-permissions.test.ts` в `tests/**`.
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон гейта подтверждён, заглушек нет). Задача перенесена в `agents/pair3/done/`.
