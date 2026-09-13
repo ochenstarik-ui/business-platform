@@ -146,3 +146,18 @@ export function migrateSettingsValues(
      - `packages/config/tests/settings-migrate.test.ts`: 27 из 28 тестов проходят.
      - Тест `detects now_required conflict when field became required and old value was empty string` падает на утверждении `expect(res.values.company_code).toBe('')` (ожидал старое поведение с пустой строкой, отвергнутое ревьюером). В соответствии с правилом PAIRED-TESTING чужой тест не правился — тестировщик обновит/добавит тест согласно замечанию приёмки при проверке.
 
+## Отчёт тестировщика (agy2-test)
+
+- **Гейт:**
+  - `npm run lint` — зелёный (0 ошибок).
+  - `npm run typecheck` — зелёный (0 ошибок).
+  - `npm test` — зелёный (132 файла passed, 3735 тестов passed, 0 failed).
+  - `npm run build` — зелёный (15 пакетов собраны успешно).
+- **Тесты:**
+  - Обновлён сьют тестов в `packages/config/tests/settings-migrate.test.ts` (30/30 passed) в соответствии с замечанием приёмки:
+    1. Поле стало обязательным, старого значения нет (или пустая строка) → регистрируется конфликт `now_required`, а ключ в `values` **отсутствует** (дефолты для обязательных `text`, `date`, `datetime` не выдумываются).
+    2. Добавлены проверки для `date` и `datetime` при переходе в `required: true` (поведение идентично `text`, дефолты отсутствуют).
+    3. Проверено, что поля с доступными дефолтами (`integer`, `boolean`) при `now_required` получают корректные значения из `extractSettingsDefaults`.
+- **Границы ролей:**
+  - Изменения вносились исключительно в `packages/config/tests/**`. Реализация в `src/**` не изменялась.
+
