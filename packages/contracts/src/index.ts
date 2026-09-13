@@ -18,3 +18,8 @@ export {
   type PromoteTargetIndex,
   buildPromoteTargetIndex,
 } from './promote-index.js';
+export {
+  type EntityOwner,
+  type EntityIndex,
+  buildEntityIndex,
+} from './entity-index.js';
