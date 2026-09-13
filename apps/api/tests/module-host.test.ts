@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { isErr, isOk, ValidationError } from '@krona/core';
 
@@ -637,6 +637,369 @@ describe('createModuleHost (FND-API-6)', () => {
         expect(details.reason).toBe('invalid_type');
         expect(details).not.toHaveProperty('evilPayload');
         expect(details).not.toHaveProperty('nested');
+      }
+    });
+  });
+});
+
+describe('createModuleHost event routing (FND-API-8)', () => {
+  describe('Requirement 1 & 6: buildModuleEventRoutes integration and error propagation', () => {
+    it('returns empty routes and danglingConsumed for empty manifests []', () => {
+      const result = createModuleHost([]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        const host = result.value;
+        expect(host.eventRoutes).toEqual({
+          routes: [],
+          danglingConsumed: [],
+        });
+        expect(Object.isFrozen(host.eventRoutes)).toBe(true);
+        expect(Object.isFrozen(host.eventRoutes.routes)).toBe(true);
+        expect(Object.isFrozen(host.eventRoutes.danglingConsumed)).toBe(true);
+      }
+    });
+
+    it('treats missing eventsEmitted and eventsConsumed as empty arrays', () => {
+      const mod = createManifest({
+        id: 'ru.krona.sample',
+        apiPrefix: '/api/v1/sample',
+        permissions: ['sample.read'],
+      });
+      expect(mod.eventsEmitted).toBeUndefined();
+      expect(mod.eventsConsumed).toBeUndefined();
+
+      const result = createModuleHost([mod]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value.eventRoutes).toEqual({
+          routes: [],
+          danglingConsumed: [],
+        });
+      }
+    });
+
+    it('propagates event_out_of_namespace error as is when a module emits a foreign event', () => {
+      const evilModule = createManifest({
+        id: 'ru.krona.billing',
+        apiPrefix: '/api/v1/billing',
+        permissions: ['billing.read'],
+        eventsEmitted: ['users.user_created'],
+      });
+
+      const result = createModuleHost([evilModule]);
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toMatchObject({
+          field: 'eventsEmitted',
+          reason: 'event_out_of_namespace',
+        });
+      }
+    });
+
+    it('propagates duplicate_emitter error as is when two modules emit the same event', () => {
+      const mod1 = createManifest({
+        id: 'ru.krona.first',
+        apiPrefix: '/api/v1/first',
+        permissions: ['first.read'],
+        eventsEmitted: ['first.event_one'],
+      });
+      const modOtherFirst = createManifest({
+        id: 'com.other.first',
+        apiPrefix: '/api/v1/other_first',
+        permissions: ['first.read'],
+        eventsEmitted: ['first.event_one'],
+      });
+
+      const result = createModuleHost([mod1, modOtherFirst]);
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details.reason).toBe('duplicate_emitter');
+      }
+    });
+
+    it('propagates invalid_event error as is when event name format is invalid', () => {
+      const badModule = createManifest({
+        id: 'ru.krona.users',
+        apiPrefix: '/api/v1/users',
+        permissions: ['users.read'],
+        eventsEmitted: ['users.INVALID-NAME!'],
+      });
+
+      const result = createModuleHost([badModule]);
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toMatchObject({
+          field: 'events',
+          reason: 'invalid_event',
+        });
+      }
+    });
+
+    it('places un-emitted consumed events into danglingConsumed', () => {
+      const consumerModule = createManifest({
+        id: 'ru.krona.analytics',
+        apiPrefix: '/api/v1/analytics',
+        permissions: ['analytics.read'],
+        eventsConsumed: ['payment.received', 'warehouse.stock_low'],
+      });
+
+      const result = createModuleHost([consumerModule]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value.eventRoutes.routes).toEqual([]);
+        expect(result.value.eventRoutes.danglingConsumed).toEqual([
+          'payment.received',
+          'warehouse.stock_low',
+        ]);
+      }
+    });
+  });
+
+  describe('Requirement 2: eventRoutes calculated once at creation', () => {
+    it('returns the exact same eventRoutes reference on repeated property access', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+        eventsEmitted: ['orders.placed'],
+      });
+      const billing = createManifest({
+        id: 'ru.krona.billing',
+        apiPrefix: '/api/v1/billing',
+        permissions: ['billing.read'],
+        eventsConsumed: ['orders.placed'],
+      });
+
+      const result = createModuleHost([orders, billing]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        const host = result.value;
+        const routesFirst = host.eventRoutes;
+        const routesSecond = host.eventRoutes;
+        expect(routesFirst).toBe(routesSecond);
+      }
+    });
+  });
+
+  describe('Requirement 3: subscribersOf query behavior', () => {
+    const orders = createManifest({
+      id: 'ru.krona.orders',
+      apiPrefix: '/api/v1/orders',
+      permissions: ['orders.read'],
+      eventsEmitted: ['orders.created', 'orders.cancelled'],
+    });
+
+    const billing = createManifest({
+      id: 'ru.krona.billing',
+      apiPrefix: '/api/v1/billing',
+      permissions: ['billing.read'],
+      eventsConsumed: ['orders.created'],
+    });
+
+    const notifications = createManifest({
+      id: 'ru.krona.notifications',
+      apiPrefix: '/api/v1/notifications',
+      permissions: ['notifications.read'],
+      eventsConsumed: ['orders.created', 'orders.cancelled', 'dangling.event'],
+    });
+
+    let host: ModuleHost;
+
+    beforeEach(() => {
+      const result = createModuleHost([orders, billing, notifications]);
+      if (!result.ok) {
+        throw new Error(`Failed to create host: ${JSON.stringify(result.error)}`);
+      }
+      host = result.value;
+    });
+
+    it('returns consumedBy array for an emitted event with subscribers', () => {
+      const subs = host.subscribersOf('orders.created');
+      expect(subs).toEqual(['ru.krona.billing', 'ru.krona.notifications']);
+    });
+
+    it('returns single subscriber when only one module listens', () => {
+      const subs = host.subscribersOf('orders.cancelled');
+      expect(subs).toEqual(['ru.krona.notifications']);
+    });
+
+    it('returns empty frozen array for an emitted event with no subscribers', () => {
+      const unlistenedModule = createManifest({
+        id: 'ru.krona.audit',
+        apiPrefix: '/api/v1/audit',
+        permissions: ['audit.read'],
+        eventsEmitted: ['audit.log_written'],
+      });
+      const res = createModuleHost([unlistenedModule]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const auditHost = res.value;
+        const subs = auditHost.subscribersOf('audit.log_written');
+        expect(subs).toEqual([]);
+        expect(Object.isFrozen(subs)).toBe(true);
+      }
+    });
+
+    it('returns empty frozen array for unknown or un-emitted event', () => {
+      const unknownSubs = host.subscribersOf('totally.nonexistent.event');
+      expect(unknownSubs).toEqual([]);
+      expect(Object.isFrozen(unknownSubs)).toBe(true);
+
+      const danglingSubs = host.subscribersOf('dangling.event');
+      expect(danglingSubs).toEqual([]);
+      expect(Object.isFrozen(danglingSubs)).toBe(true);
+    });
+
+    it('returns empty frozen array without throwing when input is not a string', () => {
+      const nonStringInputs = [
+        null,
+        undefined,
+        123,
+        0,
+        -1,
+        NaN,
+        Infinity,
+        true,
+        false,
+        {},
+        [],
+        Symbol('event'),
+        () => {},
+        new Date(),
+      ];
+
+      for (const input of nonStringInputs) {
+        expect(() => {
+          const subs = host.subscribersOf(input as unknown as string);
+          expect(subs).toEqual([]);
+          expect(Object.isFrozen(subs)).toBe(true);
+        }).not.toThrow();
+      }
+    });
+
+    it('always returns empty frozen array when host was created with empty manifests []', () => {
+      const emptyHostResult = createModuleHost([]);
+      expect(isOk(emptyHostResult)).toBe(true);
+      if (isOk(emptyHostResult)) {
+        const emptyHost = emptyHostResult.value;
+        expect(emptyHost.subscribersOf('any.event')).toEqual([]);
+        expect(Object.isFrozen(emptyHost.subscribersOf('any.event'))).toBe(true);
+        expect(emptyHost.subscribersOf('')).toEqual([]);
+        expect(emptyHost.subscribersOf(null as unknown as string)).toEqual([]);
+      }
+    });
+  });
+
+  describe('Requirement 4: subscribersOf immutability and state protection', () => {
+    it('returns a frozen array that cannot be mutated', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+        eventsEmitted: ['orders.created'],
+      });
+      const billing = createManifest({
+        id: 'ru.krona.billing',
+        apiPrefix: '/api/v1/billing',
+        permissions: ['billing.read'],
+        eventsConsumed: ['orders.created'],
+      });
+
+      const res = createModuleHost([orders, billing]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        const subs = host.subscribersOf('orders.created');
+        expect(Object.isFrozen(subs)).toBe(true);
+
+        expect(() => {
+          (subs as unknown as string[]).push('ru.krona.intruder');
+        }).toThrow();
+
+        expect(host.subscribersOf('orders.created')).toEqual(['ru.krona.billing']);
+      }
+    });
+
+    it('mutating empty subscriber result does not corrupt internal empty subscriber reference', () => {
+      const hostRes = createModuleHost([]);
+      expect(isOk(hostRes)).toBe(true);
+      if (isOk(hostRes)) {
+        const host = hostRes.value;
+        const subs = host.subscribersOf('unknown.event');
+        expect(Object.isFrozen(subs)).toBe(true);
+
+        expect(() => {
+          (subs as unknown as string[]).push('ru.krona.intruder');
+        }).toThrow();
+
+        expect(host.subscribersOf('another.unknown')).toEqual([]);
+      }
+    });
+  });
+
+  describe('Requirement 5, 7, 8: moduleHost immutability, prototype safety, isolation and no float', () => {
+    it('freezes ModuleHost object and eventRoutes structure', () => {
+      const mod = createManifest({
+        id: 'ru.krona.simple',
+        apiPrefix: '/api/v1/simple',
+        permissions: ['simple.read'],
+        eventsEmitted: ['simple.done'],
+      });
+
+      const res = createModuleHost([mod]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        expect(Object.isFrozen(host)).toBe(true);
+        expect(Object.isFrozen(host.eventRoutes)).toBe(true);
+        expect(typeof host.subscribersOf).toBe('function');
+      }
+    });
+
+    it('is safe against prototype pollution queries in subscribersOf', () => {
+      const res = createModuleHost([]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        const protoSubs = host.subscribersOf('__proto__');
+        expect(protoSubs).toEqual([]);
+        expect(Object.isFrozen(protoSubs)).toBe(true);
+
+        const constructorSubs = host.subscribersOf('constructor');
+        expect(constructorSubs).toEqual([]);
+        expect(Object.isFrozen(constructorSubs)).toBe(true);
+
+        const toStringSubs = host.subscribersOf('toString');
+        expect(toStringSubs).toEqual([]);
+        expect(Object.isFrozen(toStringSubs)).toBe(true);
+      }
+    });
+
+    it('does not mutate manifest events arrays and isolates from post-creation modifications', () => {
+      const emitted = ['orders.created'];
+      const consumed = ['billing.paid'];
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+        eventsEmitted: emitted,
+        eventsConsumed: consumed,
+      });
+
+      const res = createModuleHost([orders]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+
+        emitted.push('orders.modified_after');
+        consumed.push('billing.modified_after');
+
+        const eventNames = host.eventRoutes.routes.map((r) => r.event);
+        expect(eventNames).toEqual(['orders.created']);
+        expect(host.subscribersOf('orders.modified_after')).toEqual([]);
       }
     });
   });
