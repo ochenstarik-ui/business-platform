@@ -90,3 +90,17 @@ export interface ModuleHost {
 - **Что спорно:**
   - Спорных моментов нет. Спецификация FND-API-8 полностью реализована, все тесты тестировщика зелёные (100%).
 
+## Отчёт тестировщика (2026-09-13)
+- **Ветка:** `pair3/host-events`
+- **Тесты:** `apps/api/tests/module-host.test.ts` (52 теста, из них 18 новых проверок на FND-API-8).
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (121 passed, 1 skipped, 3203 passed, 0 failed). Все 52 теста в `module-host.test.ts` зелёные.
+  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов монорепозитория успешно собраны, FULL TURBO).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер изменял только `apps/api/src/module-host.ts`.
+  - Тестировщик изменял только `apps/api/tests/module-host.test.ts`.
+  - Заглушки отсутствуют, реализация полностью рабочая.
+- **Статус:** принято в `done`.
+
