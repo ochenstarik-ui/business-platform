@@ -65,3 +65,28 @@ export interface ModuleHost {
 ## Границы
 Только `apps/api/src/module-host.ts` и его тесты. `module-events.ts`, `module-request.ts`, `module-http.ts`,
 `module-mount.ts`, `module-permissions.ts`, `server.ts` — НЕ менять. Ветка `pair3/host-events`.
+
+## Отчёт кодера (2026-09-13)
+- **Ветка:** `pair3/host-events`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру):
+     - В интерфейс `ModuleHost` добавлены поля `readonly eventRoutes: ModuleEventRoutes;` и `readonly subscribersOf: (event: string) => readonly string[];` в `apps/api/src/module-host.ts`.
+     - Запушена ветка `pair3/host-events` в `origin` (коммит `11cda21`).
+  2. Полностью реализована интеграция маршрутов событий в `createModuleHost` (коммит `3745873`):
+     - Требование 1: в `createModuleHost` после построения реестра прав вызывается `buildModuleEventRoutes` по провалидированным манифестам с передачей `{ moduleId, eventsEmitted, eventsConsumed }`. Отсутствующие поля `eventsEmitted`/`eventsConsumed` безопасно трактуются как пустые массивы (`hasOwn` + проверка `Array.isArray`). Ошибка возвращается как есть без искажения (`!eventRoutesResult.ok` прерывает выполнение и возвращает ошибку). Модуль, публикующий чужое событие (`event_out_of_namespace`) или дублирующий эмиссию, ломает создание host'а целиком.
+     - Требование 2: `eventRoutes` рассчитывается ровно один раз при создании host'а и сохраняется в свойстве `eventRoutes`.
+     - Требование 3 & 4: метод `subscribersOf(event)` возвращает замороженный массив `consumedBy` для опубликованного события из предварительно подготовленного `subscribersMap`. Для неизвестного, ни разу не опубликованного события или не-строкового ввода (`typeof event !== 'string'`) возвращает пустой замороженный массив `EMPTY_SUBSCRIBERS` без ошибок и без `throw`. Возвращаемые массивы глубоко заморожены (`Object.freeze([...route.consumedBy])`), попытка мутации не влияет на состояние host'а.
+     - Требование 5: возвращаемый объект `ModuleHost` и массив `moduleIds` полностью заморожены через `Object.freeze`. Поведение существующих методов `moduleIds` и `handle` не изменено, полная обратная совместимость сохранена.
+     - Требование 6: пустой набор манифестов создаёт хост с пустыми `routes: []` и `danglingConsumed: []`, `subscribersOf` всегда возвращает пустой массив.
+     - Требование 7: prototype-safe проверки свойств через `hasOwn`, `subscribersMap` на базе `Map` (защита от prototype pollution `__proto__`, `toString` и др.), входные данные не мутируются, функции не бросают исключений наружу (`Result` для ошибок создания host'а). Все throw-заглушки «не реализовано» убраны.
+     - Требование 8: `Number`/`parseFloat`/`toFixed` в файле отсутствуют.
+  3. Дисциплина ролей (PAIRED-TESTING): работа велась строго в `apps/api/src/module-host.ts`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались. Другие файлы ядра/хоста (`module-events.ts`, `module-request.ts`, `module-http.ts`, `module-mount.ts`, `module-permissions.ts`, `server.ts`) не изменялись.
+  4. Оркестрация двумя моделями: черновой проход выполнен Flash (high), детальный аудит инвариантов, краевых случаев и чистоты контракта — Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок).
+     - `npm test` (`vitest run`) — ОК (121 passed, 1 skipped, 3203 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Спорных моментов нет. Спецификация FND-API-8 полностью реализована, все тесты тестировщика зелёные (100%).
+
