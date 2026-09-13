@@ -83,3 +83,27 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
 - **Что спорно:**
   - Спорных моментов нет, все 7 требований спецификации FND-API-4 реализованы в точности.
 
+
+## Отчёт тестировщика (2026-09-13)
+- **Ветка:** `pair3/module-request`
+- **Что сделано:**
+  1. Создан тестовый комплект в `apps/api/tests/module-request.test.ts` (88 тестов) строго по тексту спецификации FND-API-4, без просмотра и изменения файлов реализации (`src/**`).
+  2. Покрыты все 7 требований:
+     - Требование 1: отказ для не-объектов (`null`, `undefined`, примитивы, массивы, функции, символы) с ошибкой `err(field: 'input', reason: 'invalid_type')`; валидация `table` и `table.modules` (`field: 'table'`), `registry` и `registry.permissions` (`field: 'registry'`), `grantedPermissions` (`field: 'grantedPermissions'`), не-строкового `requiredPermission` (`field: 'requiredPermission'`); prototype-safe проверки отсутствия чтения из прототипа.
+     - Требование 2: разрешение пути через `matchModuleRoute(pathname, table.modules)`; сквозная передача ошибок матчера (невалидный `pathname`, дубликаты префиксов) без переоборачивания.
+     - Требование 3: `kind: 'none'` от матчера транслируется в `ok({ kind: 'not_found' })`; `kind: 'disabled'` транслируется в `ok({ kind: 'unavailable', moduleId })`.
+     - Требование 4: при успешном совпадении и не заданном `requiredPermission` (отсутствует или `undefined`) возвращается `ok({ kind: 'dispatch', moduleId, rest })` независимо от состава `grantedPermissions`.
+     - Требование 5 (fail-closed проверка прав): при заданном `requiredPermission` разрешается `dispatch` только если право есть в `registry.permissions`, зарегистрировано именно за найденным `moduleId`, и присутствует в `grantedPermissions` актора. При неизвестном праве, чужом праве другого модуля (stolen permission attack), отсутствии права у актора или пустом наборе прав возвращается `ok({ kind: 'forbidden' })`.
+     - Требование 6 (приоритет проверок): строгий порядок маршрут (404 / not_found) -> lifecycle (503 / unavailable) -> права (forbidden). Отключённый модуль возвращает `unavailable` даже если у актора нет прав или право чужое/неизвестное.
+     - Требование 7: чистая функция без `throw`, только `Result<ModuleDecision, ValidationError>`; все возвращаемые решения заморожены (`Object.freeze`); входы (`input`, массивы, объекты) не мутируются; лишние поля во входном объекте отбрасываются.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (113 test files passed, 1 skipped, 2847 passed, **0 failed**):
+    - `apps/api/tests/module-request.test.ts` — 88 passed, 0 failed.
+    - `tests/boundaries.test.ts` — 4 passed, 0 failed.
+  - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
+- **Дисциплина ролей:**
+  - Тестировщик создал исключительно файл `apps/api/tests/module-request.test.ts` в `tests/**`.
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, реальный прогон гейта подтверждён, заглушек нет). Задача перенесена в `agents/pair3/done/`.
