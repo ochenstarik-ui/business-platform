@@ -83,3 +83,17 @@ export function buildUiExtensionIndex(input: unknown): Result<UiExtensionIndex, 
      - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
 - **Что спорно:**
   - Спорных моментов нет. Спецификация FND-API-9 полностью реализована.
+
+## Отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/ui-extensions`
+- **Тесты:** `apps/api/tests/ui-extensions.test.ts` (127 тестов по спецификации FND-API-9).
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (124 passed, 1 skipped, 3410 passed, 0 failed). Все 127 тестов в `ui-extensions.test.ts` зелёные.
+  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов монорепозитория успешно собраны, FULL TURBO).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер изменял только `apps/api/src/ui-extensions.ts`.
+  - Тестировщик создал и изменял только `apps/api/tests/ui-extensions.test.ts`.
+  - Заглушки отсутствуют, реализация полностью функциональна.
+- **Статус:** принято в `done`.
