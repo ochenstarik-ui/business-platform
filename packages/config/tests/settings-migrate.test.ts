@@ -626,7 +626,7 @@ describe('FND-CFG-7 — migrateSettingsValues', () => {
   });
 
   describe('Requirement 8: Conflict 3 — now_required', () => {
-    it('detects now_required conflict when field became required and old value was empty string', () => {
+    it('detects now_required conflict when text field became required and old value was empty string (no invented default)', () => {
       const prevSchema: NormalizedSettingsSchema = {
         groups: [
           {
@@ -655,11 +655,12 @@ describe('FND-CFG-7 — migrateSettingsValues', () => {
       const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
 
       expect(res.conflicts).toEqual([{ key: 'company_code', reason: 'now_required' }]);
-      expect(res.values.company_code).toBe('');
+      // Required text field has no default in extractSettingsDefaults -> omitted from values
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'company_code')).toBe(false);
       expect(res.carried).toEqual([]);
     });
 
-    it('detects now_required conflict when field became required and old value was missing', () => {
+    it('detects now_required conflict when text field became required and old value was missing (no invented default)', () => {
       const prevSchema: NormalizedSettingsSchema = {
         groups: [
           {
@@ -688,6 +689,47 @@ describe('FND-CFG-7 — migrateSettingsValues', () => {
       const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
 
       expect(res.conflicts).toEqual([{ key: 'api_endpoint', reason: 'now_required' }]);
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'api_endpoint')).toBe(false);
+      expect(res.carried).toEqual([]);
+    });
+
+    it('detects now_required conflict for date and datetime when became required and old value missing/empty', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'start_date', type: 'date', label: 'Start Date', required: false },
+              { key: 'deadline_dt', type: 'datetime', label: 'Deadline', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'start_date', type: 'date', label: 'Start Date', required: true },
+              { key: 'deadline_dt', type: 'datetime', label: 'Deadline', required: true },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = { start_date: '' }; // deadline_dt missing, start_date empty
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.conflicts).toEqual([
+        { key: 'deadline_dt', reason: 'now_required' },
+        { key: 'start_date', reason: 'now_required' },
+      ]);
+      // Neither date nor datetime have defaults when required -> both omitted from values
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'start_date')).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'deadline_dt')).toBe(false);
       expect(res.carried).toEqual([]);
     });
 
@@ -722,6 +764,45 @@ describe('FND-CFG-7 — migrateSettingsValues', () => {
       expect(res.conflicts).toEqual([]);
       expect(res.carried).toEqual(['api_endpoint']);
       expect(res.values.api_endpoint).toBe('https://api.example.com');
+    });
+
+    it('detects now_required conflict and uses default from settings-defaults when available (e.g. integer, boolean)', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'retry_count', type: 'integer', label: 'Retry Count', required: false },
+              { key: 'is_enabled', type: 'boolean', label: 'Is Enabled', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'retry_count', type: 'integer', label: 'Retry Count', required: true },
+              { key: 'is_enabled', type: 'boolean', label: 'Is Enabled', required: true },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = {}; // missing
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.conflicts).toEqual([
+        { key: 'is_enabled', reason: 'now_required' },
+        { key: 'retry_count', reason: 'now_required' },
+      ]);
+      expect(res.values.retry_count).toBe('0');
+      expect(res.values.is_enabled).toBe(false);
+      expect(res.carried).toEqual([]);
     });
   });
 
