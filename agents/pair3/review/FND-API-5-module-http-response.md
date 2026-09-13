@@ -54,3 +54,27 @@ export function toModuleHttpResponse(decision: unknown): Result<ModuleHttpOutcom
 
 ## Границы
 Только `apps/api/src/module-http.ts` + тесты. Ветка `pair3/module-http`.
+
+## Отчёт кодера (2026-09-13)
+- **Ветка:** `pair3/module-http`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру):
+     - Экспортированы типы `ModuleHttpOutcome`, `ModuleDecision` и сигнатура функции `toModuleHttpResponse(decision: unknown): Result<ModuleHttpOutcome, ValidationError>` в `apps/api/src/module-http.ts`.
+     - Запушена ветка `pair3/module-http` в `origin` (коммит `33728f1`).
+  2. Полностью реализована функция `toModuleHttpResponse` (коммит `1937a65`):
+     - Требование 1: валидация `decision` на не-объект / `null` / массив / отсутствие собственного строкового свойства `kind` -> `err(new ValidationError({ field: 'decision', reason: 'invalid_type' }))`. Неизвестный `kind` -> fail-closed возврат `err(new ValidationError({ field: 'kind', reason: 'invalid_value' }))`.
+     - Требование 2: при `kind: 'dispatch'` выполняется безопасное извлечение `moduleId` и `rest`. Если они отсутствуют как собственные свойства или не являются строками -> `err(new ValidationError({ reason: 'invalid_type' }))`. При успехе возвращается `ok(Object.freeze({ kind: 'proceed', moduleId, rest }))`.
+     - Требование 3 & 4 (главное требование безопасности): при `kind: 'not_found'` и `kind: 'forbidden'` возвращается абсолютно идентичный HTTP-ответ 404 `{ status: 'not_found' }`. Результаты для `forbidden` и `not_found` глубоко равны (`toEqual`), маскируя факт существования модулей от сканирования.
+     - Требование 5: при `kind: 'unavailable'` возвращается `ok(Object.freeze({ kind: 'respond', statusCode: 503, body: Object.freeze({ status: 'module_unavailable' }) }))`.
+     - Требование 6: в теле ответа (`body`) гарантированно отсутствует `moduleId` для всех исходов `respond`.
+     - Требование 7: все результирующие объекты и вложенные объекты `body` заморожены через `Object.freeze`. Входной объект не мутируется. Проверки prototype-safe через `Object.prototype.hasOwnProperty.call`.
+     - Требование 8: чистая функция без `throw`, возвращает только `Result`. Детали ошибок содержат только `{ field, reason }` без отражения исходного ввода. Все заглушки `throw 'не реализовано'` полностью убраны.
+  3. Дисциплина ролей (PAIRED-TESTING): кодер работал строго в `src/**` (`apps/api/src/module-http.ts`). Файлы тестов (`tests/**`) не создавались, не изменялись и не просматривались. Файлы `server.ts`, `module-request.ts`, `module-route.ts`, `authorization.ts` не модифицировались.
+  4. Оркестрация двумя моделями: черновик реализации выполнен Flash (high), аудит краевых случаев, инвариантов и чистоты контракта — Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок).
+     - `npm test` (`vitest run`) — ОК (114 test files passed, 1 skipped, 2886 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Спорных моментов нет. Все требования спецификации FND-API-5 соблюдены в точности.
