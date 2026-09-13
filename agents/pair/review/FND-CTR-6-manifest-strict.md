@@ -105,7 +105,7 @@
   4. Пройден полный локальный гейт:
      - `npm run lint` — ОК (0 errors)
      - `npm run typecheck` — ОК (0 errors)
-     - `npm test` — ОК (132 test files passed, 3776 tests passed, 0 failed, 54/54 в validate-manifest.test.ts)
+     - `npm test` — ОК (132 test files passed, 3779 tests passed, 0 failed, 57/57 в validate-manifest.test.ts, включая тесты п. 5а apiPrefix)
      - `npm run build` — ОК (все 15 пакетов собраны без ошибок)
 - **Что спорно:**
   - В исходном тексте задания п. 7 указывал `reason:'unknown_entity'`, тогда как в существующей кодовой базе и предыдущих тестах (FND-CONTRACT-2, FND-CONTRACT-4) закреплён канонический идентификатор `unknown_configurable_entity`. Тестировщик в тестах FND-CTR-6 предусмотрел оба варианта (`['unknown_entity', 'unknown_configurable_entity']`), поэтому сохранение канонического `unknown_configurable_entity` обеспечивает 100% совместимость и со старыми, и с новыми тестами.
