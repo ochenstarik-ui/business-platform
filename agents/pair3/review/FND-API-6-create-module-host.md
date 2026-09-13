@@ -66,3 +66,30 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 ## Границы
 Только `apps/api/src/module-host.ts` + тесты. `server.ts`, `module-route.ts`, `module-mount.ts`,
 `module-permissions.ts`, `module-request.ts`, `module-http.ts` — НЕ менять. Ветка `pair3/module-host`.
+
+## Отчёт кодера (2026-09-13)
+- **Ветка:** `pair3/module-host`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру):
+     - Экспортированы типы `ModuleHost` и сигнатура функции `createModuleHost(manifests: unknown): Result<ModuleHost, ValidationError>` в `apps/api/src/module-host.ts`.
+     - Запушена ветка `pair3/module-host` в `origin` (коммит `516cfde`).
+  2. Полностью реализована функция `createModuleHost` и интерфейс `ModuleHost` (коммит `8373ce6`):
+     - Пункт 1: валидация `manifests` на массив. Если не массив -> `err(new ValidationError({ field: 'manifests', reason: 'invalid_type' }))`. При пустом массиве манифестов создается валидный хост без модулей (`moduleIds: []`), чей метод `handle` возвращает `not_found` (HTTP 404 `{ status: 'not_found' }`).
+     - Пункт 2: валидация каждого элемента через `validateBlockManifest`. Первая возникшая ошибка возвращается немедленно как есть.
+     - Пункт 3: определение порядка загрузки модулей через `resolveModuleLoadOrder` по проверенным манифестам. Ошибка возвращается как есть. Порядок сохранен в замороженном массиве `moduleIds`.
+     - Пункт 4: построение таблицы монтирования через `buildModuleMountTable` из `{ id, apiPrefix, enabled }` каждого манифеста (`apiPrefix` берется из манифеста; `enabled` по умолчанию `true`, если в манифесте не указано иное). Ошибка возвращается как есть.
+     - Пункт 5: построение реестра прав через `buildModulePermissionRegistry` из `{ moduleId, permissions }` каждого манифеста. Ошибка возвращается как есть.
+     - Пункт 6: таблица монтирования и реестр прав строятся ровно один раз при вызове `createModuleHost` и используются в замыкании `handle`. Повторные вызовы `handle` не пересобирают их. Исходный массив манифестов не мутируется.
+     - Пункт 7: метод `handle(pathname, requiredPermission, grantedPermissions)` вызывает `resolveModuleRequest(...)` и передает результат в `toModuleHttpResponse(...)`. Ошибки любого из шагов возвращаются как есть.
+     - Пункт 8 & 9: возвращаемый объект `ModuleHost` и массив `moduleIds` заморожены через `Object.freeze`. Никаких `throw` — только `Result`. Prototype-safe проверки (`hasOwn` через `Object.prototype.hasOwnProperty.call`). Детали ошибок содержат только `{ field, reason }`, без reflected-ввода. Все заглушки «не реализовано» убраны.
+     - Пункт 10: работа с денежными суммами и числами с плавающей точкой отсутствует (`number`/`parseFloat`/`toFixed` на денежном пути нет).
+  3. Дисциплина ролей (PAIRED-TESTING): работа велась исключительно в `apps/api/src/module-host.ts`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались. Файлы `server.ts`, `module-route.ts`, `module-mount.ts`, `module-permissions.ts`, `module-request.ts`, `module-http.ts` не модифицировались.
+  4. Оркестрация двумя моделями: черновой проход выполнен Flash (high), проверка краевых случаев, инвариантов и чистоты контракта — Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок).
+     - `npm test` (`vitest run tests`) — ОК (116 test files passed, 1 skipped, 2944 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Спорных моментов нет. Вся спецификация задачи FND-API-6 реализована строго по требованиям.
+
