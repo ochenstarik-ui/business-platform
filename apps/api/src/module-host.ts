@@ -1,5 +1,13 @@
-import { type Result, ValidationError } from '@krona/core';
-import { type ModuleHttpOutcome } from './module-http.js';
+import { err, ok, type Result, ValidationError } from '@krona/core';
+import {
+  type BlockManifest,
+  resolveModuleLoadOrder,
+  validateBlockManifest,
+} from '@krona/contracts';
+import { type ModuleHttpOutcome, toModuleHttpResponse } from './module-http.js';
+import { buildModuleMountTable } from './module-mount.js';
+import { buildModulePermissionRegistry } from './module-permissions.js';
+import { resolveModuleRequest } from './module-request.js';
 
 export interface ModuleHost {
   /** id модулей в корректном порядке загрузки */
@@ -12,6 +20,99 @@ export interface ModuleHost {
   ) => Result<ModuleHttpOutcome, ValidationError>;
 }
 
-export function createModuleHost(_manifests: unknown): Result<ModuleHost, ValidationError> {
-  throw new Error('не реализовано');
+function hasOwn(obj: object, prop: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, prop);
+}
+
+export function createModuleHost(manifests: unknown): Result<ModuleHost, ValidationError> {
+  try {
+    // 1. manifests не массив → err(field:'manifests', reason:'invalid_type')
+    if (!Array.isArray(manifests)) {
+      return err(new ValidationError({ field: 'manifests', reason: 'invalid_type' }));
+    }
+
+    // 2. Каждый элемент прогнать через validateBlockManifest
+    const validatedManifests: BlockManifest[] = [];
+    for (const manifest of manifests) {
+      const manifestResult = validateBlockManifest(manifest);
+      if (!manifestResult.ok) {
+        return manifestResult;
+      }
+      validatedManifests.push(manifestResult.value);
+    }
+
+    // 3. Порядок загрузки — через resolveModuleLoadOrder по уже проверенным манифестам
+    const orderResult = resolveModuleLoadOrder(validatedManifests);
+    if (!orderResult.ok) {
+      return orderResult;
+    }
+    const moduleIds = Object.freeze([...orderResult.value]);
+
+    // 4. Построить таблицу монтирования через buildModuleMountTable
+    const mountItems: Array<Record<string, unknown>> = [];
+    for (const manifest of validatedManifests) {
+      const m = manifest as unknown as Record<string, unknown>;
+      const item: Record<string, unknown> = {
+        id: manifest.id,
+      };
+      if (hasOwn(m, 'apiPrefix')) {
+        item.apiPrefix = m.apiPrefix;
+      }
+      if (hasOwn(m, 'enabled') && m.enabled !== undefined) {
+        item.enabled = m.enabled;
+      } else {
+        item.enabled = true;
+      }
+      mountItems.push(item);
+    }
+    const mountResult = buildModuleMountTable(mountItems);
+    if (!mountResult.ok) {
+      return mountResult;
+    }
+    const mountTable = mountResult.value;
+
+    // 5. Построить реестр прав через buildModulePermissionRegistry
+    const permissionItems: Array<Record<string, unknown>> = [];
+    for (const manifest of validatedManifests) {
+      permissionItems.push({
+        moduleId: manifest.id,
+        permissions: manifest.permissions,
+      });
+    }
+    const registryResult = buildModulePermissionRegistry(permissionItems);
+    if (!registryResult.ok) {
+      return registryResult;
+    }
+    const registry = registryResult.value;
+
+    // 6, 7, 8. ModuleHost
+    const host: ModuleHost = Object.freeze({
+      moduleIds,
+      handle: (
+        pathname: string,
+        requiredPermission: string | undefined,
+        grantedPermissions: readonly string[],
+      ): Result<ModuleHttpOutcome, ValidationError> => {
+        try {
+          const decisionResult = resolveModuleRequest({
+            pathname,
+            table: mountTable,
+            registry,
+            requiredPermission,
+            grantedPermissions,
+          });
+          if (!decisionResult.ok) {
+            return decisionResult;
+          }
+          return toModuleHttpResponse(decisionResult.value);
+        } catch {
+          return err(new ValidationError({ field: 'input', reason: 'invalid_type' }));
+        }
+      },
+    });
+
+    return ok(host);
+  } catch {
+    return err(new ValidationError({ field: 'manifests', reason: 'invalid_type' }));
+  }
 }
