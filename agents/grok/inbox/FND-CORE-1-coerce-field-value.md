@@ -1,6 +1,7 @@
 # FND-CORE-1 — coerceFieldValue: коэрция значения поля по типу (Entity Engine)
 
-> Полоса `pair` (пакет `packages/core`). Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
+> Исполнитель — **grok** (solo: реализация + тесты в одном заходе, ветка `grok/*`).
+> Передано с pair-1: её аккаунт `agy-codex` требует верификации Antigravity и не работает.
 > Часть фундамента: см. `docs/FOUNDATION-BUILD-PLAN.md` §2 (Entity Engine рантайм). Типы полей — `docs/52-FIELD-TYPES-REFERENCE.md`.
 
 - **Пакет:** `packages/core`
@@ -10,7 +11,7 @@
 Провалидировать и привести строковое значение поля (из формы/env/импорта) к типизированному значению
 по типу поля Entity Engine. Основа для хранения кастом-полей. `Result`/`ValidationError` из этого же пакета.
 
-## Сигнатура (кодер публикует первым коммитом)
+## Сигнатура
 ```ts
 import { type Result, ValidationError } from './index.js';
 
@@ -39,4 +40,9 @@ export function coerceFieldValue(
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные. Реализуй полностью (не заглушку).
 
 ## Границы
-Только `packages/core/src/field-coerce.ts` (+ экспорт в `index.ts`) и тесты. Ветка `pair/field-coerce`.
+Только `packages/core/src/field-coerce.ts` (+ экспорт в `index.ts`) и тесты. Ветка `grok/field-coerce`.
+
+## Важно для grok
+Задачи фундамента раздаются через inbox и в `agents/assignments.yaml` НЕ регистрируются —
+иначе падает шаг CI «Validate agent task board». Также после добавления `done`-отчёта пересчитай
+статистику: `node scripts/check-docs.mjs --write-stats` и закоммить `VALIDATION-REPORT.md` в той же ветке.
