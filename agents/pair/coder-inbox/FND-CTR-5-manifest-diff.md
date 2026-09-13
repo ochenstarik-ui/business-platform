@@ -1,6 +1,6 @@
 # FND-CTR-5 — diffBlockManifests: что меняется при обновлении модуля
 
-> Полоса `pair1`. Кодер — `packages/contracts/src/**`, тестер — `packages/contracts/tests/**`.
+> Полоса `pair` (первая пара: agy-codex + agy-test). Кодер — `packages/contracts/src/**`, тестер — `packages/contracts/tests/**`.
 > Импорты только через `@krona/core`, не относительными путями в чужой пакет.
 
 - **Новый файл:** `packages/contracts/src/manifest-diff.ts`
@@ -95,4 +95,4 @@ export function diffBlockManifests(
 ## Границы
 
 Только `packages/contracts/src/manifest-diff.ts` плюс экспорт из `packages/contracts/src/index.ts`.
-Существующие файлы не переписывать. Ветка `pair1/manifest-diff`.
+Существующие файлы не переписывать. Ветка `pair/manifest-diff`.
