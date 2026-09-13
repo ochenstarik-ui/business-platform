@@ -372,3 +372,8 @@ export {
   coerceFieldValue,
   type CoreFieldType,
 } from './field-coerce.js';
+
+export {
+  formatFieldValue,
+} from './field-format.js';
+
