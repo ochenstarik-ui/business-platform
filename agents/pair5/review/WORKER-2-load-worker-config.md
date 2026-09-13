@@ -67,3 +67,29 @@ export function loadWorkerConfig(env: unknown): Result<WorkerConfig, ValidationE
 
 ## Границы
 Только `apps/worker/src/worker-config.ts` (+ строка экспорта в `index.ts`) и тесты. Ветка `pair5/worker-config`.
+
+## Отчёт о выполнении (кодер agy5-codex)
+
+- **Ветка:** `pair5/worker-config`
+- **Файлы:**
+  - `apps/worker/src/worker-config.ts` (реализация `loadWorkerConfig`, интерфейс `WorkerConfig`)
+  - `apps/worker/src/index.ts` (экспорт `loadWorkerConfig`, `WorkerConfig`)
+- **Выполнено:**
+  - Опубликована и экспортирована поверхность типов и сигнатура `loadWorkerConfig` (первый сигнальный коммит).
+  - Реализована валидация входного параметра `env`: проверка на не-объект, `null`, массив (`{ field: 'env', reason: 'invalid_type' }`).
+  - Prototype-safe доступ: использование `Object.prototype.hasOwnProperty.call`.
+  - Значения по умолчанию для отсутствующих ключей и пустых строк `''` (`5s`, `30s`, `50`, `4`).
+  - Интервалы разбираются через `parseDuration` из `./parse-duration.js`. При значении не строка — `{ field: <ключ>, reason: 'invalid_type' }`. Ошибки `parseDuration` пробрасываются без переоборачивания.
+  - Целые числа валидируются по строгому regex `^[1-9]\d*$` (положительное число без ведущих нулей и знаков), парсятся через `BigInt` без сырого `parseInt/parseFloat/Number`, иначе `{ field: <ключ>, reason: 'invalid_value' }`.
+  - Валидация диапазонов `out_of_range`:
+    - `pollIntervalMs`: 100 .. 3 600 000;
+    - `shutdownGraceMs`: 0 .. 600 000;
+    - `batchSize`: 1 .. 10 000;
+    - `concurrency`: 1 .. 256.
+  - Инвариант `concurrency <= batchSize`: при превышении возвращается `{ field: 'KRONA_WORKER_CONCURRENCY', reason: 'out_of_range' }`.
+  - Возвращается первая ошибка через `Result` (без исключений/throw), детали содержат только `{ field, reason }` без утечки значений.
+  - Результат заморожен через `Object.freeze`, входной объект не мутируется.
+  - Полный гейт пройден успешно: `npm run lint && npm run typecheck && npm test && npm run build` (0 ошибок, 3519 тестов зелёные).
+  - Оркестрация: черновик Flash (high) + верификация и глубокий анализ краевых случаев Gemini Pro (high).
+  - Файлы тестов не читались и не модифицировались согласно `PAIRED-TESTING.md`.
+- **Спорные моменты:** отсутствуют, реализация строго соответствует спецификации контракта.
