@@ -9,6 +9,17 @@ ANALYST_ID="${KRONA_ANALYST_ID:-agy-analitiks}"; export KRONA_ANALYST_ID="$ANALY
 REPO_MAIN="${KRONA_REPO_MAIN:-/srv/projects/Agent projects/business-platform}"
 WT="${KRONA_WT_BASE:-/srv/projects}/wt-analyst-$ANALYST_ID"
 AGY="${KRONA_AGY:-/home/ochenstarik/.local/bin/agy}"
+
+# Выход модели наружу только через прокси: напрямую Google отвечает
+# FAILED_PRECONDITION (400) "User location is not supported for the API use".
+# Пустой KRONA_PROXY отключает проброс (для окружений, где прокси не нужен).
+KRONA_PROXY="${KRONA_PROXY-http://127.0.0.1:10818}"
+if [ -n "$KRONA_PROXY" ]; then
+  no_proxy="${KRONA_NO_PROXY:-localhost,127.0.0.1,::1,192.168.1.0/24}"
+  export http_proxy="$KRONA_PROXY" https_proxy="$KRONA_PROXY"
+  export HTTP_PROXY="$KRONA_PROXY" HTTPS_PROXY="$KRONA_PROXY"
+  export no_proxy NO_PROXY="$no_proxy"
+fi
 STAMP="$HOME/.krona-analyst-$ANALYST_ID-sha"
 export GIT_AUTHOR_NAME="$ANALYST_ID" GIT_AUTHOR_EMAIL="$ANALYST_ID@krona.local"
 export GIT_COMMITTER_NAME="$ANALYST_ID" GIT_COMMITTER_EMAIL="$ANALYST_ID@krona.local"
