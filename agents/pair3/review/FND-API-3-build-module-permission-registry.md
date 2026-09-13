@@ -66,3 +66,30 @@ export function buildModulePermissionRegistry(
 ## Границы
 Только `apps/api/src/module-permissions.ts` + тесты. `authorization.ts`, `module-route.ts`, `module-mount.ts`,
 `server.ts` не трогать. Ветка `pair3/module-permissions`.
+
+## Отчёт кодера (2026-09-13)
+- **Ветка:** `pair3/module-permissions`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру):
+     - Экспортированы интерфейсы `ModulePermissionDeclaration`, `RegisteredPermission`, `ModulePermissionRegistry` и функция `buildModulePermissionRegistry(input: unknown): Result<ModulePermissionRegistry, ValidationError>` в `apps/api/src/module-permissions.ts`.
+     - Запушена ветка `pair3/module-permissions` в `origin` (коммит `3b3c6a6`).
+  2. Полностью реализована функция `buildModulePermissionRegistry` (коммит `fbdc157`):
+     - Требование 1: не-массив во входе возвращает `err(field: 'modules', reason: 'invalid_type')`. Пустой массив возвращает `ok({ permissions: [] })`.
+     - Требование 2: для каждого элемента проверяется, что это объект (не null, не массив), и валидируется `moduleId` (строка reverse-DNS `ru.krona.<segment>`, строчные буквы и цифры, ≥3 сегмента по `MODULE_ID_RE`). При несовпадении возвращается `err(field: 'moduleId', reason: 'invalid_id')`. Массив `permissions` проверяется на тип `Array`, при отсутствии или неверном типе возвращается `err(field: 'permissions', reason: 'invalid_type')`. Пустой массив `permissions` допустим.
+     - Требование 3: формат каждого права валидируется по регулярному выражению `/^[a-z0-9]+(?:\.[a-z0-9_]+)+$/` (строчные сегменты через точку, ≥2 сегмента, первый сегмент без подчеркиваний). Не-строка или несовпадение возвращает `err(field: 'permissions', reason: 'invalid_permission')`.
+     - Требование 4 (инвариант пространства имён): первый сегмент права обязан совпадать с короткой частью `moduleId` (последний сегмент reverse-DNS, например `ru.krona.staff` → `staff`, `ru.krona.help.desk` → `desk`). При расхождении возвращается `err(field: 'permissions', reason: 'permission_out_of_namespace')`.
+     - Требование 5: проверка на повтор одного и того же права как внутри одного модуля, так и между разными модулями возвращает `err(reason: 'duplicate_permission')` без поля field.
+     - Требование 6: проверка на дубликаты `moduleId` среди элементов возвращает `err(field: 'moduleId', reason: 'duplicate_module_id')`.
+     - Требование 7: результат отсортирован по возрастанию `permission` через операторы `<`/`>` (детерминированно, без `localeCompare`, без зависимости от локали хоста). Результирующий объект, массив permissions и каждый зарегистрированный пермишен заморожены через `Object.freeze`. Входной массив и его объекты не мутируются.
+     - Требование 8: prototype-safe чтение свойств через `Object.prototype.hasOwnProperty.call`. Лишние поля элементов отбрасываются.
+     - Требование 9: возвращается первая обнаруженная ошибка строго в порядке обхода. Ошибки не отражают сырой ввод. Исключения перехватываются безопасным `try/catch`. Все `throw`-заглушки убраны.
+  3. Дисциплина ролей (PAIRED-TESTING): изменен исключительно файл реализации `apps/api/src/module-permissions.ts`. Файлы тестов (`tests/**`) не создавались, не редактировались и не просматривались. Файлы `authorization.ts`, `module-route.ts`, `module-mount.ts`, `server.ts` не затрагивались.
+  4. Оркестрация двумя моделями: черновик реализации выполнен Flash (high), доработка краевых случаев, инвариантов и чистоты проверена и подтверждена Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок).
+     - `npm test` (`vitest run`) — ОК (110 test files passed, 2609 passed, 0 failed, 1 skipped).
+     - `npm run build` (`turbo run build`) — ОК (все 15 пакетов успешно собраны).
+- **Что спорно:**
+  - Спорных моментов нет, все 9 требований спецификации FND-API-3 выполнены в точности.
+
