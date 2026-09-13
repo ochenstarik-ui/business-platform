@@ -4,6 +4,7 @@ import {
   resolveModuleLoadOrder,
   validateBlockManifest,
 } from '@krona/contracts';
+import { buildModuleEventRoutes, type ModuleEventRoutes } from './module-events.js';
 import { type ModuleHttpOutcome, toModuleHttpResponse } from './module-http.js';
 import { buildModuleMountTable } from './module-mount.js';
 import { buildModulePermissionRegistry } from './module-permissions.js';
@@ -18,7 +19,14 @@ export interface ModuleHost {
     requiredPermission: string | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
+
+  /** НОВОЕ: маршруты событий, посчитанные один раз при создании host'а */
+  readonly eventRoutes: ModuleEventRoutes;
+  /** НОВОЕ: кто слушает данное событие (пустой массив, если никто или событие неизвестно) */
+  readonly subscribersOf: (event: string) => readonly string[];
 }
+
+const EMPTY_SUBSCRIBERS: readonly string[] = Object.freeze([]);
 
 function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
@@ -85,7 +93,28 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     }
     const registry = registryResult.value;
 
-    // 6, 7, 8. ModuleHost
+    // 6. Построить маршруты событий через buildModuleEventRoutes
+    const eventItems: Array<Record<string, unknown>> = [];
+    for (const manifest of validatedManifests) {
+      const m = manifest as unknown as Record<string, unknown>;
+      eventItems.push({
+        moduleId: manifest.id,
+        eventsEmitted: hasOwn(m, 'eventsEmitted') && Array.isArray(m.eventsEmitted) ? m.eventsEmitted : [],
+        eventsConsumed: hasOwn(m, 'eventsConsumed') && Array.isArray(m.eventsConsumed) ? m.eventsConsumed : [],
+      });
+    }
+    const eventRoutesResult = buildModuleEventRoutes(eventItems);
+    if (!eventRoutesResult.ok) {
+      return eventRoutesResult;
+    }
+    const eventRoutes = eventRoutesResult.value;
+
+    const subscribersMap = new Map<string, readonly string[]>();
+    for (const route of eventRoutes.routes) {
+      subscribersMap.set(route.event, Object.freeze([...route.consumedBy]));
+    }
+
+    // 7. ModuleHost
     const host: ModuleHost = Object.freeze({
       moduleIds,
       handle: (
@@ -108,6 +137,13 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
         } catch {
           return err(new ValidationError({ field: 'input', reason: 'invalid_type' }));
         }
+      },
+      eventRoutes,
+      subscribersOf: (event: string): readonly string[] => {
+        if (typeof event !== 'string') {
+          return EMPTY_SUBSCRIBERS;
+        }
+        return subscribersMap.get(event) ?? EMPTY_SUBSCRIBERS;
       },
     });
 
