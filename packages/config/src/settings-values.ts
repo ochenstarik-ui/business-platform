@@ -146,7 +146,13 @@ export function validateSettingsValues(
         }
 
         case 'date': {
-          if (typeof val !== 'string' || !DATE_REGEX.test(val)) {
+          if (typeof val !== 'string') {
+            return err(new ValidationError({ field: field.key, reason: 'invalid_value' }));
+          }
+          if (field.required && val === '') {
+            return err(new ValidationError({ field: field.key, reason: 'invalid_value' }));
+          }
+          if (val !== '' && !DATE_REGEX.test(val)) {
             return err(new ValidationError({ field: field.key, reason: 'invalid_value' }));
           }
           Object.defineProperty(values, field.key, {
@@ -159,7 +165,13 @@ export function validateSettingsValues(
         }
 
         case 'datetime': {
-          if (typeof val !== 'string' || !DATETIME_REGEX.test(val)) {
+          if (typeof val !== 'string') {
+            return err(new ValidationError({ field: field.key, reason: 'invalid_value' }));
+          }
+          if (field.required && val === '') {
+            return err(new ValidationError({ field: field.key, reason: 'invalid_value' }));
+          }
+          if (val !== '' && !DATETIME_REGEX.test(val)) {
             return err(new ValidationError({ field: field.key, reason: 'invalid_value' }));
           }
           Object.defineProperty(values, field.key, {
