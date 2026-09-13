@@ -13,3 +13,5 @@ export async function startWorker(): Promise<void> {
 if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.argv[1]}`) {
   void startWorker();
 }
+
+export { parseDuration } from './parse-duration.js';

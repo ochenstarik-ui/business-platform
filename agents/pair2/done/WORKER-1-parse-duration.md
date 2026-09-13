@@ -43,3 +43,20 @@ export function parseDuration(spec: string): Result<number, ValidationError>;
 ## Границы
 Только `apps/worker/src/parse-duration.ts` (+ строка экспорта в `index.ts`) и тесты.
 `startWorker`/скелет не ломать. Ветка `pair2/parse-duration`.
+
+## Отчёт кодера (agy2-codex)
+- **Ветка:** `pair2/parse-duration`
+- **Что сделано:**
+  1. Опубликована сигнатура `parseDuration` в `apps/worker/src/parse-duration.ts` и экспорт в `apps/worker/src/index.ts` первым коммитом как сигнал тестеру (`feat(worker): add parseDuration surface`).
+  2. Реализована функция `parseDuration(spec)` в `apps/worker/src/parse-duration.ts`:
+     - Поддержка единиц `ms|s|m|h|d` с соответствующими множителями на `bigint`.
+     - Регистронезависимость единиц (`5M`, `2H`), обрезка внешних пробелов (`  10s `).
+     - Валидация только положительных целых чисел; `0`, отрицательные, дробные (`1.5h`, `0.5s`, `1,5h`), экспоненциальные формы возвращают `err(ValidationError { field: 'duration', reason: 'invalid_value' })`.
+     - Отсутствующие (`100`, ` 30 `) или неизвестные единицы (`5x`, `10sec`, `5min`, `2hours`, `1day`, `100foo`, `10s extra`) возвращают `err(ValidationError { field: 'duration', reason: 'invalid_unit' })`.
+     - Пустые строки, пробельные строки, нестроковый ввод, нечисловой мусор (`abc`, `s30`, `!@#$%`) и некорректный синтаксис (повторяющиеся знаки `--10s`, `10--s`, `++5m`, `--ms`) возвращают `err(ValidationError { field: 'duration', reason: 'invalid_duration' })`.
+     - Защита от переполнения: результат > `Number.MAX_SAFE_INTEGER` возвращает `err(ValidationError { field: 'duration', reason: 'overflow' })`.
+     - Безопасное приведение через `Number(totalMs)` только для финального целого числа миллисекунд (не деньги).
+     - Функция никогда не бросает исключений (`try/catch`), ошибки содержат только `{ field, reason }` без отражения чувствительных данных.
+  3. Пройдена двухмодельная оркестрация: черновик Flash (high) + аудит/доработка краевых случаев Gemini Pro (high).
+  4. Пройден полный локальный гейт: `npm run lint` (0 errors, 0 warnings), `npm run typecheck` (ok), `npm run build` (все пакеты собраны успешно), `npm test` (все 120 файлов тестов, включая 28 тестов `parse-duration.test.ts`, зелёные, 0 фейлов).
+- **Спорные моменты:** отсутствуют, все требования спецификации и тесты тестера выполнены в полном объёме.
