@@ -74,3 +74,31 @@ export function buildModuleEventRoutes(input: unknown): Result<ModuleEventRoutes
 
 ## Границы
 Только `apps/api/src/module-events.ts` + тесты. Ветка `pair3/module-events`.
+
+## Отчёт кодера (2026-09-13)
+- **Ветка:** `pair3/module-events`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру):
+     - Экспортированы интерфейсы `ModuleEventDeclaration`, `EventRoute`, `ModuleEventRoutes` и сигнатура функции `buildModuleEventRoutes(input: unknown): Result<ModuleEventRoutes, ValidationError>` в `apps/api/src/module-events.ts`.
+     - Запушена ветка `pair3/module-events` в `origin` (коммит `9a2ed7b`).
+  2. Полностью реализована чистая функция `buildModuleEventRoutes` (коммит `1cc96c4`):
+     - Требование 1: валидация `input` на массив. Если не массив -> `err(new ValidationError({ field: 'modules', reason: 'invalid_type' }))`. Пустой массив -> `ok({ routes: [], danglingConsumed: [] })` с замороженными пустыми массивами.
+     - Требование 2: валидация `moduleId` по reverse-DNS `ru.krona.<segment>` (строчные буквы/цифры/точки, ≥3 сегментов). Если некорректно или отсутствует -> `err(new ValidationError({ field: 'moduleId', reason: 'invalid_id' }))`. Дубликат `moduleId` -> `err(new ValidationError({ field: 'moduleId', reason: 'duplicate_module_id' }))`. Валидация массивов `eventsEmitted` и `eventsConsumed` -> `err(new ValidationError({ field: <имя>, reason: 'invalid_type' }))`.
+     - Требование 3: формат имени события `^[a-z0-9]+(?:\.[a-z0-9_]+)+$` (≥2 сегментов). При несовпадении -> `err(new ValidationError({ field: 'events', reason: 'invalid_event' }))`.
+     - Требование 4 (ИНВАРИАНТ): первый сегмент каждого события из `eventsEmitted` обязан совпадать с короткой частью `moduleId` (последний сегмент reverse-DNS). При несовпадении -> `err(new ValidationError({ field: 'eventsEmitted', reason: 'event_out_of_namespace' }))`. На `eventsConsumed` ограничение не распространяется.
+     - Требование 5: два модуля не могут публиковать одно и то же событие -> `err(new ValidationError({ field: 'eventsEmitted', reason: 'duplicate_emitter' }))`.
+     - Требование 6: повтор события внутри `eventsEmitted` или `eventsConsumed` одного модуля -> `err(new ValidationError({ reason: 'duplicate_event' }))`.
+     - Требование 7: `routes` содержит запись на каждое опубликованное событие (даже если `consumedBy: []`). Модуль, слушающий собственное событие, попадает в `consumedBy`.
+     - Требование 8: `danglingConsumed` собирает уникальные события, которые встречаются в `eventsConsumed`, но не имеют издателя в `eventsEmitted`.
+     - Требование 9: детерминированная сортировка без зависимости от локали хоста (`<`/`>`, без `localeCompare`): `routes` по `event`, `consumedBy` и `danglingConsumed` по возрастанию.
+     - Требование 10 & 11: результат глубоко заморожен (`Object.freeze`), вход не мутируется. Prototype-safe (`hasOwn` через `Object.prototype.hasOwnProperty.call`, `Map`/`Set` для хранения). Возврат только `Result` без `throw`. Детали ошибок содержат только `{ field, reason }` / `{ reason }`, без reflected-ввода. Все заглушки «не реализовано» убраны.
+     - Требование 12: денежные расчеты отсутствуют, `Number`/`parseFloat`/`toFixed` в коде нет.
+  3. Дисциплина ролей (PAIRED-TESTING): работа велась исключительно в `apps/api/src/module-events.ts`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались. Файлы хоста (`server.ts`, `module-host.ts` и др.) не менялись.
+  4. Оркестрация двумя моделями: черновой проход выполнен Flash (high), проверка краевых случаев, инвариантов и чистоты контракта — Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок).
+     - `npm test` (`vitest run`) — ОК (119 passed, 1 skipped, 3026 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны).
+- **Что спорно:**
+  - Спорных моментов нет. Спецификация FND-API-7 реализована строго по требованиям.
