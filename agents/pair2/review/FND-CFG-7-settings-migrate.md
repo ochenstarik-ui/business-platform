@@ -97,3 +97,35 @@ export function migrateSettingsValues(
 
 Только `packages/config/src/settings-migrate.ts` плюс экспорт из `packages/config/src/index.ts`.
 Существующие файлы не переписывать. Ветка `pair2/settings-migrate`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/settings-migrate`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Объявлены интерфейсы `SettingsMigrationConflict`, `SettingsMigration` и сигнатура функции `migrateSettingsValues` в [`packages/config/src/settings-migrate.ts`](packages/config/src/settings-migrate.ts).
+     - Добавлен экспорт в [`packages/config/src/index.ts`](packages/config/src/index.ts).
+     - Опубликована ветка `pair2/settings-migrate` — сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик подготовлен Flash (high); доработка краевых случаев, чистоты и инвариантов выполнена Gemini Pro (high).
+     - Полная валидация входного объекта `previousValues` (не-объект, массив, null, примитивы возвращают `err({field: 'values', reason: 'invalid_type'})`), поддержка `Object.create(null)` и безопасный доступ через `Object.prototype.hasOwnProperty.call`.
+     - Извлечение дефолтных значений через `extractSettingsDefaults(nextSchema)`. Поля `text`/`date`/`datetime` при `required: true` получают пустую строку `''`.
+     - Плоские ключи `field.key` без привязки к группам (переезд поля в другую группу с тем же ключом и типом сохраняется как `carried`).
+     - Обработка `type_changed`: поля с изменившимся типом переводятся в конфликт `type_changed`, получают умолчание новой схемы и не попадают в `carried` или `defaulted`.
+     - Обработка `options_narrowed`: для `select` и `multiselect` проверяется отсутствие старого значения среди новых `options` (для `multiselect` пустой массив `[]` корректно не считается сужением).
+     - Обработка `now_required`: если поле стало `required: true`, а старое значение отсутствует (`!hasOwn`), `undefined`, `null` или `''`, регистрируется конфликт `now_required`.
+     - Детерминированная сортировка списков `carried`, `dropped`, `defaulted`, `conflicts` (по `key`) и ключей объекта `values` строго через `<` и `>`, без использования `localeCompare`.
+     - Поля типа `money` переносятся как есть строкой в минорных единицах без преобразования в `Number`, деления на 100 или округления.
+     - Чистый `Result`, отсутствие `throw` (обёрнуто в try/catch), глубокая заморозка результата через `freezeDeep`, неизменяемость входных данных.
+  3. **Локальный гейт:**
+     - `npx eslint packages/config` — зелёный (0 ошибок).
+     - `npx tsc -p packages/config/tsconfig.json --noEmit` — зелёный (0 ошибок).
+     - `npm run build --workspace=@krona/config` — зелёный (успешная сборка).
+     - `npx vitest run packages/config` — все 25 тестовых файлов и 867 тестов пройдены успешно (включая сьют тестера `packages/config/tests/settings-migrate.test.ts` 28/28 passed).
+  4. **Границы ролей:**
+     - Работал исключительно в `packages/config/src/**` (`settings-migrate.ts`, `index.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-CFG-7 реализованы полностью и проверены тестами.
+
