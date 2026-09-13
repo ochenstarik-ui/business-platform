@@ -13,3 +13,10 @@ export { buildSetClause } from './set-clause.js';
 export { buildValuesPlaceholders } from './values-placeholders.js';
 export { buildWhereEquals } from './where-equals.js';
 export { buildSelectQuery, type SelectQuerySpec } from './select-query.js';
+export {
+  buildInsertQuery,
+  buildUpdateQuery,
+  type InsertQuerySpec,
+  type UpdateQuerySpec,
+  type BuiltQuery,
+} from './write-query.js';
