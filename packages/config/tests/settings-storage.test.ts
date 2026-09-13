@@ -187,8 +187,8 @@ describe('FND-CFG-4 — serializeSettingsValues / parseSettingsValues', () => {
       };
 
       const serialized = expectOk(serializeSettingsValues(input));
-      // Extract keys in the serialized JSON order
-      const parsedKeys = Object.keys(JSON.parse(serialized));
+      // Extract keys in the serialized JSON order (using string regex to avoid V8 integer key reordering)
+      const parsedKeys = [...serialized.matchAll(/"([^"\\]+)":/g)].map((m) => m[1]);
 
       // Verify that for all adjacent keys, prev < next
       for (let i = 0; i < parsedKeys.length - 1; i++) {
