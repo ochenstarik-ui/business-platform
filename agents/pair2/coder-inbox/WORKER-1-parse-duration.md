@@ -1,6 +1,10 @@
+> ПЕРЕДАНО с pair-5: её аккаунты (`agy5-codex`/`agy5-test`) отвечают `Error: Verification Required`
+> и ни разу не работали. Задача лежала без движения трое суток. Полоса pair-5 не занята — коллизий нет.
+> Ветку назвать `pair2/parse-duration`.
+
 # WORKER-1 — parseDuration: разбор строки длительности в миллисекунды
 
-> Полоса `pair5` (пакет `apps/worker`). Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
+> Полоса `pair2` (пакет `apps/worker`). Кодер — `src/**`, тестер — `tests/**`, по `agents/pair/PAIR-LOOP.md`.
 
 - **Пакет:** `apps/worker`
 - **Новый файл:** `apps/worker/src/parse-duration.ts`
@@ -38,4 +42,4 @@ export function parseDuration(spec: string): Result<number, ValidationError>;
 
 ## Границы
 Только `apps/worker/src/parse-duration.ts` (+ строка экспорта в `index.ts`) и тесты.
-`startWorker`/скелет не ломать. Ветка `pair5/parse-duration`.
+`startWorker`/скелет не ломать. Ветка `pair2/parse-duration`.
