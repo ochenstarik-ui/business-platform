@@ -15,3 +15,4 @@ if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.arg
 }
 
 export { parseDuration } from './parse-duration.js';
+export { loadWorkerConfig, type WorkerConfig } from './worker-config.js';
