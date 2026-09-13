@@ -25,4 +25,5 @@ export * from './settings-schema.js';
 export * from './settings-values.js';
 export * from './settings-diff.js';
 export * from './settings-storage.js';
+export * from './settings-defaults.js';
 export type { SettingsValue } from './settings-storage.js';
