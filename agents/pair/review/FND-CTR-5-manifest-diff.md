@@ -96,3 +96,33 @@ export function diffBlockManifests(
 
 Только `packages/contracts/src/manifest-diff.ts` плюс экспорт из `packages/contracts/src/index.ts`.
 Существующие файлы не переписывать. Ветка `pair/manifest-diff`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/manifest-diff`
+- **Что сделано:**
+  1. Опубликована поверхность: типы `ManifestChangeKind`, `ManifestListDiff`, `ManifestDiff` и сигнатура функции `diffBlockManifests(prev, next)` в `packages/contracts/src/manifest-diff.ts` с экспортом в `packages/contracts/src/index.ts`. Первым коммитом (`f2103d6`) опубликована поверхность с заглушкой («не реализовано») и запушена ветка `pair/manifest-diff` в `origin` как сигнал тестировщику.
+  2. Реализована функция `diffBlockManifests` согласно требованиям FND-CTR-5:
+     - Обе входные сущности валидируются через `validateBlockManifest`: невалидный `prev` возвращает `err(field: 'prev', reason: 'invalid_manifest')`, невалидный `next` возвращает `err(field: 'next', reason: 'invalid_manifest')`. Внутрь ошибки не попадает содержимое входа.
+     - Проверяется совпадение идентификаторов модулей: при `prev.id !== next.id` возвращается `err(field: 'id', reason: 'module_mismatch')`.
+     - Сравнение списков (`permissions`, `entities`, `eventsEmitted`, `eventsConsumed`, `dependencies`):
+       - `added` — элементы, присутствующие в `next` и отсутствующие в `prev`.
+       - `removed` — элементы, присутствующие в `prev` и отсутствующие в `next`.
+       - Отсутствующие необязательные списки считаются пустыми массивами.
+       - Дубликаты во входных данных дедуплицируются через `Set`.
+       - Сортировка списков выполнена строго лексикографически по `<`/`>`, без использования `localeCompare`, обеспечивая независимость от хоста/локали.
+     - `fromVersion` и `toVersion` берутся из собственных свойств манифестов как строки (при отсутствии — пустая строка `''`).
+     - `apiPrefixChanged`: возвращает `null`, если префиксы совпадают или отсутствуют в обоих манифестах; иначе `{ from, to }` (где отсутствующий префикс представлен `''`), заморожен через `Object.freeze`.
+     - `requiresReconsent`: `true`, если `permissions.added.length > 0`.
+     - `hasBreakingRemovals`: `true`, если `permissions.removed.length > 0 || entities.removed.length > 0 || apiPrefixChanged !== null`.
+     - Без исключений (throw) — только `Result`.
+     - Prototype-safety: все обращения к свойствам выполняются строго через `Object.prototype.hasOwnProperty.call`, безопасно при наличии `__proto__` или объектов без прототипа (`Object.create(null)`).
+     - Глубокая заморозка (`Object.freeze` применён к выходному объекту `ManifestDiff`, всем структурам `ManifestListDiff`, массивам `added`/`removed` и объекту `apiPrefixChanged`).
+     - Правила проекта соблюдены: никаких `number`/`parseFloat`/`toFixed` на денежном пути, независимость от локали/пояса, файлы тестов не просматривались и не модифицировались.
+  3. Проведена оркестрация: черновик Flash (high) и доработка по краевым случаям и чистоте инвариантов.
+  4. Пройден полный локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings).
+     - `npm run typecheck` — ОК (0 errors).
+     - `npm test` — ОК (132 файла тестов, 3734 теста пройдено, 0 ошибок).
+     - `npm run build` — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет.
