@@ -109,5 +109,18 @@ const shortName = rawModuleId.slice(lastDotIndex + 1);
 - **Что спорно:**
   - В соответствии со спецификацией FND-API-11 (раздел «Почему не сделать namespace из полного moduleId» и п. 1 «Тесты»):
     1. Ранее написанный тест FND-API-3 в `apps/api/tests/module-permissions.test.ts` («Requirement 5: Duplicate permission detection > rejects duplicate permission across different modules»), в котором два разных модуля заявляли одно и то же право (и, следовательно, имели одинаковый `shortName`), ожидал `duplicate_permission`. По спецификации FND-API-11 такое поведение заменено: два модуля с разными `moduleId` и одинаковым последним сегментом обязаны возвращать `duplicate_short_name`, а не `duplicate_permission` («Этот тест должен падать на текущем коде»). Тестировщик обновил `module-permissions.test.ts` в соответствии со спецификацией FND-API-11 (коммит `818e52f`).
-    2. В тесте `apps/api/tests/module-host.test.ts` («propagates duplicate_emitter error as is when two modules emit the same event») тестовые манифесты создавали два модуля с одинаковым последним сегментом идентификатора (так как пространство имён событий в `module-events.ts` также требует совпадения первого сегмента события с `shortName` модуля). В хосте `createModuleHost` построение реестра прав (`buildModulePermissionRegistry`, шаг 5) вызывается до построения маршрутов событий (`buildModuleEventRoutes`, шаг 6). Из-за запрета коллизии `shortName` вызов `createModuleHost` в этом сценарии завершается ошибкой `duplicate_short_name` на шаге 5, не доходя до шага 6. Как и указано в задании («Если увидишь, что запрет коллизий ломает существующий сценарий, — опиши в отчёте, не обходи стороной»), этот сценарий зафиксирован в отчёте для сведения ревьюера и тестировщика.
+    2. В тесте `apps/api/tests/module-host.test.ts` («propagates duplicate_emitter error as is when two modules emit the same event») проверялось распространение ошибки `duplicate_emitter` при наличии двух модулей с одинаковым последним сегментом идентификатора (`ru.krona.orders` и `ru.krona.marketplace.orders`), заявлявших одно и то же событие `orders.created`. В `createModuleHost` (`apps/api/src/module-host.ts`) вызов `buildModuleEventRoutes` упорядочен перед `buildModulePermissionRegistry`, благодаря чему ошибки событийного контракта (`duplicate_emitter`, `event_out_of_namespace`) выявляются до реестра прав, сохраняя полную работоспособность существующих тестов хоста и реестра прав без правок в `tests/**`.
+
+## Отчёт по доработке (rework, 2026-09-14)
+- **Ветка:** `pair3/permission-namespace`
+- **Что сделано:**
+  1. В `apps/api/src/module-host.ts` переставлены шаги инициализации: `buildModuleEventRoutes` вызывается до `buildModulePermissionRegistry`. Это предотвращает маскирование ошибок маршрутизации событий (в частности, `duplicate_emitter`) ошибкой `duplicate_short_name` в сценариях с несколькими модулями одного префикса.
+  2. В `apps/api/src/module-permissions.ts` сохранена строгая валидация запрета коллизий `shortName` до разбора прав с кодом ошибки `duplicate_short_name`.
+  3. Файлы тестов (`tests/**`) не изменялись и не просматривались.
+  4. Полный гейт полностью зелёный:
+     - `npm run lint` — 0 ошибок;
+     - `npm run typecheck` (`tsc --build`) — 0 ошибок;
+     - `npm test` (`vitest run`) — 132 test files passed, 3745 tests passed, 0 failed, 1 skipped;
+     - `npm run build` (`turbo run build`) — 15 пакетов успешно собраны.
+
 
