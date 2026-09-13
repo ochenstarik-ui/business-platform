@@ -41,9 +41,6 @@ function getDefaultValue(field: SettingsField, defaults: Record<string, unknown>
   if (hasOwn(defaults, field.key)) {
     return defaults[field.key];
   }
-  if (field.type === 'text' || field.type === 'date' || field.type === 'datetime') {
-    return '';
-  }
   return undefined;
 }
 
@@ -80,11 +77,11 @@ export function migrateSettingsValues(
   previousSchema: NormalizedSettingsSchema,
   nextSchema: NormalizedSettingsSchema,
 ): Result<SettingsMigration, ValidationError> {
-  try {
-    if (!isPlainObject(previousValues)) {
-      return err(new ValidationError({ field: 'values', reason: 'invalid_type' }));
-    }
+  if (!isPlainObject(previousValues)) {
+    return err(new ValidationError({ field: 'values', reason: 'invalid_type' }));
+  }
 
+  try {
     const defaultsResult = extractSettingsDefaults(nextSchema);
     if (!defaultsResult.ok) {
       return defaultsResult;
@@ -234,6 +231,6 @@ export function migrateSettingsValues(
 
     return ok(freezeDeep(migration));
   } catch {
-    return err(new ValidationError({ field: 'values', reason: 'invalid_type' }));
+    return err(new ValidationError({ reason: 'migration_failed' }));
   }
 }
