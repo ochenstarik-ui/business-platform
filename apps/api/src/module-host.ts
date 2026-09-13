@@ -4,6 +4,7 @@ import {
   resolveModuleLoadOrder,
   validateBlockManifest,
 } from '@krona/contracts';
+import { type ModuleEventRoutes } from './module-events.js';
 import { type ModuleHttpOutcome, toModuleHttpResponse } from './module-http.js';
 import { buildModuleMountTable } from './module-mount.js';
 import { buildModulePermissionRegistry } from './module-permissions.js';
@@ -18,6 +19,11 @@ export interface ModuleHost {
     requiredPermission: string | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
+
+  /** НОВОЕ: маршруты событий, посчитанные один раз при создании host'а */
+  readonly eventRoutes: ModuleEventRoutes;
+  /** НОВОЕ: кто слушает данное событие (пустой массив, если никто или событие неизвестно) */
+  readonly subscribersOf: (event: string) => readonly string[];
 }
 
 function hasOwn(obj: object, prop: string): boolean {
@@ -108,6 +114,12 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
         } catch {
           return err(new ValidationError({ field: 'input', reason: 'invalid_type' }));
         }
+      },
+      get eventRoutes(): ModuleEventRoutes {
+        throw new Error('не реализовано');
+      },
+      subscribersOf: (_event: string): readonly string[] => {
+        throw new Error('не реализовано');
       },
     });
 
