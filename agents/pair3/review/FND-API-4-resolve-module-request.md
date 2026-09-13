@@ -58,3 +58,28 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
 
 ## Границы
 Только `apps/api/src/module-request.ts` + тесты. Ветка `pair3/module-request`.
+
+## Отчёт кодера (2026-09-13)
+- **Ветка:** `pair3/module-request`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру):
+     - Экспортированы интерфейсы `ModuleRequestInput`, `ModuleDecision` и сигнатура функции `resolveModuleRequest(input: unknown): Result<ModuleDecision, ValidationError>` в `apps/api/src/module-request.ts`.
+     - Запушена ветка `pair3/module-request` в `origin` (коммит `7cf0bba`).
+  2. Полностью реализована функция `resolveModuleRequest` (коммит `a2c7879`):
+     - Требование 1: валидация `input` на объект (не null, не массив), наличие и структуру `table` (`modules` массив) и `registry` (`permissions` массив) -> `err(field:<имя>, reason:'invalid_type')`. Валидация `grantedPermissions` на массив строк -> `err(field:'grantedPermissions', reason:'invalid_type')`. Валидация опционального `requiredPermission` -> `err(field:'requiredPermission', reason:'invalid_type')` при не-строке.
+     - Требование 2: разрешение пути через `matchModuleRoute(rawPathname, table.modules)` без дублирования логики валидации путей. Ошибки матчера возвращаются как есть без переоборачивания.
+     - Требование 3: при `match.kind === 'none'` возвращается `ok({ kind: 'not_found' })`. При `match.kind === 'disabled'` возвращается `ok({ kind: 'unavailable', moduleId: match.moduleId })`.
+     - Требование 4: при успешном совпадении, если `requiredPermission` не задан (`undefined`), возвращается `ok({ kind: 'dispatch', moduleId, rest })`.
+     - Требование 5: fail-closed проверка при заданном `requiredPermission`: проверяется наличие в `registry.permissions`, принадлежность именно найденному `match.moduleId` (защита от присвоения чужих прав) и наличие в `grantedPermissions`. При невыполнении любого условия или неизвестном праве возвращается `ok({ kind: 'forbidden' })`.
+     - Требование 6: строгий порядок проверок: сначала маршрут (not_found), затем lifecycle (unavailable), затем права (forbidden). Отключённый модуль всегда возвращает `unavailable`, даже если у актора нет прав.
+     - Требование 7: чистая функция без `throw`, только `Result`. Ошибки только `{ field, reason }`, без reflected-ввода. Все возвращаемые объекты решений заморожены через `Object.freeze`. Входы не мутируются. Prototype-safe чтение свойств через `Object.prototype.hasOwnProperty.call`. Все `throw`-заглушки убраны.
+  3. Дисциплина ролей (PAIRED-TESTING): кодер работал исключительно в `src/**` (`apps/api/src/module-request.ts`). Файлы тестов (`tests/**`) не создавались, не редактировались и не просматривались. Файлы `server.ts`, `module-route.ts`, `module-mount.ts`, `module-permissions.ts`, `authorization.ts` не модифицировались.
+  4. Оркестрация двумя моделями: черновик реализации выполнен Flash (high), доработка и аудит краевых случаев/инвариантов проведены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — ОК (0 ошибок).
+     - `npm test` (`vitest run`) — ОК (112 test files passed, 1 skipped, 2759 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Спорных моментов нет, все 7 требований спецификации FND-API-4 реализованы в точности.
+
