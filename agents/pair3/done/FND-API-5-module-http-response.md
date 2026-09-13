@@ -78,3 +78,28 @@ export function toModuleHttpResponse(decision: unknown): Result<ModuleHttpOutcom
      - `npm run build` (`turbo run build`) — ОК (все 15 пакетов собраны успешно).
 - **Что спорно:**
   - Спорных моментов нет. Все требования спецификации FND-API-5 соблюдены в точности.
+
+## Отчёт тестировщика (2026-09-13)
+- **Ветка:** `pair3/module-http`
+- **Что сделано:**
+  1. Создан исчерпывающий тестовый комплект в `apps/api/tests/module-http.test.ts` (27 тестов) строго по тексту спецификации FND-API-5, без просмотра и модификации реализации в `src/**`.
+  2. Проверены все требования спецификации:
+     - Требование 1: валидация входа (fail-closed). Не-объекты (null, undefined, числа, строки, булевы, символы, bigint, функции), массивы, объекты без строкового `kind` возвращают `err(ValidationError { field: 'decision', reason: 'invalid_type' })`. Неизвестные значения `kind` возвращают `err(ValidationError { field: 'kind', reason: 'invalid_value' })`.
+     - Требование 2: `kind: 'dispatch'` транслируется в `ok({ kind: 'proceed', moduleId, rest })`. Отсутствие или нестроковый тип `moduleId` / `rest` возвращает `err(ValidationError { reason: 'invalid_type' })`. Посторонние поля во входном объекте отсекаются.
+     - Требование 3: `kind: 'not_found'` возвращает `ok({ kind: 'respond', statusCode: 404, body: { status: 'not_found' } })`.
+     - Требование 4 (главное требование безопасности): `kind: 'forbidden'` возвращает ровно тот же ответ, что и `not_found`: код `404`, тело `{ status: 'not_found' }` (не 403!). Тест глубокого равенства `toEqual` между результатами `forbidden` и `not_found` подтверждает их полную неотличимость, исключая возможность перебора установленных модулей и существующих прав.
+     - Требование 5: `kind: 'unavailable'` возвращает `ok({ kind: 'respond', statusCode: 503, body: { status: 'module_unavailable' } })`.
+     - Требование 6: подтверждено полное отсутствие утечки `moduleId` в сериализованном теле ответа `body` для всех исходов `respond` (`unavailable`, `forbidden`, `not_found`).
+     - Требование 7: проверена неизменяемость (результаты `proceed` и `respond`, а также вложенный объект `body` заморожены через `Object.freeze`); входные объекты не мутируются; функции безопасны к объектам с прототипом `null`, экранированным `hasOwnProperty` и свойствам из прототипа.
+     - Требование 8: функции не бросают исключений (включая объекты с бросающими геттерами), ошибки не содержат отражённого пользовательского ввода. Мутационная чувствительность подтверждена.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (115 test files passed, 1 skipped, 2913 passed, **0 failed**):
+    - `apps/api/tests/module-http.test.ts` — 27 passed, 0 failed.
+    - `tests/boundaries.test.ts` — 4 passed, 0 failed.
+  - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
+- **Дисциплина ролей:**
+  - Тестировщик создал исключительно тестовый файл `apps/api/tests/module-http.test.ts` в `tests/**`.
+  - Файлы реализации `src/**` не просматривались и не изменялись.
+- **Статус:** Всё зелёное (0 фейлов, заглушек нет, реальный прогон гейта подтверждён). Задача перенесена в `agents/pair3/done/`.
