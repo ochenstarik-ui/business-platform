@@ -377,3 +377,8 @@ export {
   formatFieldValue,
 } from './field-format.js';
 
+export {
+  validateFieldDefinition,
+  type FieldDefinition,
+} from './field-definition.js';
+
