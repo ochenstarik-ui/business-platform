@@ -23,3 +23,9 @@ export {
   type EntityIndex,
   buildEntityIndex,
 } from './entity-index.js';
+export {
+  type ManifestChangeKind,
+  type ManifestListDiff,
+  type ManifestDiff,
+  diffBlockManifests,
+} from './manifest-diff.js';

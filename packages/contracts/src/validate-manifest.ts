@@ -4,7 +4,11 @@
  */
 
 import { type Result, ok, err, ValidationError } from '@krona/core';
-import { type BlockManifest, type PromoteTarget } from './BlockContract.js';
+import {
+  type BlockManifest,
+  type PromoteTarget,
+  type UiExtension,
+} from './BlockContract.js';
 
 /** Own-property only (prototype-safe). */
 function hasOwn(obj: object, key: string): boolean {
@@ -57,7 +61,7 @@ function readRequiredStringArray(
     return err(new ValidationError({ field, reason: 'invalid_type' }));
   }
   for (const item of value) {
-    if (typeof item !== 'string') {
+    if (!isNonEmptyString(item) || item.trim() !== item) {
       return err(new ValidationError({ field, reason: 'invalid_type' }));
     }
   }
@@ -68,7 +72,7 @@ function readOptionalStringArray(
   obj: Record<string, unknown>,
   field: string,
 ): Result<string[] | undefined, ValidationError> {
-  if (!hasOwn(obj, field)) {
+  if (!hasOwn(obj, field) || obj[field] === undefined) {
     return ok(undefined);
   }
   const value = obj[field];
@@ -76,7 +80,7 @@ function readOptionalStringArray(
     return err(new ValidationError({ field, reason: 'invalid_type' }));
   }
   for (const item of value) {
-    if (typeof item !== 'string') {
+    if (!isNonEmptyString(item) || item.trim() !== item) {
       return err(new ValidationError({ field, reason: 'invalid_type' }));
     }
   }
@@ -86,7 +90,7 @@ function readOptionalStringArray(
 function readPromoteTargets(
   obj: Record<string, unknown>,
 ): Result<PromoteTarget[] | undefined, ValidationError> {
-  if (!hasOwn(obj, 'promoteTargets')) {
+  if (!hasOwn(obj, 'promoteTargets') || obj.promoteTargets === undefined) {
     return ok(undefined);
   }
   const value = obj.promoteTargets;
@@ -110,7 +114,9 @@ function readPromoteTargets(
       return err(new ValidationError({ field: 'promoteTargets', reason: 'invalid_type' }));
     }
     if (!PROMOTE_TARGET_RE.test(target)) {
-      return err(new ValidationError({ field: 'promoteTargets', reason: 'invalid_type' }));
+      return err(
+        new ValidationError({ field: 'promoteTargets', reason: 'invalid_type' }),
+      );
     }
     if (seen.has(target)) {
       return err(
@@ -122,6 +128,34 @@ function readPromoteTargets(
   }
 
   return ok(targets);
+}
+
+function readUiExtensions(
+  obj: Record<string, unknown>,
+): Result<UiExtension[] | undefined, ValidationError> {
+  if (!hasOwn(obj, 'uiExtensions') || obj.uiExtensions === undefined) {
+    return ok(undefined);
+  }
+  const value = obj.uiExtensions;
+  if (!Array.isArray(value)) {
+    return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
+  }
+
+  const extensions: UiExtension[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_ui_extension' }));
+    }
+    const rec = item as Record<string, unknown>;
+    const slot = hasOwn(rec, 'slot') ? rec.slot : undefined;
+    const component = hasOwn(rec, 'component') ? rec.component : undefined;
+    if (!isNonEmptyString(slot) || !isNonEmptyString(component)) {
+      return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_ui_extension' }));
+    }
+    extensions.push({ slot, component });
+  }
+
+  return ok(extensions);
 }
 
 /**
@@ -144,6 +178,18 @@ export function validateBlockManifest(input: unknown): Result<BlockManifest, Val
   const nameResult = readRequiredString(obj, 'name');
   if (!nameResult.ok) return nameResult;
 
+  if (hasOwn(obj, 'version') && obj.version !== undefined) {
+    if (!isNonEmptyString(obj.version)) {
+      return validationErr('version', 'invalid_type');
+    }
+  }
+
+  if (hasOwn(obj, 'apiPrefix') && obj.apiPrefix !== undefined) {
+    if (!isNonEmptyString(obj.apiPrefix)) {
+      return validationErr('apiPrefix', 'invalid_type');
+    }
+  }
+
   const depsResult = readRequiredStringArray(obj, 'dependencies');
   if (!depsResult.ok) return depsResult;
 
@@ -158,6 +204,7 @@ export function validateBlockManifest(input: unknown): Result<BlockManifest, Val
     'configurableEntities',
     'eventsEmitted',
     'eventsConsumed',
+    'routes',
   ] as const) {
     const opt = readOptionalStringArray(obj, field);
     if (!opt.ok) return opt;
@@ -166,17 +213,18 @@ export function validateBlockManifest(input: unknown): Result<BlockManifest, Val
   const promoteResult = readPromoteTargets(obj);
   if (!promoteResult.ok) return promoteResult;
 
-  if (hasOwn(obj, 'configurableEntities')) {
-    const configurable = obj.configurableEntities;
-    if (Array.isArray(configurable)) {
-      const entitySet = new Set(entitiesResult.value);
-      for (const entity of configurable) {
-        if (typeof entity === 'string' && !entitySet.has(entity)) {
-          return validationErr('configurableEntities', 'unknown_configurable_entity');
-        }
+  if (hasOwn(obj, 'configurableEntities') && obj.configurableEntities !== undefined) {
+    const configurable = obj.configurableEntities as string[];
+    const entitySet = new Set(entitiesResult.value);
+    for (const entity of configurable) {
+      if (!entitySet.has(entity)) {
+        return validationErr('configurableEntities', 'unknown_configurable_entity');
       }
     }
   }
+
+  const uiExtensionsResult = readUiExtensions(obj);
+  if (!uiExtensionsResult.ok) return uiExtensionsResult;
 
   return ok(input as BlockManifest);
 }
