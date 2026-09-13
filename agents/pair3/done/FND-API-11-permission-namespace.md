@@ -123,4 +123,15 @@ const shortName = rawModuleId.slice(lastDotIndex + 1);
      - `npm test` (`vitest run`) — 132 test files passed, 3745 tests passed, 0 failed, 1 skipped;
      - `npm run build` (`turbo run build`) — 15 пакетов успешно собраны.
 
-
+## Отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/permission-namespace`
+- **Тесты:** `apps/api/tests/module-permissions.test.ts` (все 120 тестов пройдены, включая проверки FND-API-11 на коллизии shortName).
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (132 test files passed, 3745 passed, 0 failed, 1 skipped). Все тесты `module-permissions.test.ts` и `module-host.test.ts` зелёные.
+  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов монорепозитория успешно собраны, FULL TURBO).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик изменял только `apps/api/tests/module-permissions.test.ts`. Файлы `src/**` тестировщиком не изменялись.
+  - Заглушки отсутствуют, реализация `buildModulePermissionRegistry` полностью функциональна.
+- **Статус:** принято в `done`.
