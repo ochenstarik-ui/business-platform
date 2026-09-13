@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @krona/contracts
  * Generated OpenAPI types, DTO contracts, and service interfaces.
  */
@@ -13,3 +13,8 @@ export * from './UpdateService.js';
 export * from './mock/index.js';
 export { resolveModuleLoadOrder } from './load-order.js';
 export { validateBlockManifest } from './validate-manifest.js';
+export {
+  type PromoteRoute,
+  type PromoteTargetIndex,
+  buildPromoteTargetIndex,
+} from './promote-index.js';
