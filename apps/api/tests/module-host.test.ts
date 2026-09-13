@@ -699,19 +699,19 @@ describe('createModuleHost event routing (FND-API-8)', () => {
 
     it('propagates duplicate_emitter error as is when two modules emit the same event', () => {
       const mod1 = createManifest({
-        id: 'ru.krona.first',
-        apiPrefix: '/api/v1/first',
-        permissions: ['first.read'],
-        eventsEmitted: ['first.event_one'],
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+        eventsEmitted: ['orders.created'],
       });
-      const modOtherFirst = createManifest({
-        id: 'com.other.first',
-        apiPrefix: '/api/v1/other_first',
-        permissions: ['first.read'],
-        eventsEmitted: ['first.event_one'],
+      const modOtherOrders = createManifest({
+        id: 'ru.krona.marketplace.orders',
+        apiPrefix: '/api/v1/marketplace_orders',
+        permissions: ['orders.write'],
+        eventsEmitted: ['orders.created'],
       });
 
-      const result = createModuleHost([mod1, modOtherFirst]);
+      const result = createModuleHost([mod1, modOtherOrders]);
       expect(isErr(result)).toBe(true);
       if (isErr(result)) {
         expect(result.error).toBeInstanceOf(ValidationError);
