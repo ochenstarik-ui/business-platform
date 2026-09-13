@@ -76,3 +76,28 @@ export function buildPromoteTargetIndex(manifests: unknown): Result<PromoteTarge
 
 ## Границы
 Только `packages/contracts/src/promote-index.ts` (+ экспорт в `index.ts`) и тесты. Ветка `pair6/promote-index`.
+
+## Отчёт кодера (agy6-codex)
+- **Ветка:** `pair6/promote-index`
+- **Что сделано:**
+  1. Опубликованы интерфейсы `PromoteRoute`, `PromoteTargetIndex` и сигнатура функции `buildPromoteTargetIndex` в `packages/contracts/src/promote-index.ts`, а также экспорты в `packages/contracts/src/index.ts` первым коммитом как сигнал тестеру (`feat(contracts): add buildPromoteTargetIndex surface`).
+  2. Реализована функция `buildPromoteTargetIndex(manifests)` в `packages/contracts/src/promote-index.ts`:
+     - Проверка `manifests`: если не массив → `err({ field: 'manifests', reason: 'invalid_type' })`; если пустой → `ok({ routes: [], unavailable: [] })`.
+     - Проход 1 (манифесты и ID): проверка объектов, формата reverse-DNS `ru.krona.<segment>` (≥3 сегментов, строчные буквы/цифры/точки) → `err({ field: 'id', reason: 'invalid_id' })`, дедупликация ID → `err({ field: 'id', reason: 'duplicate_module_id' })`. Индексация манифестов по короткому имени (последний сегмент).
+     - Проход 2 (цели перевода):
+       - Отсутствие или пустой `promoteTargets` допускается.
+       - Если `promoteTargets` не массив, либо элемент не объект, либо поля `target`, `label`, `command` отсутствуют / не являются непустыми строками → `err({ field: 'promoteTargets', reason: 'invalid_target' })`.
+       - Формат `target`: строго два сегмента `<block>.<Entity>`, первый `^[a-z0-9]+$`, второй `^[A-Z][A-Za-z0-9]*$` → `err({ field: 'promoteTargets', reason: 'invalid_target' })`.
+       - Повтор пары `(sourceModuleId, target)` → `err({ field: 'promoteTargets', reason: 'duplicate_promote_target' })`.
+       - Поиск целевого модуля по короткому имени:
+         - Найден: проверяется наличие сущности в массиве `entities` целевого манифеста. Если сущность не объявлена → `err({ field: 'promoteTargets', reason: 'unknown_target_entity' })`. Если объявлена → маршрут добавляется в `routes` (`sourceModuleId`, `target`, `targetModuleId`, `label`, `command`).
+         - Не найден: цель добавляется в `unavailable` в формате `'<sourceModuleId> -> <target>'` (не ошибка).
+       - Перевод блока в самого себя разрешен и валидируется аналогично.
+     - Сортировка: `routes` по `sourceModuleId`, затем по `target`; `unavailable` по возрастанию — через операторы `<` и `>` (без `localeCompare`, детерминированно и независимо от локали хоста).
+     - Заморозка результата (`Object.freeze`) на всех уровнях (объект, массивы `routes` и `unavailable`, каждый объект маршрута).
+     - Prototype-safety: безопасная проверка через `hasOwn` (`Object.prototype.hasOwnProperty.call`), Map для индексов.
+     - Безошибочное возвращение `Result<PromoteTargetIndex, ValidationError>` без `throw`, без reflected input в reason.
+     - Денежных вычислений нет; использование `Number`, `parseFloat`, `toFixed` отсутствует.
+  3. Двухмодельная оркестрация: черновик Flash (high) + доработка и аудит краевых случаев Gemini Pro (high).
+  4. Пройден полный локальный гейт: `npm run lint` (0 errors), `npm run typecheck` (0 errors), `npm test` (все 121 файл тестов, 3185 тестов зелёные, 0 фейлов), `npm run build` (все 15 пакетов собраны).
+- **Спорные моменты:** отсутствуют, требования контракта соблюдены в точности.
