@@ -78,3 +78,46 @@ export function buildUpdateQuery(spec: unknown): Result<BuiltQuery, ValidationEr
 
 ## Границы
 Только `packages/db/src/write-query.ts` (+ экспорт в `index.ts`) и тесты. Ветка `pair2/write-query`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/write-query`
+- **Что сделано:**
+  1. Опубликованы интерфейсы `InsertQuerySpec`, `UpdateQuerySpec`, `BuiltQuery` и сигнатуры функций `buildInsertQuery`, `buildUpdateQuery` в `packages/db/src/write-query.ts` с экспортом в `packages/db/src/index.ts`. Первым коммитом (`36518da`) опубликована поверхность (заглушки «не реализовано») и запушена в ветку `pair2/write-query` как сигнал тестировщику.
+  2. Полностью реализованы функции `buildInsertQuery` и `buildUpdateQuery` в `packages/db/src/write-query.ts` (коммит `ee4503d`):
+     - Заглушки «не реализовано» и `throw` полностью устранены, все возвраты строго типизированы через `Result<BuiltQuery, ValidationError>`.
+     - Валидация входного объекта `spec`: отклоняются не-объекты, `null` и массивы с ошибкой `err(field: 'spec', reason: 'invalid_type')`.
+     - Prototype-safety: безопасная работа с объектами без прототипа (`Object.create(null)`), отсутствие вызовов методов прототипа на входных объектах.
+     - Валидация таблицы `table`: прогон через `quoteQualifiedIdentifier(s.table)`, ошибки всплывают как есть.
+     - Валидация колонок `columns`:
+       - Пустой или отсутствующий массив колонок возвращает `err(field: 'columns', reason: 'empty_columns')`.
+       - Проверка по белому списку `allowedColumns`: колонки обязаны быть строками из `allowedColumns`, иначе `err(field: 'columns', reason: 'field_not_allowed')`.
+       - Проверка на повторы: дубликаты колонок возвращают `err(field: 'columns', reason: 'duplicate_column')`.
+       - Квотирование колонок через `quoteIdentifier`.
+     - Валидация клаузы `returning` (если задана):
+       - Пустой массив или не-массив возвращает `err(field: 'returning', reason: 'field_not_allowed')`.
+       - Колонки проверяются по белому списку `allowedColumns`, иначе `err(field: 'returning', reason: 'field_not_allowed')`.
+       - Проверка на повторы в `returning`: дубликаты возвращают `err(field: 'returning', reason: 'duplicate_column')`.
+       - Квотирование колонок через `quoteIdentifier`.
+     - **INSERT:**
+       - Генерация безопасных плейсхолдеров `$1, $2, ...` через `buildValuesPlaceholders(1, columns.length, 1)`.
+       - Формирование SQL: `INSERT INTO <table> (<кавычки>) VALUES (<placeholders>)` (+ при наличии `returning` — ` RETURNING <кавычки>`).
+       - `parameterOrder`: имена колонок вставки в порядке плейсхолдеров (длина строго равна числу плейсхолдеров).
+     - **UPDATE:**
+       - Запрет UPDATE без условия: пустой или отсутствующий `whereEquals` возвращает `err(field: 'whereEquals', reason: 'empty_where')`.
+       - Формирование SET-клаузы через `buildSetClause` с начальным индексом 1.
+       - Формирование WHERE-клаузы через `buildWhereEquals` со сквозной нумерацией плейсхолдеров, начиная с `columns.length + 1`.
+       - Формирование SQL: `UPDATE <table> SET <set-clause> WHERE <where>` (+ при наличии `returning` — ` RETURNING <кавычки>`).
+       - `parameterOrder`: сначала колонки SET, затем колонки WHERE; длина строго равна общему числу плейсхолдеров.
+     - Защита от SQL-инъекций: значения никогда не подставляются в строку SQL, только `$n` плейсхолдеры; идентификаторы валидируются по allowlist и экранируются.
+     - Заморозка результата: возвращаемый объект `BuiltQuery` и массив `parameterOrder` заморожены через `Object.freeze`. Входные данные не мутируются.
+     - Правило отсутствия `Number`/`parseFloat`/`toFixed`: в файле `write-query.ts` нет ни одного использования данных конструкций.
+  3. Оркестрация двумя моделями:
+     - Черновик реализации подготовлен Flash (high).
+     - Доработка и верификация краевых случаев, инвариантов и чистоты кода проведены Gemini Pro (high).
+  4. Пройден полный локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings).
+     - `npm run typecheck` — ОК (0 errors).
+     - `npm test` — ОК (121 test files passed, 3185 tests passed, 0 failures).
+     - `npm run build` — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:** спорных моментов нет, реализация строго следует спецификации FND-DB-2.
