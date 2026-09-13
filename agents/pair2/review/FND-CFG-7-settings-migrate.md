@@ -129,3 +129,20 @@ export function migrateSettingsValues(
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации FND-CFG-7 реализованы полностью и проверены тестами.
 
+## Доработка (rework по замечанию приёмки от 2026-09-14)
+
+- **Ветка:** `pair2/settings-migrate`
+- **Что сделано по замечанию приёмки:**
+  1. **Устранена отсебятина в умолчаниях:**
+     - Из `getDefaultValue` убрана ветка с возвратом `''` для `text`, `date`, `datetime`.
+     - Функция теперь опирается строго на `extractSettingsDefaults(nextSchema)`. Если для поля нет умолчания (в `extractSettingsDefaults` для обязательных `text`, `date`, `datetime` умолчание намеренно не формируется), `defVal` равен `undefined`, и поле **не попадает** в `values`.
+  2. **Улучшена изоляция ошибок:**
+     - Проверка `!isPlainObject(previousValues)` вынесена до блока `try`, возвращая `{ field: 'values', reason: 'invalid_type' }`.
+     - Внешний блок `catch` теперь возвращает `ValidationError` с `reason: 'migration_failed'`, разделяя невалидный вход от внутренних сбоев.
+  3. **Гейт:**
+     - `npm run lint` — зелёный.
+     - `npm run typecheck` — зелёный.
+     - `npm run build` — зелёный (15/15 пакетов собраны успешно).
+     - `packages/config/tests/settings-migrate.test.ts`: 27 из 28 тестов проходят.
+     - Тест `detects now_required conflict when field became required and old value was empty string` падает на утверждении `expect(res.values.company_code).toBe('')` (ожидал старое поведение с пустой строкой, отвергнутое ревьюером). В соответствии с правилом PAIRED-TESTING чужой тест не правился — тестировщик обновит/добавит тест согласно замечанию приёмки при проверке.
+
