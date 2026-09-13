@@ -110,3 +110,20 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
     (cyclicInField.table as Record<string, unknown>).cyclic = cyclicInField;
     ```
     Поскольку фикстура `createEmptyInput().table` возвращает замороженный (`Object.freeze`) объект, попытка прямого присваивания свойства `.cyclic` на замороженном объекте в строгом режиме JS вызывает `TypeError` в самом коде теста до вызова `buildModuleSnapshot`. В соответствии с регламентом PAIRED-TESTING кодер не имеет права править файлы в `tests/**`, поэтому исправление фикстуры (например, создание незамороженного объекта для мутации или клонирование перед созданием цикла) передаётся тестировщику / на усмотрение ревьюера.
+
+## Отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/module-snapshot`
+- **Тесты:** `apps/api/tests/module-snapshot.test.ts` (78 тестов по спецификации FND-API-10).
+- **Исправление в тестах:**
+  - В тесте `never throws on arbitrary, malformed, or cyclic inputs` исправлена подготовка фикстуры для циклической ссылки (создан расширяемый объект `table` перед добавлением свойства `.cyclic`, устранён `TypeError: Cannot add property cyclic, object is not extensible` при мутации замороженного объекта).
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (128 passed, 1 skipped, 3597 passed, 0 failed). Все 78 тестов в `module-snapshot.test.ts` зелёные.
+  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов монорепозитория успешно собраны, FULL TURBO).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер изменял только `apps/api/src/module-snapshot.ts`.
+  - Тестировщик изменял только `apps/api/tests/module-snapshot.test.ts`. Файлы `src/**` не изменялись.
+  - Заглушки отсутствуют, реализация `buildModuleSnapshot` полностью функциональна.
+- **Статус:** принято в `done`.
+

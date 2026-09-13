@@ -157,8 +157,14 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
       cyclic.self = cyclic;
       expect(() => buildModuleSnapshot(cyclic)).not.toThrow();
 
-      const cyclicInField = createEmptyInput();
-      (cyclicInField.table as Record<string, unknown>).cyclic = cyclicInField;
+      const cyclicTable: Record<string, unknown> = { modules: [] };
+      const cyclicInField = {
+        table: cyclicTable,
+        registry: createTestRegistry([]),
+        eventRoutes: createTestEventRoutes([], []),
+        uiExtensions: createTestUiExtensions([]),
+      };
+      cyclicTable.cyclic = cyclicInField;
       expect(() => buildModuleSnapshot(cyclicInField)).not.toThrow();
 
       const throwingInput = {
