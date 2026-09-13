@@ -25,3 +25,8 @@ export {
   type DeleteQuerySpec,
   type BuiltDeleteQuery,
 } from './delete-query.js';
+export {
+  buildCustomFieldColumns,
+  type CustomFieldColumns,
+} from './custom-field-columns.js';
+
