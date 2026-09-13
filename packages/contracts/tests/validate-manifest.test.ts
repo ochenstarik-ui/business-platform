@@ -482,6 +482,35 @@ describe('FND-CTR-6 — validateBlockManifest strict validation', () => {
     });
   });
 
+  describe('apiPrefix validation (5a)', () => {
+    it('rejects apiPrefix when not a string with invalid_type', () => {
+      const nonStrings = [42, true, {}, [], null];
+      for (const val of nonStrings) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), apiPrefix: val }),
+          { field: 'apiPrefix', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects empty and whitespace-only apiPrefix with invalid_type', () => {
+      for (const val of ['', '   ', '\t\n']) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), apiPrefix: val }),
+          { field: 'apiPrefix', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('accepts non-empty apiPrefix string', () => {
+      const input = { ...validBase(), apiPrefix: '/api/v1' };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+
+      const inputCustom = { ...validBase(), apiPrefix: '/custom/prefix' };
+      assertOk(validateBlockManifest(inputCustom), inputCustom as BlockManifest);
+    });
+  });
+
   describe('rejection of empty and whitespace strings across all string arrays', () => {
     const stringArrayFields = [
       'dependencies',
@@ -584,6 +613,7 @@ describe('FND-CTR-6 — validateBlockManifest strict validation', () => {
       const fullInput = {
         ...validBase(),
         version: '1.2.3',
+        apiPrefix: '/api/v1',
         optionalDependencies: ['ru.krona.auth'],
         configurableEntities: ['Channel'],
         eventsEmitted: ['channel.created'],
@@ -605,6 +635,7 @@ describe('FND-CTR-6 — validateBlockManifest strict validation', () => {
       const testCases: Record<string, unknown>[] = [
         { ...validBase(), uiExtensions: [{ slot: evilPayload, component: 123 }] },
         { ...validBase(), version: { evil: evilPayload } },
+        { ...validBase(), apiPrefix: { evil: evilPayload } },
         { ...validBase(), routes: [evilPayload, '   '] },
         { ...validBase(), dependencies: ['ru.krona.core', evilPayload + '   '] },
       ];
