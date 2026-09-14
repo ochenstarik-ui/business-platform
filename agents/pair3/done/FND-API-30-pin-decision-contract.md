@@ -87,3 +87,37 @@ FND-API-29 принят, правило доступа теперь одно. Н
 - `npm test` — ОК (158 файлов тестов успешно, 1 пропущен, 5569 тестов пройдено, 0 ошибок)
 - `npm run build` — ОК (15 пакетов собраны успешно)
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Итог одной строкой (по требованию задачи)
+С двумя исходами исправлено 12 проверок (9 в `apps/api/tests/module-host.test.ts` и 3 в `apps/api/tests/module-request.test.ts`), с образцами-списками исправлено 6 проверок (regex-шаблоны для `field` и `reason` в 3 тестах `apps/api/tests/module-request.test.ts`), входов с действительно неоднозначным исходом не обнаружено.
+
+### 2. Что сделано
+- **`apps/api/tests/module-request.test.ts`:**
+  - Устранены двойные исходы (`if (isOk) ... else ...`) и regex-образцы с перечислением (`/^(input|requiredPermissions)$/`, `/^(invalid_type|required)$/`).
+  - Зафиксированы однозначные строгие ожидания для каждого случая:
+    - ключ `requiredPermissions` не передан — строго `ok({ kind: 'forbidden' })`;
+    - ключ `requiredPermissions` явно передан как `undefined` — строго `err(new ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' }))`;
+    - пустой массив `requiredPermissions: []` — строго `ok({ kind: 'forbidden' })`;
+    - `requiredPermissions: null` — строго `ok({ kind: 'forbidden' })`.
+- **`apps/api/tests/module-host.test.ts`:**
+  - Устранены все ветвления с двумя исходами (`if (isOk) ... else ...`) при вызове `host.handle`:
+    - вызов `handle` с `undefined` для `requiredPermissions` однозначно возвращает `ok({ kind: 'respond', statusCode: 404, body: { status: 'not_found' } })`;
+    - устранены ветвления для пустого хоста, несуществующих маршрутов и модулей без объявленных прав.
+- **Инварианты и совместимость:**
+  - Все ранее принятые контракты FND-API-20, 21, 23, 24 и 29 продолжают проходить без изменений.
+  - Дисциплина ролей соблюдена: файлы реализации `src/**` тестировщиком не просматривались и не изменялись.
+
+### 3. Результаты гейта
+- `npm run lint` — **ОК** (0 ошибок)
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок)
+- `npm test` (`vitest run`) — **ОК** (158 файлов успешно, 1 пропущен, 5572 теста пройдено, 0 ошибок)
+- `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно)
+
+### 4. Вердикт
+Все проверки закреплены за единственными ожидаемыми исходами без ветвлений и regex-списков. Гейт полностью зелёный.
+Задача переносится в `agents/pair3/done/`.
+
+
