@@ -193,6 +193,12 @@ export {
 } from './delivery-batch.js';
 
 export {
+  derivePartitionKey,
+  parsePartitionKey,
+  type PartitionParts,
+} from './partition.js';
+
+export {
   DEFAULT_PARSE_LIMITS,
   stringSchema,
   intSchema,
