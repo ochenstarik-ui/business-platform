@@ -96,3 +96,38 @@ const effectiveRegistry = this && 'registry' in this && this.registry ? this.reg
   результат, и `resolveModuleRequest` при этом вызывается **один** раз (проверить шпионом).
 
 Негативные проверки — точной сверкой `field` и `reason`.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+### 1. Что сделано
+- **`apps/api/src/module-host.ts`:**
+  - Убрано опциональное поле `registry?: ModulePermissionRegistry` из интерфейса `ModuleHost` и объекта хоста. Доступ к реестру закрыт внутри замыкания `createModuleHost`.
+  - Метод `requiredPermissionFor` переведён на стрелочную функцию, независимую от контекста `this` (`const f = host.requiredPermissionFor` работает идентично).
+  - Устранена магическая строка `${matchedModule.id}.:denied`: при отсутствии объявленных прав у модуля возвращается явный `null` со смыслом «право не объявлено, доступ невозможен».
+  - В `handle` убрано дублирование проверок прав: если `requiredPermission === null`, возвращается `toModuleHttpResponse({ kind: 'forbidden' })`.
+  - Убрана третья копия сопоставления путей (`cleanPathPrefix`): нормализация пути выполняется один раз через `normalizeApiPath`.
+  - В `pathMatchesPrefix` убрано опасное умолчание `if (prefix === '/') return true`.
+  - В `handle` убран повторный вызов `resolveModuleRequest` с переписанным путём при `not_found`.
+- **`apps/api/src/server.ts`:**
+  - Из `resolveModuleRequiredPermission` убран чёрный ход с чтением свойств `registry` / `permissionRegistry` из объекта хоста. Функция обращается только к `moduleHost.requiredPermissionFor(pathname)`.
+  - Удалён неиспользуемый импорт `ModulePermissionRegistry`.
+  - Экспортирован `normalizeApiPath` из `./module-host.js` для единообразной нормализации.
+
+### 2. Ветка
+`pair3/no-back-doors` (коммиты опубликованы в `origin/pair3/no-back-doors`).
+
+### 3. Что осталось спорным (противоречие теста заданию)
+- Из 5310 тестов репозитория проходят **5309** (1 пропущен, 1 падает в `apps/api/tests/server.test.ts:1419`).
+- Падающий тест: `normalizes path once: /api/v1/prefix and /prefix yield identical results and invoke resolveModuleRequest once`.
+  - **Суть противоречия:** тест создает модуль `id: 'ru.krona.widgets'`, `apiPrefix: '/widgets'` с объявленным правом `permissions: ['widgets.read']`. При этом вызов `requestWithHost('/api/v1/widgets/item-1', hostRes.value)` выполняется без передачи явных параметров сессии, из-за чего хелпер использует дефолтный `createMockSessionService()`, содержащий только `['custom.read']`.
+  - В силу строгих правил FND-API-21 и FND-API-23 вызывающий с правами `['custom.read']` не имеет права на ресурс модуля `widgets` (`widgets.read`) и обязан получать `404` (`status: 'not_found'`). Тест же проверяет статус `expect(resV1.status).toBe(200)`.
+  - По операционному протоколу (PAIRED-TESTING / PAIR-LOOP, п. 8): кодер не ослабляет защиту ядра и не правит тесты тестировщика. Тестировщику необходимо передать в `requestWithHost` сессию с соответствующим правом `createMockSessionService(['widgets.read'])` (аналогично тому, как это сделано в строках 1107, 1138, 1301, 1474 и 1514 файла `server.test.ts`).
+
+### 4. Статус гейта
+- `npm run lint` — 0 ошибок
+- `npm run typecheck` — 0 ошибок
+- `npm run build` — 15 пакетов собраны успешно
+- `npm test apps/api/tests/module-host.test.ts` — 100% зелёные (все требования FND-API-23 покрыты)
+- `npm test apps/api/tests/server.test.ts` — 45 из 46 тестов зелёные (единственное падение связано с непереданным правом в сессии)
