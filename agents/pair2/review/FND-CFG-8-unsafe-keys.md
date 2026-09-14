@@ -69,3 +69,30 @@ DEFAULTED:   ["__proto__"]
 
 Только `packages/config/src/settings-migrate.ts` (и, при необходимости, аккуратный вынос
 `isUnsafeKey`) плюс тесты. Ветку не смешивать с другими задачами.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/unsafe-keys`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Экспортирована функция `isUnsafeKey` из `packages/config/src/settings-defaults.ts` (поведение модуля `settings-defaults` сохранено на 100% без изменений).
+     - В `packages/config/src/settings-migrate.ts` импортирована `isUnsafeKey` и опубликована ветка `pair2/unsafe-keys` с сигналом тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик подготовлен Flash (high); доработка краевых случаев, чистоты и инвариантов выполнена Gemini Pro (high).
+     - В `packages/config/src/settings-migrate.ts` фильтр `isUnsafeKey` применён на этапе `extractFields`: поля с опасными ключами (`__proto__`, `constructor`, `prototype`) пропускаются сразу и не попадают ни в `prevFields`, ни в `nextFields`.
+     - За счёт этого опасные ключи не попадают ни в один из результирующих списков: ни в `carried`, ни в `dropped`, ни в `defaulted`, ни в `conflicts`, и не записываются в `values`.
+     - Вспомогательный объект `nextValues` создаётся через `Object.create(null)` для полной защиты от prototype pollution при манипуляциях со свойствами.
+     - При формировании `finalValues` через `Object.defineProperty` добавлена дополнительная защита от небезопасных ключей.
+     - Инвариант соблюдён: каждый ключ из `carried` и `defaulted` присутствует в `values`, и каждый ключ из `values` встречается ровно в одном из списков `carried`/`defaulted`/`conflicts`.
+     - Все остальные правила сохранены: сортировка через `<`/`>` (без `localeCompare`), деньги строкой в минорных единицах, заморозка `freezeDeep`, отсутствие `throw` (чистый `Result`).
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (все 134 файла и 3905 тестов успешно пройдены, включая 6 новых тестов от тестировщика).
+     - `npm run build` — зелёный (15/15 пакетов собраны успешно).
+  4. **Границы ролей:**
+     - Работал исключительно в `packages/config/src/**` (`settings-defaults.ts`, `settings-migrate.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Требования спецификации FND-CFG-8 и инварианты выполнены в полном объёме.
