@@ -24,7 +24,7 @@ export interface PromoteTargetIndex {
 }
 
 /** reverse-DNS: ru.krona.<segment…>, lowercase letters/digits/dots, ≥3 segments */
-const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
+export const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 /** target segment 1: lowercase letters and digits */
 const TARGET_BLOCK_RE = /^[a-z0-9]+$/;
