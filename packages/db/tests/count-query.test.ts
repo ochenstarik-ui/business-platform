@@ -3,7 +3,7 @@ import { isOk, isErr, ValidationError } from '@krona/core';
 import type { Result } from '@krona/core';
 import { buildCountQuery, type CountQuerySpec } from '../src/index.js';
 
-describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delete filtering', () => {
+describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row counting with soft-delete filtering', () => {
   function getFieldAndReason(error: ValidationError): { field?: unknown; reason?: unknown } {
     const details = error.details;
     const record = error as unknown as Record<string, unknown>;
@@ -60,134 +60,173 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     (buildCountQuery as unknown as (s: unknown) => Result<string, ValidationError>)(spec);
 
   // -------------------------------------------------------------------------
-  // Basic SELECT COUNT(*) FROM table query generation with default IS NULL
+  // Basic SELECT COUNT(*) FROM table query generation with tenant condition and default IS NULL
   // -------------------------------------------------------------------------
-  describe('Basic SELECT COUNT(*) FROM table query generation with default IS NULL', () => {
-    it('builds basic SELECT COUNT(*) query with IS NULL for unqualified table', () => {
+  describe('Basic SELECT COUNT(*) FROM table query generation with tenant condition and default IS NULL', () => {
+    it('builds basic SELECT COUNT(*) query with tenant condition and IS NULL for unqualified table', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'email', 'name', 'deleted_at'],
+        allowedColumns: ['id', 'email', 'name', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('builds basic SELECT COUNT(*) query for schema-qualified table', () => {
       const spec: CountQuerySpec = {
         table: 'public.employees',
-        allowedColumns: ['id', 'name', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "public"."employees" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "public"."employees" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('builds SELECT COUNT(*) query for 3-part qualified table', () => {
       const spec: CountQuerySpec = {
         table: 'krona_db.billing.invoices',
-        allowedColumns: ['id', 'amount', 'deleted_at'],
+        allowedColumns: ['id', 'amount', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "krona_db"."billing"."invoices" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "krona_db"."billing"."invoices" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('quotes camelCase and PascalCase table names correctly', () => {
       const spec: CountQuerySpec = {
         table: 'AppSchema.UserProfiles',
-        allowedColumns: ['userId', 'firstName', 'deletedAt'],
+        allowedColumns: ['userId', 'firstName', 'deletedAt', 'tenantId'],
+        tenantColumn: 'tenantId',
         deletedAtColumn: 'deletedAt',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "AppSchema"."UserProfiles" WHERE "deletedAt" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "AppSchema"."UserProfiles" WHERE "tenantId" = $1 AND "deletedAt" IS NULL',
+      );
     });
 
     it('quotes table names containing double quotes', () => {
       const spec: CountQuerySpec = {
         table: 'my"schema.my"table',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "my""schema"."my""table" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "my""schema"."my""table" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('quotes Unicode table names correctly', () => {
       const spec: CountQuerySpec = {
         table: 'схема.пользователи',
-        allowedColumns: ['идентификатор', 'удален_в'],
+        allowedColumns: ['идентификатор', 'удален_в', 'организация_ид'],
+        tenantColumn: 'организация_ид',
         deletedAtColumn: 'удален_в',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "схема"."пользователи" WHERE "удален_в" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "схема"."пользователи" WHERE "организация_ид" = $1 AND "удален_в" IS NULL',
+      );
     });
   });
 
   // -------------------------------------------------------------------------
-  // whereEquals conditions and placeholder numbering with deletedAtColumn
+  // whereEquals conditions and placeholder numbering with tenantColumn and deletedAtColumn
   // -------------------------------------------------------------------------
-  describe('whereEquals conditions and placeholder numbering with deletedAtColumn', () => {
-    it('omits whereEquals and produces only IS NULL condition when whereEquals is undefined', () => {
+  describe('whereEquals conditions and placeholder numbering with tenantColumn and deletedAtColumn', () => {
+    it('omits whereEquals and produces tenant and IS NULL conditions when whereEquals is undefined', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: undefined,
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "employees" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "employees" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
-    it('omits whereEquals and produces only IS NULL condition when whereEquals is an empty array', () => {
+    it('omits whereEquals and produces tenant and IS NULL conditions when whereEquals is an empty array', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: [],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "employees" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "employees" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
-    it('adds WHERE clause for IS NULL and single condition starting with $1', () => {
+    it('adds WHERE clause for tenant ($1), IS NULL, and single whereEquals condition starting with $2', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "employees" WHERE "deleted_at" IS NULL AND "status" = $1');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "employees" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
+      );
     });
 
-    it('adds WHERE clause for two conditions with $1 and $2 joined with AND after IS NULL', () => {
+    it('adds WHERE clause for two conditions with $2 and $3 joined with AND after tenant and IS NULL', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'status', 'department_id', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'status', 'department_id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['department_id', 'status'],
       };
       assertOk(
         buildCountQuery(spec),
-        'SELECT COUNT(*) FROM "employees" WHERE "deleted_at" IS NULL AND "department_id" = $1 AND "status" = $2',
+        'SELECT COUNT(*) FROM "employees" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "department_id" = $2 AND "status" = $3',
       );
     });
 
-    it('adds WHERE clause for three conditions with $1, $2, $3 joined with AND after IS NULL', () => {
+    it('adds WHERE clause for three conditions with $2, $3, $4 joined with AND after tenant and IS NULL', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['tenant_id', 'org_id', 'role', 'status', 'deleted_at'],
+        allowedColumns: ['tenant_id', 'org_unit', 'role', 'status', 'deleted_at'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
-        whereEquals: ['tenant_id', 'org_id', 'role'],
+        whereEquals: ['org_unit', 'role', 'status'],
       };
       assertOk(
         buildCountQuery(spec),
-        'SELECT COUNT(*) FROM "employees" WHERE "deleted_at" IS NULL AND "tenant_id" = $1 AND "org_id" = $2 AND "role" = $3',
+        'SELECT COUNT(*) FROM "employees" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "org_unit" = $2 AND "role" = $3 AND "status" = $4',
       );
     });
 
     it('preserves order of conditions as given in whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'items',
-        allowedColumns: ['c', 'b', 'a', 'deleted_at'],
+        allowedColumns: ['c', 'b', 'a', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['b', 'c', 'a'],
       };
       assertOk(
         buildCountQuery(spec),
-        'SELECT COUNT(*) FROM "items" WHERE "deleted_at" IS NULL AND "b" = $1 AND "c" = $2 AND "a" = $3',
+        'SELECT COUNT(*) FROM "items" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "b" = $2 AND "c" = $3 AND "a" = $4',
       );
     });
 
@@ -195,21 +234,280 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const col = 'my"col';
       const spec: CountQuerySpec = {
         table: 'test_table',
-        allowedColumns: [col, 'deleted_at'],
+        allowedColumns: [col, 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: [col],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "test_table" WHERE "deleted_at" IS NULL AND "my""col" = $1');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "test_table" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "my""col" = $2',
+      );
     });
 
     it('correctly quotes Unicode column names in whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'клиенты',
-        allowedColumns: ['статус', 'удален_в'],
+        allowedColumns: ['статус', 'удален_в', 'организация_ид'],
+        tenantColumn: 'организация_ид',
         deletedAtColumn: 'удален_в',
         whereEquals: ['статус'],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "клиенты" WHERE "удален_в" IS NULL AND "статус" = $1');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "клиенты" WHERE "организация_ид" = $1 AND "удален_в" IS NULL AND "статус" = $2',
+      );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-13: tenantColumn validation (required, string, trimmed, allowed)
+  // -------------------------------------------------------------------------
+  describe('FND-DB-13: tenantColumn required and allowedColumns validation', () => {
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn is missing', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'deleted_at'],
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn is undefined', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'deleted_at'],
+        tenantColumn: undefined,
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn is null', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'deleted_at'],
+        tenantColumn: null,
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn is empty string', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', '', 'deleted_at'],
+        tenantColumn: '',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn is whitespace only', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', '   ', 'deleted_at'],
+        tenantColumn: '   ',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn has tabs/newlines whitespace only', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', '\t\n', 'deleted_at'],
+        tenantColumn: '\t\n',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn has leading whitespace', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', ' tenant_id', 'deleted_at'],
+        tenantColumn: ' tenant_id',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn has trailing whitespace', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', 'tenant_id ', 'deleted_at'],
+        tenantColumn: 'tenant_id ',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn has both leading and trailing whitespace', () => {
+      const spec = {
+        table: 'users',
+        allowedColumns: ['id', ' tenant_id ', 'deleted_at'],
+        tenantColumn: ' tenant_id ',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(untypedBuild(spec), {
+        field: 'tenantColumn',
+        reason: 'required',
+      });
+    });
+
+    it('returns {field:"tenantColumn", reason:"required"} when tenantColumn is not a string', () => {
+      const invalidTypes = [123, 0, true, false, {}, [], Symbol('tenant')];
+      for (const val of invalidTypes) {
+        const spec = {
+          table: 'users',
+          allowedColumns: ['id', 'deleted_at'],
+          tenantColumn: val,
+          deletedAtColumn: 'deleted_at',
+        };
+        assertValidationError(untypedBuild(spec), {
+          field: 'tenantColumn',
+          reason: 'required',
+        });
+      }
+    });
+
+    it('returns {field:"tenantColumn", reason:"column_not_allowed"} when tenantColumn is not in allowedColumns', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(buildCountQuery(spec), {
+        field: ['tenantColumn', 'column'],
+        reason: 'column_not_allowed',
+      });
+    });
+
+    it('checks tenantColumn against allowedColumns with case sensitivity', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+        tenantColumn: 'TENANT_ID',
+        deletedAtColumn: 'deleted_at',
+      };
+      assertValidationError(buildCountQuery(spec), {
+        field: ['tenantColumn', 'column'],
+        reason: 'column_not_allowed',
+      });
+    });
+
+    it('correctly quotes tenantColumn containing double quotes in SQL', () => {
+      const col = 'ten"col';
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', col, 'deleted_at'],
+        tenantColumn: col,
+        deletedAtColumn: 'deleted_at',
+      };
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "ten""col" = $1 AND "deleted_at" IS NULL',
+      );
+    });
+
+    it('correctly quotes Unicode tenantColumn in SQL', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'организация_ид', 'удален_в'],
+        tenantColumn: 'организация_ид',
+        deletedAtColumn: 'удален_в',
+      };
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "организация_ид" = $1 AND "удален_в" IS NULL',
+      );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-13: tenantColumn in whereEquals rejection
+  // -------------------------------------------------------------------------
+  describe('FND-DB-13: tenantColumn in whereEquals rejection (tenant_column_duplicated)', () => {
+    it('returns {field:"whereEquals", reason:"tenant_column_duplicated"} when tenantColumn is in whereEquals alone', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        whereEquals: ['tenant_id'],
+      };
+      assertValidationError(buildCountQuery(spec), {
+        field: 'whereEquals',
+        reason: 'tenant_column_duplicated',
+      });
+    });
+
+    it('returns {field:"whereEquals", reason:"tenant_column_duplicated"} when tenantColumn is at start of whereEquals', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        whereEquals: ['tenant_id', 'status'],
+      };
+      assertValidationError(buildCountQuery(spec), {
+        field: 'whereEquals',
+        reason: 'tenant_column_duplicated',
+      });
+    });
+
+    it('returns {field:"whereEquals", reason:"tenant_column_duplicated"} when tenantColumn is at end of whereEquals', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        whereEquals: ['status', 'tenant_id'],
+      };
+      assertValidationError(buildCountQuery(spec), {
+        field: 'whereEquals',
+        reason: 'tenant_column_duplicated',
+      });
+    });
+
+    it('returns {field:"whereEquals", reason:"tenant_column_duplicated"} when tenantColumn is in middle of whereEquals', () => {
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', 'status', 'role', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        whereEquals: ['status', 'tenant_id', 'role'],
+      };
+      assertValidationError(buildCountQuery(spec), {
+        field: 'whereEquals',
+        reason: 'tenant_column_duplicated',
+      });
     });
   });
 
@@ -220,7 +518,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn is missing', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status'],
+        allowedColumns: ['id', 'status', 'tenant_id'],
+        tenantColumn: 'tenant_id',
       };
       assertValidationError(untypedBuild(spec), {
         field: 'deletedAtColumn',
@@ -231,7 +530,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn is undefined', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status'],
+        allowedColumns: ['id', 'status', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: undefined,
       };
       assertValidationError(untypedBuild(spec), {
@@ -243,7 +543,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn is null', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status'],
+        allowedColumns: ['id', 'status', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: null,
       };
       assertValidationError(untypedBuild(spec), {
@@ -255,7 +556,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn is empty string', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', ''],
+        allowedColumns: ['id', '', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: '',
       };
       assertValidationError(untypedBuild(spec), {
@@ -267,7 +569,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn is whitespace only', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', '   '],
+        allowedColumns: ['id', '   ', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: '   ',
       };
       assertValidationError(untypedBuild(spec), {
@@ -279,7 +582,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn has leading whitespace', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', ' deleted_at'],
+        allowedColumns: ['id', ' deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: ' deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
@@ -291,7 +595,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"required"} when deletedAtColumn has trailing whitespace', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at '],
+        allowedColumns: ['id', 'deleted_at ', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at ',
       };
       assertValidationError(untypedBuild(spec), {
@@ -305,7 +610,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       for (const val of invalidTypes) {
         const spec = {
           table: 'users',
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'tenant_id'],
+          tenantColumn: 'tenant_id',
           deletedAtColumn: val,
         };
         assertValidationError(untypedBuild(spec), {
@@ -318,7 +624,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"deletedAtColumn", reason:"column_not_allowed"} when deletedAtColumn is not in allowedColumns', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status'],
+        allowedColumns: ['id', 'status', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -330,7 +637,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('checks deletedAtColumn against allowedColumns with case sensitivity', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'DELETED_AT',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -343,19 +651,27 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const col = 'del"col';
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', col],
+        allowedColumns: ['id', col, 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: col,
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "del""col" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "del""col" IS NULL',
+      );
     });
 
     it('correctly quotes Unicode deletedAtColumn in SQL', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'удален_в'],
+        allowedColumns: ['id', 'удален_в', 'организация_ид'],
+        tenantColumn: 'организация_ид',
         deletedAtColumn: 'удален_в',
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "удален_в" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "организация_ид" = $1 AND "удален_в" IS NULL',
+      );
     });
   });
 
@@ -363,63 +679,81 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
   // FND-DB-12: includeDeleted validation and behavior
   // -------------------------------------------------------------------------
   describe('FND-DB-12: includeDeleted validation and behavior', () => {
-    it('omits IS NULL condition when includeDeleted is true (no WHERE clause if no whereEquals)', () => {
+    it('omits IS NULL condition when includeDeleted is true (only tenant condition if no whereEquals)', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: true,
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users"');
+      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1');
     });
 
     it('omits IS NULL condition when includeDeleted is true with whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: true,
         whereEquals: ['status'],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "status" = $1');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "status" = $2',
+      );
     });
 
     it('omits IS NULL condition when includeDeleted is true with multiple whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'role', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'role', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: true,
         whereEquals: ['status', 'role'],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "status" = $1 AND "role" = $2');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "status" = $2 AND "role" = $3',
+      );
     });
 
     it('includes IS NULL condition when includeDeleted is explicitly false', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: false,
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('includes IS NULL condition when includeDeleted is explicitly false with whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: false,
         whereEquals: ['status'],
       };
-      assertOk(buildCountQuery(spec), 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL AND "status" = $1');
+      assertOk(
+        buildCountQuery(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
+      );
     });
 
     it('rejects string "true" with invalid_type', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: 'true',
       };
@@ -432,7 +766,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('rejects string "false" with invalid_type', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: 'false',
       };
@@ -445,7 +780,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('rejects string "yes" with invalid_type', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: 'yes',
       };
@@ -458,7 +794,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('rejects number 1 with invalid_type', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: 1,
       };
@@ -471,7 +808,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('rejects number 0 with invalid_type', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: 0,
       };
@@ -484,7 +822,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('rejects null with invalid_type', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         includeDeleted: null,
       };
@@ -498,7 +837,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       for (const val of [{}, [], { value: true }]) {
         const spec = {
           table: 'users',
-          allowedColumns: ['id', 'deleted_at'],
+          allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+          tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
           includeDeleted: val,
         };
@@ -517,7 +857,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"whereEquals", reason:"deleted_at_in_where"} when deletedAtColumn is in whereEquals alone', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['deleted_at'],
       };
@@ -530,7 +871,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"whereEquals", reason:"deleted_at_in_where"} when deletedAtColumn is at start of whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['deleted_at', 'status'],
       };
@@ -543,7 +885,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"whereEquals", reason:"deleted_at_in_where"} when deletedAtColumn is at end of whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status', 'deleted_at'],
       };
@@ -556,7 +899,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"whereEquals", reason:"deleted_at_in_where"} when deletedAtColumn is in middle of whereEquals', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'role', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'role', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status', 'deleted_at', 'role'],
       };
@@ -574,38 +918,51 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('ignores limit and offset without adding LIMIT or OFFSET to the query', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         limit: 10,
         offset: 20,
       };
-      assertOk(untypedBuild(spec), 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL');
+      assertOk(
+        untypedBuild(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('ignores orderBy without adding ORDER BY to the query', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         orderBy: [{ field: 'id', direction: 'DESC' }],
       };
-      assertOk(untypedBuild(spec), 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL');
+      assertOk(
+        untypedBuild(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('ignores columns field and always builds SELECT COUNT(*)', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         columns: ['id', 'status'],
       };
-      assertOk(untypedBuild(spec), 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL');
+      assertOk(
+        untypedBuild(spec),
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+      );
     });
 
     it('ignores limit, offset, orderBy, and columns combined together with whereEquals', () => {
       const spec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
         columns: ['id'],
@@ -614,7 +971,10 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
         offset: 15,
       };
       const result = untypedBuild(spec);
-      assertOk(result, 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL AND "status" = $1');
+      assertOk(
+        result,
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
+      );
       if (isOk(result)) {
         expect(result.value).not.toContain('ORDER BY');
         expect(result.value).not.toContain('LIMIT');
@@ -624,9 +984,9 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
 
     it('ensures query never contains ORDER BY or LIMIT or OFFSET under any conditions', () => {
       const specs = [
-        { table: 't', allowedColumns: ['a', 'del'], deletedAtColumn: 'del', limit: 0, offset: 0 },
-        { table: 't', allowedColumns: ['a', 'del'], deletedAtColumn: 'del', orderBy: [] },
-        { table: 't', allowedColumns: ['a', 'del'], deletedAtColumn: 'del', whereEquals: ['a'], limit: 100 },
+        { table: 't', allowedColumns: ['a', 'del', 'ten'], tenantColumn: 'ten', deletedAtColumn: 'del', limit: 0, offset: 0 },
+        { table: 't', allowedColumns: ['a', 'del', 'ten'], tenantColumn: 'ten', deletedAtColumn: 'del', orderBy: [] },
+        { table: 't', allowedColumns: ['a', 'del', 'ten'], tenantColumn: 'ten', deletedAtColumn: 'del', whereEquals: ['a'], limit: 100 },
       ];
 
       for (const s of specs) {
@@ -674,7 +1034,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns error when table is empty string', () => {
       const spec: CountQuerySpec = {
         table: '',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -685,7 +1046,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns error when table is whitespace only', () => {
       const spec: CountQuerySpec = {
         table: '   ',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -696,7 +1058,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns invalid_char when table contains null byte', () => {
       const spec: CountQuerySpec = {
         table: 'public.\0users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -708,7 +1071,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns too_many_parts when table has more than 3 parts', () => {
       const spec: CountQuerySpec = {
         table: 'a.b.c.d',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -720,7 +1084,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns empty_part when table has consecutive dots', () => {
       const spec: CountQuerySpec = {
         table: 'schema..table',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -733,7 +1098,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const longPart = 't'.repeat(64);
       const spec: CountQuerySpec = {
         table: longPart,
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
@@ -747,7 +1113,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       for (const badTable of nonStringTables) {
         const spec = {
           table: badTable,
-          allowedColumns: ['id', 'deleted_at'],
+          allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+          tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
         };
         const res = untypedBuild(spec);
@@ -764,10 +1131,11 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const spec = {
         table: 'users',
         allowedColumns: [],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
-        field: ['allowedColumns', 'deletedAtColumn'],
+        field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
         reason: ['invalid_type', 'column_not_allowed'],
       });
     });
@@ -775,10 +1143,11 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns {field:"allowedColumns", reason:"invalid_type"} when allowedColumns is missing or undefined', () => {
       const spec = {
         table: 'users',
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
-        field: ['allowedColumns', 'deletedAtColumn'],
+        field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
         reason: ['invalid_type', 'column_not_allowed'],
       });
     });
@@ -787,10 +1156,11 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const spec = {
         table: 'users',
         allowedColumns: null,
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
-        field: ['allowedColumns', 'deletedAtColumn'],
+        field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
         reason: ['invalid_type', 'column_not_allowed'],
       });
     });
@@ -801,10 +1171,11 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
         const spec = {
           table: 'users',
           allowedColumns: bad,
+          tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
         };
         assertValidationError(untypedBuild(spec), {
-          field: ['allowedColumns', 'deletedAtColumn'],
+          field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
           reason: ['invalid_type', 'column_not_allowed'],
         });
       }
@@ -818,7 +1189,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns column_not_allowed error when whereEquals column is not in allowedColumns', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['secret'],
       };
@@ -831,7 +1203,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns column_not_allowed when one of multiple whereEquals columns is not allowed', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['id', 'forbidden_col'],
       };
@@ -844,7 +1217,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('is case-sensitive when checking whereEquals against allowedColumns', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'name', 'deleted_at'],
+        allowedColumns: ['id', 'name', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['Id'],
       };
@@ -857,7 +1231,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns duplicate_column error when whereEquals contains duplicate column', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status', 'status'],
       };
@@ -870,7 +1245,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns duplicate_column error when duplicate appears among three columns', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['a', 'b', 'c', 'deleted_at'],
+        allowedColumns: ['a', 'b', 'c', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['a', 'b', 'a'],
       };
@@ -883,7 +1259,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('returns error when whereEquals contains invalid identifier (e.g. null byte)', () => {
       const spec: CountQuerySpec = {
         table: 'employees',
-        allowedColumns: ['id\0', 'deleted_at'],
+        allowedColumns: ['id\0', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['id\0'],
       };
@@ -897,7 +1274,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       for (const bad of notArrays) {
         const spec = {
           table: 'employees',
-          allowedColumns: ['id', 'deleted_at'],
+          allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+          tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
           whereEquals: bad,
         };
@@ -914,7 +1292,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('safely quotes table name with SQL injection attempt', () => {
       const spec: CountQuerySpec = {
         table: 'users"; DROP TABLE employees; --',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
       };
       const res = buildCountQuery(spec);
@@ -930,14 +1309,15 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const injectionCol = 'col" OR 1=1 --';
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: [injectionCol, 'deleted_at'],
+        allowedColumns: [injectionCol, 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: [injectionCol],
       };
       const res = buildCountQuery(spec);
       if (isOk(res)) {
         expect(res.value).toContain('"col"" OR 1=1 --"');
-        expect(res.value).toContain('$1');
+        expect(res.value).toContain('$2');
       } else {
         expect(isErr(res)).toBe(true);
       }
@@ -947,7 +1327,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const injectionCol = 'deleted" OR 1=1 --';
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', injectionCol],
+        allowedColumns: ['id', injectionCol, 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: injectionCol,
       };
       const res = buildCountQuery(spec);
@@ -958,15 +1339,35 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       }
     });
 
+    it('safely quotes tenantColumn with SQL injection attempt', () => {
+      const injectionCol = 'tenant" OR 1=1 --';
+      const spec: CountQuerySpec = {
+        table: 'users',
+        allowedColumns: ['id', injectionCol, 'deleted_at'],
+        tenantColumn: injectionCol,
+        deletedAtColumn: 'deleted_at',
+      };
+      const res = buildCountQuery(spec);
+      if (isOk(res)) {
+        expect(res.value).toContain('"tenant"" OR 1=1 --" = $1');
+      } else {
+        expect(isErr(res)).toBe(true);
+      }
+    });
+
     it('never embeds parameter values into the SQL query string', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['status', 'deleted_at'],
+        allowedColumns: ['status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
       };
       const res = buildCountQuery(spec);
-      assertOk(res, 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL AND "status" = $1');
+      assertOk(
+        res,
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
+      );
       if (isOk(res)) {
         expect(res.value).not.toContain('active');
         expect(res.value).not.toContain('admin');
@@ -977,7 +1378,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
       const secretName = 'confidential_column_secret_xyz';
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: [secretName],
       };
@@ -993,7 +1395,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('error details only contain field and reason without leaking identifiers or values', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'deleted_at'],
+        allowedColumns: ['id', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['unallowed_field'],
       };
@@ -1015,7 +1418,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('never throws for valid specs', () => {
       const spec: CountQuerySpec = {
         table: 'users',
-        allowedColumns: ['id', 'status', 'deleted_at'],
+        allowedColumns: ['id', 'status', 'deleted_at', 'tenant_id'],
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
       };
@@ -1034,7 +1438,8 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
         { table: 'users', allowedColumns: ['id'], whereEquals: 123 },
         { table: 'users', allowedColumns: [null], whereEquals: ['id'] },
         { table: 'users', allowedColumns: ['id'], deletedAtColumn: null },
-        { table: 'users', allowedColumns: ['id', 'del'], deletedAtColumn: 'del', includeDeleted: 'invalid' },
+        { table: 'users', allowedColumns: ['id', 'del'], deletedAtColumn: 'del', tenantColumn: null },
+        { table: 'users', allowedColumns: ['id', 'del', 'ten'], tenantColumn: 'ten', deletedAtColumn: 'del', includeDeleted: 'invalid' },
       ];
 
       for (const input of corruptInputs) {
@@ -1045,25 +1450,101 @@ describe('FND-DB-6 & FND-DB-12 — buildCountQuery: row counting with soft-delet
     it('does not mutate frozen input spec, frozen allowedColumns, or frozen whereEquals', () => {
       const spec: CountQuerySpec = Object.freeze({
         table: 'users',
-        allowedColumns: Object.freeze(['id', 'status', 'deleted_at']),
+        allowedColumns: Object.freeze(['id', 'status', 'deleted_at', 'tenant_id']),
+        tenantColumn: 'tenant_id',
         deletedAtColumn: 'deleted_at',
         whereEquals: Object.freeze(['status']),
       });
 
       expect(() => buildCountQuery(spec)).not.toThrow();
       const res = buildCountQuery(spec);
-      assertOk(res, 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL AND "status" = $1');
+      assertOk(
+        res,
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
+      );
     });
 
     it('works correctly with Object.create(null) spec (prototype safety)', () => {
       const nullProtoSpec = Object.create(null);
       nullProtoSpec.table = 'users';
-      nullProtoSpec.allowedColumns = ['id', 'status', 'deleted_at'];
+      nullProtoSpec.allowedColumns = ['id', 'status', 'deleted_at', 'tenant_id'];
+      nullProtoSpec.tenantColumn = 'tenant_id';
       nullProtoSpec.deletedAtColumn = 'deleted_at';
       nullProtoSpec.whereEquals = ['status'];
 
       const res = buildCountQuery(nullProtoSpec as CountQuerySpec);
-      assertOk(res, 'SELECT COUNT(*) FROM "users" WHERE "deleted_at" IS NULL AND "status" = $1');
+      assertOk(
+        res,
+        'SELECT COUNT(*) FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
+      );
     });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-13 Invariant Gate: Tenant condition cannot be bypassed under any combination
+  // -------------------------------------------------------------------------
+  describe('FND-DB-13 Invariant Gate: Tenant condition cannot be bypassed under any combination', () => {
+    const whereOptions = [
+      { name: 'omitted whereEquals', whereEquals: undefined, count: 0 },
+      { name: 'empty whereEquals', whereEquals: [] as readonly string[], count: 0 },
+      { name: 'single whereEquals', whereEquals: ['status'] as readonly string[], count: 1 },
+      { name: 'multi whereEquals', whereEquals: ['status', 'role'] as readonly string[], count: 2 },
+    ];
+
+    const softDeleteOptions = [
+      { name: 'default includeDeleted (omitted)', includeDeleted: undefined, expectNull: true },
+      { name: 'includeDeleted: false', includeDeleted: false, expectNull: true },
+      { name: 'includeDeleted: true', includeDeleted: true, expectNull: false },
+    ];
+
+    const extraOptions = [
+      { name: 'no extra fields' },
+      { name: 'with limit and offset', limit: 10, offset: 20 },
+      { name: 'with orderBy and columns', orderBy: [{ field: 'id', direction: 'DESC' }], columns: ['id'] },
+    ];
+
+    for (const w of whereOptions) {
+      for (const s of softDeleteOptions) {
+        for (const e of extraOptions) {
+          it(`guarantees tenant condition is first ($1) and never absent: ${w.name}, ${s.name}, ${e.name}`, () => {
+            const spec = {
+              table: 'audit_logs',
+              allowedColumns: ['id', 'tenant_id', 'status', 'role', 'deleted_at'],
+              tenantColumn: 'tenant_id',
+              deletedAtColumn: 'deleted_at',
+              includeDeleted: s.includeDeleted,
+              whereEquals: w.whereEquals,
+              ...e,
+            };
+
+            const res = untypedBuild(spec);
+            expect(isOk(res)).toBe(true);
+            if (isOk(res)) {
+              // 1. MUST have a WHERE clause under ALL circumstances
+              expect(res.value).toMatch(/\bWHERE\b/);
+
+              // 2. Tenant condition MUST be first in WHERE and get $1
+              expect(res.value).toMatch(/WHERE\s+"tenant_id"\s*=\s*\$1/);
+
+              // 3. Check soft-delete condition presence
+              if (s.expectNull) {
+                expect(res.value).toMatch(/WHERE\s+"tenant_id"\s*=\s*\$1\s+AND\s+"deleted_at"\s+IS\s+NULL/);
+              } else {
+                expect(res.value).not.toContain('IS NULL');
+              }
+
+              // 4. Check sequential placeholders starting at $1
+              const placeholders = res.value.match(/\$\d+/g) ?? [];
+              const expectedTotalPlaceholders = 1 + w.count; // $1 for tenant + $2..$(1+count) for whereEquals
+              expect(placeholders.length).toBe(expectedTotalPlaceholders);
+
+              for (let i = 1; i <= expectedTotalPlaceholders; i++) {
+                expect(placeholders[i - 1]).toBe(`$${i}`);
+              }
+            }
+          });
+        }
+      }
+    }
   });
 });
