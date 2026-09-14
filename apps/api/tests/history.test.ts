@@ -386,7 +386,81 @@ describe('HistoryService', () => {
     expect((caughtError as Record<string, unknown>).details).toBeUndefined();
   });
 
-  it('throws ValidationError when boundary id is invalid and not a valid ULID (FND-API-22-AMEND)', async () => {
+  it('throws ValidationError with exact field and reason when id in a page row is invalid and not a valid ULID (FND-API-22-AMEND, FND-API-25-AMEND)', async () => {
+    const overflow = row(
+      firstEventId,
+      'company.created',
+      '2026-09-06T10:00:00.000Z',
+      {
+        changes: [
+          {
+            field: 'name',
+            from: { kind: 'absent' },
+            to: { kind: 'value', value: 'Krona' },
+          },
+        ],
+      },
+      'company',
+    );
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return {
+          rows: [{ ...overflow, id: 'not-a-valid-ulid' }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context, () =>
+        service.list('company', entityId, { limit: 1 }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'ulid',
+      reason: 'invalid_ulid',
+    });
+    expect((caughtError as ValidationError).details?.field).toBe('ulid');
+    expect((caughtError as ValidationError).details?.reason).toBe('invalid_ulid');
+
+    // Also verify when invalid id is on the second row of a 2-item page
+    const queryMulti = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return {
+          rows: [overflow, { ...overflow, id: 'not-a-valid-ulid' }],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service: serviceMulti } = harness(queryMulti);
+
+    let caughtErrorMulti: unknown;
+    try {
+      await runWithRequestContext(context, () =>
+        serviceMulti.list('company', entityId, { limit: 2 }),
+      );
+    } catch (err) {
+      caughtErrorMulti = err;
+    }
+
+    expect(caughtErrorMulti).toBeInstanceOf(ValidationError);
+    expect((caughtErrorMulti as ValidationError).details).toEqual({
+      field: 'ulid',
+      reason: 'invalid_ulid',
+    });
+    expect((caughtErrorMulti as ValidationError).details?.field).toBe('ulid');
+    expect((caughtErrorMulti as ValidationError).details?.reason).toBe('invalid_ulid');
+  });
+
+  it('returns page successfully with hasMore: true and cursor built from last page row when invalid id is only in peek row (FND-API-25-AMEND)', async () => {
     const overflow = row(
       firstEventId,
       'company.created',
@@ -413,16 +487,52 @@ describe('HistoryService', () => {
     });
     const { service } = harness(query);
 
-    let caughtError: unknown;
-    try {
-      await runWithRequestContext(context, () =>
-        service.list('company', entityId, { limit: 1 }),
-      );
-    } catch (err) {
-      caughtError = err;
-    }
+    const page = await runWithRequestContext(context, () =>
+      service.list('company', entityId, { limit: 1 }),
+    );
 
-    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect(page.hasMore).toBe(true);
+    expect(page.items).toHaveLength(1);
+    const expectedCursor = encodeCursor(firstEventId, cursorSecret);
+    expect(expectedCursor.ok).toBe(true);
+    if (!expectedCursor.ok) throw expectedCursor.error;
+    expect(page.nextCursor).toBe(expectedCursor.value);
+  });
+
+  it('returns page with hasMore: false and nextCursor: null when query returns exactly limit rows without peek row (FND-API-25-AMEND)', async () => {
+    const overflow = row(
+      firstEventId,
+      'company.created',
+      '2026-09-06T10:00:00.000Z',
+      {
+        changes: [
+          {
+            field: 'name',
+            from: { kind: 'absent' },
+            to: { kind: 'value', value: 'Krona' },
+          },
+        ],
+      },
+      'company',
+    );
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return {
+          rows: [overflow],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context, () =>
+      service.list('company', entityId, { limit: 1 }),
+    );
+
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
+    expect(page.items).toHaveLength(1);
   });
 
   it('throws generic paging_failed Error and does not leak internal error details when decodeCursor fails internally', async () => {
