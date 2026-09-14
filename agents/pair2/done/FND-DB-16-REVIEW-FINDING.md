@@ -90,3 +90,20 @@ quoteQualifiedIdentifier('sch"ema.tab"le') -> "sch""ema"."tab""le"
     - привести ожидание для пустой строки таблицы к ошибке `quoteQualifiedIdentifier` (`{ field: 'identifier', reason: 'empty_part' }`);
     - добавить тест на совпадение поведения выборки и счёта для набора допустимых имён таблиц.
 
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/count-from-same-spec`
+- **Что сделано:**
+  1. В `packages/db/tests/scoped-count.test.ts`:
+     - Обновлена проверка пустой таблицы: ожидается `{ field: 'identifier', reason: 'empty_part' }`, полностью согласуясь с `quoteQualifiedIdentifier` и выборкой.
+     - Тест на `users"bad` переписан на успешный случай: подтверждено, что имя таблицы экранируется удвоением (`"users""bad"`), а итоговый SQL счёта (`SELECT COUNT(*) FROM "users""bad" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL`) идентичен по части таблицы и `WHERE` запросу выборки.
+     - Проверка невалидных идентификаторов приведена к правилам `quoteQualifiedIdentifier` (`users\0`, `public..users`, `.users`).
+     - Добавлен отсутствующий параметризованный тест эквивалентности (`Gate & Requirement: Table name validation and quoting equivalence with buildScopedSelectQuery`), проверяющий в цикле по списку допустимых и недопустимых имён таблиц (включая простые, составные, с кавычками, юникодные, длинные и недопустимые), что оба построителя (`buildScopedSelectQuery` и `buildScopedCountQuery`) ведут себя строго идентично: возвращают одинаковый статус, одинаково экранируют имя таблицы в FROM, дают одинаковый WHERE и одинаковые ошибки валидации при отказах.
+  2. Прогон полного гейта:
+     - `npm run lint` — ОК (0 ошибок).
+     - `npm run typecheck` — ОК (0 ошибок).
+     - `npm test` — ОК (158 test files passed, 5409 passed, 0 failed, 1 skipped; `packages/db/tests/scoped-count.test.ts` — 69/69 passed).
+     - `npm run build` — ОК (все 15 пакетов собраны успешно).
+  3. Границы ролей соблюдены: кодер не трогал `tests/**`, тестировщик не трогал `src/**`.
+- **Итог:** Замечания ревьюера полностью устранены, гейт зелёный. Файл переносится в `agents/pair2/done/`.
+

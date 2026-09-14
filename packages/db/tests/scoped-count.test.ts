@@ -74,6 +74,14 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
     return match[1].trim();
   }
 
+  function extractFromTable(sql: string): string {
+    const match = sql.match(/\bFROM\s+([\s\S]+?)\s+WHERE\b/i);
+    if (!match) {
+      throw new Error(`No FROM <table> WHERE pattern found in SQL: ${sql}`);
+    }
+    return match[1].trim();
+  }
+
   const untypedBuild = (spec: unknown): Result<ScopedCount, ValidationError> =>
     buildScopedCountQuery(spec as ScopedSelectSpec);
 
@@ -232,6 +240,67 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
             extractWhereClause(countRes.value.sql),
             `WHERE mismatch for case: ${tc.name}`,
           ).toBe(extractWhereClause(selectRes.value.sql));
+        }
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Совпадение валидации и экранирования таблицы с buildScopedSelectQuery
+  // -------------------------------------------------------------------------
+  describe('Gate & Requirement: Table name validation and quoting equivalence with buildScopedSelectQuery', () => {
+    it('buildScopedSelectQuery and buildScopedCountQuery behave identically for candidate table names', () => {
+      const candidateTableNames = [
+        'users',
+        'public.users',
+        'my_schema.user_accounts',
+        'users"bad',
+        'sch"ema.tab"le',
+        '"quoted".table',
+        'схема.таблица',
+        'пользователи',
+        'café.commandes',
+        'krona_prod.public.users',
+        'a'.repeat(63),
+        '',
+        'users; DROP TABLE users',
+        'public..users',
+        '.users',
+        'users.',
+        'users\0',
+      ];
+
+      for (const tableName of candidateTableNames) {
+        const spec: ScopedSelectSpec = {
+          table: tableName,
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        };
+
+        const selectRes = buildScopedSelectQuery(spec);
+        const countRes = buildScopedCountQuery(spec);
+
+        expect(
+          isOk(countRes),
+          `count ok status matches select ok status for table "${tableName}"`,
+        ).toBe(isOk(selectRes));
+
+        if (isOk(selectRes) && isOk(countRes)) {
+          expect(
+            extractFromTable(countRes.value.sql),
+            `table name in FROM clause should match for "${tableName}"`,
+          ).toBe(extractFromTable(selectRes.value.sql));
+          expect(
+            extractWhereClause(countRes.value.sql),
+            `WHERE clause should match for "${tableName}"`,
+          ).toBe(extractWhereClause(selectRes.value.sql));
+        } else if (!isOk(selectRes) && !isOk(countRes)) {
+          expect(countRes.error.code).toBe(selectRes.error.code);
+          const countDetails = getFieldAndReason(countRes.error);
+          const selectDetails = getFieldAndReason(selectRes.error);
+          expect(countDetails, `error details should match for "${tableName}"`).toEqual(selectDetails);
         }
       }
     });
@@ -1086,7 +1155,7 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
       );
     });
 
-    it('rejects empty string table with { field: "table", reason: "required" }', () => {
+    it('rejects empty string table with { field: "identifier", reason: "empty_part" }', () => {
       assertValidationError(
         untypedBuild({
           table: '',
@@ -1095,7 +1164,7 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
           tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
         }),
-        { field: 'table', reason: 'required' },
+        { field: 'identifier', reason: 'empty_part' },
       );
     });
 
@@ -1112,19 +1181,46 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
       );
     });
 
-    it('rejects invalid table identifier with { field: "table", reason: "invalid_identifier" }', () => {
-      const invalidTables = ['users; DROP TABLE users', 'users"bad', 'public..users', '.users'];
-      for (const tbl of invalidTables) {
+    it('rejects invalid table identifier according to quoteQualifiedIdentifier rules', () => {
+      const invalidTables = [
+        { table: 'users\0', reason: 'invalid_char' },
+        { table: 'public..users', reason: 'empty_part' },
+        { table: '.users', reason: 'empty_part' },
+      ];
+      for (const { table, reason } of invalidTables) {
         assertValidationError(
           untypedBuild({
-            table: tbl,
+            table,
             columns: ['id'],
             allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
             deletedAtColumn: 'deleted_at',
           }),
-          { field: 'table', reason: 'invalid_identifier' },
+          { field: 'identifier', reason },
         );
+      }
+    });
+
+    it('accepts table with double quote (users"bad) and escapes identically to select query', () => {
+      const spec: ScopedSelectSpec = {
+        table: 'users"bad',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+      };
+      const countRes = buildScopedCountQuery(spec);
+      const selectRes = buildScopedSelectQuery(spec);
+
+      expect(isOk(countRes)).toBe(true);
+      expect(isOk(selectRes)).toBe(true);
+      if (isOk(countRes) && isOk(selectRes)) {
+        expect(countRes.value.sql).toBe(
+          'SELECT COUNT(*) FROM "users""bad" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+        );
+        expect(extractFromTable(countRes.value.sql)).toBe('"users""bad"');
+        expect(extractFromTable(selectRes.value.sql)).toBe('"users""bad"');
+        expect(extractFromTable(countRes.value.sql)).toBe(extractFromTable(selectRes.value.sql));
       }
     });
 
