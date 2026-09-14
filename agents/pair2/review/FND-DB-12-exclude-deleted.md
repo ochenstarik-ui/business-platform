@@ -109,3 +109,14 @@
 - **Спорные моменты и примечания:**
   - Изменение сигнатуры `ScopedSelectSpec` и `CountQuerySpec` является ломающим (breaking change) согласно постановке: вызывающие тесты/код обязаны передавать `deletedAtColumn`.
 
+## Rework (доработка по замечанию тестировщика):
+
+- **Замечание:** падал тест `packages/db/tests/scoped-select.test.ts > rejects whereEquals column not in allowedColumns` из-за возврата `reason: 'column_not_allowed'` вместо `reason: 'field_not_allowed'`.
+- **Исправление:** в `packages/db/src/scoped-select.ts` и `packages/db/src/count-query.ts` удалена избыточная ручная проверка колонок `whereEquals`, построение и валидация делегированы каноническому `buildWhereEquals`, возвращающему `field_not_allowed` для недопустимых колонок.
+- **Гейт:**
+  - `npm run lint`: **ПРОЙДЕН** (0 ошибок)
+  - `npm run typecheck`: **ПРОЙДЕН** (0 ошибок)
+  - `npm test`: **ПРОЙДЕН** (152 passed, 4929 passed, 0 failed, 1 skipped)
+  - `npm run build`: **ПРОЙДЕН** (15 пакетов успешно собраны)
+
+
