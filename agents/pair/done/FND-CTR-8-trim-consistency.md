@@ -65,3 +65,29 @@
 
 Только `packages/contracts/src/validate-manifest.ts` и тесты к нему. `load-plan.ts`,
 `manifest-diff.ts` и `load-order.ts` не трогать — они приняты и используют валидатор как есть.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/trim-consistency`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (`2ac035c`): функция `validateBlockManifest` в `packages/contracts/src/validate-manifest.ts` с заглушкой (`throw new Error('не реализовано')`) и запушена ветка `pair/trim-consistency` в origin как сигнал тестировщику.
+  2. Оркестрация двумя моделями: черновик Flash (high) и ревизия/доработка Gemini Pro (high) по инвариантам, безопасности prototype pollution (`hasOwn`), чистоте типов TypeScript и краевым случаям.
+  3. Реализованы все требования FND-CTR-8:
+     - Помощник `isNonEmptyString` приведен к строгому виду: `typeof value === 'string' && value.length > 0 && value.trim() === value`. Он теперь строго проверяет непустоту и отсутствие ведущих/замыкающих пробелов во всем файле.
+     - Устранено дублирование условий в `readRequiredStringArray` и `readOptionalStringArray`: проверка сведена к единому вызову `!isNonEmptyString(item)`.
+     - Все скалярные и вложенные строковые поля манифеста приведены к единому стандарту строгости:
+       - `version`: строки с пробелами по краям отвергаются с `reason: 'invalid_type'`.
+       - `apiPrefix`: строки с пробелами по краям отвергаются с `reason: 'invalid_type'`.
+       - `uiExtensions[].slot` и `component`: строки с пробелами по краям отвергаются с `reason: 'invalid_ui_extension'`.
+       - `promoteTargets[].target`, `label`, `command`: строки с пробелами по краям отвергаются с `reason: 'invalid_type'`.
+       - `readRequiredString` (`id`, `name`): строки с пробелами по краям отвергаются с `reason: 'invalid_type'` (для чисто пустых строк сохранена причина `'required'`).
+     - Не введено никаких новых кодов ошибок: для каждого поля сохранен существующий `reason`.
+     - Ошибки валидации по-прежнему содержат строго `{field, reason}` без отражения сырых значений.
+     - Соблюдены все проектные инварианты: нет `number`/`parseFloat`/`toFixed` на денежном пути, нет зависимости от таймзоны или локали хоста, файлы тестов не просматривались и не модифицировались.
+     - Заглушки полностью удалены.
+  4. Пройден полный локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings)
+     - `npm run typecheck` — ОК (0 errors)
+     - `npm test` — ОК (134 test files passed, 3899 tests passed, 0 failed)
+     - `npm run build` — ОК (все 15 пакетов собраны без ошибок)
+- **Что спорно:** Спорных моментов нет. Правило валидации строк полностью унифицировано по всему файлу.

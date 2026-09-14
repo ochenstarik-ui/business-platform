@@ -28,8 +28,11 @@ const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 /** Promote target: "<block>.<Entity>" e.g. crm.Deal */
 const PROMOTE_TARGET_RE = /^[a-z][a-z0-9]*\.[A-Z][A-Za-z0-9]*$/;
 
+/**
+ * Validates a string is non-empty and has no leading or trailing whitespace.
+ */
 function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
+  return typeof value === 'string' && value.length > 0 && value.trim() === value;
 }
 
 function readRequiredString(
@@ -43,8 +46,11 @@ function readRequiredString(
   if (typeof value !== 'string') {
     return err(new ValidationError({ field, reason: 'invalid_type' }));
   }
-  if (value.trim().length === 0) {
-    return err(new ValidationError({ field, reason: 'required' }));
+  if (!isNonEmptyString(value)) {
+    if ((value as string).trim().length === 0) {
+      return err(new ValidationError({ field, reason: 'required' }));
+    }
+    return err(new ValidationError({ field, reason: 'invalid_type' }));
   }
   return ok(value);
 }
@@ -61,7 +67,7 @@ function readRequiredStringArray(
     return err(new ValidationError({ field, reason: 'invalid_type' }));
   }
   for (const item of value) {
-    if (!isNonEmptyString(item) || item.trim() !== item) {
+    if (!isNonEmptyString(item)) {
       return err(new ValidationError({ field, reason: 'invalid_type' }));
     }
   }
@@ -80,7 +86,7 @@ function readOptionalStringArray(
     return err(new ValidationError({ field, reason: 'invalid_type' }));
   }
   for (const item of value) {
-    if (!isNonEmptyString(item) || item.trim() !== item) {
+    if (!isNonEmptyString(item)) {
       return err(new ValidationError({ field, reason: 'invalid_type' }));
     }
   }
