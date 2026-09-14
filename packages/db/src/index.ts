@@ -62,3 +62,9 @@ export {
   type ScopedWrite,
 } from './scoped-write.js';
 
+export {
+  buildSoftDeleteQuery,
+  type SoftDeleteSpec,
+  type SoftDelete,
+} from './soft-delete.js';
+
