@@ -93,3 +93,37 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 Только `packages/db/src/scoped-select.ts` плюс экспорт из `packages/db/src/index.ts` и тесты.
 `select-query.ts`, `tenant-scope.ts`, `where-equals.ts` **не менять** — они приняты
 и переиспользуются как есть. Ветка `pair2/scoped-select`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/scoped-select`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Опубликованы интерфейсы `ScopedSelectSpec`, `ScopedSelect` и сигнатура `buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, ValidationError>`.
+     - Функция и типы экспортированы из `packages/db/src/index.ts`.
+     - Опубликован первый коммит поверхностных сигнатур в ветку `pair2/scoped-select` и отправлен в remote `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик реализации подготовлен моделью Flash (high), проверка краевых случаев, инвариантов и доработка проведены Gemini Pro (high).
+     - Построение собрано из принятых кирпичей: `buildTenantScope` из `./tenant-scope.js` для условия арендатора и `buildSelectQuery` из `./select-query.js` для выборки, колонок, таблиц, сортировки и постраничности.
+     - Валидация `spec`: если не объект или массив → `err(new ValidationError({ field: 'spec', reason: 'invalid_type' }))`.
+     - Валидация `tenantColumn`: обязательное поле, если отсутствует, не строка или пустая (включая пробелы) → `err(new ValidationError({ field: 'tenantColumn', reason: 'required' }))`.
+     - Валидация `allowedColumns`: `tenantColumn` обязана входить в `allowedColumns`, иначе `err(new ValidationError({ field: 'tenantColumn', reason: 'column_not_allowed' }))`.
+     - Валидация `whereEquals`: если определено, но не массив → `err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }))`; если содержит `tenantColumn` → `err(new ValidationError({ field: 'whereEquals', reason: 'tenant_column_duplicated' }))`.
+     - Условие арендатора гарантированно идёт первым в `WHERE` и получает плейсхолдер `$1`. Последующие условия нумеруются следом (`$2`, `$3`, ...).
+     - `parameterOrder` начинается с `tenantColumn`, за которым следуют колонки из `whereEquals` в исходном порядке.
+     - `WHERE` всегда присутствует в результирующем SQL даже при отсутствии или пустом `whereEquals`.
+     - Ошибки содержат строго `{ field, reason }` без отражения значений или имён колонок.
+     - Результат `ScopedSelect` и массив `parameterOrder` заморожены через `Object.freeze`. Входные параметры не мутируются. `throw` отсутствует, возврат только через `Result`.
+     - Денежные/количественные величины отсутствуют, строковых зависимостей от локали/таймзоны хоста нет.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (144 файла прошли, 1 skipped; 4354 теста прошли, 1 skipped, 0 падений).
+     - `npm run build` — зелёный (все 15 пакетов собраны успешно через Turbo).
+  4. **Границы ролей:**
+     - Изменения производились строго в `packages/db/src/**` (`scoped-select.ts`, `index.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-DB-9 выполнены в полном объёме.
+

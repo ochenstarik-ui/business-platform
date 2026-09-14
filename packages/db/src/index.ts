@@ -48,3 +48,9 @@ export {
   type TenantScope,
 } from './tenant-scope.js';
 
+export {
+  buildScopedSelectQuery,
+  type ScopedSelectSpec,
+  type ScopedSelect,
+} from './scoped-select.js';
+
