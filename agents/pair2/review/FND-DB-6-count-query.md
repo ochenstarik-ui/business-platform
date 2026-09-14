@@ -82,3 +82,33 @@ export function buildCountQuery(spec: unknown): Result<string, ValidationError>;
 Только `packages/db/src/count-query.ts` плюс экспорт из `packages/db/src/index.ts` и тесты.
 `select-query.ts`, `where-equals.ts` и прочие принятые файлы не менять — переиспользовать как есть.
 Ветка `pair2/count-query`.
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/count-query`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Объявлены интерфейс `CountQuerySpec` и функция `buildCountQuery(spec: unknown): Result<string, ValidationError>`.
+     - Функция и тип экспортированы из `packages/db/src/index.ts`.
+     - Опубликован первый коммит с поверхностью в ветку `pair2/count-query` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик подготовлен Flash (high), доработка и ревью инвариантов и чистоты выполнены Gemini Pro (high).
+     - Реализована валидация входной спецификации: `spec` не объект или массив → `err({ field: 'spec', reason: 'invalid_type' })`.
+     - Таблица валидируется и экранируется через существующую функцию `quoteQualifiedIdentifier`.
+     - Валидация `allowedColumns`: проверяется, что это непустой массив строк, иначе возвращается `err({ field: 'allowedColumns', reason: 'invalid_type' })`.
+     - Валидация `whereEquals`: при наличии проверяется соответствие массиву; каждая колонка проверяется на вхождение в `allowedColumns` (`column_not_allowed`), дубликаты отклоняются (`duplicate_column`).
+     - Если `whereEquals` не передан или пуст — строится запрос без `WHERE`.
+     - При наличии условий для безопасного экранирования и нумерации плейсхолдеров вызывается `buildWhereEquals` с `startIndex = 1`.
+     - Дополнительные поля спецификации (`limit`, `offset`, `orderBy` и др.) игнорируются и не попадают в итоговый SQL.
+     - Ошибки возвращаются через `Result<string, ValidationError>`, без выброса исключений `throw`. Все ошибки содержат только `{ field, reason }`.
+     - Полностью соблюдено правило отсутствия `number`/`parseFloat`/`toFixed`.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (137 файлов тестов, 4033 теста успешно пройдено, 0 падений).
+     - `npm run build` — зелёный (15/15 пакетов собраны успешно через Turbo).
+  4. **Границы ролей:**
+     - Работал исключительно в `packages/db/src/**` (`count-query.ts`, `index.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Требования спецификации FND-DB-6 выполнены в полном объёме.
