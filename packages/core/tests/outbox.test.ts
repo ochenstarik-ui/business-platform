@@ -18,7 +18,9 @@ import {
   canDeliverInPartitionOrder,
   assertPartitionDeliveryOrder,
   sortByPartitionOrder,
+  requeuePoisoned,
   type DeliveryRecord,
+  type DeliveryState,
   type RetryPolicy,
 } from '../src/index';
 
@@ -261,5 +263,155 @@ describe('defaults', () => {
       partitionKey: '   ',
     });
     expect(isErr(bad)).toBe(true);
+  });
+});
+
+describe('requeuePoisoned', () => {
+  function poisonedRecord(eventId = generateUlid()): DeliveryRecord {
+    const pending = freshRecord(eventId);
+    const sending = beginSending(pending, 1_000);
+    if (!sending.ok) throw sending.error;
+    const failed = failDelivery({
+      record: sending.value,
+      errorKind: 'permanent',
+      policy,
+      nowMs: 1_000,
+      random: 0.5,
+    });
+    if (!failed.ok) throw failed.error;
+    expect(failed.value.state).toBe('poisoned');
+    return failed.value;
+  }
+
+  it('rejects each non-poisoned state with ConflictError', () => {
+    const states: DeliveryState[] = ['pending', 'sending', 'delivered', 'delayed'];
+    for (const state of states) {
+      const base = freshRecord();
+      let record: DeliveryRecord = base;
+      if (state === 'sending') {
+        const s = beginSending(base, 1_000);
+        if (!s.ok) throw s.error;
+        record = s.value;
+      } else if (state === 'delivered') {
+        const s = beginSending(base, 1_000);
+        if (!s.ok) throw s.error;
+        const d = markDelivered(s.value);
+        if (!d.ok) throw d.error;
+        record = d.value;
+      } else if (state === 'delayed') {
+        const s = beginSending(base, 1_000);
+        if (!s.ok) throw s.error;
+        const f = failDelivery({
+          record: s.value,
+          errorKind: 'transient',
+          policy,
+          nowMs: 1_000,
+          random: 1,
+        });
+        if (!f.ok) throw f.error;
+        record = f.value;
+      }
+      expect(record.state).toBe(state);
+
+      const result = requeuePoisoned({
+        record,
+        lastDeliveredEventId: null,
+      });
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ConflictError);
+        expect(result.error.details?.reason).toBe('illegal_delivery_transition');
+        expect(result.error.details?.field).toBe('state');
+        expect(result.error.details?.from).toBe(state);
+        expect(result.error.details?.to).toBe('pending');
+      }
+    }
+  });
+
+  it('moves poisoned → pending and resets attempt/error/schedule fields', () => {
+    const poisoned = poisonedRecord();
+    expect(poisoned.attemptCount).toBeGreaterThan(0);
+    expect(poisoned.lastErrorKind).toBe('permanent');
+
+    const result = requeuePoisoned({
+      record: poisoned,
+      lastDeliveredEventId: null,
+    });
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.record.state).toBe('pending');
+    expect(result.value.record.attemptCount).toBe(0);
+    expect(result.value.record.nextAttemptAtMs).toBeNull();
+    expect(result.value.record.lastErrorKind).toBeNull();
+    expect(result.value.record.id).toBe(poisoned.id);
+    expect(result.value.record.eventId).toBe(poisoned.eventId);
+  });
+
+  it('allows poisoned→pending and still forbids poisoned→sending', () => {
+    expect(canTransition('poisoned', 'pending')).toBe(true);
+    expect(canTransition('poisoned', 'sending')).toBe(false);
+  });
+
+  it('breaksPartitionOrder is false when lastDeliveredEventId is null', () => {
+    const poisoned = poisonedRecord();
+    const result = requeuePoisoned({
+      record: poisoned,
+      lastDeliveredEventId: null,
+    });
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.breaksPartitionOrder).toBe(false);
+  });
+
+  it('breaksPartitionOrder is false when record.eventId > last delivered', () => {
+    const earlier = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const later = '01ARZ3NDEKTSV4RRFFQ69G5FAX';
+    expect(earlier < later).toBe(true);
+    const poisoned = poisonedRecord(later);
+    const result = requeuePoisoned({
+      record: poisoned,
+      lastDeliveredEventId: earlier,
+    });
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.breaksPartitionOrder).toBe(false);
+    expect(result.value.record.state).toBe('pending');
+  });
+
+  it('breaksPartitionOrder is true when record.eventId < last delivered but still requeues', () => {
+    const earlier = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const later = '01ARZ3NDEKTSV4RRFFQ69G5FAX';
+    expect(earlier < later).toBe(true);
+    const poisoned = poisonedRecord(earlier);
+    const result = requeuePoisoned({
+      record: poisoned,
+      lastDeliveredEventId: later,
+    });
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.breaksPartitionOrder).toBe(true);
+    expect(result.value.record.state).toBe('pending');
+    expect(result.value.record.attemptCount).toBe(0);
+  });
+
+  it('does not mutate input and freezes the result', () => {
+    const poisoned = poisonedRecord();
+    const snapshot = { ...poisoned };
+    const input = {
+      record: poisoned,
+      lastDeliveredEventId: '01ARZ3NDEKTSV4RRFFQ69G5FAX' as string | null,
+    };
+    const inputSnapshot = { ...input, record: { ...poisoned } };
+
+    const result = requeuePoisoned(input);
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) return;
+
+    expect(poisoned).toEqual(snapshot);
+    expect(input.record).toEqual(inputSnapshot.record);
+    expect(input.lastDeliveredEventId).toBe(inputSnapshot.lastDeliveredEventId);
+
+    expect(Object.isFrozen(result.value)).toBe(true);
+    expect(Object.isFrozen(result.value.record)).toBe(true);
   });
 });
