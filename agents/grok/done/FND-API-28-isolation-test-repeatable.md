@@ -3,7 +3,7 @@
 - **Задание:** `../inbox/FND-API-28-isolation-test-repeatable.md` (перенесён в done)
 - **Агент:** grok
 - **Дата:** 2026-09-15
-- **Ветка / коммиты:** `grok/isolation-repeatable` / `COMMIT_SHA_PLACEHOLDER`
+- **Ветка / коммиты:** `grok/isolation-repeatable` / `31e71541a541c53c31d6b75c7dd29a8b4460d8b0`
 - **PR:** не открывался (по протоколу)
 
 ## Что сделано
