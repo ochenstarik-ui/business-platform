@@ -1047,7 +1047,8 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
             whereEquals: ['disallowed_col'],
           }),
           {
-            reason: 'field_not_allowed',
+            field: 'whereEquals',
+            reason: 'column_not_allowed',
           },
         );
       });
