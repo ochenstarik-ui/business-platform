@@ -17,21 +17,17 @@ export interface ModuleHost {
   /** решение по входящему запросу, уже в виде HTTP-исхода */
   readonly handle: (
     pathname: string,
-    requiredPermissions: readonly string[] | string | null | undefined,
+    requiredPermissions: readonly string[] | null | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
   /**
    * Ограничение: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
-   * Требуемые права для пути по таблице монтирования и реестру прав хоста.
+   * Набор требуемых прав для пути:
+   * - readonly string[]: модуль найден и имеет объявленные права (требуются все)
+   * - null: модуль найден, но прав не объявлено (закрытый отказ)
+   * - undefined: модуль не найден
    */
-  readonly requiredPermissionFor: (
-    pathname: string,
-  ) => readonly string[] | string | null | undefined;
-  /**
-   * Ограничение: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
-   * Алиас для набора требуемых прав модуля.
-   */
-  readonly requiredPermissionsFor?: (
+  readonly requiredPermissionsFor: (
     pathname: string,
   ) => readonly string[] | null | undefined;
 
@@ -209,11 +205,13 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 
     const host: ModuleHost = Object.freeze({
       moduleIds,
-      requiredPermissionFor: getRequiredPermissionFor,
-      requiredPermissionsFor: getRequiredPermissionsFor,
+      requiredPermissionsFor: (_pathname: string): readonly string[] | null | undefined => {
+        void findMountedModule;
+        throw new Error('не реализовано');
+      },
       handle: (
         pathname: string,
-        requiredPermissions: readonly string[] | string | null | undefined,
+        requiredPermissions: readonly string[] | null | undefined,
         grantedPermissions: readonly string[],
       ): Result<ModuleHttpOutcome, ValidationError> => {
         try {

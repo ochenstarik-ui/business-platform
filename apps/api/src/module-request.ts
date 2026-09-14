@@ -7,8 +7,7 @@ export interface ModuleRequestInput {
   readonly pathname: string;
   readonly table: ModuleMountTable;
   readonly registry: ModulePermissionRegistry;
-  readonly requiredPermission?: string | readonly string[]; // право или набор прав, объявленных модулем
-  readonly requiredPermissions?: readonly string[] | string; // набор прав, объявленных модулем
+  readonly requiredPermissions?: readonly string[] | null; // набор прав, объявленных модулем
   readonly grantedPermissions: readonly string[]; // права актора
 }
 
