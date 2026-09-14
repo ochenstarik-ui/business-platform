@@ -29,6 +29,8 @@ import {
   generateThemeCss,
   themeCss,
   themeToCssVariables,
+  compareTokenKeys,
+  renderCssBlock,
   // Package version
   KRONA_CONFIG_VERSION,
 } from '../src/index.js';
@@ -321,6 +323,197 @@ describe('KRONA Design Tokens and Themes (KRONA-DEV-03)', () => {
       expect(DEFAULT_THEME_STORAGE_KEY).toBe('krona-theme');
       expect(typeof ThemeProvider).toBe('function');
       expect(typeof useTheme).toBe('function');
+    });
+  });
+
+  describe('Canonical Token Key Ordering (FND-CFG-9)', () => {
+    describe('compareTokenKeys', () => {
+      it('returns -1 when a < b, 1 when a > b, and 0 when a === b', () => {
+        expect(compareTokenKeys('alpha', 'beta')).toBe(-1);
+        expect(compareTokenKeys('beta', 'alpha')).toBe(1);
+        expect(compareTokenKeys('same', 'same')).toBe(0);
+        expect(compareTokenKeys('', '')).toBe(0);
+      });
+
+      it('orders mixed-case Latin strictly by code units (< / >), unlike localeCompare', () => {
+        // In ASCII/code units: 'B' (0x42 / 66) < 'a' (0x61 / 97)
+        // In locale-based comparisons (e.g. en), lowercase 'a' often collates before uppercase 'B'
+        expect('B' < 'a').toBe(true);
+        expect(compareTokenKeys('B', 'a')).toBe(-1);
+        expect(compareTokenKeys('a', 'B')).toBe(1);
+
+        expect('Z' < 'a').toBe(true);
+        expect(compareTokenKeys('Z', 'a')).toBe(-1);
+        expect(compareTokenKeys('a', 'Z')).toBe(1);
+
+        const latinKeys = ['beta', 'Alpha', 'alpha', 'Beta'];
+        const sorted = [...latinKeys].sort(compareTokenKeys);
+        // ASCII order: 'Alpha' < 'Beta' < 'alpha' < 'beta'
+        expect(sorted).toEqual(['Alpha', 'Beta', 'alpha', 'beta']);
+      });
+
+      it('orders Cyrillic strictly by code units: ж (1078) before ё (1105), diverging from Russian alphabetical order', () => {
+        // In Russian alphabet / locale collation, 'ё' comes before 'ж' (e, ё, ж).
+        // In Unicode code units, 'ж' is U+0436 (1078) and 'ё' is U+0451 (1105).
+        // Strict < / > puts 'ж' before 'ё'.
+        expect('ж' < 'ё').toBe(true);
+        expect('ж'.charCodeAt(0)).toBeLessThan('ё'.charCodeAt(0));
+
+        expect(compareTokenKeys('ж', 'ё')).toBe(-1);
+        expect(compareTokenKeys('ё', 'ж')).toBe(1);
+
+        const cyrillicKeys = ['ё', 'ж', 'е'];
+        const sorted = [...cyrillicKeys].sort(compareTokenKeys);
+        // Code units: 'е' (1077) < 'ж' (1078) < 'ё' (1105)
+        expect(sorted).toEqual(['е', 'ж', 'ё']);
+      });
+
+      it('orders Latin before Cyrillic strictly by code units', () => {
+        // In ASCII/code units: 'z' (122) < 'а' (Cyrillic small a, 1072)
+        expect('z' < 'а').toBe(true);
+        expect(compareTokenKeys('z', 'а')).toBe(-1);
+        expect(compareTokenKeys('а', 'z')).toBe(1);
+
+        const mixed = ['я', 'z', '1', 'А', 'a'];
+        const sorted = [...mixed].sort(compareTokenKeys);
+        // '1' (49) < 'a' (97) < 'z' (122) < 'А' (1040) < 'я' (1103)
+        expect(sorted).toEqual(['1', 'a', 'z', 'А', 'я']);
+      });
+
+      it('preserves relative stability for equal keys', () => {
+        expect(compareTokenKeys('--krona-token', '--krona-token')).toBe(0);
+        const pairs: [string, number][] = [
+          ['--krona-a', 1],
+          ['--krona-a', 2],
+          ['--krona-b', 3],
+        ];
+        const sorted = [...pairs].sort(([a], [b]) => compareTokenKeys(a, b));
+        expect(sorted).toEqual([
+          ['--krona-a', 1],
+          ['--krona-a', 2],
+          ['--krona-b', 3],
+        ]);
+      });
+    });
+
+    describe('renderCssBlock', () => {
+      it('renders CSS block with variable declarations sorted deterministically by code units', () => {
+        // Dataset where code-unit sorting explicitly contradicts localeCompare
+        const vars: Record<string, string> = {
+          '--krona-ё': 'val-yo',
+          '--krona-ж': 'val-zh',
+          '--krona-a': 'val-a',
+          '--krona-B': 'val-B',
+          '--krona-z': 'val-z',
+          '--krona-1': 'val-1',
+          '--krona-А': 'val-cyr-A',
+        };
+
+        const rendered = renderCssBlock(':root', vars);
+
+        // Extract declared variable names from rendered block in order
+        const extractedKeys = [...rendered.matchAll(/^\s+(--krona-[^:]+):/gm)].map((m) => m[1]);
+
+        // Strict code unit ordering:
+        // '--krona-1' (49) < '--krona-B' (66) < '--krona-a' (97) < '--krona-z' (122)
+        // < '--krona-А' (1040) < '--krona-ж' (1078) < '--krona-ё' (1105)
+        const expectedOrder = [
+          '--krona-1',
+          '--krona-B',
+          '--krona-a',
+          '--krona-z',
+          '--krona-А',
+          '--krona-ж',
+          '--krona-ё',
+        ];
+
+        expect(extractedKeys).toEqual(expectedOrder);
+      });
+
+      it('formats selector, indentation, and semicolons correctly', () => {
+        const block = renderCssBlock('[data-theme="test"]', {
+          '--krona-beta': '#222',
+          '--krona-alpha': '#111',
+        });
+
+        expect(block).toBe('[data-theme="test"] {\n  --krona-alpha: #111;\n  --krona-beta: #222;\n}');
+      });
+
+      it('produces byte-for-byte identical output regardless of property insertion order', () => {
+        const obj1: Record<string, string> = {
+          '--krona-z': '3',
+          '--krona-a': '1',
+          '--krona-m': '2',
+        };
+
+        const obj2: Record<string, string> = {
+          '--krona-a': '1',
+          '--krona-m': '2',
+          '--krona-z': '3',
+        };
+
+        const obj3: Record<string, string> = {
+          '--krona-m': '2',
+          '--krona-z': '3',
+          '--krona-a': '1',
+        };
+
+        const css1 = renderCssBlock(':root', obj1);
+        const css2 = renderCssBlock(':root', obj2);
+        const css3 = renderCssBlock(':root', obj3);
+
+        expect(css1).toBe(css2);
+        expect(css2).toBe(css3);
+      });
+    });
+
+    describe('generateThemeCss and themeCss Deterministic Key Sorting', () => {
+      it('ensures all CSS variable declarations across all blocks in generateThemeCss() are strictly sorted by code units', () => {
+        const css = generateThemeCss();
+
+        // Extract all individual selector blocks
+        const blockRegex = /([^{]+)\{([^}]+)\}/g;
+        let match: RegExpExecArray | null;
+        let totalBlocksChecked = 0;
+
+        while ((match = blockRegex.exec(css)) !== null) {
+          const _selector = match[1].trim();
+          const body = match[2];
+
+          // Extract variable declarations within this block
+          const varLines = [...body.matchAll(/^\s+(--krona-[a-z0-9-]+):/gm)].map((m) => m[1]);
+
+          if (varLines.length > 1) {
+            totalBlocksChecked++;
+            for (let i = 0; i < varLines.length - 1; i++) {
+              const current = varLines[i];
+              const next = varLines[i + 1];
+
+              // Verify strict ascending order via < / >
+              expect(current < next).toBe(true);
+              expect(compareTokenKeys(current, next)).toBe(-1);
+            }
+          }
+        }
+
+        // Must have checked :root, [data-theme="soft-light"], [data-theme="light"], [data-theme="dark"], and media query rules
+        expect(totalBlocksChecked).toBeGreaterThanOrEqual(4);
+      });
+
+      it('ensures themeCss matches generateThemeCss() byte-for-byte and has strictly sorted declarations', () => {
+        expect(themeCss).toBe(generateThemeCss());
+
+        // Test that adjacent variable lines in themeCss root block are strictly sorted
+        const rootMatch = themeCss.match(/:root \{([^}]+)\}/);
+        expect(rootMatch).not.toBeNull();
+        if (rootMatch) {
+          const rootVars = [...rootMatch[1].matchAll(/^\s+(--krona-[a-z0-9-]+):/gm)].map((m) => m[1]);
+          expect(rootVars.length).toBeGreaterThan(50);
+          for (let i = 0; i < rootVars.length - 1; i++) {
+            expect(rootVars[i] < rootVars[i + 1]).toBe(true);
+          }
+        }
+      });
     });
   });
 });

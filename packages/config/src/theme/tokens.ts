@@ -88,9 +88,21 @@ export function themeToCssVariables(theme: KronaThemeTokens): Record<string, str
   return vars;
 }
 
-function renderCssBlock(selector: string, vars: Record<string, string>): string {
+/**
+ * Canonical token key comparison using strict < / > (locale-independent).
+ */
+export function compareTokenKeys(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
+ * Renders a CSS block with variable declarations sorted deterministically by key.
+ */
+export function renderCssBlock(selector: string, vars: Record<string, string>): string {
   const lines = Object.entries(vars)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareTokenKeys(a, b))
     .map(([k, v]) => `  ${k}: ${v};`)
     .join('\n');
   return `${selector} {\n${lines}\n}`;
@@ -112,7 +124,7 @@ export function generateThemeCss(): string {
   const darkBlock = renderCssBlock('[data-theme="dark"]', darkVars);
 
   const darkIndentLines = Object.entries(darkVars)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareTokenKeys(a, b))
     .map(([k, v]) => `    ${k}: ${v};`)
     .join('\n');
 
