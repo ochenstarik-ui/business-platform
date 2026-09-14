@@ -1428,7 +1428,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'id' }],
           after: true,
-          isLastKeyUnique: true,
+          uniqueKey: 'id',
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1447,7 +1447,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'id', direction: 'DESC' }],
           after: true,
-          uniqueColumn: 'id',
+          uniqueKey: 'id',
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1457,23 +1457,21 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
         );
       });
 
-      it('accepts string token for after', () => {
-        const spec: ScopedSelectSpec = {
+      it('rejects string token for after with invalid_type', () => {
+        const spec = {
           table: 'users',
           columns: ['id'],
           allowedColumns: ['id', 'tenant_id', 'deleted_at'],
           tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
-          orderBy: [{ field: 'id', direction: 'ASC' }],
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
           after: 'cursor_token_value',
           uniqueKey: 'id',
         };
-        const res = buildScopedSelectQuery(spec);
-        assertOk(
-          res,
-          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "id" > $2 ORDER BY "id" ASC',
-          ['tenant_id', 'id'],
-        );
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'after',
+          reason: 'invalid_type',
+        });
       });
     });
 
@@ -1620,7 +1618,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
       });
     });
 
-    describe('Tie-breaker and unique column validation', () => {
+    describe('FND-DB-15: Unique key validation (single way to declare uniqueness)', () => {
       it('accepts uniqueKey when matching last key of orderBy', () => {
         const spec: ScopedSelectSpec = {
           table: 'users',
@@ -1636,60 +1634,16 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
         expect(isOk(res)).toBe(true);
       });
 
-      it('accepts uniqueColumn (alias for uniqueKey) when matching last key of orderBy', () => {
-        const spec: ScopedSelectSpec = {
+      it('rejects when uniqueColumn is provided instead of uniqueKey (removed field has no effect)', () => {
+        const spec = {
           table: 'users',
           columns: ['id'],
           allowedColumns: ['id', 'tenant_id', 'deleted_at', 'name'],
           tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
-          orderBy: [{ field: 'name', direction: 'ASC' }, { field: 'id', direction: 'ASC' }],
+          orderBy: [{ field: 'name', direction: 'ASC' as const }, { field: 'id', direction: 'ASC' as const }],
           after: true,
           uniqueColumn: 'id',
-        };
-        const res = buildScopedSelectQuery(spec);
-        expect(isOk(res)).toBe(true);
-      });
-
-      it('accepts isLastKeyUnique: true', () => {
-        const spec: ScopedSelectSpec = {
-          table: 'users',
-          columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
-          tenantColumn: 'tenant_id',
-          deletedAtColumn: 'deleted_at',
-          orderBy: [{ field: 'id', direction: 'ASC' }],
-          after: true,
-          isLastKeyUnique: true,
-        };
-        const res = buildScopedSelectQuery(spec);
-        expect(isOk(res)).toBe(true);
-      });
-
-      it('accepts uniqueColumns array containing last key of orderBy', () => {
-        const spec: ScopedSelectSpec = {
-          table: 'users',
-          columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'deleted_at', 'email'],
-          tenantColumn: 'tenant_id',
-          deletedAtColumn: 'deleted_at',
-          orderBy: [{ field: 'email', direction: 'ASC' }, { field: 'id', direction: 'ASC' }],
-          after: true,
-          uniqueColumns: ['id', 'email'],
-        };
-        const res = buildScopedSelectQuery(spec);
-        expect(isOk(res)).toBe(true);
-      });
-
-      it('rejects when after is used without declaring last key unique (default is reject)', () => {
-        const spec: ScopedSelectSpec = {
-          table: 'users',
-          columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
-          tenantColumn: 'tenant_id',
-          deletedAtColumn: 'deleted_at',
-          orderBy: [{ field: 'id', direction: 'ASC' }],
-          after: true,
         };
         assertValidationError(buildScopedSelectQuery(spec), {
           field: 'orderBy',
@@ -1697,7 +1651,60 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
         });
       });
 
-      it('rejects when isLastKeyUnique is explicitly false', () => {
+      it('rejects when isLastKeyUnique: true is provided instead of uniqueKey (removed field has no effect)', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: true,
+          isLastKeyUnique: true,
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'last_key_not_unique',
+        });
+      });
+
+      it('rejects when uniqueColumns array is provided instead of uniqueKey (removed field has no effect)', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at', 'email'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'email', direction: 'ASC' as const }, { field: 'id', direction: 'ASC' as const }],
+          after: true,
+          uniqueColumns: ['id', 'email'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'last_key_not_unique',
+        });
+      });
+
+      it('rejects when all removed uniqueness fields are provided together without uniqueKey', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: true,
+          uniqueColumn: 'id',
+          isLastKeyUnique: true,
+          uniqueColumns: ['id'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'last_key_not_unique',
+        });
+      });
+
+      it('rejects when after is used without declaring uniqueKey (default is reject)', () => {
         const spec: ScopedSelectSpec = {
           table: 'users',
           columns: ['id'],
@@ -1706,7 +1713,6 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'id', direction: 'ASC' }],
           after: true,
-          isLastKeyUnique: false,
         };
         assertValidationError(buildScopedSelectQuery(spec), {
           field: 'orderBy',
@@ -1724,23 +1730,6 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           orderBy: [{ field: 'name', direction: 'ASC' }],
           after: true,
           uniqueKey: 'id',
-        };
-        assertValidationError(buildScopedSelectQuery(spec), {
-          field: 'orderBy',
-          reason: 'last_key_not_unique',
-        });
-      });
-
-      it('rejects when uniqueColumns does not contain last key of orderBy', () => {
-        const spec: ScopedSelectSpec = {
-          table: 'users',
-          columns: ['id'],
-          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
-          tenantColumn: 'tenant_id',
-          deletedAtColumn: 'deleted_at',
-          orderBy: [{ field: 'name', direction: 'ASC' }],
-          after: true,
-          uniqueColumns: ['id'],
         };
         assertValidationError(buildScopedSelectQuery(spec), {
           field: 'orderBy',
@@ -1776,7 +1765,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'id', direction: 'ASC' }],
-          after: 'tok',
+          after: true,
           uniqueKey: 'id',
           offset: 0,
         };
@@ -1865,8 +1854,8 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
       });
     });
 
-    describe('Rejection: cursor column not in allowedColumns', () => {
-      it('rejects when after specifies column not in allowedColumns', () => {
+    describe('FND-DB-15: after single form (boolean only) validation', () => {
+      it('works when after is explicitly true', () => {
         const spec: ScopedSelectSpec = {
           table: 'users',
           columns: ['id'],
@@ -1874,12 +1863,356 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           tenantColumn: 'tenant_id',
           deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'id', direction: 'ASC' }],
-          after: ['forbidden_col'],
+          after: true,
+          uniqueKey: 'id',
+        };
+        const res = buildScopedSelectQuery(spec);
+        assertOk(
+          res,
+          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "id" > $2 ORDER BY "id" ASC',
+          ['tenant_id', 'id'],
+        );
+      });
+
+      it('does not enable cursor mode when after is explicitly false', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: false,
+        };
+        const res = buildScopedSelectQuery(spec);
+        assertOk(
+          res,
+          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL ORDER BY "id" ASC',
+          ['tenant_id'],
+        );
+      });
+
+      it('rejects empty string after with invalid_type', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: '',
           uniqueKey: 'id',
         };
         assertValidationError(buildScopedSelectQuery(spec), {
           field: 'after',
+          reason: 'invalid_type',
+        });
+      });
+
+      it('rejects non-empty string token after with invalid_type', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: 'cursor_token_123',
+          uniqueKey: 'id',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'after',
+          reason: 'invalid_type',
+        });
+      });
+
+      it('rejects array after with invalid_type', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: ['id'],
+          uniqueKey: 'id',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'after',
+          reason: 'invalid_type',
+        });
+      });
+
+      it('rejects empty array after with invalid_type', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: [],
+          uniqueKey: 'id',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'after',
+          reason: 'invalid_type',
+        });
+      });
+
+      it('rejects numeric after values with invalid_type', () => {
+        for (const val of [1, 0, -1]) {
+          assertValidationError(
+            buildScopedSelectQuery({
+              table: 'users',
+              columns: ['id'],
+              allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+              tenantColumn: 'tenant_id',
+              deletedAtColumn: 'deleted_at',
+              orderBy: [{ field: 'id', direction: 'ASC' as const }],
+              after: val,
+              uniqueKey: 'id',
+            }),
+            {
+              field: 'after',
+              reason: 'invalid_type',
+            },
+          );
+        }
+      });
+
+      it('rejects object after with invalid_type', () => {
+        assertValidationError(
+          buildScopedSelectQuery({
+            table: 'users',
+            columns: ['id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            orderBy: [{ field: 'id', direction: 'ASC' as const }],
+            after: {},
+            uniqueKey: 'id',
+          }),
+          {
+            field: 'after',
+            reason: 'invalid_type',
+          },
+        );
+      });
+
+      it('rejects null after with invalid_type', () => {
+        assertValidationError(
+          buildScopedSelectQuery({
+            table: 'users',
+            columns: ['id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            orderBy: [{ field: 'id', direction: 'ASC' as const }],
+            after: null,
+            uniqueKey: 'id',
+          }),
+          {
+            field: 'after',
+            reason: 'invalid_type',
+          },
+        );
+      });
+    });
+
+    describe('FND-DB-15: Prototype pollution / own properties validation', () => {
+      it('rejects spec where all required properties are on the prototype', () => {
+        const proto = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        };
+        const spec = Object.create(proto);
+        const res = buildScopedSelectQuery(spec);
+        expect(isErr(res)).toBe(true);
+      });
+
+      it('rejects when tenantColumn is inherited from prototype', () => {
+        const proto = { tenantColumn: 'tenant_id' };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
+        });
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'tenantColumn',
+          reason: 'required',
+        });
+      });
+
+      it('rejects when deletedAtColumn is inherited from prototype', () => {
+        const proto = { deletedAtColumn: 'deleted_at' };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+        });
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        });
+      });
+
+      it('rejects when table is inherited from prototype', () => {
+        const proto = { table: 'users' };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        });
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'table',
+          reason: 'required',
+        });
+      });
+
+      it('rejects when columns is inherited from prototype', () => {
+        const proto = { columns: ['id'] };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          table: 'users',
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        });
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'columns',
+          reason: 'empty_columns',
+        });
+      });
+
+      it('rejects when allowedColumns is inherited from prototype', () => {
+        const proto = { allowedColumns: ['id', 'tenant_id', 'deleted_at'] };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          table: 'users',
+          columns: ['id'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        });
+        const res = buildScopedSelectQuery(spec);
+        expect(isErr(res)).toBe(true);
+      });
+
+      it('ignores uniqueKey on prototype so cursor is rejected with last_key_not_unique', () => {
+        const proto = { uniqueKey: 'id' };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+          after: true,
+        });
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'last_key_not_unique',
+        });
+      });
+
+      it('ignores after on prototype so cursor mode is not enabled', () => {
+        const proto = { after: true, uniqueKey: 'id' };
+        const spec = Object.create(proto);
+        Object.assign(spec, {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' as const }],
+        });
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL ORDER BY "id" ASC',
+          ['tenant_id'],
+        );
+      });
+    });
+
+    describe('FND-DB-15: Error field pointing to exact location in spec', () => {
+      it('rejects orderBy column not in allowedColumns with field orderBy (not after) when after is true', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'forbidden_col', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'forbidden_col',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
           reason: 'column_not_allowed',
+        });
+      });
+
+      it('rejects composite orderBy column not in allowedColumns with field orderBy (not after)', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at', 'created_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'forbidden_col', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'forbidden_col',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_not_allowed',
+        });
+      });
+
+      it('rejects invalid order direction with field orderBy (not sort)', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'INVALID_DIR' }],
+          after: true,
+          uniqueKey: 'id',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'invalid_direction',
+        });
+      });
+
+      it('rejects non-string order direction with field orderBy (not sort)', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 123 }],
+          after: true,
+          uniqueKey: 'id',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'invalid_direction',
         });
       });
     });
