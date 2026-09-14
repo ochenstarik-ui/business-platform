@@ -321,14 +321,6 @@ export function parseTabularData(
         const cellValue = trim && !quoteEnded ? currentCell.trim() : currentCell;
         currentCells.push(cellValue);
         cellCountInRow += 1;
-        if (cellCountInRow > mergedLimits.maxColumns) {
-          parseErrors.push({
-            row: currentStartLine,
-            column: cellCountInRow,
-            code: 'too_many_columns',
-            message: `Row column count exceeds limit of ${mergedLimits.maxColumns}`,
-          });
-        }
         currentCell = '';
         quoteEnded = false;
       } else if (ch === '\r' || ch === '\n') {
@@ -339,6 +331,17 @@ export function parseTabularData(
 
         const cellValue = trim && !quoteEnded ? currentCell.trim() : currentCell;
         currentCells.push(cellValue);
+        cellCountInRow += 1;
+
+        // Column limit: check at row end so the last cell is included (FND-CORE-13)
+        if (cellCountInRow > mergedLimits.maxColumns) {
+          parseErrors.push({
+            row: currentStartLine,
+            column: cellCountInRow,
+            code: 'too_many_columns',
+            message: `Row column count exceeds limit of ${mergedLimits.maxColumns}`,
+          });
+        }
 
         // Check empty line
         const isEmptyLine =
@@ -401,6 +404,18 @@ export function parseTabularData(
   if (currentCells.length > 0 || currentCell.length > 0 || quoteEnded) {
     const cellValue = trim && !quoteEnded ? currentCell.trim() : currentCell;
     currentCells.push(cellValue);
+    cellCountInRow += 1;
+
+    // Column limit at EOF (same path as newline) so last cell is counted (FND-CORE-13)
+    if (cellCountInRow > mergedLimits.maxColumns) {
+      parseErrors.push({
+        row: currentStartLine,
+        column: cellCountInRow,
+        code: 'too_many_columns',
+        message: `Row column count exceeds limit of ${mergedLimits.maxColumns}`,
+      });
+    }
+
     const isEmptyLine = currentCells.length === 1 && currentCells[0] === '';
     if (!skipEmptyLines || !isEmptyLine) {
       rawRows.push({
