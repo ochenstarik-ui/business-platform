@@ -47,7 +47,7 @@ if has_md "agents/$LANE/review" || has_md "agents/$LANE/coder-inbox"; then
   [ "$CUR" = "$LAST" ] && exit 0
   P="$(git show "origin/main:agents/pair/cron/tester-prompt.txt")"; P="${P//\$KRONA_PAIR_LANE/$LANE}"
   echo "$(date -Is) [$LANE] тестер ($ID): новый SHA $CUR в $BR"
-  if "$AGY" -p "$P" --print-timeout "${KRONA_AGY_TIMEOUT:-25m}" --dangerously-skip-permissions; then
+  if "$AGY" -p "$P" --print-timeout "${KRONA_AGY_TIMEOUT:-45m}" --dangerously-skip-permissions; then
     git fetch -q origin --prune 2>/dev/null || true
     echo "$(git rev-parse "$BR" 2>/dev/null || echo "$CUR")" > "$STAMP"
   else
