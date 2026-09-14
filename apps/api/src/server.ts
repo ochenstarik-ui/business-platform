@@ -350,15 +350,17 @@ export function isBuiltinRoute(pathname: string): boolean {
 export function resolveModuleRequiredPermission(
   moduleHost: ModuleHost,
   pathname: string,
-): string | null | undefined {
+): readonly string[] | null | undefined {
   if (typeof moduleHost !== 'object' || moduleHost === null) {
     return undefined;
   }
-  if (typeof moduleHost.requiredPermissionFor === 'function') {
-    return moduleHost.requiredPermissionFor(pathname);
+  if (typeof moduleHost.requiredPermissionsFor === 'function') {
+    return moduleHost.requiredPermissionsFor(pathname);
   }
   return undefined;
 }
+
+export const resolveModuleRequiredPermissions = resolveModuleRequiredPermission;
 
 
 export function createApiServer(options: ApiServerOptions): Server {
@@ -558,9 +560,9 @@ export function createApiServer(options: ApiServerOptions): Server {
                 request.resume();
               }
 
-              const requiredPermission =
-                typeof moduleHost.requiredPermissionFor === 'function'
-                  ? moduleHost.requiredPermissionFor(pathname)
+              const requiredPermissions =
+                typeof moduleHost.requiredPermissionsFor === 'function'
+                  ? moduleHost.requiredPermissionsFor(pathname)
                   : resolveModuleRequiredPermission(moduleHost, pathname);
 
               const deniedSet =
@@ -573,9 +575,14 @@ export function createApiServer(options: ApiServerOptions): Server {
                   ? authenticated.context.permissions.filter((p) => !deniedSet.has(p))
                   : (authenticated.context.permissions ?? []);
 
+              const permArg: readonly string[] | string | null | undefined =
+                Array.isArray(requiredPermissions) && requiredPermissions.length === 1
+                  ? requiredPermissions[0]
+                  : requiredPermissions;
+
               const outcomeResult = moduleHost.handle(
                 pathname,
-                requiredPermission,
+                permArg,
                 grantedPermissions,
               );
               if (!outcomeResult.ok) {
