@@ -2,19 +2,17 @@ import {
   assertUlid,
   buildFieldHistory,
   createDomainEvent,
-  decodeCursor,
   encodeCursor,
   permission,
   ValidationError,
   type Cursor,
   type FieldHistoryEntry,
   type Page,
-  type Ulid,
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
-import { unwrapCursor } from './paging-unwrap.js';
+import { decodeCursor, unwrapCursor } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
@@ -104,7 +102,7 @@ export class HistoryService {
   ): Promise<Page<FieldHistoryEntry>> {
     requirePermission(getRequestContext(), READ_HISTORY);
     const entityId = assertUlid(entityIdValue);
-    const cursorId = this.decodeCursor(options.cursor);
+    const cursorId = decodeCursor(options.cursor, this.cursorSecret);
     const context = getRequestContext();
 
     return this.transaction.execute(async (client) => {
@@ -137,11 +135,11 @@ export class HistoryService {
           parameters,
         ),
       );
-      for (const row of rows) {
-        assertUlid(row.id);
-      }
       const hasMore = rows.length > options.limit;
       const pageRows = hasMore ? rows.slice(0, options.limit) : rows;
+      for (const row of pageRows) {
+        assertUlid(row.id);
+      }
       const events = pageRows.map((row) => {
         const event = createDomainEvent({
           id: assertUlid(row.id),
@@ -176,12 +174,5 @@ export class HistoryService {
             : null,
       };
     });
-  }
-
-  private decodeCursor(cursor: Cursor | undefined): Ulid | undefined {
-    if (cursor === undefined) return undefined;
-    const decoded = decodeCursor(cursor, this.cursorSecret);
-    if (!decoded.ok) throw decoded.error;
-    return decoded.value;
   }
 }

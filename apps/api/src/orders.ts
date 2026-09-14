@@ -2,7 +2,6 @@ import {
   assertUlid,
   buildPage,
   ConflictError,
-  decodeCursor,
   defineStateMachine,
   fireTransition,
   fromTransport,
@@ -28,7 +27,7 @@ import {
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
-import { unwrapPage } from './paging-unwrap.js';
+import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
@@ -500,7 +499,7 @@ export class OrdersService {
 
   public async list(options: OrderListOptions): Promise<Page<Order>> {
     requirePermission(getRequestContext(), READ_ORDERS);
-    const cursorId = this.decodeCursor(options.cursor);
+    const cursorId = decodeCursor(options.cursor, this.cursorSecret);
     return this.transaction.execute(async (client) => {
       const clauses = ['deleted_at IS NULL'];
       const parameters: unknown[] = [];
@@ -742,13 +741,6 @@ export class OrdersService {
         return orderFromRow(updated, await this.findLines(client, orderId));
       },
     );
-  }
-
-  private decodeCursor(cursor: Cursor | undefined): Ulid | undefined {
-    if (cursor === undefined) return undefined;
-    const decoded = decodeCursor(cursor, this.cursorSecret);
-    if (!decoded.ok) throw decoded.error;
-    return decoded.value;
   }
 
   private async findRequired(client: SqlClient, orderId: Ulid): Promise<Order> {

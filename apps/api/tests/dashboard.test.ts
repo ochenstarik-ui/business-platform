@@ -341,12 +341,112 @@ describe('DashboardService', () => {
     const cursor = cursorRes.value;
     const forged = `${cursor.slice(0, -1)}${cursor.endsWith('A') ? 'B' : 'A'}`;
 
-    await expect(
-      runWithRequestContext(context(dashboardPermissions()), () =>
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context(dashboardPermissions()), () =>
         service.get({ ...defaultQuery, branchCursor: forged as typeof cursor }),
-      ),
-    ).rejects.toBeInstanceOf(ValidationError);
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'forged_cursor',
+    });
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cursor signed with a different key before opening the database', async () => {
+    const { service, connect } = harness(fakeQuery());
+    const foreignRes = encodeCursor(branchId, 'different-secret-key-at-least-32-chars!!');
+    expect(foreignRes.ok).toBe(true);
+    if (!foreignRes.ok) throw foreignRes.error;
+
+    for (const param of ['branchCursor', 'recentCursor'] as const) {
+      let caughtError: unknown;
+      try {
+        await runWithRequestContext(context(dashboardPermissions()), () =>
+          service.get({ ...defaultQuery, [param]: foreignRes.value }),
+        );
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(ValidationError);
+      expect((caughtError as ValidationError).details).toEqual({
+        field: 'cursor',
+        reason: 'forged_cursor',
+      });
+    }
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('rejects corrupted cursors (empty, truncated, extra delimiter) before opening the database', async () => {
+    const { service, connect } = harness(fakeQuery());
+    const validRes = encodeCursor(branchId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+    const valid = validRes.value;
+
+    const corruptedCases = [
+      '',
+      valid.slice(0, 10),
+      `${valid}.extra`,
+    ];
+
+    for (const badCursor of corruptedCases) {
+      let caughtError: unknown;
+      try {
+        await runWithRequestContext(context(dashboardPermissions()), () =>
+          service.get({ ...defaultQuery, branchCursor: badCursor as unknown as typeof valid }),
+        );
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(ValidationError);
+      expect((caughtError as ValidationError).details).toEqual({
+        field: 'cursor',
+        reason: 'invalid_cursor',
+      });
+    }
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('successful path: accepts valid branchCursor and recentCursor and does not leak field, reason, or cursor secrets', async () => {
+    const branchCursorRes = encodeCursor(branchId, cursorSecret);
+    expect(branchCursorRes.ok).toBe(true);
+    if (!branchCursorRes.ok) throw branchCursorRes.error;
+
+    const recentCursorRes = encodeCursor(orderId, cursorSecret);
+    expect(recentCursorRes.ok).toBe(true);
+    if (!recentCursorRes.ok) throw recentCursorRes.error;
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('dashboard:branch-anchor')) {
+        return { rows: [{ id: branchId, current_revenue_minor: '100', name: 'Main' }], rowCount: 1 };
+      }
+      if (sql.includes('dashboard:recent-anchor')) {
+        return { rows: [{ id: orderId, created_at: new Date('2026-09-06T10:00:00.000Z') }], rowCount: 1 };
+      }
+      return fakeQuery()(sql);
+    });
+    const { service } = harness(query);
+
+    const result = await runWithRequestContext(context(dashboardPermissions()), () =>
+      service.get({
+        ...defaultQuery,
+        branchCursor: branchCursorRes.value,
+        recentCursor: recentCursorRes.value,
+      }),
+    );
+
+    expect(result).not.toHaveProperty('field');
+    expect(result).not.toHaveProperty('reason');
+    expect(result.branches).not.toHaveProperty('field');
+    expect(result.recent_orders).not.toHaveProperty('field');
   });
 
   it('re-throws ValidationError with field and reason when branchLimit is invalid (FND-API-22-AMEND)', async () => {
@@ -422,6 +522,38 @@ describe('DashboardService', () => {
     expect(caughtError).not.toHaveProperty('branches');
     expect(caughtError).not.toHaveProperty('items');
     expect(caughtError).not.toHaveProperty('hasMore');
+    expect((caughtError as Record<string, unknown>).field).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).details).toBeUndefined();
+  });
+
+  it('throws generic paging_failed Error and does not leak internal error details when decodeCursor fails internally', async () => {
+    const branchCursorRes = encodeCursor(branchId, cursorSecret);
+    expect(branchCursorRes.ok).toBe(true);
+    if (!branchCursorRes.ok) throw branchCursorRes.error;
+
+    const { service } = harness(fakeQuery());
+
+    const spy = vi
+      .spyOn(core, 'decodeCursor')
+      .mockReturnValueOnce(err(new Error('internal secret or signature breakdown') as unknown as ValidationError));
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context(dashboardPermissions()), () =>
+        service.get({ ...defaultQuery, branchCursor: branchCursorRes.value }),
+      );
+    } catch (err) {
+      caughtError = err;
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('secret');
+    expect((caughtError as Error).message).not.toContain('signature');
     expect((caughtError as Record<string, unknown>).field).toBeUndefined();
     expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
     expect((caughtError as Record<string, unknown>).details).toBeUndefined();
