@@ -32,6 +32,7 @@ import { runWithRequestContext } from './request-context.js';
 import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
+import type { ModuleHost } from './module-host.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,6 +53,8 @@ export type ApiServerOptions = Readonly<{
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
   securityHeaderOptions?: SecurityHeaderOptions;
+  /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
+  moduleHost?: ModuleHost;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -324,6 +327,32 @@ function commandBody(value: unknown, event: 'confirm' | 'cancel'): Record<string
   return { ...(value as Record<string, unknown>), event };
 }
 
+export function isBuiltinRoute(pathname: string): boolean {
+  if (
+    pathname === '/health' ||
+    pathname.startsWith('/health/') ||
+    pathname === '/ready' ||
+    pathname.startsWith('/ready/') ||
+    pathname === '/dashboard' ||
+    pathname.startsWith('/dashboard/') ||
+    pathname === '/context' ||
+    pathname.startsWith('/context/') ||
+    pathname === '/sessions' ||
+    pathname.startsWith('/sessions/') ||
+    pathname === '/contacts' ||
+    pathname.startsWith('/contacts/') ||
+    pathname === '/companies' ||
+    pathname.startsWith('/companies/') ||
+    pathname === '/orders' ||
+    pathname.startsWith('/orders/') ||
+    pathname === '/history' ||
+    pathname.startsWith('/history/')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
@@ -358,6 +387,10 @@ export function createApiServer(options: ApiServerOptions): Server {
       request.resume();
       sendNotAcceptableError(response);
       return;
+    }
+
+    if (options.moduleHost !== undefined && !isBuiltinRoute(pathname)) {
+      throw new Error('не реализовано');
     }
 
     if (
