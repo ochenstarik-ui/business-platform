@@ -33,6 +33,7 @@ import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import type { ModuleHost } from './module-host.js';
+import type { ModulePermissionRegistry } from './module-permissions.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -353,6 +354,31 @@ export function isBuiltinRoute(pathname: string): boolean {
   return false;
 }
 
+export function resolveModuleRequiredPermission(
+  moduleHost: ModuleHost,
+  pathname: string,
+): string | undefined {
+  if (typeof moduleHost !== 'object' || moduleHost === null) {
+    return undefined;
+  }
+  const hostRecord = moduleHost as unknown as Record<string, unknown>;
+  if (!('registry' in hostRecord) && !('permissionRegistry' in hostRecord)) {
+    return undefined;
+  }
+  if (typeof moduleHost.requiredPermissionFor === 'function') {
+    return moduleHost.requiredPermissionFor(pathname);
+  }
+  const reg = (hostRecord.registry ?? hostRecord.permissionRegistry) as ModulePermissionRegistry | undefined;
+  if (reg && Array.isArray(reg.permissions) && reg.permissions.length > 0) {
+    for (const p of reg.permissions) {
+      if (typeof p === 'object' && p !== null && 'permission' in p && typeof p.permission === 'string') {
+        return p.permission;
+      }
+    }
+  }
+  return undefined;
+}
+
 
 export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
@@ -554,7 +580,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               const requiredPermission =
                 typeof moduleHost.requiredPermissionFor === 'function'
                   ? moduleHost.requiredPermissionFor(pathname)
-                  : undefined;
+                  : resolveModuleRequiredPermission(moduleHost, pathname);
 
               const deniedSet =
                 authenticated.context.deniedPermissions &&
@@ -568,8 +594,8 @@ export function createApiServer(options: ApiServerOptions): Server {
 
               const outcomeResult = moduleHost.handle(
                 pathname,
-                grantedPermissions,
                 requiredPermission,
+                grantedPermissions,
               );
               if (!outcomeResult.ok) {
                 sendJson(response, 404, { status: 'not_found' });
