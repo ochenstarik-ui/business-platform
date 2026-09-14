@@ -49,7 +49,11 @@ export function encodeCursor(
   id: Ulid,
   secret: Uint8Array | string,
 ): Result<Cursor, ValidationError> {
-  throw new Error('не реализовано');
+  if (typeof id !== 'string' || !isUlid(id)) {
+    return err(new ValidationError({ field: 'cursor', reason: 'invalid_ulid' }));
+  }
+  const sig = hmacSha256(secret, id);
+  return ok(`${b64url(id)}${SEP}${b64url(sig)}` as Cursor);
 }
 
 /**
@@ -104,5 +108,34 @@ export function buildPage<T>(
   getId: (item: T) => Ulid,
   secret: Uint8Array | string,
 ): Result<Page<T>, ValidationError> {
-  throw new Error('не реализовано');
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 0) {
+    return err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }));
+  }
+  if (limit === 0) {
+    return ok({ items: [], nextCursor: null, hasMore: items.length > 0 });
+  }
+  const hasMore = items.length > limit;
+  const pageItems = hasMore ? items.slice(0, limit) : items.slice();
+  if (pageItems.length === 0 || !hasMore) {
+    return ok({ items: pageItems, nextCursor: null, hasMore: false });
+  }
+  const last = pageItems[pageItems.length - 1]!;
+  let lastId: Ulid;
+  try {
+    lastId = getId(last);
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return err(error);
+    }
+    return err(new ValidationError({ field: 'cursor', reason: 'invalid_ulid' }));
+  }
+  const cursorResult = encodeCursor(lastId, secret);
+  if (!cursorResult.ok) {
+    return cursorResult;
+  }
+  return ok({
+    items: pageItems,
+    nextCursor: cursorResult.value,
+    hasMore: true,
+  });
 }
