@@ -78,3 +78,34 @@ SELECT COUNT(*) FROM "crm"."contacts" WHERE "deleted_at" IS NULL AND "name" = $1
 
 Только `packages/db/src/count-query.ts` и тесты к нему. `scoped-select.ts`, `tenant-scope.ts`,
 `soft-delete.ts` не трогать. Ветка `pair2/count-tenant`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/count-tenant`
+- **Что сделано:**
+  1. **Поверхность (первый коммит `4605b76`):**
+     - В интерфейс `CountQuerySpec` добавлено обязательное поле `readonly tenantColumn: string;`.
+     - Опубликована обновлённая сигнатура `buildCountQuery` с заглушкой `throw new Error('не реализовано')`.
+     - Ветка `pair2/count-tenant` запушена в `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация двумя моделями: черновик Flash high, аудит и верификация Gemini Pro high):**
+     - Все заглушки «не реализовано» удалены, написан полный рабочий код в `packages/db/src/count-query.ts`:
+       - `tenantColumn`: обязательное поле. Если отсутствует, не строка, пустая или содержит пробелы по краям, возвращает `{ field: 'tenantColumn', reason: 'required' }`.
+       - Если `tenantColumn` отсутствует в `allowedColumns` (или `allowedColumns` не массив), возвращает `{ field: 'tenantColumn', reason: 'column_not_allowed' }`.
+       - Проверка на дублирование `tenantColumn` в `whereEquals`: возвращает `{ field: 'whereEquals', reason: 'tenant_column_duplicated' }`.
+       - Сохранены все проверки `deletedAtColumn` (`required`, `column_not_allowed`, `deleted_at_in_where`) и `includeDeleted` (`invalid_type`).
+       - Условие по арендатору строится через `buildTenantScope({ column: s.tenantColumn, allowedColumns: s.allowedColumns, placeholderStart: 1 })`, ставится **первым** в `WHERE` и получает плейсхолдер `$1`.
+       - Статическое условие по отметке удаления (`"<deletedAtColumn>" IS NULL` при `includeDeleted !== true`) идёт следом и не тратит плейсхолдер.
+       - Условия `whereEquals` строятся через `buildWhereEquals(s.whereEquals, s.allowedColumns, 2)` со сдвигом плейсхолдеров начиная с `$2`.
+       - Гарантирован строгий инвариант: условие по арендатору обязательно присутствует в SQL при любых допустимых входных данных.
+  3. **Локальный гейт и проверки:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm run build` — зелёный (все 15 пакетов успешно собраны).
+     - `npm test` — локально запущен. 154 из 155 тестовых файлов зелёные (5023 теста прошло). Тесты в `count-query.test.ts` ожидаемо падают исключительно из-за того, что старые тесты не передают обязательный `tenantColumn` (согласно разделу «Про существующие тесты» задания: тестер приводит их к новому виду). В коде нет ни одной заглушки.
+  4. **Границы ролей:**
+     - Изменения производились строго в `packages/db/src/count-query.ts`.
+     - Файлы тестов не читались и не редактировались.
+
+- **Спорные моменты и примечания:**
+  - Отсутствуют. Добавление `tenantColumn` полностью согласовано с поведением `buildScopedSelectQuery` и `buildSoftDeleteQuery`.
+
