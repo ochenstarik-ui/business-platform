@@ -79,3 +79,49 @@
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные.
 
 Файл задачи перенеси в `agents/grok/done/`, из inbox убери сам. PR не открывай — приму сам.
+
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/columns-off-by-one`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу)
+- **Доска:** `agents/assignments.yaml` не трогал (FND inbox-only)
+
+### Что изменено
+
+В `packages/core/src/data-import.ts` проверка `too_many_columns` перенесена с закрытия ячейки **разделителем** на **конец строки** (перевод строки и EOF):
+
+1. На delimiter ячейка по-прежнему пушится и `cellCountInRow` увеличивается — без эмиссии ошибки.
+2. На `\n`/`\r` и при flush EOF после пуша последней ячейки: `cellCountInRow += 1`, затем одна проверка `cellCountInRow > maxColumns`.
+3. Поле `column` в ошибке = фактическое число колонок в строке (`cellCountInRow` / `currentCells.length`).
+4. Одна строка → не более одной записи `too_many_columns` (даже при maxColumns+2 и больше).
+5. `DEFAULT_IMPORT_LIMITS.maxColumns` остаётся **100**; прочие коды/пределы не трогались.
+
+### Покрытие тестами (`packages/core/tests/data-import.test.ts`)
+
+- ровно 100 колонок — принимается, без `too_many_columns`;
+- 101 колонка — ровно одна ошибка `too_many_columns`, `column: 101`, `row: 1`;
+- 102 колонки — ровно одна ошибка, `column: 102` (нет двойного репорта);
+- custom `maxColumns: 3` — 3 ок / 4 reject с точным `code`+`column`;
+- trailing delimiter `a,b,` — 3 колонки (пустая последняя), reject при `maxColumns: 2`, accept при `3`;
+- последняя строка файла без `\n` считает колонки так же, как с `\n`;
+- soft-mismatch комментарии FND-CORE-12 вокруг maxColumns удалены/заменены контрактными ожиданиями;
+- существующие maxRows / maxBytes / maxCellLength тесты без правок логики — проходят.
+
+### Доп. находки (не правились)
+
+Проверены подсчёт строк (`maxRows`) и определение заголовка:
+
+1. **`maxRows`:** off-by-one **нет**. Проверка `dataRowCount > maxRows` после пуша; пара 10 000 / 10 001 совпадает с договором и тестами FND-CORE-12.
+2. **Заголовок / detectDelimiter:** при CRLF первая «линия» для авто-разделителя берётся через `indexOf('\n')`, поэтому в `firstLine` может остаться хвостовой `\r`. На подсчёт колонок не влияет; править не стал (вне объёма фикса).
+3. Аналогичного сдвига «последняя единица не считается» в row counting / header detection **не обнаружено**.
+
+### Гейт (проверено)
+
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 5344 passed, 1 skipped (157 files passed | 1 skipped)
+- `npm run build` — ок (turbo 15/15)
