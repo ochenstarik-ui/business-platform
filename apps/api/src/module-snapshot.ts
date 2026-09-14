@@ -81,15 +81,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
 
-      const hasState = hasOwn(mRecord, 'state');
-      const hasEnabled = hasOwn(mRecord, 'enabled');
-      if (!hasState && !hasEnabled) {
-        return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
-      }
-      if (hasState && !isValidModuleState(mRecord.state)) {
-        return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
-      }
-      if (hasEnabled && typeof mRecord.enabled !== 'boolean') {
+      if (!hasOwn(mRecord, 'state') || !isValidModuleState(mRecord.state)) {
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
     }
@@ -249,12 +241,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         ? m.moduleId
         : m.id) as string;
       const apiPrefix = m.apiPrefix as string;
-      let enabled = false;
-      if (hasOwn(m, 'state') && isValidModuleState(m.state)) {
-        enabled = m.state !== 'disabled' && m.state !== 'failed';
-      } else if (hasOwn(m, 'enabled') && typeof m.enabled === 'boolean') {
-        enabled = m.enabled;
-      }
+      const enabled = (m.state as ModuleState) === 'enabled';
 
       const permissionCount = permissionCounts.get(moduleId) ?? 0;
       const emittedEventCount = emittedCounts.get(moduleId) ?? 0;
