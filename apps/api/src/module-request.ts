@@ -93,7 +93,7 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       return ok(Object.freeze({ kind: 'not_found' }));
     }
 
-    if (match.kind === 'disabled') {
+    if (match.kind === 'unavailable') {
       return ok(Object.freeze({ kind: 'unavailable', moduleId: match.moduleId }));
     }
 
