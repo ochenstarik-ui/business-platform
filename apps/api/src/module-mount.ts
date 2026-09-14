@@ -85,9 +85,9 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
           rawState !== 'disabled' &&
           rawState !== 'failed'
         ) {
-          return err(new ValidationError({ field: 'state', reason: 'invalid_state' }));
+          return err(new ValidationError(Object.freeze({ field: 'state', reason: 'invalid_state' })));
         }
-        state = rawState;
+        state = rawState as ModuleState;
       }
 
       seenIds.add(rawId);
