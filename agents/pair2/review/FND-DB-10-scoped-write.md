@@ -95,3 +95,36 @@ export function buildScopedDeleteQuery(spec: unknown): Result<ScopedWrite, Valid
 Только `packages/db/src/scoped-write.ts` плюс экспорт из `packages/db/src/index.ts` и тесты.
 `write-query.ts`, `delete-query.ts`, `tenant-scope.ts`, `scoped-select.ts` **не менять**.
 Ветка `pair2/scoped-write`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/scoped-write`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Опубликованы интерфейсы `ScopedUpdateSpec`, `ScopedDeleteSpec`, `ScopedWrite` и сигнатуры `buildScopedUpdateQuery(spec: unknown): Result<ScopedWrite, ValidationError>`, `buildScopedDeleteQuery(spec: unknown): Result<ScopedWrite, ValidationError>`.
+     - Функции и типы экспортированы из `packages/db/src/index.ts`.
+     - Опубликован первый коммит поверхностных сигнатур в ветку `pair2/scoped-write` и отправлен в remote `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик реализации подготовлен моделью Flash (high), детальный аудит краевых случаев, инвариантов и доработка проведены Gemini Pro (high).
+     - Построение запросов собрано на базе принятых модулей `buildTenantScope`, `buildUpdateQuery` и `buildDeleteQuery` без собственной ручной сборки SQL.
+     - Валидация `spec`: при передаче не-объекта или массива возвращается `err(new ValidationError({ field: 'spec', reason: 'invalid_type' }))`.
+     - Валидация `tenantColumn`: обязательна, отсутствие, не-строка, пустая строка или строка с краевыми пробелами возвращает `{ field: 'tenantColumn', reason: 'required' }`. Отсутствие в `allowedColumns` возвращает `{ field: 'tenantColumn', reason: 'column_not_allowed' }`.
+     - Дублирование `tenantColumn` в `whereEquals` возвращает `{ field: 'whereEquals', reason: 'tenant_column_duplicated' }`.
+     - В `buildScopedDeleteQuery`: список `whereEquals` обязателен и непуст, иначе `{ field: 'whereEquals', reason: 'required' }`. Условие по арендатору идёт первым в `WHERE` и получает плейсхолдер `$1`.
+     - В `buildScopedUpdateQuery`: `setColumns` обязателен и непуст (иначе `empty_columns`), `tenantColumn` в `setColumns` запрещена (`{ field: 'setColumns', reason: 'tenant_column_immutable' }`). Значения `SET` нумеруются до условий (сначала `$1..$N` для SET, затем условия WHERE с `$N+1` для арендатора).
+     - Маппинг ошибок: в `buildScopedUpdateQuery` ошибки валидации колонок и условий нормализуются к именам полей спецификации (`setColumns`, `whereEquals`). Для пустого массива `returning: []` возвращается `{ field: 'returning', reason: 'empty_returning' }`.
+     - Порядок параметров: `parameterOrder` в обеих функциях строго совпадает с порядком подстановки плейсхолдеров в SQL.
+     - Инвариант: условие по `tenantColumn` присутствует в `WHERE` всегда, независимо от необязательных полей.
+     - Иммутабельность: результирующий объект `ScopedWrite` и массив `parameterOrder` заморожены через `Object.freeze`. Входные структуры не мутируются.
+     - Исключения отсутствуют, возврат только через `Result` (`ok`/`err`). Денежных вычислений с `number`/`parseFloat` нет, привязки к локали/таймзоне хоста нет.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (148 файлов прошли, 1 skipped; 4599 тестов прошли, 1 skipped, 0 падений).
+     - `npm run build` — зелёный (все 15 пакетов собраны успешно через Turbo).
+  4. **Границы ролей:**
+     - Изменения вносились строго в `packages/db/src/**` (`scoped-write.ts`, `index.ts`).
+     - Файлы тестов не модифицировались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-DB-10 выполнены в полном объёме.
