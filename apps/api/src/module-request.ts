@@ -7,7 +7,7 @@ export interface ModuleRequestInput {
   readonly pathname: string;
   readonly table: ModuleMountTable;
   readonly registry: ModulePermissionRegistry;
-  readonly requiredPermission?: string; // право, объявленное маршрутом модуля
+  readonly requiredPermissions?: readonly string[] | null; // набор прав, объявленных модулем
   readonly grantedPermissions: readonly string[]; // права актора
 }
 
@@ -65,14 +65,27 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       }
     }
 
-    let requiredPermission: string | undefined;
     if (hasOwn(input, 'requiredPermission')) {
-      const rawReq = (input as Record<string, unknown>).requiredPermission;
-      if (rawReq !== undefined) {
-        if (typeof rawReq !== 'string') {
-          return err(new ValidationError({ field: 'requiredPermission', reason: 'invalid_type' }));
+      return err(new ValidationError({ field: 'requiredPermission', reason: 'invalid_type' }));
+    }
+
+    let requiredPermissions: readonly string[] | null | undefined;
+    if (hasOwn(input, 'requiredPermissions')) {
+      const rawReq = (input as Record<string, unknown>).requiredPermissions;
+      if (rawReq === undefined) {
+        return err(new ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' }));
+      }
+      if (rawReq === null) {
+        requiredPermissions = null;
+      } else if (Array.isArray(rawReq)) {
+        for (let i = 0; i < rawReq.length; i++) {
+          if (typeof rawReq[i] !== 'string') {
+            return err(new ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' }));
+          }
         }
-        requiredPermission = rawReq;
+        requiredPermissions = Object.freeze([...rawReq]);
+      } else {
+        return err(new ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' }));
       }
     }
 
@@ -97,7 +110,35 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       return ok(Object.freeze({ kind: 'unavailable', moduleId: match.moduleId }));
     }
 
-    if (requiredPermission === undefined) {
+    if (requiredPermissions === null || (Array.isArray(requiredPermissions) && requiredPermissions.length === 0)) {
+      // Closed decision: 0 required permissions / null -> access cannot be granted
+      return ok(Object.freeze({ kind: 'forbidden' }));
+    }
+
+    if (requiredPermissions === undefined) {
+      const regPermissions = (registry as ModulePermissionRegistry).permissions;
+      const modulePerms = regPermissions.filter(
+        (p): p is { readonly permission: string; readonly moduleId: string } =>
+          typeof p === 'object' &&
+          p !== null &&
+          'moduleId' in p &&
+          (p as { readonly moduleId: unknown }).moduleId === match.moduleId &&
+          'permission' in p &&
+          typeof (p as { readonly permission: unknown }).permission === 'string',
+      );
+      if (modulePerms.length === 0) {
+        return ok(
+          Object.freeze({
+            kind: 'dispatch',
+            moduleId: match.moduleId,
+            rest: match.rest,
+          }),
+        );
+      }
+      const hasAny = modulePerms.some((p) => grantedPermissions.includes(p.permission));
+      if (!hasAny) {
+        return ok(Object.freeze({ kind: 'forbidden' }));
+      }
       return ok(
         Object.freeze({
           kind: 'dispatch',
@@ -108,23 +149,25 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
     }
 
     const regPermissions = (registry as ModulePermissionRegistry).permissions;
-    const registered = regPermissions.find(
-      (p) =>
-        typeof p === 'object' &&
-        p !== null &&
-        (p as { readonly permission?: unknown }).permission === requiredPermission,
-    );
+    for (const required of requiredPermissions) {
+      const registered = regPermissions.find(
+        (p) =>
+          typeof p === 'object' &&
+          p !== null &&
+          (p as { readonly permission?: unknown }).permission === required,
+      );
 
-    if (!registered) {
-      return ok(Object.freeze({ kind: 'forbidden' }));
-    }
+      if (!registered) {
+        return ok(Object.freeze({ kind: 'forbidden' }));
+      }
 
-    if (registered.moduleId !== match.moduleId) {
-      return ok(Object.freeze({ kind: 'forbidden' }));
-    }
+      if (registered.moduleId !== match.moduleId) {
+        return ok(Object.freeze({ kind: 'forbidden' }));
+      }
 
-    if (!grantedPermissions.includes(requiredPermission)) {
-      return ok(Object.freeze({ kind: 'forbidden' }));
+      if (!grantedPermissions.includes(required)) {
+        return ok(Object.freeze({ kind: 'forbidden' }));
+      }
     }
 
     return ok(
