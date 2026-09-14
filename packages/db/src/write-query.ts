@@ -20,6 +20,21 @@ export interface UpdateQuerySpec {
   readonly returning?: readonly string[];
 }
 
+export interface UpsertQuerySpec {
+  readonly table: string;
+  /** Колонки для вставки; порядок сохраняется в parameterOrder. */
+  readonly columns: readonly string[];
+  /** Колонки конфликта (уникальный индекс), непустой список. */
+  readonly conflictColumns: readonly string[];
+  /**
+   * Колонки, обновляемые при конфликте. Пустой список означает DO NOTHING —
+   * это разные намерения, и их нельзя смешивать.
+   */
+  readonly updateColumns: readonly string[];
+  readonly allowedColumns?: readonly string[];
+  readonly returning?: readonly string[];
+}
+
 export interface BuiltQuery {
   readonly sql: string;
   /** порядок параметров: имена колонок в том порядке, в каком вызывающий должен передать значения */
@@ -216,4 +231,8 @@ export function buildUpdateQuery(spec: unknown): Result<BuiltQuery, ValidationEr
   });
 
   return ok(builtQuery);
+}
+
+export function buildUpsertQuery(_spec: unknown): Result<BuiltQuery, ValidationError> {
+  throw new Error('не реализовано');
 }
