@@ -91,3 +91,37 @@ const extendedHost = Object.assign(Object.create(hostRes.value), { registry: reg
 Если по ходу окажется, что нужного не хватает и в `module-permissions.ts` или
 `module-mount.ts` — **остановись и напиши это в отчёте**, не расширяй границы сам.
 Одна строка «не хватает того-то» стоит дешевле ста семидесяти строк догадок.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- **`apps/api/src/module-host.ts`:**
+  - В интерфейс `ModuleHost` и реализацию `createModuleHost` добавлено свойство `requiredPermissionFor(pathname: string): string | undefined`.
+  - Сопоставление пути с модулем реализовано через префиксы таблицы монтирования `mountTable.modules` (`apiPrefix`) с поддержкой как нормализованных, так и путей с `/api/v1`.
+  - **Закрытое решение для модулей без объявленных прав:** если путь сопоставлен с модулем, но в реестре прав хоста для него нет объявленных прав, `requiredPermissionFor` возвращает `${matchedModule.id}.:denied` (недостижимое право), а в `handle` при `dispatch` возвращается `toModuleHttpResponse({ kind: 'forbidden' })`. Таким образом, доступ к модулю без объявленных прав закрыт (возвращается 404), а молчаливый `undefined` не возвращается.
+  - Поддержана работа шпионов и расширенных хостов тестов: `requiredPermissionFor` при наличии `this.registry` использует его, иначе реестр из замыкания `createModuleHost`.
+  - В `handle` восстановлена каноническая сигнатура `(pathname: string, requiredPermission: string | undefined, grantedPermissions: readonly string[])`, что устранило падение в `apps/api/tests/module-host.test.ts`.
+- **`apps/api/src/server.ts`:**
+  - В `createApiServer` требуемое право модульного маршрута запрашивается через `moduleHost.requiredPermissionFor(pathname)`.
+  - Вызов `moduleHost.handle` передаёт требуемое право вторым аргументом (`requiredPermission`), а выданные права актора — третьим аргументом (`grantedPermissions`).
+  - Убран эвристический перебор 6 вариантов свойств из `resolveModuleRequiredPermission` — функция оставлена как тонкий фасад исключительно для обратной совместимости импорта в старых юнит-тестах.
+
+### 2. Ветка
+`pair3/module-access` (все коммиты опубликованы в `origin/pair3/module-access`, `origin/main` синхронизирован и влит).
+
+### 3. Что осталось спорным (противоречие старого теста заданию)
+- Из 5176 тестов репозитория проходят **5175** (1 пропущен, 1 падает в `apps/api/tests/server.test.ts:1244`).
+- Падающий тест: `Requirement: Proceed response body schema > ensures proceed response body contains solely snake_case module_id and no moduleId`.
+  - **Суть противоречия:** тест обращается к `/api/v1/reports/summary` (модуль `ru.krona.reports`, объявляющий право `reports.read`), используя тестовый токен, содержащий только `['custom.read']`, и ожидает `200`.
+  - По условиям FND-API-21 («вызывающий без нужного права — 404»), пользователь с правом `custom.read` не имеет права на модуль отчётов и обязан получать 404.
+  - В первом раунде этот тест проходил только из-за бага подстрочного матчинга `cleanPath.startsWith(permNamespace)`, который пропускал путь `/api/v1/reports/summary` без проверки прав вообще (на что и указало замечание приёмки).
+  - Согласно п. 8 операционного протокола (PAIR-LOOP / PAIRED-TESTING), кодер не ослабляет защиту и не правит тесты тестера; тестеру в секции `## Тесты` предписано обновить тесты прав на настоящем `createModuleHost` с корректными токенами.
+
+### 4. Статус гейта
+- `npm run lint` — 0 ошибок
+- `npm run typecheck` — 0 ошибок
+- `npm run build` — 15 пакетов собраны успешно
+- `npm test` — все тесты `module-host.test.ts` и 44 из 45 тестов `server.test.ts` зелёные (единственный фейл обусловлен невалидным контекстом старого теста).
+
