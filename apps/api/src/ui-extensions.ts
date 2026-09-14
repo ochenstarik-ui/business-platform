@@ -1,4 +1,5 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
+import { MODULE_ID_RE } from './module-permissions.js';
 
 export interface UiExtensionDeclaration {
   readonly moduleId: string;
@@ -16,9 +17,6 @@ export interface UiExtensionIndex {
     readonly contributions: readonly SlotContribution[];
   }[];
 }
-
-/** reverse-DNS: ru.krona.<segment…>, lowercase letters/digits/dots, ≥3 segments */
-const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 /** slot format: lowercase segments separated by dots, ≥2 segments: ^[a-z0-9]+(?:\.[a-z0-9_]+)+$ */
 const SLOT_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;

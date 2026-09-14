@@ -1,13 +1,11 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type ModuleState } from './module-lifecycle.js';
+import { MODULE_ID_RE } from './module-permissions.js';
 import { type MountedModule } from './module-route.js';
 
 export interface ModuleMountTable {
   readonly modules: readonly MountedModule[]; // нормализованы, отсортированы по длине apiPrefix (специфичные раньше)
 }
-
-/** reverse-DNS: ru.krona.<segment…>, lowercase letters/digits/dots, ≥3 segments */
-const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);

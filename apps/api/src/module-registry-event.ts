@@ -86,48 +86,12 @@ function computeIdempotencyKey(
 export function buildModuleRegistryEvent(
   input: unknown,
 ): Result<ModuleRegistryEvent, ValidationError> {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return err(new ValidationError(Object.freeze({ field: 'input', reason: 'invalid_type' })));
-  }
-
-  const candidate = input as Record<string, unknown>;
-
-  const rawModuleId = candidate.moduleId;
-  if (typeof rawModuleId !== 'string' || !MODULE_ID_RE.test(rawModuleId)) {
-    return err(new ValidationError(Object.freeze({ field: 'moduleId', reason: 'invalid_id' })));
-  }
-
-  const rawFrom = candidate.from;
-  if (typeof rawFrom !== 'string' || !VALID_STATES.has(rawFrom)) {
-    return err(new ValidationError(Object.freeze({ field: 'from', reason: 'invalid_state' })));
-  }
-
-  const rawTo = candidate.to;
-  if (typeof rawTo !== 'string' || !VALID_STATES.has(rawTo)) {
-    return err(new ValidationError(Object.freeze({ field: 'to', reason: 'invalid_state' })));
-  }
-
-  if (rawFrom === rawTo) {
-    return err(new ValidationError(Object.freeze({ field: 'to', reason: 'no_transition' })));
-  }
-
-  const rawOccurredAt = candidate.occurredAt;
-  if (typeof rawOccurredAt !== 'string' || !isValidUtcDateTime(rawOccurredAt)) {
-    return err(new ValidationError(Object.freeze({ field: 'occurredAt', reason: 'invalid_datetime' })));
-  }
-
-  const fromState = rawFrom as ModuleState;
-  const toState = rawTo as ModuleState;
-  const idempotencyKey = computeIdempotencyKey(rawModuleId, fromState, toState, rawOccurredAt);
-
-  return ok(
-    Object.freeze({
-      type: 'module.state_changed.v1',
-      moduleId: rawModuleId,
-      from: fromState,
-      to: toState,
-      occurredAt: rawOccurredAt,
-      idempotencyKey,
-    }),
-  );
+  void input;
+  void err;
+  void ok;
+  void MODULE_ID_RE;
+  void VALID_STATES;
+  void isValidUtcDateTime;
+  void computeIdempotencyKey;
+  throw new Error('не реализовано');
 }

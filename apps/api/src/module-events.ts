@@ -1,4 +1,5 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
+import { MODULE_ID_RE } from './module-permissions.js';
 
 export interface ModuleEventDeclaration {
   readonly moduleId: string;
@@ -17,9 +18,6 @@ export interface ModuleEventRoutes {
   /** события, которые кто-то слушает, но никто не публикует */
   readonly danglingConsumed: readonly string[];
 }
-
-/** reverse-DNS: ru.krona.<segment…>, lowercase letters/digits/dots, ≥3 segments */
-const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 /** Event format: lowercase segments separated by dots, ≥2 segments */
 const EVENT_NAME_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;
