@@ -394,3 +394,8 @@ export {
   type EntitySchemaDiff,
 } from './entity-schema-diff.js';
 
+
+export {
+  validateEntityRecord,
+  type ValidatedRecord,
+} from './entity-record.js';
