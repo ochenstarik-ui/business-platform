@@ -64,6 +64,10 @@ export function buildScopedUpdateQuery(spec: unknown): Result<ScopedWrite, Valid
     return err(new ValidationError({ field: 'setColumns', reason: 'tenant_column_immutable' }));
   }
 
+  if (s.returning !== undefined && Array.isArray(s.returning) && s.returning.length === 0) {
+    return err(new ValidationError({ field: 'returning', reason: 'empty_returning' }));
+  }
+
   const tenantScopeResult = buildTenantScope({
     column: s.tenantColumn,
     allowedColumns: s.allowedColumns,
@@ -139,6 +143,10 @@ export function buildScopedDeleteQuery(spec: unknown): Result<ScopedWrite, Valid
 
   if (s.whereEquals.includes(s.tenantColumn)) {
     return err(new ValidationError({ field: 'whereEquals', reason: 'tenant_column_duplicated' }));
+  }
+
+  if (s.returning !== undefined && Array.isArray(s.returning) && s.returning.length === 0) {
+    return err(new ValidationError({ field: 'returning', reason: 'empty_returning' }));
   }
 
   const tenantScopeResult = buildTenantScope({
