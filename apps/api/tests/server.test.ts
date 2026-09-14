@@ -134,7 +134,7 @@ function wrapModuleHostWithSpy(host: ModuleHost): {
       return host.eventRoutes;
     },
     subscribersOf: (evt: string) => host.subscribersOf(evt),
-    requiredPermissionFor: (pathname: string) => host.requiredPermissionFor(pathname),
+    requiredPermissionsFor: (pathname: string) => host.requiredPermissionsFor(pathname),
     handle: handleMock,
   };
   return { host: wrapped, handleMock };
