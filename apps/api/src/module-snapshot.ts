@@ -2,6 +2,7 @@ import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type ModuleMountTable } from './module-mount.js';
 import { type ModulePermissionRegistry } from './module-permissions.js';
 import { type ModuleEventRoutes } from './module-events.js';
+import { type ModuleState } from './module-lifecycle.js';
 import { type UiExtensionIndex } from './ui-extensions.js';
 
 export interface ModuleSnapshotEntry {
@@ -29,6 +30,13 @@ export interface ModuleSnapshotInput {
 
 function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
+}
+
+function isValidModuleState(state: unknown): state is ModuleState {
+  return (
+    typeof state === 'string' &&
+    (state === 'installed' || state === 'enabled' || state === 'disabled' || state === 'failed')
+  );
 }
 
 function compareAsc(a: string, b: string): number {
@@ -72,7 +80,16 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
       if (!hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
-      if (!hasOwn(mRecord, 'enabled') || typeof mRecord.enabled !== 'boolean') {
+
+      const hasState = hasOwn(mRecord, 'state');
+      const hasEnabled = hasOwn(mRecord, 'enabled');
+      if (!hasState && !hasEnabled) {
+        return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
+      }
+      if (hasState && !isValidModuleState(mRecord.state)) {
+        return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
+      }
+      if (hasEnabled && typeof mRecord.enabled !== 'boolean') {
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
     }
@@ -232,7 +249,12 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         ? m.moduleId
         : m.id) as string;
       const apiPrefix = m.apiPrefix as string;
-      const enabled = m.enabled as boolean;
+      let enabled = false;
+      if (hasOwn(m, 'state') && isValidModuleState(m.state)) {
+        enabled = m.state !== 'disabled' && m.state !== 'failed';
+      } else if (hasOwn(m, 'enabled') && typeof m.enabled === 'boolean') {
+        enabled = m.enabled;
+      }
 
       const permissionCount = permissionCounts.get(moduleId) ?? 0;
       const emittedEventCount = emittedCounts.get(moduleId) ?? 0;
