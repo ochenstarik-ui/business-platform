@@ -51,6 +51,7 @@ export {
 export {
   buildScopedSelectQuery,
   buildScopedWhere,
+  buildScopedTable,
   type ScopedSelectSpec,
   type ScopedSelect,
   type ScopedWhere,

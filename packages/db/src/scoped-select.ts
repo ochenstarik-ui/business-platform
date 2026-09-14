@@ -219,6 +219,31 @@ export function buildScopedWhere(
   );
 }
 
+/**
+ * Safely resolves and quotes the table name from a spec object or string for scoped queries.
+ * Validates that `table` is present and a string, then quotes via quoteQualifiedIdentifier.
+ */
+export function buildScopedTable(specOrTable: unknown): Result<string, ValidationError> {
+  let table: unknown;
+  if (typeof specOrTable === 'string') {
+    table = specOrTable;
+  } else if (specOrTable && typeof specOrTable === 'object' && !Array.isArray(specOrTable)) {
+    table = hasOwn(specOrTable, 'table') ? (specOrTable as Record<string, unknown>).table : undefined;
+  } else {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  if (table === undefined) {
+    return err(new ValidationError({ field: 'table', reason: 'required' }));
+  }
+
+  if (typeof table !== 'string') {
+    return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
+  }
+
+  return quoteQualifiedIdentifier(table);
+}
+
 export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, ValidationError> {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
     return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
@@ -226,7 +251,6 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 
   const s = spec as Record<string, unknown>;
 
-  const table = hasOwn(s, 'table') ? s.table : undefined;
   const columns = hasOwn(s, 'columns') ? s.columns : undefined;
   const allowedColumns = hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
   const tenantColumn = hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
@@ -305,15 +329,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     return deletedAtQuote;
   }
 
-  if (table === undefined) {
-    return err(new ValidationError({ field: 'table', reason: 'required' }));
-  }
-
-  if (typeof table !== 'string') {
-    return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
-  }
-
-  const tableResult = quoteQualifiedIdentifier(table);
+  const tableResult = buildScopedTable(spec);
   if (!tableResult.ok) {
     return tableResult;
   }

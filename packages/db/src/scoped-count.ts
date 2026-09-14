@@ -1,6 +1,5 @@
 import { type Result, ok, err, ValidationError } from '@krona/core';
-import { quoteQualifiedIdentifier } from './quote-qualified.js';
-import { buildScopedWhere } from './scoped-select.js';
+import { buildScopedWhere, buildScopedTable } from './scoped-select.js';
 
 export interface ScopedCount {
   readonly sql: string;
@@ -49,31 +48,9 @@ export function buildScopedCountQuery(spec: unknown): Result<ScopedCount, Valida
     }
   }
 
-  const table = hasOwn(s, 'table') ? s.table : undefined;
-  if (table === undefined || table === null) {
-    return err(new ValidationError({ field: 'table', reason: 'required' }));
-  }
-  if (typeof table !== 'string') {
-    return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
-  }
-  if (table.length === 0 || table.trim().length === 0) {
-    return err(new ValidationError({ field: 'table', reason: 'required' }));
-  }
-
-  const tableParts = table.split('.');
-  if (tableParts.length > 3) {
-    return err(new ValidationError({ field: 'table', reason: 'invalid_identifier' }));
-  }
-  const IDENTIFIER_PART_REGEX = /^[\p{L}_][\p{L}\p{N}_]*$/u;
-  for (const part of tableParts) {
-    if (!IDENTIFIER_PART_REGEX.test(part)) {
-      return err(new ValidationError({ field: 'table', reason: 'invalid_identifier' }));
-    }
-  }
-
-  const tableResult = quoteQualifiedIdentifier(table);
+  const tableResult = buildScopedTable(spec);
   if (!tableResult.ok) {
-    return err(new ValidationError({ field: 'table', reason: 'invalid_identifier' }));
+    return tableResult;
   }
 
   const scopedWhereResult = buildScopedWhere(spec);
