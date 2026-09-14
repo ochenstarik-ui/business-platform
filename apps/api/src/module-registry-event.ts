@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type ModuleState } from './module-lifecycle.js';
+import { MODULE_ID_RE } from './module-permissions.js';
 
 export interface ModuleRegistryEvent {
   /** 'module.state_changed.v1' */
@@ -21,8 +22,6 @@ export interface ModuleRegistryEventInput {
   readonly occurredAt: string;
 }
 
-/** reverse-DNS: ru.krona.<segment…>, lowercase letters/digits/dots, ≥3 segments */
-const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 const ISO_UTC_DATETIME_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?Z$/;

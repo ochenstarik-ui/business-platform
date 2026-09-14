@@ -15,7 +15,7 @@ export interface ModulePermissionRegistry {
 }
 
 /** reverse-DNS: ru.krona.<segment…>, lowercase letters/digits/dots, ≥3 segments */
-const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
+export const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 /** Permission format: lowercase segments separated by dots, ≥2 segments */
 const PERMISSION_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;
