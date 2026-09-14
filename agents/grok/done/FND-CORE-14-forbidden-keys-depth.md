@@ -84,3 +84,44 @@ const proto = JSON.parse('{"name":"x","__proto__":{"admin":true}}');
   отклоняются на любой глубине».
 
 Файл задачи перенеси в `agents/grok/done/`, из inbox убери сам. PR не открывай — приму сам.
+
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/forbidden-keys-depth`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу)
+- **Доска:** `agents/assignments.yaml` не трогал (FND inbox-only)
+
+### Что сделано
+
+Только `packages/core/tests/validation.test.ts`. `packages/core/src/**` не трогал.
+
+Добавлен блок `describe('FND-CORE-14 forbidden keys at nested depth')`:
+
+| Обёртка / уровень | Ключи | Ожидаемый path | Результат |
+|---|---|---|---|
+| depth-2 (`child`) | `__proto__`, `constructor`, `prototype` | `child.<key>` | reject, path верный |
+| depth-3 (`a.b`) | все три | `a.b.<key>` | reject, path верный |
+| `arraySchema` (`items[0]`) | все три | `items[0].<key>` | reject, path верный |
+| `optionalSchema` (`meta`) | все три | `meta.<key>` | reject, path верный |
+| nested `moneyTransportSchema` (`price`) | все три | `price.<key>` | reject, path верный |
+| два уровня сразу | root `__proto__` + `child.constructor` | оба path | оба issue |
+| path sanity | `child.prototype`, `a.b.__proto__` | discovery-level | ок |
+
+Итого **17** новых кейсов (3×5 обёрток + dual-level + path-sanity). Входы через `JSON.parse`; для `constructor`/`prototype`/`__proto__` проверяется `hasOwnProperty` до разбора.
+
+Ожидания писались из договора (reject + path на уровне находки). Soft-fallback с комментарием `// FND-CORE-14: расхождение, см. отчёт` заложен на случай проскальзывания — **не сработал**.
+
+### Расхождения
+
+**Расхождений нет:** запрещённые ключи отклоняются на любой проверенной глубине и в обёртках (`objectSchema` рекурсия по объявленным полям, `arraySchema`, `optionalSchema`, `moneyTransportSchema`), путь указывает на уровень, где ключ найден.
+
+### Гейт (проверено)
+
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 5361 passed, 1 skipped (157 files passed | 1 skipped)
+- `npm run build` — ок (turbo 15/15)
