@@ -1411,11 +1411,17 @@ describe('module access control and context integration (FND-API-21)', () => {
       expect(isOk(hostRes)).toBe(true);
       if (!isOk(hostRes)) return;
 
+      const sessionService = createMockSessionService(['widgets.read']);
       const spy = vi.spyOn(moduleRequestModule, 'resolveModuleRequest');
       try {
         // 1. Calling with /api/v1 prefix
         spy.mockClear();
-        const resV1 = await requestWithHost('/api/v1/widgets/item-1', hostRes.value);
+        const resV1 = await requestWithHost(
+          '/api/v1/widgets/item-1',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
         expect(resV1.status).toBe(200);
         const bodyV1 = (await resV1.json()) as Record<string, unknown>;
         expect(bodyV1).toEqual({
@@ -1427,7 +1433,12 @@ describe('module access control and context integration (FND-API-21)', () => {
 
         // 2. Calling without /api/v1 prefix
         spy.mockClear();
-        const resBare = await requestWithHost('/widgets/item-1', hostRes.value);
+        const resBare = await requestWithHost(
+          '/widgets/item-1',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
         expect(resBare.status).toBe(200);
         const bodyBare = (await resBare.json()) as Record<string, unknown>;
         expect(bodyBare).toEqual(bodyV1);
@@ -1435,14 +1446,24 @@ describe('module access control and context integration (FND-API-21)', () => {
 
         // 3. Unmatched path with /api/v1: called once, no retry
         spy.mockClear();
-        const resUnknownV1 = await requestWithHost('/api/v1/unknown-widget', hostRes.value);
+        const resUnknownV1 = await requestWithHost(
+          '/api/v1/unknown-widget',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
         expect(resUnknownV1.status).toBe(404);
         expect(await resUnknownV1.json()).toEqual({ status: 'not_found' });
         expect(spy).toHaveBeenCalledTimes(1);
 
         // 4. Unmatched path without /api/v1: called once, no retry
         spy.mockClear();
-        const resUnknownBare = await requestWithHost('/unknown-widget', hostRes.value);
+        const resUnknownBare = await requestWithHost(
+          '/unknown-widget',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
         expect(resUnknownBare.status).toBe(404);
         expect(await resUnknownBare.json()).toEqual({ status: 'not_found' });
         expect(spy).toHaveBeenCalledTimes(1);
