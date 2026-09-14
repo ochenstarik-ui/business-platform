@@ -12,6 +12,8 @@ import {
   taxExclusive,
   taxInclusive,
   convertMoney,
+  roundMoney,
+  validateRational,
   type Money,
 } from '../src/index';
 
@@ -171,5 +173,104 @@ describe('convertMoney', () => {
   it('rejects non-positive rate denominator', () => {
     const r = convertMoney(rub(1n), 'USD', { numerator: 1n, denominator: 0n }, 'down');
     expect(isErr(r)).toBe(true);
+  });
+});
+
+
+describe('validateRational (FND-CORE-11)', () => {
+  it('accepts positive denominator including bigint above Number.MAX_SAFE_INTEGER', () => {
+    const huge = BigInt(Number.MAX_SAFE_INTEGER) + 99n;
+    const r = validateRational({ numerator: huge, denominator: huge });
+    expect(r).toEqual({ ok: true, value: { numerator: huge, denominator: huge } });
+    if (r.ok) expect(typeof r.value.numerator).toBe('bigint');
+  });
+
+  it('accepts zero and negative numerators (denominator-only constraint)', () => {
+    expect(validateRational({ numerator: 0n, denominator: 1n })).toEqual({
+      ok: true,
+      value: { numerator: 0n, denominator: 1n },
+    });
+    expect(validateRational({ numerator: -20n, denominator: 100n })).toEqual({
+      ok: true,
+      value: { numerator: -20n, denominator: 100n },
+    });
+  });
+
+  it('rejects non-positive denominator with exact field/reason', () => {
+    for (const den of [0n, -1n, -100n]) {
+      const r = validateRational({ numerator: 1n, denominator: den });
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('rate.denominator');
+        expect(r.error.details?.reason).toBe('non_positive_denominator');
+      }
+    }
+  });
+});
+
+describe('roundMoney (FND-CORE-11)', () => {
+  it('rounds minor units by factorDenom with explicit mode (happy path)', () => {
+    // 1050 / 100 half_up → 11 (10.50 → 11 major units if factor is 100)
+    const r = roundMoney(rub(1_050n), 100n, 'half_up');
+    expect(r).toEqual({
+      ok: true,
+      value: { amountMinor: 11n, currencyCode: 'RUB' },
+    });
+    const down = roundMoney(rub(1_050n), 100n, 'down');
+    expect(down).toEqual({
+      ok: true,
+      value: { amountMinor: 10n, currencyCode: 'RUB' },
+    });
+  });
+
+  it('preserves bigint precision above Number.MAX_SAFE_INTEGER', () => {
+    // 10^18 + 7 cannot be represented exactly as IEEE-754 number.
+    const huge = 1_000_000_000_000_000_007n;
+    expect(huge > BigInt(Number.MAX_SAFE_INTEGER)).toBe(true);
+    const amount = rub(huge);
+    const r = roundMoney(amount, 1n, 'down');
+    expect(isOk(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.amountMinor).toBe(huge);
+    expect(typeof r.value.amountMinor).toBe('bigint');
+    const scaled = roundMoney(amount, 10n, 'down');
+    expect(isOk(scaled)).toBe(true);
+    if (!scaled.ok) return;
+    expect(scaled.value.amountMinor).toBe(100_000_000_000_000_000n); // trunc(huge/10)
+    // Float path would lose low digits of the original minor units.
+    expect(Number(huge) === Number(huge - 7n)).toBe(true);
+  });
+
+  it('rejects non-positive factorDenom with exact field/reason', () => {
+    for (const factor of [0n, -1n, -100n]) {
+      const r = roundMoney(rub(100n), factor, 'half_up');
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('factorDenom');
+        expect(r.error.details?.reason).toBe('non_positive_factor');
+      }
+    }
+  });
+
+  it('rejects invalid rounding mode via roundDiv', () => {
+    const r = roundMoney(rub(100n), 10n, 'bankers' as 'half_up');
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('mode');
+      expect(r.error.details?.reason).toBe('invalid_rounding_mode');
+    }
+  });
+
+  it('applies half_even and up modes on money minors', () => {
+    // 15/10 = 1.5 → half_even ties to even → 2; half_up → 2; down → 1; up → 2
+    expect(unwrap(roundMoney(rub(15n), 10n, 'half_even')).amountMinor).toBe(2n);
+    expect(unwrap(roundMoney(rub(15n), 10n, 'half_up')).amountMinor).toBe(2n);
+    expect(unwrap(roundMoney(rub(15n), 10n, 'down')).amountMinor).toBe(1n);
+    expect(unwrap(roundMoney(rub(15n), 10n, 'up')).amountMinor).toBe(2n);
+    // negative: -15/10 half_up → -2 (away from zero)
+    expect(unwrap(roundMoney(rub(-15n), 10n, 'half_up')).amountMinor).toBe(-2n);
   });
 });

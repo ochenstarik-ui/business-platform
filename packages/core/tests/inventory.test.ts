@@ -15,6 +15,7 @@ import {
   compareQty,
   addQty,
   subQty,
+  parseUnitCode,
   type Lot,
   type Quantity,
   type StockBalance,
@@ -211,5 +212,45 @@ describe('compareQty', () => {
   it('compares reduced fractions', () => {
     expect(unwrap(compareQty(q(1n, 2n), q(2n, 4n)))).toBe(0);
     expect(unwrap(compareQty(q(3n, 4n), q(1n, 2n)))).toBe(1);
+  });
+});
+
+
+describe('parseUnitCode (FND-CORE-11)', () => {
+  it('accepts non-empty unit codes as-is (exact string equality later)', () => {
+    expect(parseUnitCode('pcs')).toEqual({ ok: true, value: 'pcs' });
+    expect(parseUnitCode('kg')).toEqual({ ok: true, value: 'kg' });
+    expect(parseUnitCode('PCS')).toEqual({ ok: true, value: 'PCS' }); // case preserved
+    expect(parseUnitCode('кг')).toEqual({ ok: true, value: 'кг' }); // non-Latin allowed
+  });
+
+  it('rejects empty and whitespace-only with exact field/reason', () => {
+    for (const input of ['', ' ', '   ', '\t', '\n']) {
+      const r = parseUnitCode(input);
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('unit');
+        expect(r.error.details?.reason).toBe('empty_unit');
+      }
+    }
+  });
+
+  it('accepts long codes and __proto__ from JSON.parse (untrusted but non-empty)', () => {
+    const long = 'u'.repeat(10_000);
+    expect(parseUnitCode(long)).toEqual({ ok: true, value: long });
+    const payload = JSON.parse('{"unit":"__proto__"}') as { unit: string };
+    const r = parseUnitCode(payload.unit);
+    expect(r).toEqual({ ok: true, value: '__proto__' });
+  });
+
+  it('rejects non-string at runtime with empty_unit', () => {
+    const r = parseUnitCode(null as unknown as string);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('unit');
+      expect(r.error.details?.reason).toBe('empty_unit');
+    }
   });
 });

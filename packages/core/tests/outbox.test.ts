@@ -19,6 +19,7 @@ import {
   assertPartitionDeliveryOrder,
   sortByPartitionOrder,
   requeuePoisoned,
+  validateRetryPolicy,
   type DeliveryRecord,
   type DeliveryState,
   type RetryPolicy,
@@ -459,5 +460,84 @@ describe('requeuePoisoned', () => {
 
     expect(Object.isFrozen(result.value)).toBe(true);
     expect(Object.isFrozen(result.value.record)).toBe(true);
+  });
+});
+
+
+describe('validateRetryPolicy (FND-CORE-11)', () => {
+  const valid: RetryPolicy = {
+    baseDelayMs: 1_000,
+    maxDelayMs: 8_000,
+    maxAttempts: 4,
+    jitterFraction: 0.2,
+  };
+
+  it('accepts a well-formed policy (happy path and boundaries)', () => {
+    expect(validateRetryPolicy(valid)).toEqual({ ok: true, value: true });
+    // maxDelayMs may equal baseDelayMs
+    expect(
+      validateRetryPolicy({ ...valid, maxDelayMs: 1_000 }),
+    ).toEqual({ ok: true, value: true });
+    // jitterFraction bounds inclusive
+    expect(validateRetryPolicy({ ...valid, jitterFraction: 0 })).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(validateRetryPolicy({ ...valid, jitterFraction: 1 })).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(validateRetryPolicy({ ...valid, maxAttempts: 1 })).toEqual({
+      ok: true,
+      value: true,
+    });
+  });
+
+  it('rejects invalid baseDelayMs with exact field/reason', () => {
+    for (const baseDelayMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const r = validateRetryPolicy({ ...valid, baseDelayMs });
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('baseDelayMs');
+        expect(r.error.details?.reason).toBe('invalid');
+      }
+    }
+  });
+
+  it('rejects invalid maxDelayMs with exact field/reason', () => {
+    for (const maxDelayMs of [999, 0, Number.NaN, Number.NEGATIVE_INFINITY]) {
+      const r = validateRetryPolicy({ ...valid, maxDelayMs });
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('maxDelayMs');
+        expect(r.error.details?.reason).toBe('invalid');
+      }
+    }
+  });
+
+  it('rejects invalid maxAttempts with exact field/reason', () => {
+    for (const maxAttempts of [0, -1, 1.5, Number.NaN]) {
+      const r = validateRetryPolicy({ ...valid, maxAttempts });
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('maxAttempts');
+        expect(r.error.details?.reason).toBe('invalid');
+      }
+    }
+  });
+
+  it('rejects out-of-range jitterFraction with exact field/reason', () => {
+    for (const jitterFraction of [-0.01, 1.01, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const r = validateRetryPolicy({ ...valid, jitterFraction });
+      expect(isErr(r)).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('jitterFraction');
+        expect(r.error.details?.reason).toBe('out_of_range');
+      }
+    }
   });
 });
