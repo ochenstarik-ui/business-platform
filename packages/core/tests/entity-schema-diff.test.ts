@@ -226,6 +226,22 @@ describe('diffEntitySchema (FND-CORE-2)', () => {
         expect(result.value.changes).toEqual([]);
       }
     });
+
+    it('rejects when a field was system: true in previous but system: false in next', () => {
+      // sys_code as system field in prev, but custom in next
+      const prev = createTestSchema('order', [], [baseSys1]);
+      const next = createTestSchema('order', [{ key: 'sys_code', type: 'text', label: 'System Code' }], [baseSys2]);
+
+      const result = diffEntitySchema(prev, next);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'fields',
+          reason: 'system_fields_mismatch',
+        });
+      }
+    });
   });
 
   describe('Requirement 3: Four kinds of field changes', () => {
@@ -277,6 +293,25 @@ describe('diffEntitySchema (FND-CORE-2)', () => {
       if (result.ok) {
         expect(result.value.changes).toEqual([
           { key: 'item_count', kind: 'type_changed' },
+        ]);
+        expect(result.value.destructive).toBe(true);
+        expect(result.value.requiresBackfill).toBe(false);
+      }
+    });
+
+    it('identifies "type_changed" when both type and required changed (type change takes precedence)', () => {
+      const prev = createTestSchema('order', [
+        { key: 'mixed_field', type: 'text', label: 'Mixed', required: false },
+      ]);
+      const next = createTestSchema('order', [
+        { key: 'mixed_field', type: 'integer', label: 'Mixed', required: true },
+      ]);
+
+      const result = diffEntitySchema(prev, next);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value.changes).toEqual([
+          { key: 'mixed_field', kind: 'type_changed' },
         ]);
         expect(result.value.destructive).toBe(true);
         expect(result.value.requiresBackfill).toBe(false);
