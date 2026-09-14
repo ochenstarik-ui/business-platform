@@ -59,7 +59,7 @@ function parseAllowedSet(rawAllowed: unknown): { allowedSet: Set<string>; allowe
 
 function validateColumns(
   rawColumns: unknown,
-  allowedSet: Set<string>,
+  allowedSet?: Set<string>,
 ): Result<{ columns: string[]; quotedColumns: string[] }, ValidationError> {
   if (!rawColumns || !Array.isArray(rawColumns) || rawColumns.length === 0) {
     return err(new ValidationError({ field: 'columns', reason: 'empty_columns' }));
@@ -71,7 +71,7 @@ function validateColumns(
 
   for (let i = 0; i < rawColumns.length; i++) {
     const col = rawColumns[i];
-    if (typeof col !== 'string' || !allowedSet.has(col)) {
+    if (typeof col !== 'string' || (allowedSet !== undefined && !allowedSet.has(col))) {
       return err(new ValidationError({ field: 'columns', reason: 'field_not_allowed' }));
     }
 
@@ -94,7 +94,7 @@ function validateColumns(
 
 function validateReturning(
   rawReturning: unknown,
-  allowedSet: Set<string>,
+  allowedSet?: Set<string>,
 ): Result<string[] | undefined, ValidationError> {
   if (rawReturning === undefined) {
     return ok(undefined);
@@ -109,7 +109,7 @@ function validateReturning(
 
   for (let i = 0; i < rawReturning.length; i++) {
     const col = rawReturning[i];
-    if (typeof col !== 'string' || !allowedSet.has(col)) {
+    if (typeof col !== 'string' || (allowedSet !== undefined && !allowedSet.has(col))) {
       return err(new ValidationError({ field: 'returning', reason: 'field_not_allowed' }));
     }
 
@@ -233,6 +233,115 @@ export function buildUpdateQuery(spec: unknown): Result<BuiltQuery, ValidationEr
   return ok(builtQuery);
 }
 
-export function buildUpsertQuery(_spec: unknown): Result<BuiltQuery, ValidationError> {
-  throw new Error('не реализовано');
+export function buildUpsertQuery(spec: unknown): Result<BuiltQuery, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tableResult = quoteQualifiedIdentifier(s.table as string);
+  if (!tableResult.ok) {
+    return tableResult;
+  }
+
+  const allowedSet =
+    s.allowedColumns !== undefined ? parseAllowedSet(s.allowedColumns).allowedSet : undefined;
+
+  const columnsValidation = validateColumns(s.columns, allowedSet);
+  if (!columnsValidation.ok) {
+    return columnsValidation;
+  }
+
+  const rawConflictColumns = s.conflictColumns;
+  if (!rawConflictColumns || !Array.isArray(rawConflictColumns) || rawConflictColumns.length === 0) {
+    return err(new ValidationError({ field: 'conflictColumns', reason: 'invalid_type' }));
+  }
+
+  const seenConflict = new Set<string>();
+  const quotedConflictColumns: string[] = [];
+
+  for (let i = 0; i < rawConflictColumns.length; i++) {
+    const col = rawConflictColumns[i];
+    if (typeof col !== 'string') {
+      return err(new ValidationError({ field: 'conflictColumns', reason: 'invalid_type' }));
+    }
+
+    if (allowedSet !== undefined && !allowedSet.has(col)) {
+      return err(new ValidationError({ field: 'conflictColumns', reason: 'column_not_allowed' }));
+    }
+
+    if (seenConflict.has(col)) {
+      return err(new ValidationError({ field: 'conflictColumns', reason: 'duplicate_column' }));
+    }
+    seenConflict.add(col);
+
+    const quoteResult = quoteIdentifier(col);
+    if (!quoteResult.ok) {
+      return quoteResult;
+    }
+
+    quotedConflictColumns.push(quoteResult.value);
+  }
+
+  const rawUpdateColumns = s.updateColumns;
+  if (!rawUpdateColumns || !Array.isArray(rawUpdateColumns)) {
+    return err(new ValidationError({ field: 'updateColumns', reason: 'invalid_type' }));
+  }
+
+  const columnsSet = new Set(columnsValidation.value.columns);
+  const seenUpdate = new Set<string>();
+  const quotedUpdateClauses: string[] = [];
+
+  for (let i = 0; i < rawUpdateColumns.length; i++) {
+    const col = rawUpdateColumns[i];
+    if (typeof col !== 'string') {
+      return err(new ValidationError({ field: 'updateColumns', reason: 'invalid_type' }));
+    }
+
+    if (!columnsSet.has(col)) {
+      return err(new ValidationError({ field: 'updateColumns', reason: 'unknown_column' }));
+    }
+
+    if (seenUpdate.has(col)) {
+      return err(new ValidationError({ field: 'updateColumns', reason: 'duplicate_column' }));
+    }
+    seenUpdate.add(col);
+
+    const quoteResult = quoteIdentifier(col);
+    if (!quoteResult.ok) {
+      return quoteResult;
+    }
+
+    quotedUpdateClauses.push(`${quoteResult.value} = EXCLUDED.${quoteResult.value}`);
+  }
+
+  const returningValidation = validateReturning(s.returning, allowedSet);
+  if (!returningValidation.ok) {
+    return returningValidation;
+  }
+
+  const placeholdersResult = buildValuesPlaceholders(1, columnsValidation.value.columns.length, 1);
+  if (!placeholdersResult.ok) {
+    return placeholdersResult;
+  }
+
+  let sql = `INSERT INTO ${tableResult.value} (${columnsValidation.value.quotedColumns.join(', ')}) VALUES ${placeholdersResult.value}`;
+
+  if (quotedUpdateClauses.length === 0) {
+    sql += ` ON CONFLICT (${quotedConflictColumns.join(', ')}) DO NOTHING`;
+  } else {
+    sql += ` ON CONFLICT (${quotedConflictColumns.join(', ')}) DO UPDATE SET ${quotedUpdateClauses.join(', ')}`;
+  }
+
+  if (returningValidation.value !== undefined) {
+    sql += ` RETURNING ${returningValidation.value.join(', ')}`;
+  }
+
+  const builtQuery: BuiltQuery = Object.freeze({
+    sql,
+    parameterOrder: Object.freeze([...columnsValidation.value.columns]),
+  });
+
+  return ok(builtQuery);
 }
