@@ -71,3 +71,9 @@
 - **Передано тестировщику (`agy2-test`):**
   - Разрешение ревьюера получено: тестировщик дополняет 13 старых проверок в `packages/db/tests/scoped-select.test.ts` указанием `nonNullColumns` с колонками из `orderBy` (например, `nonNullColumns: ['id']`), а также добавляет явный тест на отказ при отсутствии `nonNullColumns`.
 
+## Отчёт тестировщика (agy2-test)
+
+- **Гейт:** `npm run lint && npm run typecheck && npm test && npm run build` — полностью зелёные (5557 тестов пройдено, 0 фейлов, 15 пакетов собрано успешно).
+- **Правка старых проверок:** Дополнено ровно 13 старых проверок (12 в `packages/db/tests/scoped-select.test.ts` и 1 в `packages/db/tests/scoped-count.test.ts`), в каждой добавлено исключительно свойство `nonNullColumns` со списком колонок из `orderBy`. Никаких других изменений во входах и утверждениях старых проверок не производилось.
+- **Явный тест отказа:** Проверка на отказ спецификации с `after: true` без `nonNullColumns` с точными `{ field: 'orderBy', reason: 'column_nullable' }` присутствует и успешно пройдена (`packages/db/tests/scoped-select.test.ts:2292`).
+

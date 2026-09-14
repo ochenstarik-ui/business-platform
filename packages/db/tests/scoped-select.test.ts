@@ -1445,6 +1445,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           orderBy: [{ field: 'id', direction: 'ASC' }],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1464,6 +1465,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           orderBy: [{ field: 'id' }],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1483,6 +1485,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           orderBy: [{ field: 'id', direction: 'DESC' }],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1524,6 +1527,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['created_at', 'id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1546,6 +1550,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['created_at', 'id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1569,6 +1574,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['priority', 'created_at', 'id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1592,6 +1598,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['priority', 'created_at', 'id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -1617,6 +1624,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['created_at', 'id'],
           limit: 25,
         };
         const res = buildScopedSelectQuery(spec);
@@ -1642,6 +1650,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['created_at', 'id'],
           limit: 50,
         };
         const res = buildScopedSelectQuery(spec);
@@ -1664,6 +1673,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           orderBy: [{ field: 'name', direction: 'ASC' }, { field: 'id', direction: 'ASC' }],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['name', 'id'],
         };
         const res = buildScopedSelectQuery(spec);
         expect(isOk(res)).toBe(true);
@@ -1900,6 +1910,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           orderBy: [{ field: 'id', direction: 'ASC' }],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['id'],
         };
         const res = buildScopedSelectQuery(spec);
         assertOk(
@@ -2267,6 +2278,7 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           ],
           after: true,
           uniqueKey: 'id',
+          nonNullColumns: ['c1', 'id'],
           limit: 10,
         };
         const res = buildScopedSelectQuery(spec);

@@ -360,6 +360,7 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
         orderBy: [{ field: 'c1', direction: 'ASC' }, { field: 'id', direction: 'ASC' }],
         after: true,
         uniqueKey: 'id',
+        nonNullColumns: ['c1', 'id'],
       };
       // For count, after is stripped / forbidden
       const countSpec: ScopedSelectSpec = {
