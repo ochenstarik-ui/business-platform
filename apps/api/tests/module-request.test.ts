@@ -273,43 +273,64 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       );
     });
 
-    describe('requiredPermission validation', () => {
-      const invalidRequiredPermissions = [
-        123,
-        true,
-        false,
-        {},
-        [],
-        ['staff.employee.read'],
-        () => 'staff.employee.read',
-        Symbol('perm'),
-      ];
+    describe('old requiredPermission field rejection (FND-API-24)', () => {
+      it('rejects input containing old field requiredPermission with invalid_type error', () => {
+        const input = {
+          pathname: '/api/v1/staff/profile',
+          table: validTable,
+          registry: validRegistry,
+          grantedPermissions: ['staff.employee.read'],
+          requiredPermission: 'staff.employee.read',
+        };
+        const result = resolveModuleRequest(input);
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.details).toEqual({
+            field: 'requiredPermission',
+            reason: 'invalid_type',
+          });
+        }
+      });
 
-      it.each(invalidRequiredPermissions)(
-        'returns err(field: "requiredPermission", reason: "invalid_type") when non-string: %s',
-        (invalidRequired) => {
-          const input = {
-            pathname: '/api/v1/staff/profile',
-            table: validTable,
-            registry: validRegistry,
-            grantedPermissions: ['staff.employee.read'],
-            requiredPermission: invalidRequired,
-          };
-          const result = resolveModuleRequest(input);
-          expect(isErr(result)).toBe(true);
-          if (!result.ok) {
-            expect(result.error).toBeInstanceOf(ValidationError);
-            expect(result.error.details).toMatchObject({
-              field: 'requiredPermission',
-              reason: 'invalid_type',
-            });
-          }
-        },
-      );
+      it('rejects input containing both requiredPermissions and requiredPermission', () => {
+        const input = {
+          pathname: '/api/v1/staff/profile',
+          table: validTable,
+          registry: validRegistry,
+          grantedPermissions: ['staff.employee.read'],
+          requiredPermissions: ['staff.employee.read'],
+          requiredPermission: 'staff.employee.read',
+        };
+        const result = resolveModuleRequest(input);
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.details).toEqual({
+            field: 'requiredPermission',
+            reason: 'invalid_type',
+          });
+        }
+      });
+
+      it('rejects input containing requiredPermissions undefined alongside requiredPermission without bypass', () => {
+        const input = {
+          pathname: '/api/v1/staff/profile',
+          table: validTable,
+          registry: validRegistry,
+          grantedPermissions: [],
+          requiredPermissions: undefined,
+          requiredPermission: 'staff.employee.read',
+        };
+        const result = resolveModuleRequest(input);
+        expect(isErr(result)).toBe(true);
+      });
     });
 
     describe('requiredPermissions validation (FND-API-24)', () => {
       const invalidRequiredPermissions = [
+        'staff.employee.read', // string must be rejected
+        '',                    // empty string must be rejected
         123,
         true,
         false,
@@ -324,7 +345,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       ];
 
       it.each(invalidRequiredPermissions)(
-        'returns err(field: "requiredPermissions", reason: "invalid_type") for non-string/non-string-array: %s',
+        'returns err(field: "requiredPermissions", reason: "invalid_type") for non-string-array / string: %s',
         (invalidRequired) => {
           const input = {
             pathname: '/api/v1/staff/profile',
@@ -344,6 +365,25 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
           }
         },
       );
+
+      it('rejects input where requiredPermissions property is explicitly undefined', () => {
+        const input = {
+          pathname: '/api/v1/staff/profile',
+          table: validTable,
+          registry: validRegistry,
+          grantedPermissions: ['staff.employee.read'],
+          requiredPermissions: undefined,
+        };
+        const result = resolveModuleRequest(input);
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.details).toEqual({
+            field: 'requiredPermissions',
+            reason: 'invalid_type',
+          });
+        }
+      });
     });
 
     describe('Prototype pollution safety and own property checks', () => {
@@ -533,13 +573,13 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
     });
   });
 
-  describe('Requirement 4: Dispatch when requiredPermission is not specified', () => {
-    it('returns ok({ kind: "dispatch", moduleId, rest }) when requiredPermission is omitted', () => {
+  describe('Requirement 4: Permission evaluation when requiredPermissions is omitted', () => {
+    it('dispatches when requiredPermissions is omitted and caller possesses module declared permissions', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
-        grantedPermissions: [],
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
       };
       const result = resolveModuleRequest(input);
       expect(isOk(result)).toBe(true);
@@ -553,21 +593,18 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
 
-    it('returns ok({ kind: "dispatch", moduleId, rest }) when requiredPermission is explicitly undefined', () => {
+    it('returns forbidden when requiredPermissions is omitted and caller lacks module declared permissions', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/billing/invoices/99',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: undefined,
         grantedPermissions: [],
       };
       const result = resolveModuleRequest(input);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual<ModuleDecision>({
-          kind: 'dispatch',
-          moduleId: 'ru.krona.billing',
-          rest: '/invoices/99',
+          kind: 'forbidden',
         });
       }
     });
@@ -577,7 +614,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/staff',
         table: validTable,
         registry: validRegistry,
-        grantedPermissions: [],
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
       };
       const result = resolveModuleRequest(input);
       expect(isOk(result)).toBe(true);
@@ -589,29 +626,15 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         }
       }
     });
-
-    it('dispatches successfully regardless of grantedPermissions when requiredPermission is undefined', () => {
-      const withRandomPerms: ModuleRequestInput = {
-        pathname: '/api/v1/staff/team',
-        table: validTable,
-        registry: validRegistry,
-        grantedPermissions: ['completely.unrelated.permission'],
-      };
-      const result = resolveModuleRequest(withRandomPerms);
-      expect(isOk(result)).toBe(true);
-      if (result.ok) {
-        expect(result.value.kind).toBe('dispatch');
-      }
-    });
   });
 
-  describe('Requirement 5: Fail closed permission checking when requiredPermission is specified', () => {
-    it('returns dispatch when requiredPermission is in registry, belongs to matched module, and actor has it', () => {
+  describe('Requirement 5: Fail closed permission checking when requiredPermissions is specified', () => {
+    it('returns dispatch when requiredPermissions is in registry, belongs to matched module, and actor has it', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.read',
+        requiredPermissions: ['staff.employee.read'],
         grantedPermissions: ['staff.employee.read', 'billing.invoices.read'],
       };
       const result = resolveModuleRequest(input);
@@ -626,12 +649,12 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
 
-    it('returns forbidden when requiredPermission is unknown (not present in registry)', () => {
+    it('returns forbidden when requiredPermissions contains unknown permission (not present in registry)', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.unknown.permission',
+        requiredPermissions: ['staff.unknown.permission'],
         grantedPermissions: ['staff.unknown.permission', 'staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
@@ -644,13 +667,13 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
 
-    it('returns forbidden when requiredPermission belongs to another module (stolen permission defense)', () => {
+    it('returns forbidden when requiredPermissions belongs to another module (stolen permission defense)', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
         // billing.invoices.read is registered for ru.krona.billing, NOT ru.krona.staff!
-        requiredPermission: 'billing.invoices.read',
+        requiredPermissions: ['billing.invoices.read'],
         grantedPermissions: ['billing.invoices.read', 'staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
@@ -662,12 +685,12 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
 
-    it('returns forbidden when requiredPermission is in registry for module, but actor lacks it', () => {
+    it('returns forbidden when requiredPermissions is in registry for module, but actor lacks it', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.write',
+        requiredPermissions: ['staff.employee.write'],
         grantedPermissions: ['staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
@@ -684,7 +707,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.read',
+        requiredPermissions: ['staff.employee.read'],
         grantedPermissions: [],
       };
       const result = resolveModuleRequest(input);
@@ -702,7 +725,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: emptyRegistry,
-        requiredPermission: 'staff.employee.read',
+        requiredPermissions: ['staff.employee.read'],
         grantedPermissions: ['staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
@@ -714,13 +737,13 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
 
-    it('returns forbidden for empty string requiredPermission', () => {
+    it('returns forbidden for empty array requiredPermissions', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: '',
-        grantedPermissions: ['', 'staff.employee.read'],
+        requiredPermissions: [],
+        grantedPermissions: ['staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
       expect(isOk(result)).toBe(true);
@@ -736,7 +759,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/billing/invoices',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'billing.invoices.write',
+        requiredPermissions: ['billing.invoices.write'],
         grantedPermissions: ['staff.employee.read', 'billing.invoices.write'],
       };
       const billingRes = resolveModuleRequest(billingInput);
@@ -754,7 +777,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/billing/invoices',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.read',
+        requiredPermissions: ['staff.employee.read'],
         grantedPermissions: ['staff.employee.read', 'billing.invoices.write'],
       };
       const crossRes = resolveModuleRequest(crossInput);
@@ -769,12 +792,12 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
 
   describe('Requirement 6: Precedence and Order of checks (404 -> 503 -> forbidden)', () => {
     it('checks route match first: returns not_found (404) before evaluating permissions', () => {
-      // Route does not exist, requiredPermission is for billing and actor has no permissions
+      // Route does not exist, requiredPermissions is for billing and actor has no permissions
       const input: ModuleRequestInput = {
         pathname: '/api/v1/nonexistent/subpath',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'billing.invoices.read',
+        requiredPermissions: ['billing.invoices.read'],
         grantedPermissions: [],
       };
       const result = resolveModuleRequest(input);
@@ -792,7 +815,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/reports/pdf',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'reports.export.view',
+        requiredPermissions: ['reports.export.view'],
         grantedPermissions: ['reports.export.view'],
       };
       const result = resolveModuleRequest(input);
@@ -810,7 +833,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/reports/pdf',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'reports.export.view',
+        requiredPermissions: ['reports.export.view'],
         grantedPermissions: [], // No permissions!
       };
       const result = resolveModuleRequest(input);
@@ -829,7 +852,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/reports/pdf',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.read', // foreign permission!
+        requiredPermissions: ['staff.employee.read'], // foreign permission!
         grantedPermissions: ['staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
@@ -847,7 +870,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/reports/pdf',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'completely.unknown.permission',
+        requiredPermissions: ['completely.unknown.permission'],
         grantedPermissions: ['completely.unknown.permission'],
       };
       const result = resolveModuleRequest(input);
@@ -868,7 +891,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/staff/profile',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.read',
+        requiredPermissions: ['staff.employee.read'],
         grantedPermissions: originalGranted,
       };
 
@@ -883,7 +906,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         pathname: '/api/v1/staff/profile',
         table: validTable,
         registry: validRegistry,
-        requiredPermission: 'staff.employee.read',
+        requiredPermissions: ['staff.employee.read'],
         grantedPermissions: ['staff.employee.read'],
         extraField: 'unexpected_extra_value',
         payload: { evil: true },
@@ -915,7 +938,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
 
       // forbidden
       const resForbidden = resolveModuleRequest(
-        createValidInput({ requiredPermission: 'forbidden.perm' }),
+        createValidInput({ requiredPermissions: ['forbidden.perm'] }),
       );
       expect(isOk(resForbidden)).toBe(true);
       if (resForbidden.ok) expect(Object.isFrozen(resForbidden.value)).toBe(true);
@@ -986,8 +1009,8 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
 
-    it('supports requiredPermissions passed as single string for backward compatibility', () => {
-      const input: ModuleRequestInput = {
+    it('rejects requiredPermissions passed as single string instead of array with invalid_type error', () => {
+      const input = {
         pathname: '/api/v1/staff/profile',
         table: validTable,
         registry: validRegistry,
@@ -995,13 +1018,31 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         grantedPermissions: ['staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'requiredPermissions',
+          reason: 'invalid_type',
+        });
+      }
+    });
+
+    it('returns forbidden when requiredPermissions is null (closed decision: module has no declared permissions)', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/staff/profile',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: null,
+        grantedPermissions: ['staff.employee.read'],
+      };
+      const result = resolveModuleRequest(input);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual<ModuleDecision>({
-          kind: 'dispatch',
-          moduleId: 'ru.krona.staff',
-          rest: '/profile',
+          kind: 'forbidden',
         });
+        expect(Object.isFrozen(result.value)).toBe(true);
       }
     });
   });
