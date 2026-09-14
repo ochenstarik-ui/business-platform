@@ -357,16 +357,16 @@ export function isBuiltinRoute(pathname: string): boolean {
 export function resolveModuleRequiredPermission(
   moduleHost: ModuleHost,
   pathname: string,
-): string | undefined {
+): string | null | undefined {
   if (typeof moduleHost !== 'object' || moduleHost === null) {
-    return undefined;
-  }
-  const hostRecord = moduleHost as unknown as Record<string, unknown>;
-  if (!('registry' in hostRecord) && !('permissionRegistry' in hostRecord)) {
     return undefined;
   }
   if (typeof moduleHost.requiredPermissionFor === 'function') {
     return moduleHost.requiredPermissionFor(pathname);
+  }
+  const hostRecord = moduleHost as unknown as Record<string, unknown>;
+  if (!('registry' in hostRecord) && !('permissionRegistry' in hostRecord)) {
+    return undefined;
   }
   const reg = (hostRecord.registry ?? hostRecord.permissionRegistry) as ModulePermissionRegistry | undefined;
   if (reg && Array.isArray(reg.permissions) && reg.permissions.length > 0) {

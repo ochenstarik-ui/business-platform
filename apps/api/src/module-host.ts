@@ -14,16 +14,14 @@ import { type MountedModule } from './module-route.js';
 export interface ModuleHost {
   /** id модулей в корректном порядке загрузки */
   readonly moduleIds: readonly string[];
-  /** Реестр прав модулей (опционально) */
-  readonly registry?: ModulePermissionRegistry;
   /** решение по входящему запросу, уже в виде HTTP-исхода */
   readonly handle: (
     pathname: string,
-    requiredPermission: string | undefined,
+    requiredPermission: string | null | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
   /** требуемое право для пути по таблице монтирования и реестру прав хоста */
-  readonly requiredPermissionFor: (pathname: string) => string | undefined;
+  readonly requiredPermissionFor: (pathname: string) => string | null | undefined;
 
   /** НОВОЕ: маршруты событий, посчитанные один раз при создании host'а */
   readonly eventRoutes: ModuleEventRoutes;
@@ -164,28 +162,12 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     // 7. ModuleHost
     const host: ModuleHost = Object.freeze({
       moduleIds,
-      requiredPermissionFor(pathname: string): string | undefined {
-        if (typeof pathname !== 'string' || pathname.trim().length === 0) {
-          return undefined;
-        }
-        const matchedModule = findMountedModule(pathname, mountTable.modules);
-        if (matchedModule === undefined) {
-          return undefined;
-        }
-        const effectiveRegistry =
-          this && typeof this === 'object' && 'registry' in this && this.registry
-            ? (this.registry as ModulePermissionRegistry)
-            : registry;
-        const modulePerms = effectiveRegistry.permissions.filter((p) => p.moduleId === matchedModule.id);
-        if (modulePerms.length === 0) {
-          // Closed decision: module without declared permissions -> access cannot be granted
-          return `${matchedModule.id}.:denied`;
-        }
-        return modulePerms[0]?.permission;
+      requiredPermissionFor: (_pathname: string): string | null | undefined => {
+        throw new Error('не реализовано');
       },
       handle: (
         pathname: string,
-        requiredPermission: string | undefined,
+        requiredPermission: string | null | undefined,
         grantedPermissions: readonly string[],
       ): Result<ModuleHttpOutcome, ValidationError> => {
         try {
