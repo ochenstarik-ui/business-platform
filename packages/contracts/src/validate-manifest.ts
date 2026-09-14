@@ -165,10 +165,52 @@ function readUiExtensions(
   return ok(extensions);
 }
 
+const SETTINGS_PATH_ALLOWED_CHARS_RE = /^[a-zA-Z0-9_\-./]+\.json$/;
+
+function isValidSettingsSchemaPath(value: string): boolean {
+  if (!isNonEmptyString(value)) {
+    return false;
+  }
+  if (!SETTINGS_PATH_ALLOWED_CHARS_RE.test(value)) {
+    return false;
+  }
+  if (value.startsWith('/') || value.startsWith('./') || value.includes('//')) {
+    return false;
+  }
+  const segments = value.split('/');
+  for (const seg of segments) {
+    if (seg === '..') {
+      return false;
+    }
+  }
+  return true;
+}
+
 function readSettingsSchema(
-  _obj: Record<string, unknown>,
+  obj: Record<string, unknown>,
 ): Result<SettingsSchema | string | undefined, ValidationError> {
-  throw new Error('не реализовано');
+  if (!hasOwn(obj, 'settingsSchema') || obj.settingsSchema === undefined) {
+    return ok(undefined);
+  }
+
+  const raw = obj.settingsSchema;
+
+  if (typeof raw === 'string') {
+    if (!isValidSettingsSchemaPath(raw)) {
+      return err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_path' }));
+    }
+    return ok(raw);
+  }
+
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    const schemaObj = raw as Record<string, unknown>;
+    if (!hasOwn(schemaObj, 'groups') || !Array.isArray(schemaObj.groups)) {
+      return err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_type' }));
+    }
+    return ok(raw as SettingsSchema);
+  }
+
+  return err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_type' }));
 }
 
 /**
