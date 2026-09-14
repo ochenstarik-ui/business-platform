@@ -833,4 +833,215 @@ describe('FND-CTR-9 — validatePromoteRequest', () => {
       });
     });
   });
+
+  describe('13. FND-CTR-10 — recursive unsafe keys and cycle protection in payload', () => {
+    it('rejects root unsafe keys created via JSON.parse with unsafe_key', () => {
+      const rootProto = JSON.parse('{"__proto__": {"admin": true}}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: rootProto }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+
+      const rootConstructor = JSON.parse('{"constructor": 123}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: rootConstructor }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+
+      const rootPrototype = JSON.parse('{"prototype": "danger"}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: rootPrototype }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects __proto__ in a nested object with payload:unsafe_key', () => {
+      const nestedProto1 = JSON.parse('{"outer": {"__proto__": {"admin": true}}}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: nestedProto1 }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+
+      const nestedProto2 = JSON.parse('{"a": {"b": {"c": {"__proto__": 42}}}}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: nestedProto2 }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects constructor in an object inside an array with payload:unsafe_key', () => {
+      const arrayConstructor = JSON.parse('{"list": [{"constructor": 1}]}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: arrayConstructor }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+
+      const complexArrayConstructor = JSON.parse(
+        '{"items": [1, "two", null, {"nested": {"constructor": "exploit"}}]}',
+      );
+      assertValidationError(
+        validatePromoteRequest(
+          { ...baseRequest(), payload: complexArrayConstructor },
+          defaultAllowed,
+        ),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+
+      const matrixConstructor = JSON.parse('{"matrix": [[{"constructor": 999}]]}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: matrixConstructor }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects prototype at the third level of nesting with payload:unsafe_key', () => {
+      const level3Prototype = JSON.parse('{"level1": {"level2": {"prototype": true}}}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: level3Prototype }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+
+      const level4Prototype = JSON.parse(
+        '{"l1": {"l2": {"l3": {"prototype": { "polluted": true }}}}}',
+      );
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: level4Prototype }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects unsafe keys inside array of objects with prototype with payload:unsafe_key', () => {
+      const arrayPrototype = JSON.parse('{"arr": [{"prototype": {}}]}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: arrayPrototype }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects constructor in nested object with payload:unsafe_key', () => {
+      const nestedConstructor = JSON.parse('{"data": {"meta": {"constructor": "bad"}}}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: nestedConstructor }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects __proto__ in an object inside an array with payload:unsafe_key', () => {
+      const arrayProto = JSON.parse('{"records": [{"__proto__": {"injected": 1}}]}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: arrayProto }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('accepts normal deeply nested payload without unsafe keys and preserves all fields', () => {
+      const safeNestedPayload = {
+        profile: {
+          name: 'Alice',
+          settings: {
+            theme: 'dark',
+            notifications: {
+              email: true,
+              sms: false,
+              channels: ['email', 'slack'],
+            },
+          },
+        },
+        records: [
+          { id: 1, comment: 'hello', tags: ['a', 'b'] },
+          { id: 2, meta: { active: true, count: 0, flags: [true, false] } },
+        ],
+        primitives: {
+          str: 'val',
+          num: 12345,
+          bool: true,
+          nil: null,
+          emptyObj: {},
+          emptyArr: [],
+        },
+      };
+
+      const res = validatePromoteRequest(
+        { ...baseRequest(), payload: safeNestedPayload },
+        defaultAllowed,
+      );
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        expect(res.value.payload).toEqual(safeNestedPayload);
+        expect(Object.isFrozen(res.value.payload)).toBe(true);
+        const p = res.value.payload as typeof safeNestedPayload;
+        expect(Object.isFrozen(p.profile)).toBe(true);
+        expect(Object.isFrozen(p.profile.settings)).toBe(true);
+        expect(Object.isFrozen(p.profile.settings.notifications)).toBe(true);
+        expect(Object.isFrozen(p.records)).toBe(true);
+        expect(Object.isFrozen(p.records[0])).toBe(true);
+      }
+    });
+
+    it('rejects circular references without hanging or stack overflow (field: payload)', () => {
+      function assertCycleRejection(cyclicPayload: Record<string, unknown>): void {
+        const res = validatePromoteRequest(
+          { ...baseRequest(), payload: cyclicPayload },
+          defaultAllowed,
+        );
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(resultErrorIsValidationError(res.error)).toBe(true);
+          const { field, reason } = getFieldAndReason(res.error);
+          expect(field).toBe('payload');
+          expect(typeof reason).toBe('string');
+          expect((reason as string).length).toBeGreaterThan(0);
+          if (res.error.details) {
+            const keys = Object.keys(res.error.details).sort();
+            expect(keys).toEqual(['field', 'reason']);
+          }
+        }
+      }
+
+      function resultErrorIsValidationError(err: ValidationError): boolean {
+        return err instanceof ValidationError && err.code === 'VALIDATION_ERROR';
+      }
+
+      // Direct self-reference
+      const selfRef: Record<string, unknown> = { key: 'value' };
+      selfRef.self = selfRef;
+      assertCycleRejection(selfRef);
+
+      // Mutual reference
+      const objA: Record<string, unknown> = { name: 'A' };
+      const objB: Record<string, unknown> = { name: 'B' };
+      objA.b = objB;
+      objB.a = objA;
+      assertCycleRejection(objA);
+
+      // Cycle inside array
+      const arr: unknown[] = [];
+      arr.push(arr);
+      const arrRef = { list: arr };
+      assertCycleRejection(arrRef);
+
+      // Deeply nested cycle
+      const deepRoot: Record<string, unknown> = { sub: { inner: {} } };
+      (deepRoot.sub as Record<string, unknown>).inner = deepRoot;
+      assertCycleRejection(deepRoot);
+    });
+
+    it('error details for unsafe keys do not leak path or values (Req 5)', () => {
+      const nestedProto = JSON.parse('{"deep": {"path": {"to": {"__proto__": "sensitive_value"}}}}');
+      const res = validatePromoteRequest(
+        { ...baseRequest(), payload: nestedProto },
+        defaultAllowed,
+      );
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        expect(res.error.details).toEqual({
+          field: 'payload',
+          reason: 'unsafe_key',
+        });
+        expect(res.error.message).not.toContain('sensitive_value');
+        expect(res.error.message).not.toContain('deep.path');
+      }
+    });
+  });
 });
+
