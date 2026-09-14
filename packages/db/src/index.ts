@@ -41,3 +41,10 @@ export {
   type KeysetWhereOptions,
   type KeysetWhere,
 } from './keyset-where.js';
+
+export {
+  buildTenantScope,
+  type TenantScopeOptions,
+  type TenantScope,
+} from './tenant-scope.js';
+
