@@ -70,3 +70,23 @@ quoteQualifiedIdentifier('sch"ema.tab"le') -> "sch""ema"."tab""le"
 
 Перед сдачей влейте `main` в ветку: в нём переехала установка зависимостей на `npm ci`,
 и ветка со старым `package-lock.json` красит сборку.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/count-from-same-spec`
+- **Что сделано:**
+  1. Влил `origin/main` в ветку `pair2/count-from-same-spec` (включая обновление зависимостей и фиксы CI).
+  2. Вынес валидацию и экранирование таблицы в единую функцию [`buildScopedTable`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-select.ts) в [`packages/db/src/scoped-select.ts`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-select.ts), экспортировал её в [`packages/db/src/index.ts`](file:///home/agy2-codex/business-platform/packages/db/src/index.ts).
+  3. Перевёл [`buildScopedSelectQuery`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-select.ts) на использование `buildScopedTable(spec)`.
+  4. В [`packages/db/src/scoped-count.ts`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-count.ts):
+     - Полностью удалил `IDENTIFIER_PART_REGEX` и ручной разбор `table.split('.')`.
+     - Заменил валидацию таблицы на вызов `buildScopedTable(spec)`.
+     - Ошибки валидации таблицы теперь пробрасываются напрямую от `quoteQualifiedIdentifier` без подмены на `invalid_identifier`.
+     - Таблицы с кавычками (например, `users"bad`) теперь успешно экранируются удвоением (`"users""bad"`) идентично выборке.
+  5. Проверки `npm run lint`, `npm run typecheck`, `npm run build` — полностью зелёные.
+- **Что передано тестеру (agy2-test):**
+  - В соответствии с замечанием ревьюера (пункты 3 и «Тест, которого не хватает»), тестеру необходимо обновить тесты в `packages/db/tests/scoped-count.test.ts`:
+    - переписать проверку `users"bad` на ожидание успеха с совпадающим экранированным именем таблицы;
+    - привести ожидание для пустой строки таблицы к ошибке `quoteQualifiedIdentifier` (`{ field: 'identifier', reason: 'empty_part' }`);
+    - добавить тест на совпадение поведения выборки и счёта для набора допустимых имён таблиц.
+
