@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { isErr, isOk, ValidationError } from '@krona/core';
@@ -8,6 +10,8 @@ import {
   type ModuleRegistryEventInput,
 } from '../src/module-registry-event.js';
 import { type ModuleState } from '../src/module-lifecycle.js';
+import { MODULE_ID_RE } from '../src/module-permissions.js';
+
 
 describe('buildModuleRegistryEvent (FND-API-15)', () => {
   const VALID_MODULE_ID = 'ru.krona.billing';
@@ -913,4 +917,188 @@ describe('buildModuleRegistryEvent (FND-API-15)', () => {
       }
     });
   });
+
+  describe('FND-API-17 Part 1: Single declaration of MODULE_ID_RE across apps/api/src', () => {
+    it('exports MODULE_ID_RE from module-permissions.ts as a valid RegExp', () => {
+      expect(MODULE_ID_RE).toBeInstanceOf(RegExp);
+      expect(MODULE_ID_RE.test('ru.krona.billing')).toBe(true);
+      expect(MODULE_ID_RE.test('invalid_id')).toBe(false);
+    });
+
+    it('has exactly one definition of MODULE_ID_RE across all .ts files in apps/api/src/', () => {
+      const srcDir = path.resolve(__dirname, '../src');
+      const files = fs.readdirSync(srcDir).filter((file) => file.endsWith('.ts'));
+
+      const definitionRegex = /(?:const|let|var)\s+MODULE_ID_RE\s*=/g;
+      const definingFiles: string[] = [];
+
+      for (const file of files) {
+        const filePath = path.join(srcDir, file);
+        const stat = fs.statSync(filePath);
+        if (stat.isFile()) {
+          const content = fs.readFileSync(filePath, 'utf-8');
+          const matches = content.match(definitionRegex);
+          if (matches && matches.length > 0) {
+            definingFiles.push(file);
+          }
+        }
+      }
+
+      expect(definingFiles).toEqual(['module-permissions.ts']);
+    });
+
+    it('imports MODULE_ID_RE from module-permissions.js in task-related modules', () => {
+      const relatedFiles = [
+        'module-registry-event.ts',
+        'module-events.ts',
+        'module-mount.ts',
+        'ui-extensions.ts',
+        'module-install-plan.ts',
+      ];
+      const srcDir = path.resolve(__dirname, '../src');
+
+      for (const file of relatedFiles) {
+        const filePath = path.join(srcDir, file);
+        const content = fs.readFileSync(filePath, 'utf-8');
+        expect(content).toMatch(/import\s+.*MODULE_ID_RE.*from\s+['"]\.\/module-permissions(?:\.js)?['"]/);
+      }
+    });
+  });
+
+  describe('FND-API-17 Part 2: Own properties validation in buildModuleRegistryEvent', () => {
+    it('rejects input where moduleId is defined only on prototype', () => {
+      const proto = { moduleId: VALID_MODULE_ID };
+      const input = Object.create(proto);
+      input.from = 'installed';
+      input.to = 'enabled';
+      input.occurredAt = VALID_OCCURRED_AT;
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'invalid_id',
+        });
+      }
+    });
+
+    it('rejects input where from is defined only on prototype', () => {
+      const proto = { from: 'installed' };
+      const input = Object.create(proto);
+      input.moduleId = VALID_MODULE_ID;
+      input.to = 'enabled';
+      input.occurredAt = VALID_OCCURRED_AT;
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'from',
+          reason: 'invalid_state',
+        });
+      }
+    });
+
+    it('rejects input where to is defined only on prototype', () => {
+      const proto = { to: 'enabled' };
+      const input = Object.create(proto);
+      input.moduleId = VALID_MODULE_ID;
+      input.from = 'installed';
+      input.occurredAt = VALID_OCCURRED_AT;
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'to',
+          reason: 'invalid_state',
+        });
+      }
+    });
+
+    it('rejects input where occurredAt is defined only on prototype', () => {
+      const proto = { occurredAt: VALID_OCCURRED_AT };
+      const input = Object.create(proto);
+      input.moduleId = VALID_MODULE_ID;
+      input.from = 'installed';
+      input.to = 'enabled';
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'occurredAt',
+          reason: 'invalid_datetime',
+        });
+      }
+    });
+
+    it('rejects input inheriting all valid fields from prototype without own properties', () => {
+      const input = Object.create(VALID_INPUT);
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'invalid_id',
+        });
+      }
+    });
+
+    it('rejects class instances with prototype fields and no own properties', () => {
+      class ProtoClass {}
+      Object.assign(ProtoClass.prototype, VALID_INPUT);
+
+      const instance = new ProtoClass();
+      const result = buildModuleRegistryEvent(instance);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'invalid_id',
+        });
+      }
+    });
+
+    it('accepts Object.create(null) input when all valid fields are own properties', () => {
+      const input = Object.create(null);
+      input.moduleId = VALID_MODULE_ID;
+      input.from = 'installed';
+      input.to = 'enabled';
+      input.occurredAt = VALID_OCCURRED_AT;
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value.moduleId).toBe(VALID_MODULE_ID);
+        expect(result.value.from).toBe('installed');
+        expect(result.value.to).toBe('enabled');
+        expect(result.value.occurredAt).toBe(VALID_OCCURRED_AT);
+      }
+    });
+
+    it('rejects inherited getters for required fields', () => {
+      const proto = {
+        get moduleId() {
+          return VALID_MODULE_ID;
+        },
+      };
+      const input = Object.create(proto);
+      input.from = 'installed';
+      input.to = 'enabled';
+      input.occurredAt = VALID_OCCURRED_AT;
+
+      const result = buildModuleRegistryEvent(input);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'invalid_id',
+        });
+      }
+    });
+  });
 });
+

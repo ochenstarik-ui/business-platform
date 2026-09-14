@@ -824,4 +824,16 @@ describe('buildUiExtensionIndex unit tests (FND-API-9)', () => {
       }
     });
   });
+
+  describe('Requirement: MODULE_ID_RE consolidation (FND-API-17)', () => {
+    it('does not declare its own MODULE_ID_RE and imports it from module-permissions.js', async () => {
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const file = path.resolve(__dirname, '../src/ui-extensions.ts');
+      const content = fs.readFileSync(file, 'utf-8');
+      expect(content).toMatch(/import\s+.*MODULE_ID_RE.*from\s+['"]\.\/module-permissions(?:\.js)?['"]/);
+      expect(content).not.toMatch(/(?:const|let|var)\s+MODULE_ID_RE\s*=/);
+    });
+  });
 });
+
