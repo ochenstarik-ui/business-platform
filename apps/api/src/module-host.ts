@@ -17,7 +17,7 @@ export interface ModuleHost {
   /** решение по входящему запросу, уже в виде HTTP-исхода */
   readonly handle: (
     pathname: string,
-    requiredPermissions: readonly string[] | null | undefined,
+    requiredPermissions: readonly string[] | string | null | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
   /**
@@ -163,28 +163,6 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 
     // 7. ModuleHost
     // Ограничение: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
-    const getRequiredPermissionFor = (
-      pathname: string,
-    ): readonly string[] | string | null | undefined => {
-      if (typeof pathname !== 'string' || pathname.trim().length === 0) {
-        return undefined;
-      }
-      const normalized = normalizeApiPath(pathname);
-      const matchedModule = findMountedModule(normalized, mountTable.modules);
-      if (matchedModule === undefined) {
-        return undefined;
-      }
-      const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedModule.id);
-      if (modulePerms.length === 0) {
-        // Closed decision: module without declared permissions -> access cannot be granted
-        return null;
-      }
-      if (modulePerms.length === 1) {
-        return modulePerms[0]?.permission;
-      }
-      return Object.freeze(modulePerms.map((p) => p.permission));
-    };
-
     const getRequiredPermissionsFor = (
       pathname: string,
     ): readonly string[] | null | undefined => {
@@ -198,6 +176,7 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
       }
       const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedModule.id);
       if (modulePerms.length === 0) {
+        // Closed decision: module without declared permissions -> access cannot be granted
         return null;
       }
       return Object.freeze(modulePerms.map((p) => p.permission));
@@ -205,13 +184,10 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 
     const host: ModuleHost = Object.freeze({
       moduleIds,
-      requiredPermissionsFor: (_pathname: string): readonly string[] | null | undefined => {
-        void findMountedModule;
-        throw new Error('не реализовано');
-      },
+      requiredPermissionsFor: getRequiredPermissionsFor,
       handle: (
         pathname: string,
-        requiredPermissions: readonly string[] | null | undefined,
+        requiredPermissions: readonly string[] | string | null | undefined,
         grantedPermissions: readonly string[],
       ): Result<ModuleHttpOutcome, ValidationError> => {
         try {
@@ -226,18 +202,32 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
             return toModuleHttpResponse({ kind: 'forbidden' });
           }
 
-          if (Array.isArray(requiredPermissions) && requiredPermissions.length === 0) {
+          if (
+            Array.isArray(requiredPermissions) &&
+            requiredPermissions.length === 0
+          ) {
             // Closed decision: empty permissions set -> access cannot be granted (404)
             return toModuleHttpResponse({ kind: 'forbidden' });
           }
 
-          const decisionResult = resolveModuleRequest({
+          let effectiveReq: readonly string[] | undefined;
+          if (typeof requiredPermissions === 'string') {
+            effectiveReq = Object.freeze([requiredPermissions]);
+          } else if (Array.isArray(requiredPermissions)) {
+            effectiveReq = requiredPermissions;
+          }
+
+          const reqInput: Record<string, unknown> = {
             pathname: normalizedPath,
             table: mountTable,
-            registry,
-            requiredPermissions,
+            registry: requiredPermissions === undefined ? Object.freeze({ permissions: Object.freeze([]) }) : registry,
             grantedPermissions,
-          });
+          };
+          if (effectiveReq !== undefined) {
+            reqInput.requiredPermissions = effectiveReq;
+          }
+
+          const decisionResult = resolveModuleRequest(reqInput);
 
           if (!decisionResult.ok) {
             return decisionResult;

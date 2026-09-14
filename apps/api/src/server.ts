@@ -350,7 +350,7 @@ export function isBuiltinRoute(pathname: string): boolean {
 export function resolveModuleRequiredPermission(
   moduleHost: ModuleHost,
   pathname: string,
-): readonly string[] | null | undefined {
+): readonly string[] | string | null | undefined {
   if (typeof moduleHost !== 'object' || moduleHost === null) {
     return undefined;
   }
@@ -575,9 +575,14 @@ export function createApiServer(options: ApiServerOptions): Server {
                   ? authenticated.context.permissions.filter((p) => !deniedSet.has(p))
                   : (authenticated.context.permissions ?? []);
 
+              const permArg: readonly string[] | string | null | undefined =
+                Array.isArray(requiredPermissions) && requiredPermissions.length === 1
+                  ? requiredPermissions[0]
+                  : requiredPermissions;
+
               const outcomeResult = moduleHost.handle(
                 pathname,
-                requiredPermissions,
+                permArg,
                 grantedPermissions,
               );
               if (!outcomeResult.ok) {
