@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isErr, isOk, ValidationError } from '@krona/core';
 
 import { createModuleHost, type ModuleHost } from '../src/module-host.js';
+import * as moduleRequestModule from '../src/module-request.js';
 
 function createManifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const id = (overrides.id as string) ?? 'ru.krona.users';
@@ -1138,8 +1139,7 @@ describe('createModuleHost event routing (FND-API-8)', () => {
       if (isOk(res)) {
         const host = res.value;
         const perm = host.requiredPermissionFor('/api/v1/noperm/items');
-        expect(perm).toBeDefined();
-        expect(typeof perm).toBe('string');
+        expect(perm === null || typeof perm === 'string').toBe(true);
         const outcome = host.handle('/api/v1/noperm/items', perm, []);
         expect(isOk(outcome)).toBe(true);
         if (isOk(outcome)) {
@@ -1165,5 +1165,163 @@ describe('createModuleHost event routing (FND-API-8)', () => {
       }
     });
   });
+
+  describe('eliminate backdoors, magic strings and redundant path matching (FND-API-23)', () => {
+    it('ensures host does not expose registry property (removes backdoor)', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+      });
+      const res = createModuleHost([orders]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        expect('registry' in host).toBe(false);
+        expect((host as Record<string, unknown>).registry).toBeUndefined();
+        expect(Object.prototype.hasOwnProperty.call(host, 'registry')).toBe(false);
+        expect(Object.keys(host)).not.toContain('registry');
+      }
+    });
+
+    it('object constructed on top of host with injected registry does not alter requiredPermissionFor', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+      });
+      const res = createModuleHost([orders]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+
+        const fakeRegistry = {
+          get: () => ({ permission: 'hacked.perm' }),
+          findPermissionFor: () => 'hacked.perm',
+        };
+
+        const forged = Object.create(host, {
+          registry: {
+            value: fakeRegistry,
+            enumerable: true,
+          },
+        });
+
+        expect(forged.requiredPermissionFor('/api/v1/orders/123')).toBe('orders.read');
+        expect(
+          host.requiredPermissionFor.call({ registry: fakeRegistry }, '/api/v1/orders/123'),
+        ).toBe('orders.read');
+      }
+    });
+
+    it('requiredPermissionFor works identically when detached from host object (no this dependency)', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+      });
+      const res = createModuleHost([orders]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        const detached = host.requiredPermissionFor;
+
+        expect(detached('/api/v1/orders/123')).toBe('orders.read');
+        expect(detached.call(null, '/api/v1/orders/123')).toBe('orders.read');
+        expect(detached.call(undefined, '/api/v1/orders/123')).toBe('orders.read');
+        expect(detached.call({}, '/api/v1/orders/123')).toBe('orders.read');
+      }
+    });
+
+    it('module without declared permissions yields explicit non-matching denial and cannot match caller permissions', () => {
+      const noperm = createManifest({
+        id: 'ru.krona.noperm',
+        apiPrefix: '/api/v1/noperm',
+        permissions: [],
+      });
+      const res = createModuleHost([noperm]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        const perm = host.requiredPermissionFor('/api/v1/noperm/items');
+
+        // Denial must be explicit (null) and never a valid permission string or magic string
+        expect(perm).toBe(null);
+        expect(typeof perm).not.toBe('string');
+
+        // Even if caller possesses magic strings or wildcard tokens, handle must reject with 404 not_found
+        const evilPermissions = [
+          'ru.krona.noperm.:denied',
+          'noperm.:denied',
+          ':denied',
+          'null',
+          'undefined',
+          '*',
+          'admin',
+        ];
+        const outcome = host.handle('/api/v1/noperm/items', perm, evilPermissions);
+        expect(isOk(outcome)).toBe(true);
+        if (isOk(outcome)) {
+          expect(outcome.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
+        }
+      }
+    });
+
+    it('path matching does not treat root / as matching all paths', () => {
+      const mod = createManifest({
+        id: 'ru.krona.sample',
+        apiPrefix: '/api/v1/sample',
+        permissions: ['sample.read'],
+      });
+      const res = createModuleHost([mod]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        expect(host.requiredPermissionFor('/')).toBeUndefined();
+        const outcome = host.handle('/', undefined, []);
+        expect(isOk(outcome)).toBe(true);
+        if (isOk(outcome)) {
+          expect(outcome.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
+        }
+      }
+    });
+
+    it('invokes resolveModuleRequest exactly once per handle call without retry on not_found', () => {
+      const mod = createManifest({
+        id: 'ru.krona.items',
+        apiPrefix: '/api/v1/items',
+        permissions: ['items.read'],
+      });
+      const res = createModuleHost([mod]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        const spy = vi.spyOn(moduleRequestModule, 'resolveModuleRequest');
+
+        try {
+          spy.mockClear();
+          const foundOutcome = host.handle('/api/v1/items/list', 'items.read', ['items.read']);
+          expect(isOk(foundOutcome)).toBe(true);
+          expect(spy).toHaveBeenCalledTimes(1);
+
+          spy.mockClear();
+          const notFoundOutcome = host.handle('/api/v1/unknown/endpoint', undefined, []);
+          expect(isOk(notFoundOutcome)).toBe(true);
+          expect(spy).toHaveBeenCalledTimes(1);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+    });
+  });
 });
+
 

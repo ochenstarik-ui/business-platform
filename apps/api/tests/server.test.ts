@@ -6,6 +6,7 @@ import { assertUlid, isOk, permission } from '@krona/core';
 
 import { resolveModuleAvailability } from '../src/module-availability.js';
 import { createModuleHost, type ModuleHost } from '../src/module-host.js';
+import * as moduleRequestModule from '../src/module-request.js';
 import { InvalidCredentialsError } from '../src/password-auth.js';
 import { createApiServer, MAX_BODY_BYTES } from '../src/server.js';
 
@@ -1394,6 +1395,154 @@ describe('module access control and context integration (FND-API-21)', () => {
       expect(response.status).toBe(200);
       expect(contactsService.list).toHaveBeenCalled();
       expect(handleMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('module host hardening and single-pass normalization (FND-API-23)', () => {
+    it('normalizes path once: /api/v1/prefix and /prefix yield identical results and invoke resolveModuleRequest once', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.widgets',
+          apiPrefix: '/widgets',
+          permissions: ['widgets.read'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['widgets.read']);
+      const spy = vi.spyOn(moduleRequestModule, 'resolveModuleRequest');
+      try {
+        // 1. Calling with /api/v1 prefix
+        spy.mockClear();
+        const resV1 = await requestWithHost(
+          '/api/v1/widgets/item-1',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
+        expect(resV1.status).toBe(200);
+        const bodyV1 = (await resV1.json()) as Record<string, unknown>;
+        expect(bodyV1).toEqual({
+          status: 'ok',
+          module_id: 'ru.krona.widgets',
+          rest: '/item-1',
+        });
+        expect(spy).toHaveBeenCalledTimes(1);
+
+        // 2. Calling without /api/v1 prefix
+        spy.mockClear();
+        const resBare = await requestWithHost(
+          '/widgets/item-1',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
+        expect(resBare.status).toBe(200);
+        const bodyBare = (await resBare.json()) as Record<string, unknown>;
+        expect(bodyBare).toEqual(bodyV1);
+        expect(spy).toHaveBeenCalledTimes(1);
+
+        // 3. Unmatched path with /api/v1: called once, no retry
+        spy.mockClear();
+        const resUnknownV1 = await requestWithHost(
+          '/api/v1/unknown-widget',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
+        expect(resUnknownV1.status).toBe(404);
+        expect(await resUnknownV1.json()).toEqual({ status: 'not_found' });
+        expect(spy).toHaveBeenCalledTimes(1);
+
+        // 4. Unmatched path without /api/v1: called once, no retry
+        spy.mockClear();
+        const resUnknownBare = await requestWithHost(
+          '/unknown-widget',
+          hostRes.value,
+          undefined,
+          { sessionService },
+        );
+        expect(resUnknownBare.status).toBe(404);
+        expect(await resUnknownBare.json()).toEqual({ status: 'not_found' });
+        expect(spy).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('module without declared permissions cannot be accessed even with forged caller permissions', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.unprotected',
+          apiPrefix: '/unprotected',
+          permissions: [],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const evilPermissions = [
+        'ru.krona.unprotected.:denied',
+        'unprotected.:denied',
+        ':denied',
+        'null',
+        '*',
+        'admin',
+      ];
+      const sessionService = createMockSessionService(evilPermissions);
+
+      const response = await requestWithHost(
+        '/api/v1/unprotected/data',
+        hostRes.value,
+        { headers: { authorization: 'Bearer evil-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('module_id');
+      expect(body).not.toHaveProperty('moduleId');
+    });
+
+    it('server rejects attempts to override permissions via forged registry on host object', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.protected',
+          apiPrefix: '/protected',
+          permissions: ['protected.read'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const fakeRegistry = {
+        findPermissionFor: () => 'forged.bypass',
+        get: () => ({ permission: 'forged.bypass' }),
+      };
+      const forgedHost = Object.create(hostRes.value, {
+        registry: {
+          value: fakeRegistry,
+          enumerable: true,
+        },
+      });
+
+      const sessionService = createMockSessionService(['forged.bypass']);
+
+      const response = await requestWithHost(
+        '/api/v1/protected/resource',
+        forgedHost,
+        { headers: { authorization: 'Bearer user-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ status: 'not_found' });
     });
   });
 });
