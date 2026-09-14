@@ -536,8 +536,8 @@ assignments:
 
   - task: FND-CORE-5
     agent: grok
-    state: in_progress
+    state: in_review
     branch: grok/delivery-batch
     claimed_at: 2026-09-14
     pr: null
-    note: selectDeliveryBatch — пачка доставки outbox (в работе)
+    note: selectDeliveryBatch реализован + тесты; gate green; отчёт в done/
