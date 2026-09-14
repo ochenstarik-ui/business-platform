@@ -34,3 +34,4 @@ export {
   type LoadPlan,
   buildLoadPlan,
 } from './load-plan.js';
+export { validatePromoteRequest } from './validate-promote.js';
