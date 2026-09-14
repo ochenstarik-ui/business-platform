@@ -138,7 +138,7 @@ nullable-колонки». Проверка, о которой надо помн
 По повторному возврату тестировщика в `agents/pair2/rework/FND-DB-17-rework.md`:
 1. **Синхронизация с main**:
    - Влита свежая ветка `origin/main` (коммит `55d0841`, слияние `de341cd`).
-2. **Реализация в [`packages/db/src/scoped-select.ts`](packages/db/src/scoped-select.ts)**:
+2. **Реализация в [`packages/db/src/scoped-select.ts`](../../../packages/db/src/scoped-select.ts)**:
    - Полная реализация без каких-либо throw-заглушек или «не реализовано».
    - Способ А строго соблюдён: при keyset-пагинации (`after === true`) каждая колонка курсора (`orderBy`) обязана быть объявлена непустой в `nonNullColumns`. При отсутствии или неполном списке — возврат `{ field: 'orderBy', reason: 'column_nullable' }` или валидация `nonNullColumns`.
    - FND-DB-17-AMEND: ранний дублирующий вызов `buildWhereEquals` удалён, ошибки `whereEquals` приводятся к общему виду через `buildScopedWhere`.
