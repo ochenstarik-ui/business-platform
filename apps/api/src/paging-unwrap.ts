@@ -1,4 +1,11 @@
-import { ValidationError, type Cursor, type Page, type Result, type Ulid } from '@krona/core';
+import {
+  decodeCursor as coreDecodeCursor,
+  ValidationError,
+  type Cursor,
+  type Page,
+  type Result,
+  type Ulid,
+} from '@krona/core';
 
 function unwrapPagingResult<T>(result: Result<T, unknown>): T {
   if (!result.ok) {
@@ -9,8 +16,12 @@ function unwrapPagingResult<T>(result: Result<T, unknown>): T {
     if (typeof error === 'object' && error !== null && 'details' in error) {
       const details = (error as Record<string, unknown>).details;
       if (typeof details === 'object' && details !== null) {
-        field = (details as Record<string, unknown>).field;
-        reason = (details as Record<string, unknown>).reason;
+        if (Object.prototype.hasOwnProperty.call(details, 'field')) {
+          field = (details as Record<string, unknown>).field;
+        }
+        if (Object.prototype.hasOwnProperty.call(details, 'reason')) {
+          reason = (details as Record<string, unknown>).reason;
+        }
       }
     }
 
@@ -41,24 +52,18 @@ export function unwrapCursor<E = unknown>(cursorResult: Result<Cursor, E>): Curs
 }
 
 export function decodeCursor(
-  cursor: undefined,
-  secret: Uint8Array | string,
-): undefined;
-export function decodeCursor(
-  cursor: Cursor | string,
-  secret: Uint8Array | string,
-): Ulid;
-export function decodeCursor(
   cursor: Cursor | string | undefined,
   secret: Uint8Array | string,
-): Ulid | undefined;
-export function decodeCursor(
-  _cursor: Cursor | string | undefined,
-  _secret: Uint8Array | string,
 ): Ulid | undefined {
-  throw new Error('не реализовано');
+  if (cursor === undefined) {
+    return undefined;
+  }
+  return unwrapPagingResult(coreDecodeCursor(cursor, secret));
 }
 
-export function unwrapDecodedCursor<E = unknown>(_cursorResult: Result<Ulid, E>): Ulid {
-  throw new Error('не реализовано');
+export function unwrapDecodedCursor<E = unknown>(cursorResult: Result<Ulid, E>): Ulid {
+  return unwrapPagingResult(cursorResult);
 }
+
+export const decodePagingCursor = decodeCursor;
+
