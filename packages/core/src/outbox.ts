@@ -30,7 +30,8 @@ export function partitionKey(value: string): PartitionKey {
 }
 
 /**
- * Allowed transitions (from → to). Terminal states have empty targets.
+ * Allowed transitions (from → to). Empty targets = terminal (except poisoned
+ * which may return to pending via requeuePoisoned).
  * Illegal moves return ConflictError — never silent pass.
  */
 const ALLOWED_TRANSITIONS: Readonly<Record<DeliveryState, readonly DeliveryState[]>> = {
@@ -38,7 +39,7 @@ const ALLOWED_TRANSITIONS: Readonly<Record<DeliveryState, readonly DeliveryState
   sending: ['delivered', 'delayed', 'poisoned'],
   delayed: ['sending', 'poisoned'],
   delivered: [],
-  poisoned: [],
+  poisoned: ['pending'],
 };
 
 export function canTransition(from: DeliveryState, to: DeliveryState): boolean {
@@ -353,4 +354,46 @@ export function sortByPartitionOrder<
   T extends { readonly partitionKey: string; readonly eventId: string },
 >(items: readonly T[]): T[] {
   return items.slice().sort(comparePartitionOrder);
+}
+
+export type RequeueOutcome = {
+  readonly record: DeliveryRecord;
+  /** true if same partition already has delivered records with larger eventId */
+  readonly breaksPartitionOrder: boolean;
+};
+
+export type RequeuePoisonedInput = {
+  readonly record: DeliveryRecord;
+  /** Largest eventId already delivered in this partition; null = none */
+  readonly lastDeliveredEventId: string | null;
+};
+
+/**
+ * Return a poisoned delivery record to the pending queue.
+ * Always succeeds when state is poisoned (even if partition order would break);
+ * reports `breaksPartitionOrder` for the caller to decide.
+ * Does not mutate input; freezes the outcome and returned record.
+ */
+export function requeuePoisoned(
+  input: RequeuePoisonedInput,
+): Result<RequeueOutcome, ConflictError | ValidationError> {
+  const transitioned = transitionState(input.record, 'pending', {
+    attemptCount: 0,
+    nextAttemptAtMs: null,
+    lastErrorKind: null,
+  });
+  if (!transitioned.ok) return transitioned;
+
+  const breaksPartitionOrder = !canDeliverInPartitionOrder(
+    input.record,
+    input.lastDeliveredEventId,
+  );
+
+  const record = Object.freeze(transitioned.value);
+  return ok(
+    Object.freeze({
+      record,
+      breaksPartitionOrder,
+    }),
+  );
 }
