@@ -8,6 +8,7 @@ import {
   type BlockManifest,
   type PromoteTarget,
   type UiExtension,
+  type SettingsSchema,
 } from './BlockContract.js';
 
 /** Own-property only (prototype-safe). */
@@ -164,6 +165,12 @@ function readUiExtensions(
   return ok(extensions);
 }
 
+function readSettingsSchema(
+  _obj: Record<string, unknown>,
+): Result<SettingsSchema | string | undefined, ValidationError> {
+  throw new Error('не реализовано');
+}
+
 /**
  * Validate an arbitrary value as a BlockManifest.
  * Returns the first validation error found; never throws for invalid input.
@@ -215,6 +222,9 @@ export function validateBlockManifest(input: unknown): Result<BlockManifest, Val
     const opt = readOptionalStringArray(obj, field);
     if (!opt.ok) return opt;
   }
+
+  const settingsResult = readSettingsSchema(obj);
+  if (!settingsResult.ok) return settingsResult;
 
   const promoteResult = readPromoteTargets(obj);
   if (!promoteResult.ok) return promoteResult;
