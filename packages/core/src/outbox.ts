@@ -75,12 +75,12 @@ export type RetryPolicy = {
   readonly jitterFraction: number;
 };
 
-export const DEFAULT_RETRY_POLICY: RetryPolicy = {
+export const DEFAULT_RETRY_POLICY: RetryPolicy = Object.freeze({
   baseDelayMs: 1_000,
   maxDelayMs: 60_000,
   maxAttempts: 8,
   jitterFraction: 0.2,
-};
+});
 
 export type DeliveryRecord = {
   readonly id: Ulid;
