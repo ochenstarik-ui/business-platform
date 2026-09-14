@@ -63,3 +63,27 @@
 
 Одной строкой: остались ли в `packages/config/src` другие вызовы `localeCompare`
 и каким поиском это проверено.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ответ на вопрос задания:**
+  В `packages/config/src` вызовов `localeCompare` больше не осталось (0 вызовов; единственное упоминание — в комментарии `packages/config/src/settings-storage.ts:54` о запрете `localeCompare`), проверено рекурсивным поиском ripgrep `grep_search(Query: "localeCompare", SearchPath: "packages/config/src")`.
+- **Ветка:** `pair2/token-order`
+- **Что сделано:**
+  1. **Поверхность (коммит `1273ad4`):**
+     - Объявлены и экспортированы сигнатуры `compareTokenKeys(a: string, b: string): number` и `renderCssBlock(selector: string, vars: Record<string, string>): string` с телами-заглушками `throw new Error('не реализовано')`.
+     - Запушена ветка `pair2/token-order` в `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash high + аудит Gemini Pro high):**
+     - В `packages/config/src/theme/tokens.ts` вызовы `.sort(([a], [b]) => a.localeCompare(b))` заменены на строгое сравнение `<` / `>` через функцию `compareTokenKeys` (возвращает `-1` при `a < b`, `1` при `a > b`, `0` при равенстве, обеспечивая стабильный и детерминированный порядок по кодовым единицам без зависимости от локали хоста).
+     - Порядок генерации переменных в `renderCssBlock` и `generateThemeCss` приведен к канонической форме.
+     - Устранены все заглушки `throw new Error('не реализовано')`.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (158 passed, 1 skipped; 5569 тестов пройдено, 0 ошибок).
+     - `npm run build` — зелёный (все 15 пакетов собраны).
+  4. **Границы ролей:**
+     - Изменения производились исключительно в `packages/config/src/theme/tokens.ts`.
+     - Файлы тестов не читались и не модифицировались.
+- **Что спорно / открытые вопросы:**
+  - Спорных вопросов нет; состав токенов, их значения и выходная форма CSS сохранены без изменений.
