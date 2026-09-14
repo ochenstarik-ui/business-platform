@@ -121,7 +121,7 @@ export class HistoryService {
           ),
         )[0];
         if (anchor === undefined) throw validation('cursor', 'missing_anchor');
-        parameters.push(anchor.occurred_at, cursorId);
+        parameters.push(anchor.occurred_at, assertUlid(anchor.id));
         cursorClause = ` AND (occurred_at, id) < ($4, $5)`;
       }
 
@@ -137,6 +137,9 @@ export class HistoryService {
           parameters,
         ),
       );
+      for (const row of rows) {
+        assertUlid(row.id);
+      }
       const hasMore = rows.length > options.limit;
       const pageRows = hasMore ? rows.slice(0, options.limit) : rows;
       const events = pageRows.map((row) => {
@@ -169,7 +172,7 @@ export class HistoryService {
         hasMore,
         nextCursor:
           hasMore && last !== undefined
-            ? unwrapCursor(encodeCursor(last.id as Ulid, this.cursorSecret))
+            ? unwrapCursor(encodeCursor(assertUlid(last.id), this.cursorSecret))
             : null,
       };
     });
