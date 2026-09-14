@@ -102,3 +102,34 @@ export function buildModuleRegistryEvent(
 Только `apps/api/src/module-registry-event.ts` плюс экспорт, если он собирается в `index.ts`.
 `module-lifecycle.ts`, `module-permissions.ts`, `module-snapshot.ts` не менять — они приняты.
 Ветка `pair3/registry-event`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/registry-event`
+- **Что сделано:**
+  1. Первым коммитом (`778b730`) опубликована контрактная поверхность: интерфейсы `ModuleRegistryEvent`, `ModuleRegistryEventInput` и функция `buildModuleRegistryEvent` (с throw-заглушкой). Ветка `pair3/registry-event` запушена в origin как сигнал тестировщику.
+  2. Полностью реализована функция `buildModuleRegistryEvent` в `apps/api/src/module-registry-event.ts` (коммит `ab3a261`):
+     - Требование 1: Валидация входного значения `input` (отклонение примитивов, null, массивов с кодом `{field: 'input', reason: 'invalid_type'}`).
+     - Требование 2: Валидация `moduleId` тем же reverse-DNS регулярным выражением (`/^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/`), что и в `module-permissions.ts`. Отклонение некорректных форматов с `{field: 'moduleId', reason: 'invalid_id'}`.
+     - Требование 3: Использование типа `ModuleState` из `./module-lifecycle.js`. Валидация `from` и `to` против допустимых состояний (`'installed' | 'enabled' | 'disabled' | 'failed'`), возврат `{field: 'from' | 'to', reason: 'invalid_state'}` при несовпадении.
+     - Требование 4: Запрет фиктивных переходов (`from === to`) с возвратом `{field: 'to', reason: 'no_transition'}`.
+     - Требование 5: Разбор и валидация `occurredAt` регулярным выражением ISO-8601 UTC с окончанием на `Z` (`YYYY-MM-DDTHH:MM:SS.sssZ` либо `YYYY-MM-DDTHH:MM:SSZ`), строгая проверка календарной корректности даты (включая високосные года и дни в месяцах). Полное отсутствие обращений к текущему времени (`Date.now()`, `new Date()`). Некорректная дата/формат отвергается с `{field: 'occurredAt', reason: 'invalid_datetime'}`.
+     - Требование 6: Детерминированное вычисление `idempotencyKey` на основе SHA-256 (`[0-9a-f]`, 64 символа, удовлетворяет алфавиту `[A-Za-z0-9_-]` и ограничению длины <= 128 символов). Один и тот же переход даёт идентичный ключ; разные переходы дают разные ключи.
+     - Требование 7: В объект события включены строго 6 полей (`type: 'module.state_changed.v1'`, `moduleId`, `from`, `to`, `occurredAt`, `idempotencyKey`), без утечки внутренних данных ядра.
+     - Требование 8: Детали ошибок `ValidationError` содержат строго `{field, reason}` без идентификатора модуля и без сырых значений.
+     - Требование 9: Результат заморожен через `Object.freeze`, вход не мутируется, исключений не выбрасывается (`throw` нет), результат возвращается через `Result` (`ok`/`err`).
+     - Требование 10: `Number`/`parseFloat`/`toFixed` к сырому вводу не применялись, числовое приведение использовано только для валидации выделенных компонентов даты.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась исключительно в `apps/api/src/module-registry-event.ts`.
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - `module-lifecycle.ts`, `module-permissions.ts`, `module-snapshot.ts` не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка, проверка краевых случаев, инвариантов и чистоты контракта выполнены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок, 0 предупреждений).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm test` (`vitest run`) — зелёный (139 passed, 1 skipped, 4136 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - В качестве ключа идемпотентности выбран hex-дайджест SHA-256 (64 символа `[0-9a-f]`), гарантирующий детерминированность, защиту от коллизий и отсутствие утечки внутреннего устройства за пределы процесса.
+
