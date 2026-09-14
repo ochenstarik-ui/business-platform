@@ -87,3 +87,33 @@ export function validatePromoteRequest(
 Только `packages/contracts/src/validate-promote.ts` плюс экспорт из `index.ts`; допускается
 экспортировать существующее регулярное выражение из `validate-manifest.ts`, не меняя его
 поведения. Ветка `pair/promote-request`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/promote-request`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (`ae95237`): сигнатура `validatePromoteRequest` в `packages/contracts/src/validate-promote.ts`, экспорт в `index.ts`, экспорт `PROMOTE_TARGET_RE` из `packages/contracts/src/validate-manifest.ts`, ветка запушена в origin как сигнал тестировщику.
+  2. Проведена оркестрация двумя моделями: черновик Flash (high) и доработка Gemini Pro (high) по инвариантам, безопасности prototype pollution, чистоте типов TypeScript и краевым случаям.
+  3. Полностью реализована функция `validatePromoteRequest(input, allowedTargets)`:
+     - Проверка входа `input`: отказ для non-object или array (`{field: 'request', reason: 'invalid_type'}`).
+     - Проверка `allowedTargets`: отказ, если не массив (`{field: 'allowedTargets', reason: 'invalid_type'}`).
+     - Проверка `sourceType`: обязательное строковое поле формата `<block>.<Entity>` с использованием экспортированного регулярного выражения `PROMOTE_TARGET_RE` из `validate-manifest.ts` (`{field: 'sourceType', reason: 'invalid_format'}`).
+     - Проверка `sourceId`: обязательная непустая строка без пробелов по краям, длиной от 1 до 200 символов (`{field: 'sourceId', reason: 'invalid_value'}`).
+     - Проверка `target`: обязательное поле формата `<block>.<Entity>` (`{field: 'target', reason: 'invalid_format'}`).
+     - Защита от перевода объекта в себя: `target === sourceType` (`{field: 'target', reason: 'same_type'}`).
+     - Проверка допустимости цели: проверка вхождения в `allowedTargets` (`{field: 'target', reason: 'target_not_allowed'}`).
+     - Проверка `idempotencyKey` (если задан): валидация по регулярному выражению `/^[A-Za-z0-9_-]{8,128}$/` (`{field: 'idempotencyKey', reason: 'invalid_value'}`). Отсутствие или `undefined` допустимо.
+     - Проверка `payload` (если задан): отклонение массивов и не-объектов (`{field: 'payload', reason: 'invalid_type'}`).
+     - Защита от prototype pollution: обнаружение и отклонение опасных ключей `__proto__`, `constructor`, `prototype` и нестандартных прототипов в `payload` (`{field: 'payload', reason: 'unsafe_key'}`).
+     - Глубокое клонирование и заморозка `payload` и всего результирующего `PromoteRequest` через `Object.freeze` и безопасный `Object.defineProperty`.
+     - Отбрасывание лишних/неизвестных полей из входного объекта без мутации входа.
+     - Ошибки валидации содержат только `{field, reason}` без отражения значений.
+     - Чтение свойств исключительно через безопасный `hasOwn` (`Object.prototype.hasOwnProperty.call`).
+     - Полное отсутствие `throw`, отсутствие зависимости от времени/таймзоны/локали хоста, отсутствие `number`/`parseFloat`/`toFixed` на денежном пути.
+     - Файлы тестов не просматривались и не модифицировались.
+  4. Пройден полный локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings).
+     - `npm run typecheck` — ОК (0 errors).
+     - `npm test` — ОК (136 test files passed, 3998 tests passed, 0 failed).
+     - `npm run build` — ОК (все 15 пакетов собраны без ошибок).
+- **Что спорно:** Спорных моментов нет. Спецификация FND-CTR-9 выполнена в точности.

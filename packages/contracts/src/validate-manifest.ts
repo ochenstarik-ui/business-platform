@@ -26,7 +26,7 @@ function validationErr(
 const MODULE_ID_RE = /^ru\.krona\.[a-z0-9]+(?:\.[a-z0-9]+)*$/;
 
 /** Promote target: "<block>.<Entity>" e.g. crm.Deal */
-const PROMOTE_TARGET_RE = /^[a-z][a-z0-9]*\.[A-Z][A-Za-z0-9]*$/;
+export const PROMOTE_TARGET_RE = /^[a-z][a-z0-9]*\.[A-Z][A-Za-z0-9]*$/;
 
 /**
  * Validates a string is non-empty and has no leading or trailing whitespace.
