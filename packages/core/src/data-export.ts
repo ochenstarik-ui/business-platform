@@ -33,6 +33,14 @@ export type TabularExportOptions = {
  */
 const FORMULA_START = new Set(['=', '+', '-', '@', '\t', '\r']);
 
+/**
+ * Explicit leading characters skipped when scanning for a formula starter.
+ * Not Unicode `\s` (too broad). Tab and CR stay in FORMULA_START: they are
+ * dangerous starters on their own; space / LF / NBSP are only skippable noise
+ * before a real starter (or apostrophe).
+ */
+const LEADING_WHITESPACE = new Set([' ', '\t', '\n', '\r', '\u00A0']);
+
 // ============================================================================
 // Value → machine string (no locale)
 // ============================================================================
@@ -78,26 +86,40 @@ function needsFormulaNeutralization(value: string): boolean {
   if (value.length === 0) {
     return false;
   }
-  const first = value[0];
-  if (first === undefined) {
+  // Scan past LEADING_WHITESPACE; first significant char decides.
+  // Tab/CR are in both sets: FORMULA_START wins when they appear (dangerous
+  // starters). All-spaces / LF / NBSP alone are not formulas.
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === undefined) {
+      return false;
+    }
+    if (ch === "'") {
+      // Leading apostrophe (after optional skippable whitespace) is prefixed
+      // so strip() can peel exactly one layer without corrupting `'=...`.
+      return true;
+    }
+    if (FORMULA_START.has(ch)) {
+      return true;
+    }
+    if (LEADING_WHITESPACE.has(ch)) {
+      continue;
+    }
     return false;
   }
-  // Leading apostrophe is also prefixed so strip() can peel exactly one layer
-  // without corrupting values that already started with `'=...`.
-  if (first === "'") {
-    return true;
-  }
-  return FORMULA_START.has(first);
+  return false;
 }
 
 /**
  * Neutralize spreadsheet formula injection.
  *
- * Technique: prefix a single ASCII apostrophe (`'`) when the value starts with
- * `=`, `+`, `-`, `@`, TAB, CR, or already starts with `'`. Spreadsheet apps
- * treat the cell as text. The prefix survives W-40's default `trim: true`
- * (unlike a bare TAB). Reverse with {@link stripExportSafetyPrefix} after
- * `parseTabularData` so logical data round-trips.
+ * Technique: prefix a single ASCII apostrophe (`'`) when the first
+ * non-skippable-whitespace character is `=`, `+`, `-`, `@`, TAB, CR, or `'`.
+ * Skippable leading whitespace is the explicit set space / TAB / LF / CR /
+ * NBSP (not Unicode `\s`). Spreadsheet apps treat the cell as text. The
+ * prefix survives W-40's default `trim: true` (unlike a bare TAB). Reverse
+ * with {@link stripExportSafetyPrefix} after `parseTabularData` so logical
+ * data round-trips.
  */
 export function neutralizeFormulaInjection(value: string): string {
   if (!needsFormulaNeutralization(value)) {
@@ -108,19 +130,28 @@ export function neutralizeFormulaInjection(value: string): string {
 
 /**
  * Remove one safety prefix added by {@link neutralizeFormulaInjection}.
- * Strips a leading `'` only when the next character is a formula starter or
- * another `'`. Safe on every cell from an export produced by this module.
+ * Strips a leading `'` when the next non-skippable-whitespace character is a
+ * formula starter or another `'`. Matches neutralize after leading spaces /
+ * LF / NBSP (and keeps TAB/CR as starters). Safe on every cell from an export
+ * produced by this module.
  */
 export function stripExportSafetyPrefix(value: string): string {
   if (value.length < 2 || value[0] !== "'") {
     return value;
   }
-  const second = value[1];
-  if (second === undefined) {
+  const rest = value.slice(1);
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
+    if (ch === undefined) {
+      return value;
+    }
+    if (ch === "'" || FORMULA_START.has(ch)) {
+      return value.slice(1);
+    }
+    if (LEADING_WHITESPACE.has(ch)) {
+      continue;
+    }
     return value;
-  }
-  if (second === "'" || FORMULA_START.has(second)) {
-    return value.slice(1);
   }
   return value;
 }

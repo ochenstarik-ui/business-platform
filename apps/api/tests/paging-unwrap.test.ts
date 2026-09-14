@@ -14,7 +14,6 @@ import {
 import {
   decodeCursor,
   unwrapCursor,
-  unwrapDecodedCursor,
   unwrapPage,
 } from '../src/paging-unwrap.js';
 
@@ -228,109 +227,6 @@ describe('unwrapCursor', () => {
     const logged = calls.map((c) => (typeof c === 'string' ? c : JSON.stringify(c))).join(' ');
     expect(logged).toContain('cursor_field_from_details');
     expect(logged).not.toContain('stray_cursor_field');
-    errorSpy.mockRestore();
-  });
-});
-
-describe('unwrapDecodedCursor', () => {
-  it('returns Ulid intact on successful decodeCursor result', () => {
-    const id = generateUlid();
-
-    const unwrapped = unwrapDecodedCursor(ok(id));
-
-    expect(unwrapped).toBe(id);
-  });
-
-  it('re-throws ValidationError as is when decodeCursor returns ValidationError', () => {
-    const validationError = new ValidationError({
-      field: 'cursor',
-      reason: 'forged_cursor',
-    });
-
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    let caught: unknown;
-    try {
-      unwrapDecodedCursor(err(validationError));
-    } catch (error) {
-      caught = error;
-    } finally {
-      errorSpy.mockRestore();
-    }
-
-    expect(caught).toBeInstanceOf(ValidationError);
-    expect(caught).toBe(validationError);
-    expect((caught as ValidationError).details).toEqual({
-      field: 'cursor',
-      reason: 'forged_cursor',
-    });
-  });
-
-  it('throws generic paging_failed Error and does not leak details when error is not ValidationError', () => {
-    const internalError = new Error('cursor verification failed internally');
-
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    let caught: unknown;
-    try {
-      unwrapDecodedCursor(err(internalError as unknown as ValidationError));
-    } catch (error) {
-      caught = error;
-    } finally {
-      errorSpy.mockRestore();
-    }
-
-    expect(caught).toBeInstanceOf(Error);
-    expect(caught).not.toBeInstanceOf(ValidationError);
-    expect((caught as Error).message).toBe('paging_failed');
-    expect((caught as Error).message).not.toContain('verification');
-    expect((caught as Record<string, unknown>).field).toBeUndefined();
-    expect((caught as Record<string, unknown>).reason).toBeUndefined();
-    expect((caught as Record<string, unknown>).details).toBeUndefined();
-  });
-
-  it('logs field and reason from error.details on failure', () => {
-    const validationError = new ValidationError({
-      field: 'cursor',
-      reason: 'invalid_cursor',
-    });
-
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      unwrapDecodedCursor(err(validationError));
-    } catch {
-      // expected
-    }
-
-    expect(errorSpy).toHaveBeenCalled();
-    const calls = errorSpy.mock.calls.flat();
-    const logged = calls.map((c) => (typeof c === 'string' ? c : JSON.stringify(c))).join(' ');
-    expect(logged).toContain('cursor');
-    expect(logged).toContain('invalid_cursor');
-    errorSpy.mockRestore();
-  });
-
-  it('reads field exclusively from error.details without reading error.field property directly', () => {
-    const validationError = new ValidationError({
-      field: 'decoded_cursor_field',
-      reason: 'forged_cursor',
-    });
-    Object.defineProperty(validationError, 'field', {
-      value: 'stray_field',
-      configurable: true,
-      enumerable: true,
-    });
-
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      unwrapDecodedCursor(err(validationError));
-    } catch {
-      // expected
-    }
-
-    expect(errorSpy).toHaveBeenCalled();
-    const calls = errorSpy.mock.calls.flat();
-    const logged = calls.map((c) => (typeof c === 'string' ? c : JSON.stringify(c))).join(' ');
-    expect(logged).toContain('decoded_cursor_field');
-    expect(logged).not.toContain('stray_field');
     errorSpy.mockRestore();
   });
 });

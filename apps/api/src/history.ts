@@ -162,7 +162,9 @@ export class HistoryService {
         const byTime = right.occurredAt.getTime() - left.occurredAt.getTime();
         if (byTime !== 0) return byTime;
         if (left.eventId !== right.eventId) return left.eventId < right.eventId ? 1 : -1;
-        return left.field.localeCompare(right.field);
+        if (left.field < right.field) return -1;
+        if (left.field > right.field) return 1;
+        return 0;
       });
       const last = pageRows.at(-1);
       return {
