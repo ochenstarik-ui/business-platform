@@ -92,3 +92,29 @@ export function validateEntityRecord(
 Только `packages/core/src/entity-record.ts` плюс экспорт из `packages/core/src/index.ts`.
 `field-coerce.ts`, `entity-schema.ts`, `entity-schema-diff.ts` не менять — они приняты.
 Ветка `pair/entity-record`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/entity-record`
+- **Что сделано:**
+  1. Опубликована поверхность первым коммитом (`1787fd6`): типы `ValidatedRecord`, сигнатура `validateEntityRecord` в `packages/core/src/entity-record.ts` (с временным throw 'не реализовано'), экспорт из `packages/core/src/index.ts`. Ветка `pair/entity-record` запушена в `origin` как сигнал тестировщику.
+  2. Оркестрация двумя моделями: черновик Flash (high) и доработка/верификация Gemini Pro (high) по инвариантам, защите от prototype pollution, глубокой рекурсивной заморозке `deepFreeze`, проверкам структуры входных объектов и краевым случаям.
+  3. Полностью реализована функция `validateEntityRecord(schema, input)`:
+     - Валидация схемы: проверка на объект, непустую строку `entity` (`trim() === entity`), массив `fields`, уникальность ключей полей, валидность типов полей из `CoreFieldType` (`text` | `integer` | `boolean` | `date` | `datetime` | `money` | `json`). При несоответствии возвращается `err(new ValidationError({ field: 'schema', reason: 'invalid_type' }))`.
+     - Валидация входного объекта: `input` проверяется на объект (не null, не массив). При несоответствии — `err(new ValidationError({ field: 'input', reason: 'invalid_type' }))`.
+     - Проверка неизвестных полей: собственные ключи `input` проверяются против ключей схемы до обхода полей схемы. При наличии лишнего ключа возвращается `err(new ValidationError({ field: 'input', reason: 'unknown_field' }))`.
+     - Детерминированный обход: обход выполняется строго по порядку полей схемы (`schema.fields`), а не по ключам входа.
+     - Обязательные поля (`required: true`): при отсутствии во входе или пустой строке возвращается `err(new ValidationError({ field: 'input', reason: 'required_field_missing' }))`.
+     - Необязательные поля: при отсутствии во входе не являются ошибкой; ключ добавляется в `missingOptional` и отсутствует в `values`.
+     - Нестроковые значения во входе: проверяются до приведения, возвращают `err(new ValidationError({ field: 'input', reason: 'invalid_type' }))`.
+     - Приведение типов: выполняется через существующий `coerceFieldValue` из `./field-coerce.js`. Ошибки приведения пробрасываются с сохранением исходной причины (`reason: 'invalid_integer' | 'invalid_boolean' | 'invalid_date' | 'invalid_datetime' | 'invalid_money' | 'invalid_json' | 'empty'`) под `field: 'input'`.
+     - Точность денег и количеств: `money` и `integer` приводятся как `bigint` без использования `Number`, `parseFloat` или `toFixed`. Значения больше `Number.MAX_SAFE_INTEGER` сохраняют полную точность.
+     - Сортировка `missingOptional`: по возрастанию с использованием операторов `<`/`>` (без `localeCompare`).
+     - Безопасность и контракты: без `throw`, только `Result<ValidatedRecord, ValidationError>`. Ошибки содержат только `{field, reason}` без ключей полей и пользовательских значений. Чтение свойств только собственных через `hasOwn`. Вход не мутируется, весь результат глубоко заморожен (`deepFreeze`).
+     - Дисциплина ролей (PAIRED-TESTING): работа велась строго в `packages/core/src/**`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+  4. Пройден локальный гейт:
+     - `npm run lint` — **ОК** (0 errors, 0 warnings);
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 errors);
+     - `npm test` — **ОК** (143 test files passed, 1 skipped, 4316 passed, 0 failed);
+     - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет. Спецификация FND-CORE-3 реализована в точном соответствии с требованиями.
