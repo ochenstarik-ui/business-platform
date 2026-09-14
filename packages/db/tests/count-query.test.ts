@@ -25,7 +25,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
 
   function assertValidationError(
     result: Result<string, ValidationError>,
-    expected: { field?: string | string[]; reason: string | string[] },
+    expected: { field?: string; reason: string },
   ): void {
     expect(isErr(result)).toBe(true);
     if (!isErr(result)) {
@@ -38,17 +38,9 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
 
     const { field, reason } = getFieldAndReason(result.error);
     if (expected.field !== undefined) {
-      if (Array.isArray(expected.field)) {
-        expect(expected.field).toContain(field);
-      } else {
-        expect(field).toBe(expected.field);
-      }
+      expect(field).toBe(expected.field);
     }
-    if (Array.isArray(expected.reason)) {
-      expect(expected.reason).toContain(reason);
-    } else {
-      expect(reason).toBe(expected.reason);
-    }
+    expect(reason).toBe(expected.reason);
 
     if (result.error.details) {
       const keys = Object.keys(result.error.details).sort();
@@ -404,7 +396,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['tenantColumn', 'column'],
+        field: 'tenantColumn',
         reason: 'column_not_allowed',
       });
     });
@@ -417,7 +409,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['tenantColumn', 'column'],
+        field: 'tenantColumn',
         reason: 'column_not_allowed',
       });
     });
@@ -1039,7 +1031,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
-        reason: ['empty', 'empty_part'],
+        reason: 'empty_part',
       });
     });
 
@@ -1051,7 +1043,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(buildCountQuery(spec), {
-        reason: ['empty', 'empty_part'],
+        reason: 'empty',
       });
     });
 
@@ -1135,8 +1127,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
-        field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
-        reason: ['invalid_type', 'column_not_allowed'],
+        field: 'allowedColumns',
+        reason: 'invalid_type',
       });
     });
 
@@ -1147,8 +1139,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
-        field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
-        reason: ['invalid_type', 'column_not_allowed'],
+        field: 'allowedColumns',
+        reason: 'invalid_type',
       });
     });
 
@@ -1160,8 +1152,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         deletedAtColumn: 'deleted_at',
       };
       assertValidationError(untypedBuild(spec), {
-        field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
-        reason: ['invalid_type', 'column_not_allowed'],
+        field: 'allowedColumns',
+        reason: 'invalid_type',
       });
     });
 
@@ -1175,8 +1167,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
           deletedAtColumn: 'deleted_at',
         };
         assertValidationError(untypedBuild(spec), {
-          field: ['allowedColumns', 'tenantColumn', 'deletedAtColumn'],
-          reason: ['invalid_type', 'column_not_allowed'],
+          field: 'allowedColumns',
+          reason: 'invalid_type',
         });
       }
     });
@@ -1195,8 +1187,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         whereEquals: ['secret'],
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['whereEquals', 'where'],
-        reason: ['column_not_allowed', 'field_not_allowed'],
+        field: 'whereEquals',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -1209,8 +1201,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         whereEquals: ['id', 'forbidden_col'],
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['whereEquals', 'where'],
-        reason: ['column_not_allowed', 'field_not_allowed'],
+        field: 'whereEquals',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -1223,8 +1215,8 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         whereEquals: ['Id'],
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['whereEquals', 'where'],
-        reason: ['column_not_allowed', 'field_not_allowed'],
+        field: 'whereEquals',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -1237,7 +1229,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         whereEquals: ['status', 'status'],
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['whereEquals', 'where', 'column', 'columns'],
+        field: 'whereEquals',
         reason: 'duplicate_column',
       });
     });
@@ -1251,7 +1243,7 @@ describe('FND-DB-6, FND-DB-12 & FND-DB-13 — buildCountQuery: tenant-scoped row
         whereEquals: ['a', 'b', 'a'],
       };
       assertValidationError(buildCountQuery(spec), {
-        field: ['whereEquals', 'where', 'column', 'columns'],
+        field: 'whereEquals',
         reason: 'duplicate_column',
       });
     });
