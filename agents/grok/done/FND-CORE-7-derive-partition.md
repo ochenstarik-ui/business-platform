@@ -136,6 +136,7 @@ Implemented canonical partition-key construction/parsing in `packages/core`:
 ### Commits on branch (`main..HEAD`)
 
 ```
+83de3dd chore(agents): refresh FND-CORE-7 report commit list
 78d0367 chore(agents): move FND-CORE-7 to done with report
 08f17eb fix(core): drop unused PART_FIELDS const in partition.ts
 eeba508 feat(core): implement derivePartitionKey and parsePartitionKey
@@ -145,11 +146,14 @@ eeba508 feat(core): implement derivePartitionKey and parsePartitionKey
 Full hashes:
 
 ```
+83de3dd7328ae4d4bdd74e36b04d53dbb9a8cbf6
 78d0367f9e8ade6d3b9afbf2bb0a9aa4b7d677f9
 08f17eb50f696cc8415588e353141e88bb2e3649
 eeba5081be3aa47325a4046340280e7fc21804cc
 3a04a6a941ead411aaee5646b647a9b063928f17
 ```
+
+*(Plus the subsequent commit that refreshes this list to include itself; tip is branch HEAD at push.)*
 
 ### Notes
 
