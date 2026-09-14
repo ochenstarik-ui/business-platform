@@ -99,3 +99,27 @@ export function buildLoadPlan(rawManifests: unknown): Result<LoadPlan, Validatio
 Только `packages/contracts/src/load-plan.ts` плюс экспорт из `packages/contracts/src/index.ts`.
 `load-order.ts` и `validate-manifest.ts` **не менять** — они приняты и используются как есть.
 Ветка `pair/load-plan`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/load-plan`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (`e53944f`): интерфейсы `RejectedModule`, `LoadPlan`, сигнатура функции `buildLoadPlan` в `packages/contracts/src/load-plan.ts` и реэкспорт в `packages/contracts/src/index.ts`. Ветка `pair/load-plan` запушена в `origin` как сигнал тестировщику.
+  2. Проведена оркестрация: черновик реализации (Flash high), затем доработка краевых случаев, инвариантов и чистоты (Gemini Pro high).
+  3. Реализована функция `buildLoadPlan` в `packages/contracts/src/load-plan.ts`:
+     - Проверка входа: не массив возвращает `err(new ValidationError({ field: 'manifests', reason: 'invalid_type' }))`. Пустой массив возвращает пустой план с успехом `ok({ order: [], modules: [], rejected: [] })`.
+     - Валидация манифестов: каждый элемент валидируется через `validateBlockManifest`. Невалидные уходят в `rejected` с `reason: 'invalid_manifest'`. Идентификатор `moduleId` извлекается безопасно через `hasOwn` (`Object.prototype.hasOwnProperty.call`), только если `id` — непустая строка; иначе `''`.
+     - Дедупликация `id`: при дубликатах первый по позиции сохраняется, последующие уходят в `rejected` с `reason: 'duplicate_module_id'`.
+     - Проверка зависимостей и каскад: модули с отсутствующими hard-зависимостями уходят в `rejected` с `reason: 'missing_dependency'` с каскадным исключением всех зависимых модулей до стабилизации. Отсутствие `optionalDependencies` не бракует модуль.
+     - Разрешение циклов: поиск участников циклов (включая self-циклы и взаимные циклы по hard/optional зависимостям среди активных кандидатов) реализован через алгоритм Тарьяна (SCC). Все участники циклов уходят в `rejected` с `reason: 'dependency_cycle'`, с повторным каскадом проверки отсутствующих зависимостей до стабилизации.
+     - Порядок загрузки вычисляется строго через существующий `resolveModuleLoadOrder` из `./load-order.js` по уцелевшим манифестам, сохраняя tie-break оригинального порядка.
+     - Защита от отражённого ввода: ошибки и записи `rejected` не содержат содержимого манифестов.
+     - Детерминированность: сортировка `rejected` выполнена строго численно по возрастанию `index` (`a.index - b.index`). Все строковые сравнения выполнены только через операторы `<` / `>`, без использования `localeCompare`.
+     - Неизменяемость и prototype-safety: входной массив и его элементы не мутируются; результат глубоко заморожен (`Object.freeze` применён к объекту плана, массиву `order`, массиву `rejected` и каждому элементу `RejectedModule`, а также ко всем элементам `modules` через глубокое клонирование без мутации оригинального входа).
+     - Правила проекта соблюдены: без исключений `throw` (только `Result`), никаких `number`/`parseFloat`/`toFixed` на денежном пути, независимость от локали и пояса хоста, файлы тестов не просматривались и не модифицировались.
+  4. Пройден полный локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings)
+     - `npm run typecheck` — ОК (0 errors)
+     - `npm test` — ОК (133 test files passed, 3809 tests passed, 0 failures)
+     - `npm run build` — ОК (все 15 пакетов собраны успешно)
+- **Что спорно:** Спорных моментов нет.
