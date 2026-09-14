@@ -93,3 +93,38 @@ export function buildSoftDeleteQuery(spec: unknown): Result<SoftDelete, Validati
 
 Только `packages/db/src/soft-delete.ts` плюс экспорт из `packages/db/src/index.ts` и тесты.
 Ветка `pair2/soft-delete`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/soft-delete`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Опубликованы интерфейсы `SoftDeleteSpec`, `SoftDelete` и сигнатура `buildSoftDeleteQuery(spec: unknown): Result<SoftDelete, ValidationError>`.
+     - Экспорты добавлены в `packages/db/src/index.ts`.
+     - Запушена ветка `pair2/soft-delete` в remote `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик реализации подготовлен Flash (high), доработка краевых случаев, инвариантов и чистоты выполнена Gemini Pro (high).
+     - Построение запроса выполнено строго на базе принятых кирпичей: `buildTenantScope`, `buildWhereEquals`, `quoteQualifiedIdentifier`, `quoteIdentifier`. Своей сборки SQL нет.
+     - Запрос генерирует `UPDATE <table> SET "<deletedAtColumn>" = $1 WHERE ...`, а не `DELETE`. Значение отметки времени передаётся параметром `$1`, функции `NOW()`, `CURRENT_TIMESTAMP`, `Date.now()` не используются.
+     - `tenantColumn` и `deletedAtColumn` обязательны: отсутствие, не-строка или пустая строка возвращает `{ field: <имя>, reason: 'required' }`. Отсутствие в `allowedColumns` возвращает `{ field: <имя>, reason: 'column_not_allowed' }`.
+     - `whereEquals` обязателен и непуст, иначе `{ field: 'whereEquals', reason: 'required' }`.
+     - `deletedAtColumn` в `whereEquals` запрещена (`{ field: 'whereEquals', reason: 'deleted_at_in_where' }`).
+     - `tenantColumn` в `whereEquals` запрещена (`{ field: 'whereEquals', reason: 'tenant_column_duplicated' }`).
+     - Недопустимые или дублирующиеся колонки в `whereEquals` возвращают `{ field: 'whereEquals', reason: 'field_not_allowed' }` и `{ field: 'whereEquals', reason: 'duplicate_column' }`.
+     - Поддержка `returning`: при пустом массиве возвращает `{ field: 'returning', reason: 'empty_returning' }`, при недопустимых или дублирующихся колонках — `field_not_allowed` и `duplicate_column`.
+     - Порядок параметров строго: отметка времени ($1), арендатор ($2), затем условия `whereEquals` ($3..$N) в исходном порядке. `parameterOrder` полностью соответствует плейсхолдерам в SQL.
+     - Условие по арендатору всегда входит в `WHERE` и идёт первым.
+     - Ошибки содержат только `{ field, reason }`, без отражения значений или имён колонок.
+     - Результат и `parameterOrder` заморожены через `Object.freeze`. Входной объект не мутируется. Ошибки возвращаются исключительно через `Result` (`ok`/`err`), без `throw`.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (149 файлов тестов, 4641 тест пройден, 0 падений).
+     - `npm run build` — зелёный (все 15 пакетов собраны успешно через Turbo).
+  4. **Границы ролей:**
+     - Изменения вносились строго в `packages/db/src/**` (`soft-delete.ts`, `index.ts`).
+     - Файлы тестов не читались и не модифицировались.
+
+- **Спорные моменты и примечания:**
+  - Как указано в задании, исключение мягко удалённых строк из выборок (`WHERE deleted_at IS NULL`) не реализовывалось в этой задаче: `scoped-select.ts` и `count-query.ts` не изменялись. Без этого второго шага мягко удалённые строки пока продолжают попадать в выборки, потребуется отдельная задача на scoped-select/count-query.
+
