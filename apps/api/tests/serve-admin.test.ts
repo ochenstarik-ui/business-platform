@@ -1,6 +1,8 @@
 import { execSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -10,6 +12,7 @@ const rootDirectory = resolve(apiDirectory, '../..');
 const caddyfilePath = resolve(apiDirectory, 'Caddyfile');
 const dockerfilePath = resolve(apiDirectory, 'Dockerfile');
 const composePath = resolve(apiDirectory, 'docker-compose.yml');
+const dockerignorePath = resolve(rootDirectory, '.dockerignore');
 
 function runCaddyValidate(filePath: string): { success: boolean; output: string } {
   try {
@@ -260,21 +263,69 @@ describe('FND-API-27: Serve Admin SPA & API reverse proxy configuration', () => 
     });
   });
 
+  describe('.dockerignore configuration', () => {
+    it('defines root .dockerignore excluding build artifacts, host node_modules, and git metadata', async () => {
+      expect(
+        existsSync(dockerignorePath),
+        'Root .dockerignore must exist to prevent host node_modules/dist leakage into build context',
+      ).toBe(true);
+
+      const content = await readFile(dockerignorePath, 'utf8');
+      const lines = content
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith('#'));
+
+      const hasNodeModules = lines.some((l) => l === 'node_modules' || l.includes('node_modules'));
+      const hasGit = lines.some((l) => l === '.git' || l.includes('.git'));
+      const hasDist = lines.some((l) => l === 'dist' || l.includes('dist'));
+      const hasDocker = lines.some((l) => l === '.docker' || l.includes('.docker'));
+
+      expect(hasNodeModules, '.dockerignore must ignore node_modules').toBe(true);
+      expect(hasGit, '.dockerignore must ignore .git').toBe(true);
+      expect(hasDist, '.dockerignore must ignore dist').toBe(true);
+      expect(hasDocker, '.dockerignore must ignore .docker').toBe(true);
+    });
+  });
+
   describe('Docker image build and artifacts verification', () => {
     it(
-      'builds the Docker image and ensures both apps/api/dist and admin static files are present in the final image',
+      'builds the Docker image from a clean context and ensures both apps/api/dist and admin static files are present in the final image',
       () => {
+        const tmpDir = mkdtempSync(join(tmpdir(), 'krona-docker-clean-'));
         try {
-          execSync('docker build -f apps/api/Dockerfile -t krona-api:test .', {
+          execSync(`git archive HEAD | tar -x -C "${tmpDir}"`, {
             cwd: rootDirectory,
+            stdio: 'pipe',
+          });
+
+          try {
+            const diff = execSync('git diff HEAD', {
+              cwd: rootDirectory,
+              encoding: 'buffer',
+            });
+            if (diff && diff.length > 0) {
+              execSync(`git -C "${tmpDir}" apply`, {
+                input: diff,
+                stdio: ['pipe', 'pipe', 'pipe'],
+              });
+            }
+          } catch {
+            // Ignore diff apply errors if working directory is clean
+          }
+
+          execSync('docker build -f apps/api/Dockerfile -t krona-api:test .', {
+            cwd: tmpDir,
             encoding: 'utf8',
             stdio: 'pipe',
-            timeout: 60000,
+            timeout: 120000,
           });
         } catch (err: unknown) {
           const error = err as { stdout?: string; stderr?: string; message?: string };
           const details = error.stderr || error.stdout || error.message || '';
-          expect.fail(`Docker build failed with error:\n${details}`);
+          expect.fail(`Docker clean build failed with error:\n${details}`);
+        } finally {
+          rmSync(tmpDir, { recursive: true, force: true });
         }
 
         const lsApi = execSync('docker run --rm krona-api:test ls /workspace/apps/api/dist', {
@@ -287,7 +338,7 @@ describe('FND-API-27: Serve Admin SPA & API reverse proxy configuration', () => 
         });
         expect(lsAdmin.trim().length).toBeGreaterThan(0);
       },
-      75000,
+      150000,
     );
   });
 });
