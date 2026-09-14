@@ -54,3 +54,14 @@ return err(new ValidationError({ field: 'whereEquals', reason: mappedReason }));
 ## Гейт
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/null-in-cursor`
+- **Что сделано:**
+  1. Убран ранний повторный вызов `buildWhereEquals` из `buildScopedSelectQuery`.
+  2. Валидация и построение `whereEquals` полностью делегированы общему `buildScopedWhere`, откуда берутся и ошибки в унифицированном виде (`field: 'whereEquals'`, `reason: 'column_not_allowed' | 'duplicate_column'`), и количество параметров для вычисления начального смещения плейсхолдеров курсора (`baseWhereResult.value.parameterOrder.length + 1`).
+  3. Форма отказа по `whereEquals` между выборкой (`buildScopedSelectQuery`) и счётом (`buildScopedCountQuery`) теперь полностью идентична и формируется единым кодом.
+- **Что передано тестеру:**
+  - Как указано в задании (раздел «Тесты»), старый тест в `packages/db/tests/scoped-select.test.ts` (`Requirement 8: Inherited rules from select-query > whereEquals validation > rejects whereEquals column not in allowedColumns`), ожидавший от выборки `field: 'where'` / `reason: 'field_not_allowed'`, должен быть обновлён на единую форму `{ field: 'whereEquals', reason: 'column_not_allowed' }`.
+
