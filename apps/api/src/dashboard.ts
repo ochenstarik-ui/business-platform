@@ -16,12 +16,12 @@ import {
   type LocalDate,
   type MoneyTransport,
   type Page,
-  type Result,
   type Ulid,
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
+import { unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
@@ -338,25 +338,6 @@ function emptySummary(): SummaryRow {
     current_orders: 0,
     previous_orders: 0,
   };
-}
-
-function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
-  if (!pageResult.ok) {
-    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
-    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
-    const reason =
-      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'paging_failed',
-        ...(field !== undefined ? { field } : {}),
-        ...(reason !== undefined ? { reason } : {}),
-      }),
-    );
-    throw new Error('paging_failed');
-  }
-  return pageResult.value;
 }
 
 /** Read-only, tenant-scoped dashboard use case. All aggregates share one DB snapshot. */

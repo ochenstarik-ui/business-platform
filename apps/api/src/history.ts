@@ -9,12 +9,12 @@ import {
   type Cursor,
   type FieldHistoryEntry,
   type Page,
-  type Result,
   type Ulid,
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
+import { unwrapCursor } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
@@ -84,25 +84,6 @@ export function parseHistoryListOptions(parameters: URLSearchParams): HistoryLis
     limit: positiveLimit(parameters.get('limit') ?? parameters.get('per_page')),
     ...(cursor === null ? {} : { cursor: cursor as Cursor }),
   };
-}
-
-function unwrapCursor(cursorResult: Result<Cursor, ValidationError>): Cursor {
-  if (!cursorResult.ok) {
-    const details = (cursorResult.error.details ?? {}) as Record<string, unknown>;
-    const field = (cursorResult.error as unknown as Record<string, unknown>).field ?? details.field;
-    const reason =
-      (cursorResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'paging_failed',
-        ...(field !== undefined ? { field } : {}),
-        ...(reason !== undefined ? { reason } : {}),
-      }),
-    );
-    throw new Error('paging_failed');
-  }
-  return cursorResult.value;
 }
 
 /** Reads tenant-scoped audit events and delegates field-history folding to @krona/core. */
