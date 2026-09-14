@@ -35,11 +35,35 @@ const FORMULA_START = new Set(['=', '+', '-', '@', '\t', '\r']);
 
 /**
  * Explicit leading characters skipped when scanning for a formula starter.
- * Not Unicode `\s` (too broad). Tab and CR stay in FORMULA_START: they are
- * dangerous starters on their own; space / LF / NBSP are only skippable noise
- * before a real starter (or apostrophe).
+ * Skippable leading junk (not dangerous starters): space, TAB, LF, CR, NBSP,
+ * form feed, vertical tab, typographic spaces U+2000–U+200A, line/paragraph
+ * separators U+2028/U+2029, and BOM U+FEFF. Not Unicode `\s` (too broad).
+ * Tab and CR stay in FORMULA_START: they are dangerous starters on their own;
+ * the rest are only skippable noise before a real starter (or apostrophe).
  */
-const LEADING_WHITESPACE = new Set([' ', '\t', '\n', '\r', '\u00A0']);
+const LEADING_WHITESPACE = new Set([
+  ' ',
+  '\t',
+  '\n',
+  '\r',
+  '\u00A0',
+  '\f',
+  '\v',
+  '\u2000',
+  '\u2001',
+  '\u2002',
+  '\u2003',
+  '\u2004',
+  '\u2005',
+  '\u2006',
+  '\u2007',
+  '\u2008',
+  '\u2009',
+  '\u200A',
+  '\u2028',
+  '\u2029',
+  '\uFEFF',
+]);
 
 // ============================================================================
 // Value → machine string (no locale)
@@ -88,7 +112,7 @@ function needsFormulaNeutralization(value: string): boolean {
   }
   // Scan past LEADING_WHITESPACE; first significant char decides.
   // Tab/CR are in both sets: FORMULA_START wins when they appear (dangerous
-  // starters). All-spaces / LF / NBSP alone are not formulas.
+  // starters). All-skippable-junk alone (spaces / FF / VT / etc.) is not a formula.
   for (let i = 0; i < value.length; i++) {
     const ch = value[i];
     if (ch === undefined) {
@@ -115,11 +139,11 @@ function needsFormulaNeutralization(value: string): boolean {
  *
  * Technique: prefix a single ASCII apostrophe (`'`) when the first
  * non-skippable-whitespace character is `=`, `+`, `-`, `@`, TAB, CR, or `'`.
- * Skippable leading whitespace is the explicit set space / TAB / LF / CR /
- * NBSP (not Unicode `\s`). Spreadsheet apps treat the cell as text. The
- * prefix survives W-40's default `trim: true` (unlike a bare TAB). Reverse
- * with {@link stripExportSafetyPrefix} after `parseTabularData` so logical
- * data round-trips.
+ * Skippable leading junk is the explicit set: space / TAB / LF / CR / NBSP /
+ * FF / VT / U+2000–U+200A / U+2028 / U+2029 / BOM (not Unicode `\s`).
+ * Spreadsheet apps treat the cell as text. The prefix survives W-40's default
+ * `trim: true` (unlike a bare TAB). Reverse with {@link stripExportSafetyPrefix}
+ * after `parseTabularData` so logical data round-trips.
  */
 export function neutralizeFormulaInjection(value: string): string {
   if (!needsFormulaNeutralization(value)) {
@@ -131,9 +155,10 @@ export function neutralizeFormulaInjection(value: string): string {
 /**
  * Remove one safety prefix added by {@link neutralizeFormulaInjection}.
  * Strips a leading `'` when the next non-skippable-whitespace character is a
- * formula starter or another `'`. Matches neutralize after leading spaces /
- * LF / NBSP (and keeps TAB/CR as starters). Safe on every cell from an export
- * produced by this module.
+ * formula starter or another `'`. Matches neutralize after the expanded
+ * skippable set (space / TAB / LF / CR / NBSP / FF / VT / U+2000–U+200A /
+ * U+2028 / U+2029 / BOM; TAB/CR remain starters). Safe on every cell from an
+ * export produced by this module.
  */
 export function stripExportSafetyPrefix(value: string): string {
   if (value.length < 2 || value[0] !== "'") {
