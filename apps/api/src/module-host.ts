@@ -197,30 +197,25 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 
           const normalizedPath = normalizeApiPath(pathname);
 
-          if (requiredPermissions === null) {
-            // Closed decision: module without declared permissions -> access cannot be granted (404)
-            return toModuleHttpResponse({ kind: 'forbidden' });
-          }
-
-          if (
-            Array.isArray(requiredPermissions) &&
-            requiredPermissions.length === 0
-          ) {
-            // Closed decision: empty permissions set -> access cannot be granted (404)
-            return toModuleHttpResponse({ kind: 'forbidden' });
-          }
-
-          let effectiveReq: readonly string[] | undefined;
+          let effectiveReq: readonly string[] | null | undefined;
           if (typeof requiredPermissions === 'string') {
             effectiveReq = Object.freeze([requiredPermissions]);
           } else if (Array.isArray(requiredPermissions)) {
             effectiveReq = requiredPermissions;
+          } else if (requiredPermissions === null) {
+            effectiveReq = null;
+          } else if (requiredPermissions === undefined) {
+            effectiveReq = undefined;
+          } else {
+            return err(
+              new ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' }),
+            );
           }
 
           const reqInput: Record<string, unknown> = {
             pathname: normalizedPath,
             table: mountTable,
-            registry: requiredPermissions === undefined ? Object.freeze({ permissions: Object.freeze([]) }) : registry,
+            registry,
             grantedPermissions,
           };
           if (effectiveReq !== undefined) {

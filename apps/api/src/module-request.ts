@@ -110,42 +110,13 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       return ok(Object.freeze({ kind: 'unavailable', moduleId: match.moduleId }));
     }
 
-    if (requiredPermissions === null || (Array.isArray(requiredPermissions) && requiredPermissions.length === 0)) {
-      // Closed decision: 0 required permissions / null -> access cannot be granted
+    if (
+      requiredPermissions === null ||
+      requiredPermissions === undefined ||
+      (Array.isArray(requiredPermissions) && requiredPermissions.length === 0)
+    ) {
+      // Closed decision: 0 required permissions / null / not provided -> access cannot be granted
       return ok(Object.freeze({ kind: 'forbidden' }));
-    }
-
-    if (requiredPermissions === undefined) {
-      const regPermissions = (registry as ModulePermissionRegistry).permissions;
-      const modulePerms = regPermissions.filter(
-        (p): p is { readonly permission: string; readonly moduleId: string } =>
-          typeof p === 'object' &&
-          p !== null &&
-          'moduleId' in p &&
-          (p as { readonly moduleId: unknown }).moduleId === match.moduleId &&
-          'permission' in p &&
-          typeof (p as { readonly permission: unknown }).permission === 'string',
-      );
-      if (modulePerms.length === 0) {
-        return ok(
-          Object.freeze({
-            kind: 'dispatch',
-            moduleId: match.moduleId,
-            rest: match.rest,
-          }),
-        );
-      }
-      const hasAny = modulePerms.some((p) => grantedPermissions.includes(p.permission));
-      if (!hasAny) {
-        return ok(Object.freeze({ kind: 'forbidden' }));
-      }
-      return ok(
-        Object.freeze({
-          kind: 'dispatch',
-          moduleId: match.moduleId,
-          rest: match.rest,
-        }),
-      );
     }
 
     const regPermissions = (registry as ModulePermissionRegistry).permissions;

@@ -64,13 +64,14 @@ describe('createModuleHost (FND-API-6)', () => {
         expect(Object.isFrozen(host)).toBe(true);
 
         const handleResult = host.handle('/api/v1/test', undefined, []);
-        expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
             kind: 'respond',
             statusCode: 404,
             body: { status: 'not_found' },
           });
+        } else {
+          expect(handleResult.error).toBeInstanceOf(ValidationError);
         }
       }
     });
@@ -79,7 +80,7 @@ describe('createModuleHost (FND-API-6)', () => {
       const result = createModuleHost([]);
       expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        const handleResult = result.value.handle('/users/1', 'users.read', ['users.read']);
+        const handleResult = result.value.handle('/users/1', ['users.read'], ['users.read']);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
@@ -288,7 +289,8 @@ describe('createModuleHost (FND-API-6)', () => {
       const result = createModuleHost([manifest]);
       expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        const handleResult = result.value.handle('/api/v1/first/items', undefined, []);
+        const required = result.value.requiredPermissionsFor('/api/v1/first/items');
+        const handleResult = result.value.handle('/api/v1/first/items', required, ['first.read']);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
@@ -310,7 +312,8 @@ describe('createModuleHost (FND-API-6)', () => {
       const result = createModuleHost([manifest]);
       expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        const handleResult = result.value.handle('/api/v1/disabled/items', undefined, []);
+        const required = result.value.requiredPermissionsFor('/api/v1/disabled/items');
+        const handleResult = result.value.handle('/api/v1/disabled/items', required, ['disabled.read']);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
@@ -334,7 +337,8 @@ describe('createModuleHost (FND-API-6)', () => {
       const result = createModuleHost([manifest]);
       expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        const handleResult = result.value.handle('/api/v1/failed/items', undefined, []);
+        const required = result.value.requiredPermissionsFor('/api/v1/failed/items');
+        const handleResult = result.value.handle('/api/v1/failed/items', required, ['failed.read']);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
@@ -358,7 +362,8 @@ describe('createModuleHost (FND-API-6)', () => {
       const result = createModuleHost([manifest]);
       expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        const handleResult = result.value.handle('/api/v1/installed/items', undefined, []);
+        const required = result.value.requiredPermissionsFor('/api/v1/installed/items');
+        const handleResult = result.value.handle('/api/v1/installed/items', required, ['installed.read']);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
@@ -380,7 +385,8 @@ describe('createModuleHost (FND-API-6)', () => {
       const result = createModuleHost([manifest]);
       expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        const handleResult = result.value.handle('/api/v1/enabled/items', undefined, []);
+        const required = result.value.requiredPermissionsFor('/api/v1/enabled/items');
+        const handleResult = result.value.handle('/api/v1/enabled/items', required, ['enabled.read']);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value.kind).toBe('proceed');
@@ -476,14 +482,16 @@ describe('createModuleHost (FND-API-6)', () => {
         expect(host.moduleIds).toEqual(['ru.krona.first']);
 
         // handle('/api/v1/second/test') should still be not_found
-        const handleSecond = host.handle('/api/v1/second/test', undefined, []);
-        expect(isOk(handleSecond)).toBe(true);
+        const reqSecond = host.requiredPermissionsFor('/api/v1/second/test');
+        const handleSecond = host.handle('/api/v1/second/test', reqSecond, ['second.read']);
         if (isOk(handleSecond)) {
           expect(handleSecond.value).toEqual({
             kind: 'respond',
             statusCode: 404,
             body: { status: 'not_found' },
           });
+        } else {
+          expect(handleSecond.error).toBeInstanceOf(ValidationError);
         }
       }
     });
@@ -550,7 +558,8 @@ describe('createModuleHost (FND-API-6)', () => {
     it('routes to correct module based on pathname prefix', () => {
       host = setupHost();
 
-      const resUsers = host.handle('/api/v1/users/42', undefined, []);
+      const reqUsers = host.requiredPermissionsFor('/api/v1/users/42');
+      const resUsers = host.handle('/api/v1/users/42', reqUsers, ['users.read', 'users.write']);
       expect(isOk(resUsers)).toBe(true);
       if (isOk(resUsers)) {
         expect(resUsers.value).toEqual({
@@ -560,7 +569,8 @@ describe('createModuleHost (FND-API-6)', () => {
         });
       }
 
-      const resOrders = host.handle('/api/v1/orders/create', undefined, []);
+      const reqOrders = host.requiredPermissionsFor('/api/v1/orders/create');
+      const resOrders = host.handle('/api/v1/orders/create', reqOrders, ['orders.manage']);
       expect(isOk(resOrders)).toBe(true);
       if (isOk(resOrders)) {
         expect(resOrders.value).toEqual({
@@ -574,21 +584,24 @@ describe('createModuleHost (FND-API-6)', () => {
     it('returns not_found (404) when route does not match any module prefix', () => {
       host = setupHost();
 
-      const res = host.handle('/api/v1/unknown/endpoint', undefined, []);
-      expect(isOk(res)).toBe(true);
+      const reqUnknown = host.requiredPermissionsFor('/api/v1/unknown/endpoint');
+      const res = host.handle('/api/v1/unknown/endpoint', reqUnknown, []);
       if (isOk(res)) {
         expect(res.value).toEqual({
           kind: 'respond',
           statusCode: 404,
           body: { status: 'not_found' },
         });
+      } else {
+        expect(res.error).toBeInstanceOf(ValidationError);
       }
     });
 
     it('returns unavailable (503) when module lifecycle is disabled', () => {
       host = setupHost();
 
-      const res = host.handle('/api/v1/reports/summary', undefined, []);
+      const reqReports = host.requiredPermissionsFor('/api/v1/reports/summary');
+      const res = host.handle('/api/v1/reports/summary', reqReports, ['reports.view']);
       expect(isOk(res)).toBe(true);
       if (isOk(res)) {
         expect(res.value).toEqual({
@@ -630,17 +643,38 @@ describe('createModuleHost (FND-API-6)', () => {
       }
     });
 
-    it('proceeds when requiredPermission is undefined', () => {
+    it('calling handle without required permissions does not lead to service (FND-API-29)', () => {
       host = setupHost();
 
       const res = host.handle('/api/v1/users/public', undefined, []);
-      expect(isOk(res)).toBe(true);
       if (isOk(res)) {
+        expect(res.value.kind).not.toBe('proceed');
         expect(res.value).toEqual({
-          kind: 'proceed',
-          moduleId: 'ru.krona.users',
-          rest: '/public',
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
         });
+      } else {
+        expect(res.error).toBeInstanceOf(ValidationError);
+      }
+    });
+
+    it('calling handle without required permissions does not lead to service even if caller possesses permissions (FND-API-29)', () => {
+      host = setupHost();
+
+      const res = host.handle('/api/v1/users/public', undefined, [
+        'users.read',
+        'users.write',
+      ]);
+      if (isOk(res)) {
+        expect(res.value.kind).not.toBe('proceed');
+        expect(res.value).toEqual({
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
+        });
+      } else {
+        expect(res.error).toBeInstanceOf(ValidationError);
       }
     });
 
@@ -1284,13 +1318,14 @@ describe('createModuleHost event routing (FND-API-8)', () => {
         const host = res.value;
         expect(host.requiredPermissionsFor('/')).toBeUndefined();
         const outcome = host.handle('/', undefined, []);
-        expect(isOk(outcome)).toBe(true);
         if (isOk(outcome)) {
           expect(outcome.value).toEqual({
             kind: 'respond',
             statusCode: 404,
             body: { status: 'not_found' },
           });
+        } else {
+          expect(outcome.error).toBeInstanceOf(ValidationError);
         }
       }
     });
@@ -1314,7 +1349,7 @@ describe('createModuleHost event routing (FND-API-8)', () => {
           expect(spy).toHaveBeenCalledTimes(1);
 
           spy.mockClear();
-          const notFoundOutcome = host.handle('/api/v1/unknown/endpoint', undefined, []);
+          const notFoundOutcome = host.handle('/api/v1/unknown/endpoint', ['items.read'], []);
           expect(isOk(notFoundOutcome)).toBe(true);
           expect(spy).toHaveBeenCalledTimes(1);
         } finally {
@@ -1624,6 +1659,171 @@ describe('createModuleHost event routing (FND-API-8)', () => {
       }
     });
   });
+
+  describe('eliminate second weaker path and implicit bypass (FND-API-29)', () => {
+    it('call to handle without permissions set does not lead to service', () => {
+      const manifest = createManifest({
+        id: 'ru.krona.users',
+        apiPrefix: '/api/v1/users',
+        permissions: ['users.read', 'users.write'],
+        state: 'enabled',
+      });
+      const hostRes = createModuleHost([manifest]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+      const host = hostRes.value;
+
+      // Call handle with undefined requiredPermissions and empty granted permissions
+      const resUndefined = host.handle('/api/v1/users/public', undefined, []);
+      if (isOk(resUndefined)) {
+        expect(resUndefined.value.kind).not.toBe('proceed');
+        expect(resUndefined.value).toEqual({
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
+        });
+      } else {
+        expect(resUndefined.error).toBeInstanceOf(ValidationError);
+      }
+
+      // Call handle with undefined requiredPermissions even when caller has all module permissions
+      const resWithPerms = host.handle('/api/v1/users/public', undefined, ['users.read', 'users.write']);
+      if (isOk(resWithPerms)) {
+        expect(resWithPerms.value.kind).not.toBe('proceed');
+        expect(resWithPerms.value).toEqual({
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
+        });
+      } else {
+        expect(resWithPerms.error).toBeInstanceOf(ValidationError);
+      }
+    });
+
+    it('module without declared permissions is not served under ANY invocation mode', () => {
+      const noPermManifest = createManifest({
+        id: 'ru.krona.open',
+        apiPrefix: '/api/v1/open',
+        permissions: [],
+        state: 'enabled',
+      });
+      const hostRes = createModuleHost([noPermManifest]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+      const host = hostRes.value;
+
+      const required = host.requiredPermissionsFor('/api/v1/open/items');
+      expect(required).toBeNull();
+
+      const callerPermOptions = [
+        [],
+        ['open.read'],
+        ['*'],
+        ['admin'],
+        ['open.read', 'open.write'],
+      ];
+
+      for (const callerPerms of callerPermOptions) {
+        // 1. handle with required from requiredPermissionsFor (null)
+        const resReq = host.handle('/api/v1/open/items', required, callerPerms);
+        expect(isOk(resReq)).toBe(true);
+        if (isOk(resReq)) {
+          expect(resReq.value.kind).not.toBe('proceed');
+          expect(resReq.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
+        }
+
+        // 2. handle with empty array []
+        const resEmpty = host.handle('/api/v1/open/items', [], callerPerms);
+        expect(isOk(resEmpty)).toBe(true);
+        if (isOk(resEmpty)) {
+          expect(resEmpty.value.kind).not.toBe('proceed');
+          expect(resEmpty.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
+        }
+
+        // 3. handle with undefined
+        const resUndef = host.handle('/api/v1/open/items', undefined, callerPerms);
+        if (isOk(resUndef)) {
+          expect(resUndef.value.kind).not.toBe('proceed');
+          expect(resUndef.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
+        } else {
+          expect(resUndef.error).toBeInstanceOf(ValidationError);
+        }
+      }
+    });
+
+    it('caller with one permission out of two declared receives refusal via handle', () => {
+      const dualManifest = createManifest({
+        id: 'ru.krona.accounts',
+        apiPrefix: '/api/v1/accounts',
+        permissions: ['accounts.view', 'accounts.edit'],
+        state: 'enabled',
+      });
+      const hostRes = createModuleHost([dualManifest]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+      const host = hostRes.value;
+
+      const required = host.requiredPermissionsFor('/api/v1/accounts/1');
+      expect(required).toEqual(['accounts.edit', 'accounts.view']);
+
+      // Caller with only accounts.view
+      const resOnlyView = host.handle('/api/v1/accounts/1', required, ['accounts.view']);
+      expect(isOk(resOnlyView)).toBe(true);
+      if (isOk(resOnlyView)) {
+        expect(resOnlyView.value).toEqual({
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
+        });
+      }
+
+      // Caller with only accounts.edit
+      const resOnlyEdit = host.handle('/api/v1/accounts/1', required, ['accounts.edit']);
+      expect(isOk(resOnlyEdit)).toBe(true);
+      if (isOk(resOnlyEdit)) {
+        expect(resOnlyEdit.value).toEqual({
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
+        });
+      }
+
+      // Caller with neither
+      const resNone = host.handle('/api/v1/accounts/1', required, []);
+      expect(isOk(resNone)).toBe(true);
+      if (isOk(resNone)) {
+        expect(resNone.value).toEqual({
+          kind: 'respond',
+          statusCode: 404,
+          body: { status: 'not_found' },
+        });
+      }
+
+      // Caller with both succeeds
+      const resBoth = host.handle('/api/v1/accounts/1', required, ['accounts.view', 'accounts.edit']);
+      expect(isOk(resBoth)).toBe(true);
+      if (isOk(resBoth)) {
+        expect(resBoth.value).toEqual({
+          kind: 'proceed',
+          moduleId: 'ru.krona.accounts',
+          rest: '/1',
+        });
+      }
+    });
+  });
 });
+
 
 

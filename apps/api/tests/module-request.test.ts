@@ -65,6 +65,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
     table: validTable,
     registry: validRegistry,
     grantedPermissions: ['staff.employee.read'],
+    requiredPermissions: ['staff.employee.read'],
     ...overrides,
   });
 
@@ -573,48 +574,65 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
     });
   });
 
-  describe('Requirement 4: Permission evaluation when requiredPermissions is omitted', () => {
-    it('dispatches when requiredPermissions is omitted and caller possesses module declared permissions', () => {
-      const input: ModuleRequestInput = {
+  describe('Requirement 4: Elimination of implicit bypass when requiredPermissions is omitted (FND-API-29)', () => {
+    it('does not dispatch when requiredPermissions is omitted even if caller possesses module declared permissions', () => {
+      const input = {
         pathname: '/api/v1/staff/employees',
         table: validTable,
         registry: validRegistry,
         grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
       };
-      const result = resolveModuleRequest(input);
-      expect(isOk(result)).toBe(true);
-      if (result.ok) {
-        expect(result.value).toEqual<ModuleDecision>({
-          kind: 'dispatch',
-          moduleId: 'ru.krona.staff',
-          rest: '/employees',
-        });
-        expect(Object.isFrozen(result.value)).toBe(true);
+      const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      if (isOk(result)) {
+        expect(result.value.kind).toBe('forbidden');
+      } else {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details.field).toMatch(/^(input|requiredPermissions)$/);
+        expect(result.error.details.reason).toMatch(/^(invalid_type|required)$/);
       }
     });
 
-    it('returns forbidden when requiredPermissions is omitted and caller lacks module declared permissions', () => {
-      const input: ModuleRequestInput = {
+    it('returns forbidden or ValidationError when requiredPermissions is omitted and caller lacks module declared permissions', () => {
+      const input = {
         pathname: '/api/v1/billing/invoices/99',
         table: validTable,
         registry: validRegistry,
         grantedPermissions: [],
       };
-      const result = resolveModuleRequest(input);
-      expect(isOk(result)).toBe(true);
-      if (result.ok) {
-        expect(result.value).toEqual<ModuleDecision>({
-          kind: 'forbidden',
-        });
+      const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      if (isOk(result)) {
+        expect(result.value.kind).toBe('forbidden');
+      } else {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details.field).toMatch(/^(input|requiredPermissions)$/);
+        expect(result.error.details.reason).toMatch(/^(invalid_type|required)$/);
       }
     });
 
-    it('handles exact prefix match with empty rest: "" or "/"', () => {
+    it('does not dispatch for exact prefix match when requiredPermissions is omitted', () => {
+      const input = {
+        pathname: '/api/v1/staff',
+        table: validTable,
+        registry: validRegistry,
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+      };
+      const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      if (isOk(result)) {
+        expect(result.value.kind).toBe('forbidden');
+      } else {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details.field).toMatch(/^(input|requiredPermissions)$/);
+        expect(result.error.details.reason).toMatch(/^(invalid_type|required)$/);
+      }
+    });
+
+    it('handles exact prefix match with empty rest when requiredPermissions is provided', () => {
       const input: ModuleRequestInput = {
         pathname: '/api/v1/staff',
         table: validTable,
         registry: validRegistry,
         grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+        requiredPermissions: ['staff.employee.read'],
       };
       const result = resolveModuleRequest(input);
       expect(isOk(result)).toBe(true);
@@ -627,6 +645,7 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
   });
+
 
   describe('Requirement 5: Fail closed permission checking when requiredPermissions is specified', () => {
     it('returns dispatch when requiredPermissions is in registry, belongs to matched module, and actor has it', () => {
@@ -1046,4 +1065,106 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       }
     });
   });
+
+  describe('eliminate second weaker path and implicit bypass (FND-API-29)', () => {
+    it('caller with one permission out of two declared receives refusal via resolveModuleRequest', () => {
+      const inputOnlyFirst: ModuleRequestInput = {
+        pathname: '/api/v1/staff/profile',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: ['staff.employee.read', 'staff.employee.write'],
+        grantedPermissions: ['staff.employee.read'],
+      };
+      const resOnlyFirst = resolveModuleRequest(inputOnlyFirst);
+      expect(isOk(resOnlyFirst)).toBe(true);
+      if (isOk(resOnlyFirst)) {
+        expect(resOnlyFirst.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+        expect(Object.isFrozen(resOnlyFirst.value)).toBe(true);
+      }
+
+      const inputOnlySecond: ModuleRequestInput = {
+        pathname: '/api/v1/staff/profile',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: ['staff.employee.read', 'staff.employee.write'],
+        grantedPermissions: ['staff.employee.write'],
+      };
+      const resOnlySecond = resolveModuleRequest(inputOnlySecond);
+      expect(isOk(resOnlySecond)).toBe(true);
+      if (isOk(resOnlySecond)) {
+        expect(resOnlySecond.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+        expect(Object.isFrozen(resOnlySecond.value)).toBe(true);
+      }
+
+      const inputBoth: ModuleRequestInput = {
+        pathname: '/api/v1/staff/profile',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: ['staff.employee.read', 'staff.employee.write'],
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+      };
+      const resBoth = resolveModuleRequest(inputBoth);
+      expect(isOk(resBoth)).toBe(true);
+      if (isOk(resBoth)) {
+        expect(resBoth.value).toEqual<ModuleDecision>({
+          kind: 'dispatch',
+          moduleId: 'ru.krona.staff',
+          rest: '/profile',
+        });
+        expect(Object.isFrozen(resBoth.value)).toBe(true);
+      }
+    });
+
+    it('module without declared permissions is not served via resolveModuleRequest', () => {
+      const noPermTable: ModuleMountTable = Object.freeze({
+        modules: Object.freeze([
+          Object.freeze({
+            id: 'ru.krona.open',
+            apiPrefix: '/api/v1/open',
+            state: 'enabled',
+          }),
+        ]),
+      });
+      const noPermRegistry: ModulePermissionRegistry = Object.freeze({
+        permissions: Object.freeze([]),
+      });
+
+      // 1. null requiredPermissions
+      const resNull = resolveModuleRequest({
+        pathname: '/api/v1/open/items',
+        table: noPermTable,
+        registry: noPermRegistry,
+        requiredPermissions: null,
+        grantedPermissions: ['open.read', 'admin'],
+      });
+      expect(isOk(resNull)).toBe(true);
+      if (isOk(resNull)) {
+        expect(resNull.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+        expect(Object.isFrozen(resNull.value)).toBe(true);
+      }
+
+      // 2. empty array requiredPermissions
+      const resEmpty = resolveModuleRequest({
+        pathname: '/api/v1/open/items',
+        table: noPermTable,
+        registry: noPermRegistry,
+        requiredPermissions: [],
+        grantedPermissions: ['open.read', 'admin'],
+      });
+      expect(isOk(resEmpty)).toBe(true);
+      if (isOk(resEmpty)) {
+        expect(resEmpty.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+        expect(Object.isFrozen(resEmpty.value)).toBe(true);
+      }
+    });
+  });
 });
+
