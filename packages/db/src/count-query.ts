@@ -35,7 +35,15 @@ export function buildCountQuery(spec: unknown): Result<string, ValidationError> 
     return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
   }
 
-  if (!Array.isArray(s.allowedColumns) || !s.allowedColumns.includes(s.tenantColumn)) {
+  if (
+    !Array.isArray(s.allowedColumns) ||
+    s.allowedColumns.length === 0 ||
+    s.allowedColumns.some((col) => typeof col !== 'string')
+  ) {
+    return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
+  }
+
+  if (!s.allowedColumns.includes(s.tenantColumn)) {
     return err(new ValidationError({ field: 'tenantColumn', reason: 'column_not_allowed' }));
   }
 
@@ -67,6 +75,17 @@ export function buildCountQuery(spec: unknown): Result<string, ValidationError> 
     if (s.whereEquals.includes(s.deletedAtColumn)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'deleted_at_in_where' }));
     }
+
+    const seenWhere = new Set<string>();
+    for (const col of s.whereEquals) {
+      if (typeof col !== 'string' || !s.allowedColumns.includes(col)) {
+        return err(new ValidationError({ field: 'whereEquals', reason: 'column_not_allowed' }));
+      }
+      if (seenWhere.has(col)) {
+        return err(new ValidationError({ field: 'whereEquals', reason: 'duplicate_column' }));
+      }
+      seenWhere.add(col);
+    }
   }
 
   const tenantScopeResult = buildTenantScope({
@@ -97,6 +116,14 @@ export function buildCountQuery(spec: unknown): Result<string, ValidationError> 
       2,
     );
     if (!whereResult.ok) {
+      const details = whereResult.error.details;
+      if (details && details.field === 'where') {
+        const mappedReason =
+          details.reason === 'field_not_allowed'
+            ? 'column_not_allowed'
+            : details.reason;
+        return err(new ValidationError({ field: 'whereEquals', reason: mappedReason }));
+      }
       return whereResult;
     }
     whereEqualsClause = whereResult.value.slice(6);
