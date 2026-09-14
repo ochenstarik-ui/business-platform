@@ -862,4 +862,210 @@ describe('FND-CTR-8 — trim consistency: reject leading/trailing whitespace in 
   });
 });
 
+describe('FND-CTR-11 — settingsSchema validation', () => {
+  describe('absence or undefined settingsSchema', () => {
+    it('accepts manifest when settingsSchema is omitted', () => {
+      const input = validBase();
+      delete input.settingsSchema;
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+    });
+
+    it('accepts manifest when settingsSchema is undefined', () => {
+      const input = { ...validBase(), settingsSchema: undefined };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+    });
+  });
+
+  describe('valid settingsSchema', () => {
+    it('accepts valid relative path strings ending in .json', () => {
+      const validPaths = [
+        'settings.json',
+        'config/settings.json',
+        'schemas/module-settings.v1.json',
+        'a/b/c/d.json',
+      ];
+      for (const path of validPaths) {
+        const input = { ...validBase(), settingsSchema: path };
+        assertOk(validateBlockManifest(input), input as BlockManifest);
+      }
+    });
+
+    it('accepts valid object schemas with groups array', () => {
+      const validObjects = [
+        { groups: [] },
+        { groups: [{ id: 'general', title: 'General Settings' }] },
+        { groups: ['anything'], otherField: 123 },
+      ];
+      for (const schema of validObjects) {
+        const input = { ...validBase(), settingsSchema: schema };
+        assertOk(validateBlockManifest(input), input as BlockManifest);
+      }
+    });
+  });
+
+  describe('rejects invalid path strings with invalid_path', () => {
+    it('rejects path traversal attempts', () => {
+      const traversalPaths = [
+        '../../etc/passwd',
+        'schema/../../../secret.json',
+        '../settings.json',
+        'config/../settings.json',
+        'config/..',
+        '..',
+      ];
+      for (const path of traversalPaths) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: path }),
+          { field: 'settingsSchema', reason: 'invalid_path' },
+        );
+      }
+    });
+
+    it('rejects absolute paths', () => {
+      const absolutePaths = [
+        '/etc/passwd',
+        '/settings.json',
+        '/var/data/schema.json',
+      ];
+      for (const path of absolutePaths) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: path }),
+          { field: 'settingsSchema', reason: 'invalid_path' },
+        );
+      }
+    });
+
+    it('rejects paths not ending in .json', () => {
+      const nonJsonPaths = [
+        'settings.yaml',
+        'settings.js',
+        'settings.json.bak',
+        'settings',
+        'schema.JSON',
+      ];
+      for (const path of nonJsonPaths) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: path }),
+          { field: 'settingsSchema', reason: 'invalid_path' },
+        );
+      }
+    });
+
+    it('rejects paths starting with ./ or containing consecutive slashes //', () => {
+      const badSlashPaths = [
+        './settings.json',
+        'a//b.json',
+        'schema///test.json',
+      ];
+      for (const path of badSlashPaths) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: path }),
+          { field: 'settingsSchema', reason: 'invalid_path' },
+        );
+      }
+    });
+
+    it('rejects empty, whitespace-only, or leading/trailing whitespace paths', () => {
+      const badWhitespacePaths = [
+        '',
+        '   ',
+        '\t\n',
+        ' settings.json',
+        'settings.json ',
+        ' config/settings.json ',
+        '\tsettings.json',
+      ];
+      for (const path of badWhitespacePaths) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: path }),
+          { field: 'settingsSchema', reason: 'invalid_path' },
+        );
+      }
+    });
+
+    it('rejects paths with characters outside [a-zA-Z0-9_\\-./]', () => {
+      const badCharPaths = [
+        'settings schema.json',
+        'settings\\schema.json',
+        'settings:schema.json',
+        'settings@schema.json',
+        'settings?schema.json',
+        'settings#schema.json',
+      ];
+      for (const path of badCharPaths) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: path }),
+          { field: 'settingsSchema', reason: 'invalid_path' },
+        );
+      }
+    });
+  });
+
+  describe('rejects invalid types and non-object schemas with invalid_type', () => {
+    it('rejects primitives and arrays as invalid_type', () => {
+      const invalidValues = [
+        42,
+        0,
+        -1,
+        [],
+        ['settings.json'],
+        null,
+        true,
+        false,
+      ];
+      for (const val of invalidValues) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: val }),
+          { field: 'settingsSchema', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects objects missing groups or with non-array groups as invalid_type', () => {
+      const badObjects = [
+        {},
+        { notGroups: [] },
+        { groups: null },
+        { groups: 'invalid' },
+        { groups: 123 },
+        { groups: {} },
+        { groups: true },
+      ];
+      for (const obj of badObjects) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), settingsSchema: obj }),
+          { field: 'settingsSchema', reason: 'invalid_type' },
+        );
+      }
+    });
+  });
+
+  describe('security and error detail shape', () => {
+    it('does not leak untrusted path or raw object into error details', () => {
+      const evilPath = '../../../../etc/passwd';
+      const res = validateBlockManifest({ ...validBase(), settingsSchema: evilPath });
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        const details = res.error.details ?? {};
+        expect(JSON.stringify(details)).not.toContain('passwd');
+        expect(Object.keys(details).sort()).toEqual(['field', 'reason']);
+        expect(details.field).toBe('settingsSchema');
+        expect(details.reason).toBe('invalid_path');
+      }
+
+      const evilObj = { groups: 'evil<script>' };
+      const resObj = validateBlockManifest({ ...validBase(), settingsSchema: evilObj });
+      expect(isErr(resObj)).toBe(true);
+      if (isErr(resObj)) {
+        const details = resObj.error.details ?? {};
+        expect(JSON.stringify(details)).not.toContain('script');
+        expect(Object.keys(details).sort()).toEqual(['field', 'reason']);
+        expect(details.field).toBe('settingsSchema');
+        expect(details.reason).toBe('invalid_type');
+      }
+    });
+  });
+});
+
+
 
