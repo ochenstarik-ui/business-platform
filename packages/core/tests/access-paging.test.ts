@@ -71,7 +71,10 @@ function row(label: string, t?: number): Row {
 
 describe('cursor paging', () => {
   it('empty page', () => {
-    const page = buildPage<Row>([], 10, (r) => r.id, SECRET);
+    const res = buildPage<Row>([], 10, (r) => r.id, SECRET);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw res.error;
+    const page = res.value;
     expect(page.items).toEqual([]);
     expect(page.nextCursor).toBeNull();
     expect(page.hasMore).toBe(false);
@@ -79,7 +82,10 @@ describe('cursor paging', () => {
 
   it('one item — no next cursor', () => {
     const items = [row('only')];
-    const page = buildPage(items, 10, (r) => r.id, SECRET);
+    const res = buildPage(items, 10, (r) => r.id, SECRET);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw res.error;
+    const page = res.value;
     expect(page.items).toHaveLength(1);
     expect(page.nextCursor).toBeNull();
     expect(page.hasMore).toBe(false);
@@ -88,7 +94,10 @@ describe('cursor paging', () => {
   it('exact page size — no next cursor when no over-fetch', () => {
     const t = 1_700_000_000_000;
     const items = [row('a', t), row('b', t), row('c', t)];
-    const page = buildPage(items, 3, (r) => r.id, SECRET);
+    const res = buildPage(items, 3, (r) => r.id, SECRET);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw res.error;
+    const page = res.value;
     expect(page.items).toHaveLength(3);
     expect(page.hasMore).toBe(false);
     expect(page.nextCursor).toBeNull();
@@ -97,7 +106,10 @@ describe('cursor paging', () => {
   it('mid-break: over-fetch yields nextCursor sealed to last returned id', () => {
     const t = 1_700_000_000_100;
     const items = [row('1', t), row('2', t), row('3', t), row('4', t)];
-    const page = buildPage(items, 3, (r) => r.id, SECRET);
+    const res = buildPage(items, 3, (r) => r.id, SECRET);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw res.error;
+    const page = res.value;
     expect(page.items).toHaveLength(3);
     expect(page.hasMore).toBe(true);
     expect(page.nextCursor).not.toBeNull();
@@ -122,7 +134,10 @@ describe('cursor paging', () => {
 
   it('forged cursor (wrong secret or tampered payload) -> ValidationError', () => {
     const id = generateUlid();
-    const good = encodeCursor(id, SECRET);
+    const encRes = encodeCursor(id, SECRET);
+    expect(encRes.ok).toBe(true);
+    if (!encRes.ok) throw encRes.error;
+    const good = encRes.value;
 
     const wrongSecret = decodeCursor(good, OTHER_SECRET);
     expect(wrongSecret.ok).toBe(false);
@@ -148,7 +163,10 @@ describe('cursor paging', () => {
   it('accepts Uint8Array secret the same as string', () => {
     const id = generateUlid();
     const key = new TextEncoder().encode(SECRET);
-    const cursor = encodeCursor(id, key);
+    const encRes = encodeCursor(id, key);
+    expect(encRes.ok).toBe(true);
+    if (!encRes.ok) throw encRes.error;
+    const cursor = encRes.value;
     expect(decodeCursor(cursor, SECRET).ok).toBe(true);
     expect(decodeCursor(cursor, key).ok).toBe(true);
   });
