@@ -108,3 +108,27 @@ export function selectDeliveryBatch(input: unknown): Result<DeliveryBatch, Valid
 и берётся повторно на следующем тике.
 
 Ветка `grok/delivery-batch`.
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/delivery-batch`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу задачи)
+
+### Сделано
+- `packages/core/src/delivery-batch.ts` — `selectDeliveryBatch` + типы `DeliveryBatchInput` / `DeliveryBatch`.
+- Экспорт из `packages/core/src/index.ts`.
+- `packages/core/tests/delivery-batch.test.ts` — 15 тестов по веткам отказа и выбора.
+- Правила: валидация `input`/`records`/`nowMs`/`limit`; eligible = `pending` или `delayed` с `nextAttemptAtMs !== null && <= nowMs`; партиции с `sending` полностью блокируются; ровно одна запись на партицию (min `eventId` через `<`/`>`); `selected` по возрастанию `eventId`, `limit` после сортировки; `blockedPartitions` уникальны и отсортированы; чистая функция; deep-freeze результата; без throw; ошибки только `{field, reason}`.
+- Файлы pair1 (`entity-schema*`, `entity-record*`, `entity-record-migrate*`) не трогались.
+
+### Спорное
+- Нет. Result-обёртка тоже замораживается вместе с value (deepFreeze вокруг `ok(...)`), чтобы `Object.isFrozen` на вложенных структурах был устойчив; входные записи копируются перед freeze, массив `records` не мутируется.
+
+### Гейт (проверено)
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 4557 passed, 1 skipped
+- `npm run build` — 15/15 пакетов ок

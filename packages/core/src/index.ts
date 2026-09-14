@@ -184,6 +184,12 @@ export {
 } from './outbox.js';
 
 export {
+  selectDeliveryBatch,
+  type DeliveryBatchInput,
+  type DeliveryBatch,
+} from './delivery-batch.js';
+
+export {
   DEFAULT_PARSE_LIMITS,
   stringSchema,
   intSchema,
