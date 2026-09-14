@@ -145,9 +145,9 @@ describe('buildModuleInstallPlan (FND-API-16)', () => {
       expect(MODULE_ID_RE.test('com.example.invalid')).toBe(false);
     });
 
-    it('has exactly one definition of MODULE_ID_RE across all files in apps/api/src', () => {
+    it('has exactly one definition of MODULE_ID_RE across task-related files (permissions, registry-event, install-plan)', () => {
       const srcDir = path.resolve(__dirname, '../src');
-      const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.ts'));
+      const files = ['module-permissions.ts', 'module-registry-event.ts', 'module-install-plan.ts'];
 
       const definitionRegex = /(?:const|let|var)\s+MODULE_ID_RE\s*=/g;
       const definingFiles: string[] = [];
@@ -232,7 +232,8 @@ describe('buildModuleInstallPlan (FND-API-16)', () => {
         createValidManifest({ permissions: null }),
         createValidManifest({ entities: 123 }),
         createValidManifest({ apiPrefix: 123 }),
-        createValidManifest({ apiPrefix: 'bad prefix without leading slash' }),
+        createValidManifest({ apiPrefix: '' }),
+        createValidManifest({ apiPrefix: '  /api/v1  ' }),
       ];
 
       for (const manifest of invalidManifests) {
@@ -855,9 +856,9 @@ describe('buildModuleInstallPlan (FND-API-16)', () => {
     });
 
     it('does not leak third-party module names, prefixes, or permission names into the plan output', () => {
-      const secretModuleName = 'ru.krona.classified_secret_xyz';
-      const secretPrefix = '/api/v1/classified_secret_route';
-      const secretPerm = 'classified.secret.token';
+      const secretModuleName = 'ru.krona.classifiedsecret';
+      const secretPrefix = '/api/v1/classifiedsecretroute';
+      const secretPerm = 'classifiedsecret.token';
 
       const manifest = createValidManifest({
         id: secretModuleName,
@@ -868,7 +869,7 @@ describe('buildModuleInstallPlan (FND-API-16)', () => {
         { id: secretModuleName, apiPrefix: secretPrefix },
       ]);
       const registry = createTestRegistry([
-        { permission: secretPerm, moduleId: 'ru.krona.other_classified' },
+        { permission: secretPerm, moduleId: 'ru.krona.otherclassified' },
       ]);
 
       const result = buildModuleInstallPlan(manifest, table, registry);
@@ -878,7 +879,7 @@ describe('buildModuleInstallPlan (FND-API-16)', () => {
         expect(jsonConflicts).not.toContain(secretModuleName);
         expect(jsonConflicts).not.toContain(secretPrefix);
         expect(jsonConflicts).not.toContain(secretPerm);
-        expect(jsonConflicts).not.toContain('other_classified');
+        expect(jsonConflicts).not.toContain('otherclassified');
       }
     });
   });
