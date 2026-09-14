@@ -6,9 +6,8 @@ import { assertUlid, isOk, permission } from '@krona/core';
 
 import { resolveModuleAvailability } from '../src/module-availability.js';
 import { createModuleHost, type ModuleHost } from '../src/module-host.js';
-import { buildModulePermissionRegistry } from '../src/module-permissions.js';
 import { InvalidCredentialsError } from '../src/password-auth.js';
-import { createApiServer, MAX_BODY_BYTES, resolveModuleRequiredPermission } from '../src/server.js';
+import { createApiServer, MAX_BODY_BYTES } from '../src/server.js';
 
 const servers: ReturnType<typeof createApiServer>[] = [];
 
@@ -123,9 +122,10 @@ function wrapModuleHostWithSpy(host: ModuleHost): {
   host: ModuleHost;
   handleMock: ReturnType<typeof vi.fn>;
 } {
-  const handleMock = vi.fn((...args: Parameters<ModuleHost['handle']>) => host.handle(...args));
+  const handleMock = vi.fn((...args: Parameters<ModuleHost['handle']>) =>
+    host.handle(...args),
+  );
   const wrapped: ModuleHost = {
-    ...(host as Record<string, unknown>),
     get moduleIds() {
       return host.moduleIds;
     },
@@ -133,6 +133,7 @@ function wrapModuleHostWithSpy(host: ModuleHost): {
       return host.eventRoutes;
     },
     subscribersOf: (evt: string) => host.subscribersOf(evt),
+    requiredPermissionFor: (pathname: string) => host.requiredPermissionFor(pathname),
     handle: handleMock,
   };
   return { host: wrapped, handleMock };
@@ -1094,6 +1095,7 @@ describe('module access control and context integration (FND-API-21)', () => {
         createTestManifest({
           id: 'ru.krona.custom',
           state: 'enabled',
+          permissions: ['custom.read'],
         }),
       ]);
       expect(isOk(hostRes)).toBe(true);
@@ -1112,22 +1114,15 @@ describe('module access control and context integration (FND-API-21)', () => {
 
       expect(response.status).toBe(200);
       expect(handleMock).toHaveBeenCalledTimes(1);
-      const [calledPath, , calledGranted] = handleMock.mock.calls[0];
+      const [calledPath, calledRequired, calledGranted] = handleMock.mock.calls[0];
       expect(calledPath).toBe('/custom/endpoint');
+      expect(calledRequired).toBe('custom.read');
+      expect(calledRequired).not.toBeUndefined();
       expect(calledGranted).toEqual(grantedList);
       expect(calledGranted).not.toEqual([]);
     });
 
     it('serves module response when caller possesses the required permission', async () => {
-      const regRes = buildModulePermissionRegistry([
-        {
-          moduleId: 'ru.krona.custom',
-          permissions: ['custom.read'],
-        },
-      ]);
-      expect(isOk(regRes)).toBe(true);
-      if (!isOk(regRes)) return;
-
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
@@ -1138,11 +1133,7 @@ describe('module access control and context integration (FND-API-21)', () => {
       expect(isOk(hostRes)).toBe(true);
       if (!isOk(hostRes)) return;
 
-      const extendedHost = Object.assign(Object.create(hostRes.value), {
-        registry: regRes.value,
-      });
-      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(extendedHost);
-
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
       const sessionService = createMockSessionService(['custom.read']);
 
       const response = await requestWithHost(
@@ -1162,21 +1153,14 @@ describe('module access control and context integration (FND-API-21)', () => {
       expect(body).not.toHaveProperty('moduleId');
 
       expect(handleMock).toHaveBeenCalledTimes(1);
-      const [, reqPerm, grantedPerms] = handleMock.mock.calls[0];
-      expect(reqPerm).toBe('custom.read');
-      expect(grantedPerms).toEqual(['custom.read']);
+      const [calledPath, calledRequired, calledGranted] = handleMock.mock.calls[0];
+      expect(calledPath).toBe('/custom/endpoint');
+      expect(calledRequired).toBe('custom.read');
+      expect(calledRequired).not.toBeUndefined();
+      expect(calledGranted).toEqual(['custom.read']);
     });
 
     it('returns 404 not_found indistinguishable from standard missing route when caller lacks required permission', async () => {
-      const regRes = buildModulePermissionRegistry([
-        {
-          moduleId: 'ru.krona.custom',
-          permissions: ['custom.read'],
-        },
-      ]);
-      expect(isOk(regRes)).toBe(true);
-      if (!isOk(regRes)) return;
-
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
@@ -1187,11 +1171,7 @@ describe('module access control and context integration (FND-API-21)', () => {
       expect(isOk(hostRes)).toBe(true);
       if (!isOk(hostRes)) return;
 
-      const extendedHost = Object.assign(Object.create(hostRes.value), {
-        registry: regRes.value,
-      });
-      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(extendedHost);
-
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
       const sessionService = createMockSessionService(['other.permission']);
 
       const deniedResponse = await requestWithHost(
@@ -1227,6 +1207,82 @@ describe('module access control and context integration (FND-API-21)', () => {
         ['other.permission'],
       );
     });
+
+    it('does not grant access when module has no declared permissions in registry (closed decision)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.noperm',
+          state: 'enabled',
+          permissions: [],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService(['any.permission', 'admin']);
+
+      const response = await requestWithHost(
+        '/api/v1/noperm/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('moduleId');
+      expect(body).not.toHaveProperty('module_id');
+    });
+
+    it('subtracts deniedPermissions from caller permissions before calling handle', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+          permissions: ['custom.read'],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = {
+        authenticate: vi.fn(async () => ({
+          sessionId: '01J00000000000000000000002',
+          context: {
+            tenantId: assertUlid('01J00000000000000000000000'),
+            userId: assertUlid('01J00000000000000000000001'),
+            roles: [],
+            permissions: [permission('custom.read'), permission('custom.write')],
+            deniedPermissions: ['custom.read'],
+            locale: 'en-US',
+            requestId: '01J00000000000000000000003',
+          },
+        })),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      };
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+
+      expect(handleMock).toHaveBeenCalledTimes(1);
+      const [, calledRequired, calledGranted] = handleMock.mock.calls[0];
+      expect(calledGranted).toEqual(['custom.write']);
+      expect(calledGranted).not.toContain('custom.read');
+      expect(calledRequired).toBe('custom.read');
+    });
   });
 
   describe('Requirement: Proceed response body schema', () => {
@@ -1235,12 +1291,19 @@ describe('module access control and context integration (FND-API-21)', () => {
         createTestManifest({
           id: 'ru.krona.reports',
           state: 'enabled',
+          permissions: ['reports.read'],
         }),
       ]);
       expect(isOk(hostRes)).toBe(true);
       if (!isOk(hostRes)) return;
 
-      const response = await requestWithHost('/api/v1/reports/summary', hostRes.value);
+      const sessionService = createMockSessionService(['reports.read']);
+      const response = await requestWithHost(
+        '/api/v1/reports/summary',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
       expect(response.status).toBe(200);
       const body = (await response.json()) as Record<string, unknown>;
 
@@ -1251,86 +1314,6 @@ describe('module access control and context integration (FND-API-21)', () => {
       });
       expect(body).not.toHaveProperty('moduleId');
       expect(Object.keys(body).sort()).toEqual(['module_id', 'rest', 'status']);
-    });
-  });
-
-  describe('resolveModuleRequiredPermission helper unit tests', () => {
-    it('returns permission when host contains matching permission registry', () => {
-      const regRes = buildModulePermissionRegistry([
-        {
-          moduleId: 'ru.krona.custom',
-          permissions: ['custom.read'],
-        },
-      ]);
-      expect(isOk(regRes)).toBe(true);
-      if (!isOk(regRes)) return;
-
-      const hostRes = createModuleHost([
-        createTestManifest({ id: 'ru.krona.custom', state: 'enabled' }),
-      ]);
-      expect(isOk(hostRes)).toBe(true);
-      if (!isOk(hostRes)) return;
-
-      const hostWithReg = Object.assign(Object.create(hostRes.value), {
-        registry: regRes.value,
-      });
-
-      const permV1 = resolveModuleRequiredPermission(hostWithReg, '/api/v1/custom/endpoint');
-      expect(permV1).toBe('custom.read');
-
-      const permNorm = resolveModuleRequiredPermission(hostWithReg, '/custom/endpoint');
-      expect(permNorm).toBe('custom.read');
-    });
-
-    it('returns undefined when path does not match any registered module permission', () => {
-      const regRes = buildModulePermissionRegistry([
-        {
-          moduleId: 'ru.krona.custom',
-          permissions: ['custom.read'],
-        },
-        {
-          moduleId: 'ru.krona.billing',
-          permissions: ['billing.read'],
-        },
-      ]);
-      expect(isOk(regRes)).toBe(true);
-      if (!isOk(regRes)) return;
-
-      const hostRes = createModuleHost([
-        createTestManifest({ id: 'ru.krona.custom', state: 'enabled' }),
-        createTestManifest({ id: 'ru.krona.billing', state: 'enabled' }),
-      ]);
-      expect(isOk(hostRes)).toBe(true);
-      if (!isOk(hostRes)) return;
-
-      const hostWithReg = Object.assign(Object.create(hostRes.value), {
-        registry: regRes.value,
-      });
-
-      expect(resolveModuleRequiredPermission(hostWithReg, '/api/v1/other/path')).toBeUndefined();
-      expect(resolveModuleRequiredPermission(hostWithReg, '/other/path')).toBeUndefined();
-      expect(resolveModuleRequiredPermission(hostWithReg, '/api/v1/nonexistent/route')).toBeUndefined();
-    });
-
-    it('returns undefined and does not throw when host does not expose a registry', () => {
-      const hostRes = createModuleHost([
-        createTestManifest({ id: 'ru.krona.custom', state: 'enabled' }),
-      ]);
-      expect(isOk(hostRes)).toBe(true);
-      if (!isOk(hostRes)) return;
-
-      expect(resolveModuleRequiredPermission(hostRes.value, '/api/v1/custom/endpoint')).toBeUndefined();
-    });
-
-    it('is prototype safe and handles null-prototype or empty objects gracefully', () => {
-      const nullHost = Object.create(null);
-      nullHost.moduleIds = [];
-      nullHost.eventRoutes = [];
-      nullHost.subscribersOf = () => [];
-      nullHost.handle = () => ({ ok: false, error: new Error() });
-
-      expect(() => resolveModuleRequiredPermission(nullHost as ModuleHost, '/custom')).not.toThrow();
-      expect(resolveModuleRequiredPermission(nullHost as ModuleHost, '/custom')).toBeUndefined();
     });
   });
 
