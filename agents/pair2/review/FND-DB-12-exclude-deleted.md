@@ -74,3 +74,38 @@
 
 Два названных файла и тесты к ним. `soft-delete.ts`, `scoped-write.ts`, `tenant-scope.ts`
 не трогать. Ветка `pair2/exclude-deleted`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/exclude-deleted`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - В `ScopedSelectSpec` и `CountQuerySpec` добавлены поля `deletedAtColumn: string` и `includeDeleted?: boolean`.
+     - Опубликованы обновлённые сигнатуры в `scoped-select.ts` и `count-query.ts` с заглушками `throw new Error('не реализовано')`.
+     - Запушена ветка `pair2/exclude-deleted` в remote `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик реализации подготовлен Flash (high), глубокий аудит и доработка инвариантов, краевых случаев и чистоты выполнены Gemini Pro (high).
+     - Все заглушки «не реализовано» полностью удалены, реализована рабочая логика обеих функций:
+       - Поле `deletedAtColumn` строго обязательно: отсутствие, не-строка, пустая строка или строка с пробелами по краям возвращает `{ field: 'deletedAtColumn', reason: 'required' }`.
+       - Отсутствие `deletedAtColumn` в `allowedColumns` возвращает `{ field: 'deletedAtColumn', reason: 'column_not_allowed' }`.
+       - `includeDeleted` строго проверяется на булев тип: если передан тип, отличный от `boolean` (строки `'true'`, `'false'`, числа `1`, `0` и др.), возвращается `{ field: 'includeDeleted', reason: 'invalid_type' }`.
+       - По умолчанию (`includeDeleted` ложен или отсутствует) в `WHERE` добавляется условие `"<deletedAtColumn>" IS NULL`. Условие статическое, плейсхолдер не тратится, нумерация остальных параметров не сдвигается.
+       - При `includeDeleted: true` условие не добавляется.
+       - Наличие `deletedAtColumn` в `whereEquals` возвращает `{ field: 'whereEquals', reason: 'deleted_at_in_where' }`.
+       - Порядок условий в `scoped-select.ts`: арендатор, затем отметка удаления, затем `whereEquals`.
+       - Порядок условий в `count-query.ts`: отметка удаления, затем `whereEquals`.
+       - В `scoped-select.ts` порядок параметров `parameterOrder`: сначала арендатор ($1), затем условия `whereEquals` ($2..$N). Плейсхолдер под `IS NULL` не выделяется.
+       - Все идентификаторы безопасно экранируются через `quoteIdentifier` и `quoteQualifiedIdentifier`.
+       - Результаты заморожены через `Object.freeze`. Входные параметры не мутируются. Все ошибки возвращаются через `Result` (`ok`/`err`).
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm run build` — зелёный (все 15 пакетов собраны успешно через Turbo).
+     - `npm test` — запущен локально. Существующие старые тесты `scoped-select.test.ts` ожидаемо падают из-за отсутствия обязательного поля `deletedAtColumn` в старых вызовах (что прямо оговорено в разделе «Про существующие тесты» задания: тестер обновляет их на ветке задачи под новую сигнатуру). В реализации нет ни одной заглушки («не реализовано»).
+  4. **Границы ролей:**
+     - Изменения вносились строго в `packages/db/src/scoped-select.ts` и `packages/db/src/count-query.ts`.
+     - Файлы тестов не читались и не модифицировались.
+
+- **Спорные моменты и примечания:**
+  - Изменение сигнатуры `ScopedSelectSpec` и `CountQuerySpec` является ломающим (breaking change) согласно постановке: вызывающие тесты/код обязаны передавать `deletedAtColumn`.
+
