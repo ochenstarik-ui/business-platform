@@ -32,6 +32,7 @@ import { runWithRequestContext } from './request-context.js';
 import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
+import type { ModuleHost } from './module-host.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,6 +53,8 @@ export type ApiServerOptions = Readonly<{
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
   securityHeaderOptions?: SecurityHeaderOptions;
+  /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
+  moduleHost?: ModuleHost;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -324,6 +327,32 @@ function commandBody(value: unknown, event: 'confirm' | 'cancel'): Record<string
   return { ...(value as Record<string, unknown>), event };
 }
 
+export function isBuiltinRoute(pathname: string): boolean {
+  if (
+    pathname === '/health' ||
+    pathname.startsWith('/health/') ||
+    pathname === '/ready' ||
+    pathname.startsWith('/ready/') ||
+    pathname === '/dashboard' ||
+    pathname.startsWith('/dashboard/') ||
+    pathname === '/context' ||
+    pathname.startsWith('/context/') ||
+    pathname === '/sessions' ||
+    pathname.startsWith('/sessions/') ||
+    pathname === '/contacts' ||
+    pathname.startsWith('/contacts/') ||
+    pathname === '/companies' ||
+    pathname.startsWith('/companies/') ||
+    pathname === '/orders' ||
+    pathname.startsWith('/orders/') ||
+    pathname === '/history' ||
+    pathname.startsWith('/history/')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
@@ -357,6 +386,104 @@ export function createApiServer(options: ApiServerOptions): Server {
     if (!acceptResult.ok) {
       request.resume();
       sendNotAcceptableError(response);
+      return;
+    }
+
+    const moduleHost = options.moduleHost;
+    if (moduleHost !== undefined && !isBuiltinRoute(pathname)) {
+      void (async () => {
+        try {
+          const contentLengthHeader = request.headers['content-length'];
+          if (typeof contentLengthHeader === 'string') {
+            const contentLength = Number.parseInt(contentLengthHeader, 10);
+            if (Number.isSafeInteger(contentLength) && contentLength > MAX_BODY_BYTES) {
+              request.resume();
+              sendJson(response, 413, { status: 'payload_too_large' });
+              return;
+            }
+          }
+
+          if (
+            request.headers['transfer-encoding'] !== undefined ||
+            request.headers['content-length'] !== undefined
+          ) {
+            let size = 0;
+            for await (const chunk of request) {
+              size += Buffer.isBuffer(chunk)
+                ? chunk.byteLength
+                : Buffer.byteLength(chunk as string | Uint8Array);
+              if (size > MAX_BODY_BYTES) {
+                request.resume();
+                sendJson(response, 413, { status: 'payload_too_large' });
+                return;
+              }
+            }
+          } else {
+            request.resume();
+          }
+
+          const outcomeResult = moduleHost.handle(pathname, undefined, []);
+          if (!outcomeResult.ok) {
+            sendJson(response, 404, { status: 'not_found' });
+            return;
+          }
+
+          const outcome = outcomeResult.value;
+          if (outcome.kind === 'respond') {
+            let reason: string | undefined = undefined;
+            if (Object.prototype.hasOwnProperty.call(outcome, 'reason')) {
+              const r = (outcome as Record<string, unknown>).reason;
+              if (typeof r === 'string') reason = r;
+            } else if (
+              typeof outcome.body === 'object' &&
+              outcome.body !== null &&
+              Object.prototype.hasOwnProperty.call(outcome.body, 'reason')
+            ) {
+              const r = (outcome.body as Record<string, unknown>).reason;
+              if (typeof r === 'string') reason = r;
+            }
+
+            if (outcome.statusCode === 503) {
+              console.log(
+                JSON.stringify({
+                  level: 'warn',
+                  message: 'module_unavailable',
+                  ...(reason !== undefined ? { reason } : {}),
+                  pathname,
+                  request_id: requestId,
+                }),
+              );
+            }
+
+            let responseBody: unknown = outcome.body;
+            if (
+              typeof responseBody === 'object' &&
+              responseBody !== null &&
+              Object.prototype.hasOwnProperty.call(responseBody, 'reason')
+            ) {
+              const { reason: _reason, ...restBody } = responseBody as Record<string, unknown>;
+              responseBody = restBody;
+            }
+
+            sendJson(response, outcome.statusCode, responseBody);
+            return;
+          }
+
+          if (outcome.kind === 'proceed') {
+            sendJson(response, 200, {
+              status: 'ok',
+              module_id: outcome.moduleId,
+              moduleId: outcome.moduleId,
+              rest: outcome.rest,
+            });
+            return;
+          }
+
+          sendJson(response, 500, { status: 'internal_error' });
+        } catch {
+          sendJson(response, 500, { status: 'internal_error' });
+        }
+      })();
       return;
     }
 

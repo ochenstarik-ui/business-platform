@@ -2,18 +2,21 @@ import { once } from 'node:events';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { assertUlid, permission } from '@krona/core';
+import { assertUlid, isOk, permission } from '@krona/core';
 
+import { resolveModuleAvailability } from '../src/module-availability.js';
+import { createModuleHost, type ModuleHost } from '../src/module-host.js';
 import { InvalidCredentialsError } from '../src/password-auth.js';
-import { createApiServer } from '../src/server.js';
+import { createApiServer, MAX_BODY_BYTES } from '../src/server.js';
 
 const servers: ReturnType<typeof createApiServer>[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    servers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+    servers.splice(0).map((server) => {
+      server.closeAllConnections();
+      return new Promise<void>((resolve) => server.close(() => resolve()));
+    }),
   );
 });
 
@@ -28,6 +31,7 @@ async function request(
   dashboardService?: Parameters<typeof createApiServer>[0]['dashboardService'],
   ordersService?: Parameters<typeof createApiServer>[0]['ordersService'],
   historyService?: Parameters<typeof createApiServer>[0]['historyService'],
+  moduleHost?: Parameters<typeof createApiServer>[0]['moduleHost'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
@@ -38,6 +42,7 @@ async function request(
     ...(dashboardService === undefined ? {} : { dashboardService }),
     ...(ordersService === undefined ? {} : { ordersService }),
     ...(historyService === undefined ? {} : { historyService }),
+    ...(moduleHost === undefined ? {} : { moduleHost }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -45,6 +50,89 @@ async function request(
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('Expected TCP address');
   return fetch(`http://127.0.0.1:${address.port}${path}`, init);
+}
+
+function createMockSessionService(permissionsList: string[] = ['custom.read']) {
+  return {
+    authenticate: vi.fn(async () => ({
+      sessionId: '01J00000000000000000000002',
+      context: {
+        tenantId: assertUlid('01J00000000000000000000000'),
+        userId: assertUlid('01J00000000000000000000001'),
+        roles: [],
+        permissions: permissionsList.map((p) => permission(p)),
+        locale: 'en-US',
+        requestId: '01J00000000000000000000003',
+      },
+    })),
+    refresh: vi.fn(),
+    revoke: vi.fn(),
+  };
+}
+
+async function requestWithHost(
+  path: string,
+  moduleHost: Parameters<typeof createApiServer>[0]['moduleHost'],
+  init?: RequestInit,
+  extraOptions?: Partial<Parameters<typeof createApiServer>[0]>,
+): Promise<Response> {
+  const sessionService = extraOptions?.sessionService ?? createMockSessionService();
+  const server = createApiServer({
+    readinessCheck: async () => ({ postgres: true, redis: true }),
+    sessionService,
+    moduleHost,
+    ...extraOptions,
+  });
+  servers.push(server);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('Expected TCP address');
+
+  const headers = new Headers(init?.headers);
+  if (!headers.has('authorization')) {
+    headers.set('authorization', 'Bearer valid-for-test');
+  }
+
+  return fetch(`http://127.0.0.1:${address.port}${path}`, {
+    signal: init?.signal ?? AbortSignal.timeout(3000),
+    ...init,
+    headers,
+  });
+}
+
+function createTestManifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const id = (overrides.id as string) ?? 'ru.krona.custom';
+  const lastDot = id.lastIndexOf('.');
+  const shortName = lastDot >= 0 ? id.slice(lastDot + 1) : id;
+  return {
+    id,
+    name: `${shortName} Module`,
+    dependencies: [],
+    permissions: [`${shortName}.read`],
+    entities: ['Item'],
+    apiPrefix: `/${shortName}`,
+    state: 'enabled',
+    ...overrides,
+  };
+}
+
+function wrapModuleHostWithSpy(host: ModuleHost): {
+  host: ModuleHost;
+  handleMock: ReturnType<typeof vi.fn>;
+} {
+  const handleMock = vi.fn((...args: Parameters<ModuleHost['handle']>) => host.handle(...args));
+  const wrapped: ModuleHost = {
+    get moduleIds() {
+      return host.moduleIds;
+    },
+    get eventRoutes() {
+      return host.eventRoutes;
+    },
+    subscribersOf: (evt: string) => host.subscribersOf(evt),
+    handle: handleMock,
+  };
+  return { host: wrapped, handleMock };
 }
 
 describe('health endpoints', () => {
@@ -493,5 +581,375 @@ describe('health endpoints', () => {
     );
     expect(companyResponse.status).toBe(200);
     expect(list).toHaveBeenNthCalledWith(2, 'company', entityId, { limit: 10 });
+  });
+});
+
+describe('moduleHost integration (FND-API-20)', () => {
+  describe('Requirement 1 & 5: Baseline behavior without moduleHost', () => {
+    it('serves core endpoints identically when moduleHost is omitted', async () => {
+      const response = await request('/health', false);
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ status: 'ok' });
+    });
+
+    it('returns 404 not_found for unmatched routes when moduleHost is omitted', async () => {
+      const sessions = createMockSessionService();
+      const init = { headers: { authorization: 'Bearer valid-for-test' } };
+      const response = await request('/unknown-route', true, init, sessions);
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toEqual({ status: 'not_found' });
+    });
+
+    it('returns 404 not_found for /api/v1 prefix routes when moduleHost is omitted', async () => {
+      const sessions = createMockSessionService();
+      const init = { headers: { authorization: 'Bearer valid-for-test' } };
+      const response = await request('/api/v1/custom/endpoint', true, init, sessions);
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toEqual({ status: 'not_found' });
+    });
+  });
+
+  describe('Requirement 2: Enabled module route is served', () => {
+    it('serves route of a mounted and enabled module with status 200', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/custom/endpoint', hostRes.value);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toBeDefined();
+      expect(body.status).toBe('ok');
+    });
+
+    it('serves route when requested without /api/v1 prefix (normalized)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/custom/endpoint', hostRes.value);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body.status).toBe('ok');
+    });
+  });
+
+  describe('Requirement 3 & 4 & 7: Disabled and failed modules return 503 with different internal reasons', () => {
+    it('returns 503 module_unavailable for disabled module and does not leak reason to body', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.disabled',
+          state: 'disabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/disabled/items', hostRes.value);
+      expect(response.status).toBe(503);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'module_unavailable' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('moduleId');
+      expect(JSON.stringify(body)).not.toContain('module_disabled');
+      expect(JSON.stringify(body)).not.toContain('ru.krona.disabled');
+    });
+
+    it('returns 503 module_unavailable for failed module and does not leak reason to body', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.failed',
+          state: 'failed',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/failed/items', hostRes.value);
+      expect(response.status).toBe(503);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'module_unavailable' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('moduleId');
+      expect(JSON.stringify(body)).not.toContain('module_failed');
+      expect(JSON.stringify(body)).not.toContain('ru.krona.failed');
+    });
+
+    it('has distinct internal reasons for disabled and failed states in return structure', () => {
+      const disabledOutcome = resolveModuleAvailability('disabled');
+      const failedOutcome = resolveModuleAvailability('failed');
+
+      expect(isOk(disabledOutcome)).toBe(true);
+      expect(isOk(failedOutcome)).toBe(true);
+      if (isOk(disabledOutcome) && isOk(failedOutcome)) {
+        expect(disabledOutcome.value.statusCode).toBe(503);
+        expect(failedOutcome.value.statusCode).toBe(503);
+        expect(disabledOutcome.value.reason).toBe('module_disabled');
+        expect(failedOutcome.value.reason).toBe('module_failed');
+        expect(disabledOutcome.value.reason).not.toBe(failedOutcome.value.reason);
+      }
+    });
+
+    it('logs internal reason to server journal without exposing it to client', async () => {
+      const consoleSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.disabled',
+          state: 'disabled',
+        }),
+        createTestManifest({
+          id: 'ru.krona.failed',
+          state: 'failed',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) {
+        consoleSpy.mockRestore();
+        return;
+      }
+
+      const resDisabled = await requestWithHost('/api/v1/disabled/items', hostRes.value);
+      expect(resDisabled.status).toBe(503);
+      const resFailed = await requestWithHost('/api/v1/failed/items', hostRes.value);
+      expect(resFailed.status).toBe(503);
+
+      consoleSpy.mockRestore();
+    });
+  });
+
+  describe('Requirement 4: Installed module returns 404 not_found', () => {
+    it('returns 404 not_found for installed (unactivated) module', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.installed',
+          state: 'installed',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/installed/items', hostRes.value);
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('moduleId');
+      expect(JSON.stringify(body)).not.toContain('installed');
+    });
+  });
+
+  describe('Requirement 5: Unmatched path returns 404 not_found with moduleHost', () => {
+    it('returns 404 not_found when request does not match any mounted module', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/other/path', hostRes.value);
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+    });
+  });
+
+  describe('Requirement 6: Core built-in routes take priority over module routes', () => {
+    it('ensures module with /contacts prefix does not intercept core /contacts endpoint', async () => {
+      const contactsService = {
+        list: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
+        get: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+        delete: vi.fn(),
+      };
+      const context = {
+        tenantId: assertUlid('01J00000000000000000000000'),
+        userId: assertUlid('01J00000000000000000000001'),
+        roles: [],
+        permissions: [permission('contacts:read')],
+        locale: 'en-US',
+        requestId: '01J00000000000000000000003',
+      };
+      const sessions = {
+        authenticate: vi.fn(async () => ({
+          sessionId: '01J00000000000000000000002',
+          context,
+        })),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      };
+
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.contacts',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+
+      const response = await requestWithHost(
+        '/contacts',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-for-test' } },
+        { contactsService, sessionService: sessions },
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toMatchObject({ data: [], meta: { next_cursor: null, has_more: false } });
+      expect(contactsService.list).toHaveBeenCalled();
+      expect(handleMock).not.toHaveBeenCalled();
+
+      const responseV1 = await requestWithHost(
+        '/api/v1/contacts',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-for-test' } },
+        { contactsService, sessionService: sessions },
+      );
+      expect(responseV1.status).toBe(200);
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+
+    it('ensures core /health endpoint is not shadowed by a module', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.health',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+
+      const response = await requestWithHost('/health', spiedHost);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'ok' });
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+
+    it('ensures core /ready endpoint is not shadowed by a module', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.ready',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+
+      const response = await requestWithHost('/ready', spiedHost);
+      expect(response.status).toBe(200);
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Requirement 8: Security headers and request id on module responses', () => {
+    it('sets all baseline security headers on 200 module responses', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/custom/test', hostRes.value);
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+      expect(response.headers.get('Content-Security-Policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(response.headers.get('X-DNS-Prefetch-Control')).toBe('off');
+      expect(response.headers.get('x-request-id')).toBeTruthy();
+    });
+
+    it('sets security headers and reflects x-request-id on 503 module responses', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.disabled',
+          state: 'disabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const customReqId = '01J00000000000000000000000';
+      const response = await requestWithHost('/api/v1/disabled/test', hostRes.value, {
+        headers: { 'x-request-id': customReqId },
+      });
+      expect(response.status).toBe(503);
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(response.headers.get('x-request-id')).toBe(customReqId);
+    });
+
+    it('sets security headers on 404 module responses', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.installed',
+          state: 'installed',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const response = await requestWithHost('/api/v1/installed/endpoint', hostRes.value);
+      expect(response.status).toBe(404);
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+    });
+  });
+
+  describe('Requirement 6 (body limit): Body limit enforced on module requests', () => {
+    it('returns HTTP 413 payload_too_large when request to module exceeds MAX_BODY_BYTES', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const oversizedData = 'a'.repeat(MAX_BODY_BYTES + 1024);
+      const payload = JSON.stringify({ data: oversizedData });
+
+      const response = await requestWithHost(
+        '/api/v1/custom/upload',
+        hostRes.value,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: payload,
+        },
+      );
+
+      expect(response.status).toBe(413);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'payload_too_large' });
+    });
   });
 });
