@@ -121,12 +121,18 @@ describe('ContactsService', () => {
     );
     expect(overflowPage.items.map((contact) => contact.id)).toEqual([firstId, secondId]);
     expect(overflowPage.hasMore).toBe(true);
-    expect(overflowPage.nextCursor).toBe(encodeCursor(secondId, cursorSecret));
+    const secondCursor = encodeCursor(secondId, cursorSecret);
+    expect(secondCursor.ok).toBe(true);
+    if (!secondCursor.ok) throw secondCursor.error;
+    expect(overflowPage.nextCursor).toBe(secondCursor.value);
   });
 
   it('returns validation error for a forged cursor before opening the database', async () => {
     const { service, connect } = harness(vi.fn());
-    const valid = encodeCursor(firstId, cursorSecret);
+    const validRes = encodeCursor(firstId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+    const valid = validRes.value;
     const forged = `${valid.slice(0, -1)}${valid.endsWith('A') ? 'B' : 'A'}`;
 
     await expect(

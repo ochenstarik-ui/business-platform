@@ -153,12 +153,18 @@ describe('HistoryService', () => {
       service.list('company', entityId, { limit: 1 }),
     );
     expect(page.hasMore).toBe(true);
-    expect(page.nextCursor).toBe(encodeCursor(firstEventId, cursorSecret));
+    const expectedCursor = encodeCursor(firstEventId, cursorSecret);
+    expect(expectedCursor.ok).toBe(true);
+    if (!expectedCursor.ok) throw expectedCursor.error;
+    expect(page.nextCursor).toBe(expectedCursor.value);
   });
 
   it('rejects a forged cursor and missing request context before opening the database', async () => {
     const { service, connect } = harness(vi.fn());
-    const cursor = encodeCursor(firstEventId, cursorSecret);
+    const cursorRes = encodeCursor(firstEventId, cursorSecret);
+    expect(cursorRes.ok).toBe(true);
+    if (!cursorRes.ok) throw cursorRes.error;
+    const cursor = cursorRes.value;
     const forged = `${cursor.slice(0, -1)}${cursor.endsWith('A') ? 'B' : 'A'}`;
 
     await expect(

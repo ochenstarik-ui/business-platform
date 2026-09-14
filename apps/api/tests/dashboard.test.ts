@@ -124,7 +124,10 @@ function harness(
 
 describe('dashboard query parsing', () => {
   it('requires the client period and accepts independent opaque cursors', () => {
-    const cursor = encodeCursor(branchId, cursorSecret);
+    const cursorRes = encodeCursor(branchId, cursorSecret);
+    expect(cursorRes.ok).toBe(true);
+    if (!cursorRes.ok) throw cursorRes.error;
+    const cursor = cursorRes.value;
     expect(
       parseDashboardQuery(
         new URLSearchParams(
@@ -263,7 +266,10 @@ describe('DashboardService', () => {
     expect(result.series[2]?.revenue.amount_minor).toBe('700');
     expect(result.branches.items.map((branch) => branch.id)).toEqual([branchId]);
     expect(result.branches.hasMore).toBe(true);
-    expect(result.branches.nextCursor).toBe(encodeCursor(branchId, cursorSecret));
+    const branchCursorRes = encodeCursor(branchId, cursorSecret);
+    expect(branchCursorRes.ok).toBe(true);
+    if (!branchCursorRes.ok) throw branchCursorRes.error;
+    expect(result.branches.nextCursor).toBe(branchCursorRes.value);
     expect(result.recent_orders.items[0]).toMatchObject({
       id: orderId,
       total: { amount_minor: '700', currency_code: 'RUB' },
@@ -328,7 +334,10 @@ describe('DashboardService', () => {
 
   it('rejects a forged cursor before opening the database', async () => {
     const { service, connect } = harness(fakeQuery());
-    const cursor = encodeCursor(branchId, cursorSecret);
+    const cursorRes = encodeCursor(branchId, cursorSecret);
+    expect(cursorRes.ok).toBe(true);
+    if (!cursorRes.ok) throw cursorRes.error;
+    const cursor = cursorRes.value;
     const forged = `${cursor.slice(0, -1)}${cursor.endsWith('A') ? 'B' : 'A'}`;
 
     await expect(
