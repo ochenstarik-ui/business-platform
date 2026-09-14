@@ -50,8 +50,10 @@ export {
 
 export {
   buildScopedSelectQuery,
+  buildScopedWhere,
   type ScopedSelectSpec,
   type ScopedSelect,
+  type ScopedWhere,
 } from './scoped-select.js';
 
 export {
