@@ -408,12 +408,10 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
       return err(new ValidationError({ field: 'orderBy', reason: 'mixed_order_directions' }));
     }
 
-    if (nonNullColumns !== undefined) {
-      const nonNullSet = new Set(Array.isArray(nonNullColumns) ? nonNullColumns : []);
-      for (const col of cursorColumns) {
-        if (!nonNullSet.has(col)) {
-          return err(new ValidationError({ field: 'orderBy', reason: 'column_nullable' }));
-        }
+    const nonNullSet = new Set(Array.isArray(nonNullColumns) ? nonNullColumns : []);
+    for (const col of cursorColumns) {
+      if (!nonNullSet.has(col)) {
+        return err(new ValidationError({ field: 'orderBy', reason: 'column_nullable' }));
       }
     }
 
