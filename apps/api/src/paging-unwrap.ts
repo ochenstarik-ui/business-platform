@@ -1,4 +1,4 @@
-import { ValidationError, type Cursor, type Page, type Result } from '@krona/core';
+import { ValidationError, type Cursor, type Page, type Result, type Ulid } from '@krona/core';
 
 function unwrapPagingResult<T>(result: Result<T, unknown>): T {
   if (!result.ok) {
@@ -38,4 +38,27 @@ export function unwrapPage<T, E = unknown>(pageResult: Result<Page<T>, E>): Page
 
 export function unwrapCursor<E = unknown>(cursorResult: Result<Cursor, E>): Cursor {
   return unwrapPagingResult(cursorResult);
+}
+
+export function decodeCursor(
+  cursor: undefined,
+  secret: Uint8Array | string,
+): undefined;
+export function decodeCursor(
+  cursor: Cursor | string,
+  secret: Uint8Array | string,
+): Ulid;
+export function decodeCursor(
+  cursor: Cursor | string | undefined,
+  secret: Uint8Array | string,
+): Ulid | undefined;
+export function decodeCursor(
+  _cursor: Cursor | string | undefined,
+  _secret: Uint8Array | string,
+): Ulid | undefined {
+  throw new Error('не реализовано');
+}
+
+export function unwrapDecodedCursor<E = unknown>(_cursorResult: Result<Ulid, E>): Ulid {
+  throw new Error('не реализовано');
 }
