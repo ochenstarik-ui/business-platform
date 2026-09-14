@@ -14,19 +14,19 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
   const staffModule = Object.freeze({
     id: 'ru.krona.staff',
     apiPrefix: '/api/v1/staff',
-    enabled: true,
+    state: 'enabled',
   });
 
   const billingModule = Object.freeze({
     id: 'ru.krona.billing',
     apiPrefix: '/api/v1/billing',
-    enabled: true,
+    state: 'enabled',
   });
 
   const reportsDisabledModule = Object.freeze({
     id: 'ru.krona.reports',
     apiPrefix: '/api/v1/reports',
-    enabled: false,
+    state: 'disabled',
   });
 
   const validTable: ModuleMountTable = Object.freeze({

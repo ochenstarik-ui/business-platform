@@ -36,7 +36,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
         expect(result.value.modules[0]).toEqual<MountedModule>({
           id: 'ru.krona.staff',
           apiPrefix: '/api/v1/staff',
-          enabled: true,
+          state: 'installed',
         });
       }
     });
@@ -237,44 +237,100 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
     );
   });
 
-  describe('Requirement 2: enabled property handling', () => {
-    it('defaults enabled to true when not provided', () => {
+  describe('Requirement 2: state property handling (FND-API-14)', () => {
+    it('defaults state to installed when not provided (never defaults to enabled)', () => {
       const result = buildModuleMountTable([
         { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff' },
       ]);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
-        expect(result.value.modules[0]?.enabled).toBe(true);
+        expect(result.value.modules[0]?.state).toBe('installed');
       }
     });
 
-    it('defaults enabled to true when explicitly undefined', () => {
+    it('returns err(field: "state", reason: "invalid_state") when state is explicitly undefined', () => {
       const result = buildModuleMountTable([
-        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', enabled: undefined },
+        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', state: undefined },
       ]);
-      expect(isOk(result)).toBe(true);
-      if (result.ok) {
-        expect(result.value.modules[0]?.enabled).toBe(true);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toMatchObject({
+          field: 'state',
+          reason: 'invalid_state',
+        });
       }
     });
 
-    it('preserves enabled: true', () => {
+    it('preserves state: enabled', () => {
       const result = buildModuleMountTable([
-        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', enabled: true },
+        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', state: 'enabled' },
       ]);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
-        expect(result.value.modules[0]?.enabled).toBe(true);
+        expect(result.value.modules[0]?.state).toBe('enabled');
       }
     });
 
-    it('preserves enabled: false', () => {
+    it('preserves state: disabled', () => {
       const result = buildModuleMountTable([
-        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', enabled: false },
+        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', state: 'disabled' },
       ]);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
-        expect(result.value.modules[0]?.enabled).toBe(false);
+        expect(result.value.modules[0]?.state).toBe('disabled');
+      }
+    });
+
+    it('preserves state: failed', () => {
+      const result = buildModuleMountTable([
+        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', state: 'failed' },
+      ]);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value.modules[0]?.state).toBe('failed');
+      }
+    });
+
+    it('preserves state: installed', () => {
+      const result = buildModuleMountTable([
+        { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', state: 'installed' },
+      ]);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value.modules[0]?.state).toBe('installed');
+      }
+    });
+
+    it('returns err(field: "state", reason: "invalid_state") for invalid state values', () => {
+      const invalidStates = [
+        null,
+        123,
+        true,
+        false,
+        '',
+        '   ',
+        'active',
+        'inactive',
+        'unknown',
+        'ENABLED',
+        'Disabled',
+        {},
+        [],
+      ];
+
+      for (const invalid of invalidStates) {
+        const result = buildModuleMountTable([
+          { id: 'ru.krona.staff', apiPrefix: '/api/v1/staff', state: invalid },
+        ]);
+        expect(isErr(result), `expected err for state ${String(invalid)}`).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.details).toMatchObject({
+            field: 'state',
+            reason: 'invalid_state',
+          });
+        }
       }
     });
   });
@@ -428,7 +484,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
   describe('Requirement 6: Immutability, prototype safety, and extra field stripping', () => {
     it('does not mutate the input array or module elements', () => {
       const original = [
-        { id: 'ru.krona.staff', apiPrefix: '  /api/v1/staff/  ', enabled: false },
+        { id: 'ru.krona.staff', apiPrefix: '  /api/v1/staff/  ', state: 'disabled' },
       ];
       const frozenInput = Object.freeze([
         Object.freeze({
@@ -445,7 +501,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
       expect(isOk(res2)).toBe(true);
     });
 
-    it('strips extra properties from elements, retaining only id, apiPrefix, and enabled', () => {
+    it('strips extra properties from elements, retaining only id, apiPrefix, and state', () => {
       const input = [
         {
           id: 'ru.krona.staff',
@@ -453,7 +509,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
           extraField: 'to-be-removed',
           metadata: { role: 'admin' },
           internalToken: 12345,
-          enabled: true,
+          state: 'enabled',
         },
       ];
 
@@ -461,7 +517,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
       expect(isOk(result)).toBe(true);
       if (result.ok) {
         const mod = result.value.modules[0] as unknown as Record<string, unknown>;
-        expect(Object.keys(mod).sort()).toEqual(['apiPrefix', 'enabled', 'id']);
+        expect(Object.keys(mod).sort()).toEqual(['apiPrefix', 'id', 'state']);
         expect('extraField' in mod).toBe(false);
         expect('metadata' in mod).toBe(false);
         expect('internalToken' in mod).toBe(false);
@@ -472,7 +528,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
       const bareMod = Object.create(null);
       bareMod.id = 'ru.krona.bare';
       bareMod.apiPrefix = '/api/v1/bare';
-      bareMod.enabled = true;
+      bareMod.state = 'enabled';
 
       const result = buildModuleMountTable([bareMod]);
       expect(isOk(result)).toBe(true);
@@ -480,7 +536,7 @@ describe('buildModuleMountTable unit tests (FND-API-2)', () => {
         expect(result.value.modules[0]).toEqual({
           id: 'ru.krona.bare',
           apiPrefix: '/api/v1/bare',
-          enabled: true,
+          state: 'enabled',
         });
       }
     });

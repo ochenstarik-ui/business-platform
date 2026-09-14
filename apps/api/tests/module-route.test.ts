@@ -8,23 +8,35 @@ import {
   type ModuleRouteMatch,
 } from '../src/module-route.js';
 
-describe('matchModuleRoute unit tests (FND-API-1)', () => {
+describe('matchModuleRoute unit tests (FND-API-1, FND-API-14)', () => {
   const staffModule: MountedModule = Object.freeze({
     id: 'ru.krona.staff',
     apiPrefix: '/api/v1/staff',
-    enabled: true,
+    state: 'enabled',
   });
 
   const billingModule: MountedModule = Object.freeze({
     id: 'ru.krona.billing',
     apiPrefix: '/api/v1/billing',
-    enabled: true,
+    state: 'enabled',
   });
 
   const disabledModule: MountedModule = Object.freeze({
     id: 'ru.krona.reports',
     apiPrefix: '/api/v1/reports',
-    enabled: false,
+    state: 'disabled',
+  });
+
+  const failedModule: MountedModule = Object.freeze({
+    id: 'ru.krona.analytics',
+    apiPrefix: '/api/v1/analytics',
+    state: 'failed',
+  });
+
+  const installedModule: MountedModule = Object.freeze({
+    id: 'ru.krona.audit',
+    apiPrefix: '/api/v1/audit',
+    state: 'installed',
   });
 
   describe('Surface and Result contract (Requirement 7)', () => {
@@ -175,36 +187,108 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
     });
   });
 
-  describe('Requirement 3: Disabled module lifecycle', () => {
-    it('returns kind: disabled and moduleId when matching module has enabled: false', () => {
+  describe('Requirement 3: Module state availability resolution (FND-API-14)', () => {
+    it('returns kind: unavailable with statusCode 503 and reason module_disabled when module is disabled', () => {
       const result = matchModuleRoute('/api/v1/reports/summary', [disabledModule]);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual<ModuleRouteMatch>({
-          kind: 'disabled',
+          kind: 'unavailable',
           moduleId: 'ru.krona.reports',
+          statusCode: 503,
+          reason: 'module_disabled',
         });
       }
     });
 
-    it('returns kind: disabled for exact match on disabled module prefix', () => {
+    it('returns kind: unavailable for exact match on disabled module prefix', () => {
       const result = matchModuleRoute('/api/v1/reports', [disabledModule]);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
         expect(result.value).toEqual<ModuleRouteMatch>({
-          kind: 'disabled',
+          kind: 'unavailable',
           moduleId: 'ru.krona.reports',
+          statusCode: 503,
+          reason: 'module_disabled',
         });
       }
     });
 
-    it('does not return match or leak disabled module routes', () => {
-      const result = matchModuleRoute('/api/v1/reports/pdf', [staffModule, disabledModule]);
+    it('returns kind: unavailable with statusCode 503 and reason module_failed when module is failed', () => {
+      const result = matchModuleRoute('/api/v1/analytics/metrics', [failedModule]);
       expect(isOk(result)).toBe(true);
       if (result.ok) {
-        expect(result.value.kind).toBe('disabled');
-        if (result.value.kind === 'disabled') {
+        expect(result.value).toEqual<ModuleRouteMatch>({
+          kind: 'unavailable',
+          moduleId: 'ru.krona.analytics',
+          statusCode: 503,
+          reason: 'module_failed',
+        });
+      }
+    });
+
+    it('distinguishes failed reason from disabled reason strictly', () => {
+      const resDisabled = matchModuleRoute('/api/v1/reports', [disabledModule]);
+      const resFailed = matchModuleRoute('/api/v1/analytics', [failedModule]);
+      expect(isOk(resDisabled)).toBe(true);
+      expect(isOk(resFailed)).toBe(true);
+      if (resDisabled.ok && resFailed.ok) {
+        expect(resDisabled.value.kind).toBe('unavailable');
+        expect(resFailed.value.kind).toBe('unavailable');
+        if (resDisabled.value.kind === 'unavailable' && resFailed.value.kind === 'unavailable') {
+          expect(resDisabled.value.reason).toBe('module_disabled');
+          expect(resFailed.value.reason).toBe('module_failed');
+          expect(resDisabled.value.reason).not.toBe(resFailed.value.reason);
+        }
+      }
+    });
+
+    it('returns kind: none for installed module (identical to missing route externally, 404)', () => {
+      const resultInstalled = matchModuleRoute('/api/v1/audit/logs', [installedModule]);
+      expect(isOk(resultInstalled)).toBe(true);
+      if (resultInstalled.ok) {
+        expect(resultInstalled.value).toEqual<ModuleRouteMatch>({
+          kind: 'none',
+        });
+      }
+
+      const resultExact = matchModuleRoute('/api/v1/audit', [installedModule]);
+      expect(isOk(resultExact)).toBe(true);
+      if (resultExact.ok) {
+        expect(resultExact.value).toEqual<ModuleRouteMatch>({
+          kind: 'none',
+        });
+      }
+
+      const resultMissing = matchModuleRoute('/api/v1/nonexistent', [installedModule]);
+      expect(isOk(resultMissing)).toBe(true);
+      if (resultMissing.ok) {
+        expect(resultInstalled.value).toEqual(resultMissing.value);
+      }
+    });
+
+    it('returns match for enabled module and does not leak reason on match', () => {
+      const result = matchModuleRoute('/api/v1/staff/profile', [staffModule]);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual<ModuleRouteMatch>({
+          kind: 'match',
+          moduleId: 'ru.krona.staff',
+          rest: '/profile',
+        });
+        expect('reason' in result.value).toBe(false);
+      }
+    });
+
+    it('does not return match or leak routes for unavailable modules in mixed array', () => {
+      const result = matchModuleRoute('/api/v1/reports/pdf', [staffModule, disabledModule, failedModule]);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value.kind).toBe('unavailable');
+        if (result.value.kind === 'unavailable') {
           expect(result.value.moduleId).toBe('ru.krona.reports');
+          expect(result.value.statusCode).toBe(503);
+          expect(result.value.reason).toBe('module_disabled');
         }
       }
     });
@@ -251,17 +335,17 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
     const rootMod: MountedModule = {
       id: 'ru.krona.org',
       apiPrefix: '/api/v1/org',
-      enabled: true,
+      state: 'enabled',
     };
     const deptMod: MountedModule = {
       id: 'ru.krona.org.departments',
       apiPrefix: '/api/v1/org/departments',
-      enabled: true,
+      state: 'enabled',
     };
     const hrMod: MountedModule = {
       id: 'ru.krona.org.departments.hr',
       apiPrefix: '/api/v1/org/departments/hr',
-      enabled: true,
+      state: 'enabled',
     };
 
     it('picks the most specific (longest) matching prefix', () => {
@@ -316,11 +400,11 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
       }
     });
 
-    it('returns kind: disabled when the longest matching module is disabled even if shorter parent is enabled', () => {
+    it('returns kind: unavailable when the longest matching module is disabled even if shorter parent is enabled', () => {
       const disabledDeptMod: MountedModule = {
         id: 'ru.krona.org.departments',
         apiPrefix: '/api/v1/org/departments',
-        enabled: false,
+        state: 'disabled',
       };
       const modules = [rootMod, disabledDeptMod];
 
@@ -328,8 +412,47 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
       expect(isOk(res)).toBe(true);
       if (res.ok) {
         expect(res.value).toEqual<ModuleRouteMatch>({
-          kind: 'disabled',
+          kind: 'unavailable',
           moduleId: 'ru.krona.org.departments',
+          statusCode: 503,
+          reason: 'module_disabled',
+        });
+      }
+    });
+
+    it('returns kind: unavailable when the longest matching module is failed even if shorter parent is enabled', () => {
+      const failedDeptMod: MountedModule = {
+        id: 'ru.krona.org.departments',
+        apiPrefix: '/api/v1/org/departments',
+        state: 'failed',
+      };
+      const modules = [rootMod, failedDeptMod];
+
+      const res = matchModuleRoute('/api/v1/org/departments/it', modules);
+      expect(isOk(res)).toBe(true);
+      if (res.ok) {
+        expect(res.value).toEqual<ModuleRouteMatch>({
+          kind: 'unavailable',
+          moduleId: 'ru.krona.org.departments',
+          statusCode: 503,
+          reason: 'module_failed',
+        });
+      }
+    });
+
+    it('returns kind: none when the longest matching module is installed (hidden, 404)', () => {
+      const installedDeptMod: MountedModule = {
+        id: 'ru.krona.org.departments',
+        apiPrefix: '/api/v1/org/departments',
+        state: 'installed',
+      };
+      const modules = [rootMod, installedDeptMod];
+
+      const res = matchModuleRoute('/api/v1/org/departments/it', modules);
+      expect(isOk(res)).toBe(true);
+      if (res.ok) {
+        expect(res.value).toEqual<ModuleRouteMatch>({
+          kind: 'none',
         });
       }
     });
@@ -338,7 +461,7 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
       const disabledRootMod: MountedModule = {
         id: 'ru.krona.org',
         apiPrefix: '/api/v1/org',
-        enabled: false,
+        state: 'disabled',
       };
       const modules = [disabledRootMod, deptMod];
 
@@ -356,8 +479,10 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
       expect(isOk(resParent)).toBe(true);
       if (resParent.ok) {
         expect(resParent.value).toEqual<ModuleRouteMatch>({
-          kind: 'disabled',
+          kind: 'unavailable',
           moduleId: 'ru.krona.org',
+          statusCode: 503,
+          reason: 'module_disabled',
         });
       }
     });
@@ -404,12 +529,12 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
       const dup1: MountedModule = {
         id: 'ru.krona.staff.one',
         apiPrefix: '/api/v1/staff',
-        enabled: true,
+        state: 'enabled',
       };
       const dup2: MountedModule = {
         id: 'ru.krona.staff.two',
         apiPrefix: '/api/v1/staff',
-        enabled: false,
+        state: 'disabled',
       };
 
       const result = matchModuleRoute('/api/v1/staff/employees', [dup1, dup2]);
@@ -427,12 +552,12 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
       const dup1: MountedModule = {
         id: 'ru.krona.staff.one',
         apiPrefix: '/api/v1/staff',
-        enabled: true,
+        state: 'enabled',
       };
       const dup2: MountedModule = {
         id: 'ru.krona.staff.two',
         apiPrefix: '/api/v1/staff',
-        enabled: true,
+        state: 'enabled',
       };
 
       const result = matchModuleRoute('/api/v1/unrelated', [dup1, dup2]);
@@ -449,8 +574,8 @@ describe('matchModuleRoute unit tests (FND-API-1)', () => {
   describe('Readonly and immutability', () => {
     it('accepts frozen modules array and does not mutate it', () => {
       const modules: readonly MountedModule[] = Object.freeze([
-        Object.freeze({ id: 'mod1', apiPrefix: '/api/v1/m1', enabled: true }),
-        Object.freeze({ id: 'mod2', apiPrefix: '/api/v1/m2', enabled: false }),
+        Object.freeze({ id: 'mod1', apiPrefix: '/api/v1/m1', state: 'enabled' }),
+        Object.freeze({ id: 'mod2', apiPrefix: '/api/v1/m2', state: 'disabled' }),
       ]);
 
       expect(() => matchModuleRoute('/api/v1/m1/test', modules)).not.toThrow();
