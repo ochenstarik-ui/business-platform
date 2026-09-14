@@ -71,3 +71,27 @@ settingsSchema?: SettingsSchema | string;
 Только `packages/contracts/src/validate-manifest.ts` и тесты к нему.
 `BlockContract.ts` не менять — тип описан верно, отстала проверка.
 Ветка `pair/settings-schema-ref`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/settings-schema-ref`
+- **Что сделано:**
+  1. Опубликована поверхность первым коммитом (`e920742`): импортирован тип `SettingsSchema` из `./BlockContract.js`, объявлена вспомогательная функция `readSettingsSchema` (с временной throw-заглушкой `throw new Error('не реализовано')`) и вызов в `validateBlockManifest`. Ветка `pair/settings-schema-ref` запушена в `origin` как сигнал тестировщику.
+  2. Проведена оркестрация двумя моделями:
+     - Черновик реализации на Flash (high): написана функция `isValidSettingsSchemaPath` и `readSettingsSchema`.
+     - Доработка и верификация краевых случаев/инвариантов на Gemini Pro (high): проверена логика сегментов пути (`seg === '..'`), запрет абсолютных путей, запрет `//`, запрет `./`, проверка расширения `.json`, проверка whitelisting символов `[a-zA-Z0-9_\-./]`, отсутствие пробелов, валидация структуры объекта (`groups` является массивом через `hasOwn`), корректная обработка некорректных типов (`number`, `array`, `null`, `boolean`).
+  3. Полностью реализована проверка поля `settingsSchema` в `packages/contracts/src/validate-manifest.ts`:
+     - Поле опционально: при отсутствии ключа или значении `undefined` возвращается `ok(undefined)`.
+     - Валидация строки-пути: непустая, без пробелов по краям (`isNonEmptyString`), разрешены только символы `[a-zA-Z0-9_\-./]`, обязательное окончание на `.json`, запрещены пути, начинающиеся с `/` (абсолютные) и `./`, запрещены двойные слэши `//`, запрещены сегменты `..` (`seg === '..'`). При нарушении возвращается `err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_path' }))`.
+     - Валидация объекта схемы: проверяется, что это объект, не `null`, не массив, и содержит собственное свойство `groups`, являющееся массивом. При нарушении возвращается `err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_type' }))`.
+     - Иные типы (число, массив, `null`, булево и т.п.) возвращают `err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_type' }))`.
+     - В ошибку валидации попадают только `{ field, reason }`, сам непроверенный путь в ошибку не включается.
+     - Все throw-заглушки устранены, рабочий код по заданию полностью написан.
+     - Дисциплина ролей (PAIRED-TESTING): работа велась строго в `packages/contracts/src/**`. Файлы тестов (`tests/**`) не трогались и не просматривались.
+  4. Пройден локальный гейт:
+     - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений);
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок);
+     - `npm test` — **ОК** (147 test files passed, 1 skipped, 4555 passed, 0 failed);
+     - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет. Все требования спецификации FND-CTR-11 выполнены в точности.
+
