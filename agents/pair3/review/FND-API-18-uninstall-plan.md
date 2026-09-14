@@ -102,3 +102,40 @@ export function buildModuleUninstallPlan(
 Только `apps/api/src/module-uninstall-plan.ts` плюс экспорт, если он собирается в `index.ts`.
 `module-install-plan.ts`, `module-permissions.ts`, `module-events.ts`, `module-mount.ts`
 **не менять** — они приняты. Ветка `pair3/uninstall-plan`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/uninstall-plan`
+- **Что сделано:**
+  1. Опубликована контрактная поверхность первым коммитом (`74255d4`) как сигнал тестировщику:
+     - Интерфейсы `UninstallImpact`, `ModuleUninstallPlan`.
+     - Сигнатура функции `buildModuleUninstallPlan(moduleId, table, registry, eventRoutes, manifests): Result<ModuleUninstallPlan, ValidationError>`.
+     - Запушена ветка `pair3/uninstall-plan` в origin.
+  2. Полностью реализована функция `buildModuleUninstallPlan` в `apps/api/src/module-uninstall-plan.ts` (коммит `7570864`):
+     - **Требование 1:** Валидация `moduleId` (строка, соответствие регулярному выражению `MODULE_ID_RE`, импортированному из `./module-permissions.js` без создания локальной копии). При несовпадении возвращается `{ field: 'moduleId', reason: 'invalid_id' }`.
+     - **Требование 2:** Валидация формы параметров-структур `table`, `registry`, `eventRoutes` с возвратом `{ field: <имя>, reason: 'invalid_type' }`. Валидация `manifests`: не-массив возвращает `{ field: 'manifests', reason: 'invalid_type' }`, невалидный элемент через `validateBlockManifest` из `@krona/contracts` возвращает `{ field: 'manifests', reason: 'invalid_manifest' }`.
+     - **Требование 3:** Проверка наличия модуля в `table`. Если модуль отсутствует в таблице монтирования — возвращается `ok({ moduleId, impacts: [], safe: true, notInstalled: true })`.
+     - **Требование 4:** Подсчёт всех четырёх видов последствий:
+       - `dependent_modules`: количество установленных модулей из `manifests`, имеющих `moduleId` в `dependencies` (только строгие зависимости, `optionalDependencies` не учитываются);
+       - `permissions_revoked`: количество прав снимаемого модуля, зарегистрированных в `registry.permissions`;
+       - `events_orphaned`: количество событий, публикуемых снимаемым модулем, у которых после снятия остаются потребители (`consumedBy.some(c => c !== moduleId)`); события без потребителей не включаются;
+       - `routes_removed`: количество маршрутов, снимаемых вместе с модулем (по записям в `table` и маршрутам манифеста).
+       - Виды с нулевым количеством в `impacts` не попадают.
+     - **Требование 5:** `safe` вычисляется строго как `dependentModulesCount === 0`.
+     - **Требование 6:** Объекты `impacts` содержат строго `kind` и `count` без имен сущностей, идентификаторов модулей, прав, событий или префиксов.
+     - **Требование 7:** Сортировка `impacts` строго по возрастанию `kind` через операторы `<`/`>` без использования `localeCompare`.
+     - **Требование 8:** Функция чистая и детерминированная: без времени, локалей хоста, случайных величин или мутаций входных параметров.
+     - **Требование 9:** Ошибки содержат только `{ field, reason }`, результат глубоко заморожен через `Object.freeze`, исключения не выбрасываются (`throw` нет), возврат строго через `Result`.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась исключительно в `apps/api/src/module-uninstall-plan.ts`.
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - Файлы `module-install-plan.ts`, `module-permissions.ts`, `module-events.ts`, `module-mount.ts` не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка краевых случаев, типизация `noUncheckedIndexedAccess`, инварианты `safe` и глубокая заморозка выполнены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок, 0 предупреждений).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm test` (`vitest run`) — зелёный (149 файлов тестов passed, 1 skipped; 4641 тест passed, 0 failed).
+     - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны).
+- **Что спорно:**
+  - Спорных моментов нет. Реализация полностью зеркальна контракту `module-install-plan` и строго следует требованиям FND-API-18.
