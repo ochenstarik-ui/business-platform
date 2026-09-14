@@ -72,3 +72,26 @@ export const decodePagingCursor = decodeCursor;  // не используетс�
 
 Одной строкой: остались ли ещё вызовы `localeCompare` в `apps/api/src` после правки
 и каким `grep` это проверено.
+
+---
+
+## Отчёт кодера (выполнение FND-API-26)
+
+- **Ветка:** `pair/locale-order`
+- **Что сделано:**
+  1. В [history.ts](../../../apps/api/src/history.ts) заменена сортировка поля через `localeCompare` на строгое сравнение UTF-16 кодовых единиц (`<` и `>`). При равенстве полей возвращается `0`. Порядок выдачи истории детерминирован и не зависит от локали хоста и окружения.
+  2. В [paging-unwrap.ts](../../../apps/api/src/paging-unwrap.ts) удалены избыточные экспорты `unwrapDecodedCursor` и `decodePagingCursor`. Оставлена единственная функция декодирования курсора `decodeCursor`.
+  3. Проверено, что удаление лишних экспортов не сломало импорты в других сервисах (`companies.ts`, `contacts.ts`, `dashboard.ts`, `orders.ts`, `history.ts`).
+  4. Границы строго соблюдены: `server.ts`, `module-*.ts` не изменялись; файлы тестов (`tests/**`) кодером не просматривались и не редактировались.
+- **Проверка вызовов `localeCompare` в `apps/api/src`:**
+  - Вызовов `localeCompare` в `apps/api/src` **не осталось** (0 вызовов, найдены только 2 комментария с запретом `localeCompare` в `module-snapshot.ts` и `module-uninstall-plan.ts`), проверено `git grep "localeCompare" apps/api/src`.
+  - Поиск `git grep "\.localeCompare(" apps/api/src` возвращает 0 совпадений.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (158 test files passed, 5499 tests passed, 0 failures).
+  - `npm run build` — **ПРОЙДЕН** (15 packages successfully built).
+  - Ветка `main` влита (`main` является предком `pair/locale-order`).
+- **Спорные вопросы:**
+  - Отсутствуют. Заглушек нет, реализация завершена полностью.
+

@@ -566,4 +566,157 @@ describe('HistoryService', () => {
     expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
     expect((caughtError as Record<string, unknown>).details).toBeUndefined();
   });
+
+  it('sorts field names strictly by UTF-16 code units (< / >) and not by locale collation (FND-API-26)', async () => {
+    // In code units: 'Z' (90) < 'a' (97) < 'а' (1072) < 'е' (1077) < 'ж' (1078) < 'ё' (1105)
+    // In locale collation:
+    //   - English: 'a' precedes 'Z'
+    //   - Russian: 'ё' precedes 'ж', Cyrillic precedes Latin ('а' precedes 'Z')
+    const testFields = ['ё', 'a', 'ж', 'Z', 'а', 'е'];
+    const testRow = row(firstEventId, 'contact.updated', '2026-09-06T10:00:00.000Z', {
+      changes: testFields.map((field) => ({
+        field,
+        from: { kind: 'absent' },
+        to: { kind: 'value', value: `val_${field}` },
+      })),
+    });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return { rows: [testRow], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context, () =>
+      service.list('contact', entityId, { limit: 10 }),
+    );
+
+    expect(page.items.map((item) => item.field)).toEqual(['Z', 'a', 'а', 'е', 'ж', 'ё']);
+
+    // Also verify with prefixed field names
+    const prefixedFields = ['field_ё', 'field_a', 'field_ж', 'field_Z', 'field_а', 'field_е'];
+    const prefixedRow = row(firstEventId, 'contact.updated', '2026-09-06T10:00:00.000Z', {
+      changes: prefixedFields.map((field) => ({
+        field,
+        from: { kind: 'absent' },
+        to: { kind: 'value', value: `val_${field}` },
+      })),
+    });
+    const queryPrefixed = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return { rows: [prefixedRow], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service: servicePrefixed } = harness(queryPrefixed);
+
+    const pagePrefixed = await runWithRequestContext(context, () =>
+      servicePrefixed.list('contact', entityId, { limit: 10 }),
+    );
+
+    expect(pagePrefixed.items.map((item) => item.field)).toEqual([
+      'field_Z',
+      'field_a',
+      'field_а',
+      'field_е',
+      'field_ж',
+      'field_ё',
+    ]);
+  });
+
+  it('preserves relative order of other items when equal keys are present (FND-API-26)', async () => {
+    // Input changes containing duplicate fields with different values
+    const duplicateRow = row(firstEventId, 'contact.updated', '2026-09-06T10:00:00.000Z', {
+      changes: [
+        { field: 'field_ё', from: { kind: 'absent' }, to: { kind: 'value', value: 'yo' } },
+        { field: 'field_dup', from: { kind: 'absent' }, to: { kind: 'value', value: 'dup1' } },
+        { field: 'field_a', from: { kind: 'absent' }, to: { kind: 'value', value: 'a' } },
+        { field: 'field_dup', from: { kind: 'absent' }, to: { kind: 'value', value: 'dup2' } },
+        { field: 'field_Z', from: { kind: 'absent' }, to: { kind: 'value', value: 'Z' } },
+        { field: 'field_е', from: { kind: 'absent' }, to: { kind: 'value', value: 'e' } },
+      ],
+    });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return { rows: [duplicateRow], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context, () =>
+      service.list('contact', entityId, { limit: 10 }),
+    );
+
+    expect(page.items.map((item) => item.field)).toEqual([
+      'field_Z',
+      'field_a',
+      'field_dup',
+      'field_dup',
+      'field_е',
+      'field_ё',
+    ]);
+    // The relative order of non-duplicate keys (field_Z, field_a, field_е, field_ё) is intact
+    const nonDuplicates = page.items
+      .filter((item) => item.field !== 'field_dup')
+      .map((item) => item.field);
+    expect(nonDuplicates).toEqual(['field_Z', 'field_a', 'field_е', 'field_ё']);
+  });
+
+  it('preserves sorting priority by occurred_at timestamp and eventId over field names (FND-API-26)', async () => {
+    // Newer event has field that sorts alphabetically later in code units
+    const newerEvent = row(secondEventId, 'contact.updated', '2026-09-06T12:00:00.000Z', {
+      changes: [{ field: 'z_last', from: { kind: 'absent' }, to: { kind: 'value', value: '1' } }],
+    });
+    // Older event has field that sorts alphabetically earlier in code units
+    const olderEvent = row(firstEventId, 'contact.created', '2026-09-06T10:00:00.000Z', {
+      changes: [{ field: 'a_first', from: { kind: 'absent' }, to: { kind: 'value', value: '2' } }],
+    });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return { rows: [newerEvent, olderEvent], rowCount: 2 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context, () =>
+      service.list('contact', entityId, { limit: 10 }),
+    );
+
+    // Event order takes precedence over field name: 'z_last' (from 12:00) comes before 'a_first' (from 10:00)
+    expect(page.items.map((item) => [item.eventId, item.field])).toEqual([
+      [secondEventId, 'z_last'],
+      [firstEventId, 'a_first'],
+    ]);
+
+    // When timestamp is identical, eventId takes precedence over field names
+    const eventWithHigherId = row(secondEventId, 'contact.updated', '2026-09-06T10:00:00.000Z', {
+      changes: [{ field: 'z_field', from: { kind: 'absent' }, to: { kind: 'value', value: '1' } }],
+    });
+    const eventWithLowerId = row(firstEventId, 'contact.updated', '2026-09-06T10:00:00.000Z', {
+      changes: [{ field: 'a_field', from: { kind: 'absent' }, to: { kind: 'value', value: '2' } }],
+    });
+
+    const querySameTime = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return { rows: [eventWithHigherId, eventWithLowerId], rowCount: 2 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service: serviceSameTime } = harness(querySameTime);
+
+    const pageSameTime = await runWithRequestContext(context, () =>
+      serviceSameTime.list('contact', entityId, { limit: 10 }),
+    );
+
+    expect(pageSameTime.items.map((item) => [item.eventId, item.field])).toEqual([
+      [secondEventId, 'z_field'],
+      [firstEventId, 'a_field'],
+    ]);
+  });
 });
