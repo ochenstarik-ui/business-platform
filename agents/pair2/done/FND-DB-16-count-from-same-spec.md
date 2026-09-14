@@ -86,3 +86,16 @@ buildScopedCountQuery(spec: ScopedSelectSpec): Result<ScopedCount, ValidationErr
 ## Отчёт
 
 Одной строкой: где оказалась общая часть построения `WHERE` и почему именно там.
+Общая часть построения `WHERE` вынесена в `buildScopedWhere` в `packages/db/src/scoped-select.ts`, так как именно этот модуль задаёт спецификацию `ScopedSelectSpec` и инварианты скоупированного отбора, позволяя обоим построителям использовать единый генератор без изменения нижележащих модулей.
+
+### Отчёт кодера (agy-codex)
+- **Что сделано:**
+  - Реализован `buildScopedCountQuery(spec)` в `packages/db/src/scoped-count.ts`.
+  - Общая часть построения `WHERE` и порядка параметров вынесена в функцию `buildScopedWhere` в `packages/db/src/scoped-select.ts`.
+  - Поля представления (`columns`, `orderBy`, `limit`, `offset`) молча игнорируются; `after: true` отклоняется с `{ field: 'after', reason: 'not_supported' }`.
+  - Проверка собственного владения свойствами (`hasOwnProperty`) защищает от prototype pollution (`Object.create`).
+  - Реэкспорты добавлены в `packages/db/src/index.ts`.
+  - `buildCountQuery` помечен `@deprecated` без изменений в логике.
+  - Пройдены все проверки: `npm run lint`, `npm run typecheck`, `npm test` (0 фейлов, 67/67 в `scoped-count.test.ts`, 194/194 в `scoped-select.test.ts`), `npm run build`.
+- **Ветка:** `pair2/count-from-same-spec`
+- **Что спорно:** Ничего, поведение `buildScopedSelectQuery` сохранено до последнего символа.
