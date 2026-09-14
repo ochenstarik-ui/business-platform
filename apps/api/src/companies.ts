@@ -13,7 +13,6 @@ import {
   type FilterOperator,
   type FilterSpec,
   type Page,
-  type Result,
   type SortDirection,
   type SortSpec,
   type Ulid,
@@ -22,6 +21,7 @@ import {
 import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
+import { unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
@@ -250,24 +250,6 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
-  if (!pageResult.ok) {
-    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
-    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
-    const reason =
-      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'paging_failed',
-        ...(field !== undefined ? { field } : {}),
-        ...(reason !== undefined ? { reason } : {}),
-      }),
-    );
-    throw new Error('paging_failed');
-  }
-  return pageResult.value;
-}
 
 /** Tenant-scoped company use cases protected by the CRM contact permissions. */
 export class CompaniesService {
