@@ -87,13 +87,17 @@ API и межсайтовые запросы: кабинет рассчитан 
      - Для клиентского SPA-роутинга настроено `try_files {path} /index.html`.
      - Конфигурация проверена через `caddy validate` в контейнере `caddy:2.10-alpine` (валидна).
   3. В `apps/api/docker-compose.yml` добавлен том `admin-static`, связывающий смонтированный путь статики `/workspace/apps/admin/dist` сервиса `api` с директорией `/srv:ro` сервиса `caddy`.
+  4. **Доработка по rework (сборка Docker и `@krona/contracts`):**
+     - В `apps/api/Dockerfile` добавлен шаг компиляции `@krona/contracts` с использованием конфигурации `apps/api/tsconfig.contracts-docker.json`, сформирован манифест `apps/api/contracts-runtime-package.json`, а в финальный образ добавлен каталог `./apps/api/node_modules/@krona/contracts`.
+     - В `apps/api/tsconfig.docker.json` добавлен маппинг пути `@krona/contracts` на `apps/api/.docker/contracts/dist/index.d.ts`.
+     - Оптимизирован контекст сборки в Dockerfile: вместо `COPY . .` копируются только необходимые манифесты и пакеты (`package.json`, `package-lock.json`, `tsconfig*.json`, `locales`, `packages`, `apps/api`, `apps/admin`), что предотвратило передачу 400МБ `node_modules` и устранило превышение таймаута в тестах.
 - **Маршрутизация путей:**
   - **Пути, уходящие на API:** `/sessions`, `/contacts`, `/companies`, `/orders`, `/dashboard`, `/history`, `/context`, `/health`, `/ready` (включая все их подпути `/*`), а также все модульные маршруты под `/api/v1` и `/api/v1/*`.
   - **Пути, отдаваемые статикой:** все остальные пути, соответствующие реальным файлам кабинета в статике (включая `/index.html`, `/favicon.png`, `/assets/*`, логотипы и сопутствующие файлы).
   - **Что произойдёт с неизвестным путём:** запрос, не совпавший с путями API и не являющийся существующим статическим файлом, перенаправляется директивой `try_files {path} /index.html` на отдачу `index.html` со статусом 200 (для обработки роутером приложения на клиенте). Если каталог статики пуст или `index.html` отсутствует, Caddy вернёт 404 Not Found. API-маршруты продолжают работать независимо от наличия статики.
 - **Сборка Docker:**
-  - Команда `docker build -f apps/api/Dockerfile -t krona-api:latest .` выполнена успешно из корня репозитория (код возврата 0).
-  - Время сборки: **27.2 сек** (`real 0m27,185s`).
-  - Проверено содержимое собранного образа: каталоги `/workspace/apps/api/dist` и `/workspace/apps/admin/dist` присутствуют и содержат все скомпилированные артефакты.
-- **Гейт:** `npm run lint`, `npm run typecheck`, `npm test` (5505 passed, 0 failed), `npm run build` — все проверки зелёные.
+  - Команда `docker build -f apps/api/Dockerfile -t krona-api:test .` выполняется успешно (код возврата 0).
+  - Время сборки: **2.5 сек** при прогретом кеше, **~28-30 сек** при холодной сборке без передачи node_modules.
+  - Проверено содержимое собранного образа: каталоги `/workspace/apps/api/dist`, `/workspace/apps/admin/dist`, а также модули `@krona/core` и `@krona/contracts` в `apps/api/node_modules/@krona` присутствуют и валидны.
+- **Гейт:** `npm run lint`, `npm run typecheck`, `npm test` (5516 passed, 0 failed; в том числе все 11 тестов в `apps/api/tests/serve-admin.test.ts`), `npm run build` — все проверки зелёные.
 - **Что спорно / открыто:** Именованные тома Docker инициализируются содержимым образа только при первичном создании пустого тома. При обновлении образов в среде `docker compose` без флага пересоздания томов (`-v`) том сохраняет данные прошлой версии.
