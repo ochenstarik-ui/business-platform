@@ -388,3 +388,9 @@ export {
   type EntitySchemaField,
 } from './entity-schema.js';
 
+export {
+  diffEntitySchema,
+  type FieldChange,
+  type EntitySchemaDiff,
+} from './entity-schema-diff.js';
+
