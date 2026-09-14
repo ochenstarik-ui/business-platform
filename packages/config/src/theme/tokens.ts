@@ -92,18 +92,20 @@ export function themeToCssVariables(theme: KronaThemeTokens): Record<string, str
  * Canonical token key comparison using strict < / > (locale-independent).
  */
 export function compareTokenKeys(a: string, b: string): number {
-  void a;
-  void b;
-  throw new Error('не реализовано');
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 /**
  * Renders a CSS block with variable declarations sorted deterministically by key.
  */
 export function renderCssBlock(selector: string, vars: Record<string, string>): string {
-  void selector;
-  void vars;
-  throw new Error('не реализовано');
+  const lines = Object.entries(vars)
+    .sort(([a], [b]) => compareTokenKeys(a, b))
+    .map(([k, v]) => `  ${k}: ${v};`)
+    .join('\n');
+  return `${selector} {\n${lines}\n}`;
 }
 
 /**
@@ -112,13 +114,33 @@ export function renderCssBlock(selector: string, vars: Record<string, string>): 
  * and @media (prefers-color-scheme: dark).
  */
 export function generateThemeCss(): string {
-  void darkTheme;
-  void lightTheme;
-  void softLightTheme;
-  throw new Error('не реализовано');
+  const softLightVars = themeToCssVariables(softLightTheme);
+  const lightVars = themeToCssVariables(lightTheme);
+  const darkVars = themeToCssVariables(darkTheme);
+
+  const rootBlock = renderCssBlock(':root', softLightVars);
+  const softLightBlock = renderCssBlock('[data-theme="soft-light"]', softLightVars);
+  const lightBlock = renderCssBlock('[data-theme="light"]', lightVars);
+  const darkBlock = renderCssBlock('[data-theme="dark"]', darkVars);
+
+  const darkIndentLines = Object.entries(darkVars)
+    .sort(([a], [b]) => compareTokenKeys(a, b))
+    .map(([k, v]) => `    ${k}: ${v};`)
+    .join('\n');
+
+  const mediaQuery = `@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="soft-light"]) {
+${darkIndentLines}
+  }
+  [data-theme="system"] {
+${darkIndentLines}
+  }
+}`;
+
+  return [rootBlock, softLightBlock, lightBlock, darkBlock, mediaQuery].join('\n\n');
 }
 
-export const themeCss: string = '';
+export const themeCss = generateThemeCss();
 
 /**
  * Type-safe access to CSS custom property variables.
