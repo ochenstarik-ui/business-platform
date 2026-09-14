@@ -162,7 +162,7 @@ export class HistoryService {
         const byTime = right.occurredAt.getTime() - left.occurredAt.getTime();
         if (byTime !== 0) return byTime;
         if (left.eventId !== right.eventId) return left.eventId < right.eventId ? 1 : -1;
-        return left.field.localeCompare(right.field);
+        throw new Error('не реализовано: strict code unit order instead of localeCompare');
       });
       const last = pageRows.at(-1);
       return {
