@@ -91,3 +91,33 @@ export function diffEntitySchema(
 Только `packages/core/src/entity-schema-diff.ts` плюс экспорт из `packages/core/src/index.ts`.
 `entity-schema.ts` и `field-definition.ts` не менять — они приняты.
 Ветка `pair/schema-diff`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/schema-diff`
+- **Что сделано:**
+  1. Опубликована поверхность первым коммитом (`54916e6`): типы `FieldChange`, `EntitySchemaDiff`, сигнатура `diffEntitySchema` в `packages/core/src/entity-schema-diff.ts` (с временным throw 'не реализовано'), экспорт из `packages/core/src/index.ts`. Ветка `pair/schema-diff` запушена в `origin` как сигнал тестировщику.
+  2. Оркестрация двумя моделями: черновик Flash (high) и доработка/верификация Gemini Pro (high) по инвариантам, защите от prototype pollution, глубокой рекурсивной заморозке `deepFreeze`, проверкам структуры входных объектов и краевым случаям.
+  3. Полностью реализована функция `diffEntitySchema(previous, next)`:
+     - Валидация входа: оба аргумента проверяются на принадлежность к форме `EntitySchema` (объект с непустым строковым полем `entity` и массивом `fields`, где каждый элемент содержит `key`, `system: boolean`, `definition.type: string`). При несоответствии возвращается `err(new ValidationError({ field: 'previous' | 'next', reason: 'invalid_type' }))`.
+     - Несовпадение сущностей: `previous.entity !== next.entity` возвращает `err(new ValidationError({ field: 'entity', reason: 'entity_mismatch' }))`.
+     - Системные поля: проверка равенства множеств ключей системных полей (`system: true`). Любое расхождение возвращает `err(new ValidationError({ field: 'fields', reason: 'system_fields_mismatch' }))`. Системные поля не сравниваются на добавление/удаление.
+     - Виды изменений кастомных полей:
+       * `added` — поле есть только в `next`;
+       * `removed` — поле есть только в `previous`;
+       * `type_changed` — поле есть в обеих схемах, но `definition.type` различается;
+       * `required_added` — поле есть в обеих схемах, `definition.type` совпадает, `required` был `false` (или отсутствовал), стал `true`.
+       * Неизменившиеся поля в `changes` не включаются.
+     - Флаги:
+       * `destructive` — `true` тогда и только тогда, когда есть хотя бы одно `removed` или `type_changed` (прямая проверка без отрицания других видов).
+       * `requiresBackfill` — `true` тогда и только тогда, когда есть хотя бы одно `required_added`.
+     - Детерминированный порядок: `changes` отсортирован по возрастанию `key`, при совпадении ключа — по возрастанию `kind` через операторы `<`/`>` (без `localeCompare`).
+     - Безопасность и контракты: без `throw`, только `Result<EntitySchemaDiff, ValidationError>`. Ошибки содержат строго `{field, reason}` без ключей полей. Чтение свойств только через собственные свойства (`hasOwn`). Вход не мутируется, весь результат глубоко заморожен (`deepFreeze`).
+     - Дисциплина ролей (PAIRED-TESTING): работа велась строго в `packages/core/src/**`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+  4. Пройден локальный гейт:
+     - `npm run lint` — **ОК** (0 errors, 0 warnings);
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 errors);
+     - `npm test` — **ОК** (139 test files passed, 1 skipped, 4136 passed, 0 failed);
+     - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет. Спецификация FND-CORE-2 реализована в точном соответствии с требованиями.
+
