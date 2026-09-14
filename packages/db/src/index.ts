@@ -16,8 +16,10 @@ export { buildSelectQuery, type SelectQuerySpec } from './select-query.js';
 export {
   buildInsertQuery,
   buildUpdateQuery,
+  buildUpsertQuery,
   type InsertQuerySpec,
   type UpdateQuerySpec,
+  type UpsertQuerySpec,
   type BuiltQuery,
 } from './write-query.js';
 export {

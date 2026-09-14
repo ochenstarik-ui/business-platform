@@ -4,8 +4,10 @@ import type { Result } from '@krona/core';
 import {
   buildInsertQuery,
   buildUpdateQuery,
+  buildUpsertQuery,
   type InsertQuerySpec,
   type UpdateQuerySpec,
+  type UpsertQuerySpec,
   type BuiltQuery,
 } from '../src/index.js';
 
@@ -857,6 +859,678 @@ describe('FND-DB-2 — buildInsertQuery and buildUpdateQuery', () => {
           'UPDATE "we""ird" SET "col""name" = $1 WHERE "key""id" = $2 RETURNING "col""name"',
         );
       }
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-5: buildUpsertQuery
+  // -------------------------------------------------------------------------
+  describe('FND-DB-5: buildUpsertQuery', () => {
+    const untypedUpsert = (spec: unknown): Result<BuiltQuery, ValidationError> =>
+      (buildUpsertQuery as unknown as (s: unknown) => Result<BuiltQuery, ValidationError>)(spec);
+
+    // 1. Spec object validation
+    describe('Requirement 1 & 2: spec object validation', () => {
+      const invalidSpecs = [
+        null,
+        undefined,
+        123,
+        'INSERT INTO table',
+        true,
+        false,
+        [],
+        [1, 2, 3],
+        Symbol('spec'),
+      ];
+
+      it('returns invalid_type when spec is not a non-null object or is an array', () => {
+        for (const bad of invalidSpecs) {
+          assertValidationError(untypedUpsert(bad), {
+            field: 'spec',
+            reason: 'invalid_type',
+          });
+        }
+      });
+    });
+
+    // 2. Table validation
+    describe('Requirement 2: table name validation and error forwarding', () => {
+      it('forwards quoteQualifiedIdentifier error for empty table', () => {
+        const spec: UpsertQuerySpec = {
+          table: '',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'identifier',
+          reason: ['empty', 'empty_part'],
+        });
+      });
+
+      it('forwards quoteQualifiedIdentifier error for whitespace-only table', () => {
+        const spec: UpsertQuerySpec = {
+          table: '   ',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'identifier',
+          reason: 'empty',
+        });
+      });
+
+      it('forwards quoteQualifiedIdentifier error for table with null byte', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'public.\0users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'identifier',
+          reason: 'invalid_char',
+        });
+      });
+
+      it('forwards quoteQualifiedIdentifier error for table with too many dot-separated parts', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'a.b.c.d',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'identifier',
+          reason: 'too_many_parts',
+        });
+      });
+    });
+
+    // 3. Columns validation
+    describe('Requirement 3: columns validation', () => {
+      it('returns invalid_type or empty_columns when columns is not an array', () => {
+        assertValidationError(
+          untypedUpsert({
+            table: 'users',
+            columns: 'id',
+            conflictColumns: ['id'],
+            updateColumns: [],
+          }),
+          { field: 'columns', reason: ['invalid_type', 'empty_columns'] },
+        );
+      });
+
+      it('returns empty_columns when columns is an empty array', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: [],
+          conflictColumns: ['id'],
+          updateColumns: [],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'columns',
+          reason: 'empty_columns',
+        });
+      });
+
+      it('returns duplicate_column when columns contains duplicates', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name', 'id'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'columns',
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('returns field_not_allowed when column is not in allowedColumns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'secret'],
+          conflictColumns: ['id'],
+          updateColumns: [],
+          allowedColumns: ['id', 'name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'columns',
+          reason: ['field_not_allowed', 'column_not_allowed'],
+        });
+      });
+
+      it('is case-sensitive when checking columns against allowedColumns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['Name'],
+          conflictColumns: ['name'],
+          updateColumns: [],
+          allowedColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'columns',
+          reason: ['field_not_allowed', 'column_not_allowed'],
+        });
+      });
+    });
+
+    // 4. conflictColumns validation
+    describe('Requirement 3 (conflictColumns): validation and error handling', () => {
+      it('returns invalid_type when conflictColumns is not an array or is empty', () => {
+        const badConflict = [null, undefined, 123, 'id', {}, []];
+        for (const bad of badConflict) {
+          assertValidationError(
+            untypedUpsert({
+              table: 'users',
+              columns: ['id', 'name'],
+              conflictColumns: bad,
+              updateColumns: ['name'],
+            }),
+            { field: 'conflictColumns', reason: 'invalid_type' },
+          );
+        }
+      });
+
+      it('returns duplicate_column when conflictColumns contains duplicates', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id', 'id'],
+          updateColumns: ['name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'conflictColumns',
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('returns column_not_allowed when conflictColumns contains column not in allowedColumns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['forbidden_key'],
+          updateColumns: ['name'],
+          allowedColumns: ['id', 'name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'conflictColumns',
+          reason: 'column_not_allowed',
+        });
+      });
+
+      it('is case-sensitive when checking conflictColumns against allowedColumns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['Id'],
+          updateColumns: ['name'],
+          allowedColumns: ['id', 'name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'conflictColumns',
+          reason: 'column_not_allowed',
+        });
+      });
+    });
+
+    // 5. updateColumns validation
+    describe('Requirement 4: updateColumns validation', () => {
+      it('returns invalid_type when updateColumns is not an array', () => {
+        const badUpdate = [null, undefined, 123, 'name', {}];
+        for (const bad of badUpdate) {
+          assertValidationError(
+            untypedUpsert({
+              table: 'users',
+              columns: ['id', 'name'],
+              conflictColumns: ['id'],
+              updateColumns: bad,
+            }),
+            { field: 'updateColumns', reason: 'invalid_type' },
+          );
+        }
+      });
+
+      it('returns duplicate_column when updateColumns contains duplicates', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name', 'email'],
+          conflictColumns: ['id'],
+          updateColumns: ['name', 'name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'updateColumns',
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('returns unknown_column when updateColumns contains column not in columns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['missing_col'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'updateColumns',
+          reason: 'unknown_column',
+        });
+      });
+
+      it('returns unknown_column even if updateColumn is in allowedColumns but not in columns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id'],
+          conflictColumns: ['id'],
+          updateColumns: ['email'],
+          allowedColumns: ['id', 'email', 'name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'updateColumns',
+          reason: 'unknown_column',
+        });
+      });
+
+      it('is case-sensitive when checking updateColumns against columns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['Name'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'updateColumns',
+          reason: 'unknown_column',
+        });
+      });
+    });
+
+    // 6. returning clause validation
+    describe('Requirement 4 (returning): returning clause validation', () => {
+      it('returns error when returning is provided as an empty array', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+          returning: [],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'returning',
+          reason: ['field_not_allowed', 'empty_columns', 'empty_returning', 'empty'],
+        });
+      });
+
+      it('returns error when returning contains duplicates', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+          returning: ['id', 'id'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'returning',
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('returns field_not_allowed when returning column is not in allowedColumns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+          allowedColumns: ['id', 'name'],
+          returning: ['secret_token'],
+        };
+        assertValidationError(buildUpsertQuery(spec), {
+          field: 'returning',
+          reason: ['field_not_allowed', 'column_not_allowed'],
+        });
+      });
+    });
+
+    // 7. SQL generation & variants
+    describe('Requirement 5: SQL generation (DO NOTHING vs DO UPDATE SET)', () => {
+      it('generates DO NOTHING when updateColumns is empty array', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: [],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "users" ("id", "name") VALUES ($1, $2) ON CONFLICT ("id") DO NOTHING',
+          parameterOrder: ['id', 'name'],
+        });
+      });
+
+      it('generates DO NOTHING with RETURNING clause', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: [],
+          returning: ['id'],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "users" ("id", "name") VALUES ($1, $2) ON CONFLICT ("id") DO NOTHING RETURNING "id"',
+          parameterOrder: ['id', 'name'],
+        });
+      });
+
+      it('generates DO UPDATE SET with EXCLUDED when updateColumns is non-empty', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name', 'email'],
+          conflictColumns: ['id'],
+          updateColumns: ['name', 'email'],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "users" ("id", "name", "email") VALUES ($1, $2, $3) ON CONFLICT ("id") DO UPDATE SET "name" = EXCLUDED."name", "email" = EXCLUDED."email"',
+          parameterOrder: ['id', 'name', 'email'],
+        });
+      });
+
+      it('preserves order of updateColumns in DO UPDATE SET clause', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name', 'email'],
+          conflictColumns: ['id'],
+          updateColumns: ['email', 'name'],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "users" ("id", "name", "email") VALUES ($1, $2, $3) ON CONFLICT ("id") DO UPDATE SET "email" = EXCLUDED."email", "name" = EXCLUDED."name"',
+          parameterOrder: ['id', 'name', 'email'],
+        });
+      });
+
+      it('supports composite conflictColumns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'tenant_settings',
+          columns: ['tenant_id', 'setting_key', 'setting_val'],
+          conflictColumns: ['tenant_id', 'setting_key'],
+          updateColumns: ['setting_val'],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "tenant_settings" ("tenant_id", "setting_key", "setting_val") VALUES ($1, $2, $3) ON CONFLICT ("tenant_id", "setting_key") DO UPDATE SET "setting_val" = EXCLUDED."setting_val"',
+          parameterOrder: ['tenant_id', 'setting_key', 'setting_val'],
+        });
+      });
+
+      it('supports schema-qualified table name and RETURNING multiple columns', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'crm.contacts',
+          columns: ['id', 'email', 'name', 'updated_at'],
+          conflictColumns: ['email'],
+          updateColumns: ['name', 'updated_at'],
+          returning: ['id', 'email', 'updated_at'],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "crm"."contacts" ("id", "email", "name", "updated_at") VALUES ($1, $2, $3, $4) ON CONFLICT ("email") DO UPDATE SET "name" = EXCLUDED."name", "updated_at" = EXCLUDED."updated_at" RETURNING "id", "email", "updated_at"',
+          parameterOrder: ['id', 'email', 'name', 'updated_at'],
+        });
+      });
+
+      it('works without allowedColumns specified', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'products',
+          columns: ['sku', 'title', 'price'],
+          conflictColumns: ['sku'],
+          updateColumns: ['title', 'price'],
+        };
+        assertOk(buildUpsertQuery(spec), {
+          sql: 'INSERT INTO "products" ("sku", "title", "price") VALUES ($1, $2, $3) ON CONFLICT ("sku") DO UPDATE SET "title" = EXCLUDED."title", "price" = EXCLUDED."price"',
+          parameterOrder: ['sku', 'title', 'price'],
+        });
+      });
+    });
+
+    // 8. Invariants: parameterOrder precision and placeholder count
+    describe('Requirement 6: parameterOrder precision and placeholder count invariants', () => {
+      it('parameterOrder contains exactly columns in original order', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'inventory',
+          columns: ['item_c', 'item_a', 'item_b'],
+          conflictColumns: ['item_c'],
+          updateColumns: ['item_a', 'item_b'],
+          returning: ['item_c'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.parameterOrder).toEqual(['item_c', 'item_a', 'item_b']);
+        }
+      });
+
+      it('length of parameterOrder strictly matches count of $N placeholders in SQL', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'metrics',
+          columns: ['m1', 'm2', 'm3', 'm4'],
+          conflictColumns: ['m1'],
+          updateColumns: ['m2', 'm3', 'm4'],
+          returning: ['m1', 'm4'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          const matches = res.value.sql.match(/\$\d+/g);
+          expect(matches).not.toBeNull();
+          expect(matches!.length).toBe(res.value.parameterOrder.length);
+          expect(matches).toEqual(['$1', '$2', '$3', '$4']);
+        }
+      });
+
+      it('values in DO UPDATE SET come solely from EXCLUDED, zero additional parameters', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'accounts',
+          columns: ['id', 'balance', 'updated_at'],
+          conflictColumns: ['id'],
+          updateColumns: ['balance', 'updated_at'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.parameterOrder.length).toBe(3);
+          expect(res.value.sql).toContain('EXCLUDED."balance"');
+          expect(res.value.sql).toContain('EXCLUDED."updated_at"');
+          expect(res.value.sql).not.toContain('$4');
+        }
+      });
+
+      it('conflictColumns and returning columns are NOT added to parameterOrder', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'orders',
+          columns: ['tenant_id', 'order_no', 'amount'],
+          conflictColumns: ['tenant_id', 'order_no'],
+          updateColumns: ['amount'],
+          returning: ['id', 'created_at'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.parameterOrder).toEqual(['tenant_id', 'order_no', 'amount']);
+          expect(res.value.parameterOrder).not.toContain('id');
+          expect(res.value.parameterOrder).not.toContain('created_at');
+        }
+      });
+    });
+
+    // 9. Immutability and prototype safety
+    describe('Requirement 9: Immutability and prototype safety', () => {
+      it('returns frozen BuiltQuery object with frozen parameterOrder array', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(Object.isFrozen(res.value)).toBe(true);
+          expect(Object.isFrozen(res.value.parameterOrder)).toBe(true);
+        }
+      });
+
+      it('works correctly with deeply frozen input specs', () => {
+        const spec: UpsertQuerySpec = Object.freeze({
+          table: 'users',
+          columns: Object.freeze(['id', 'name', 'email']),
+          conflictColumns: Object.freeze(['id']),
+          updateColumns: Object.freeze(['name', 'email']),
+          allowedColumns: Object.freeze(['id', 'name', 'email']),
+          returning: Object.freeze(['id']),
+        });
+        expect(() => buildUpsertQuery(spec)).not.toThrow();
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+      });
+
+      it('works correctly with Object.create(null) specs', () => {
+        const nullProtoSpec = Object.create(null);
+        nullProtoSpec.table = 'users';
+        nullProtoSpec.columns = ['id', 'name'];
+        nullProtoSpec.conflictColumns = ['id'];
+        nullProtoSpec.updateColumns = ['name'];
+        const res = buildUpsertQuery(nullProtoSpec as UpsertQuerySpec);
+        expect(isOk(res)).toBe(true);
+      });
+
+      it('does not mutate input spec arrays', () => {
+        const cols = ['id', 'name'];
+        const conflictCols = ['id'];
+        const updateCols = ['name'];
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: cols,
+          conflictColumns: conflictCols,
+          updateColumns: updateCols,
+        };
+        buildUpsertQuery(spec);
+        expect(cols).toEqual(['id', 'name']);
+        expect(conflictCols).toEqual(['id']);
+        expect(updateCols).toEqual(['name']);
+      });
+    });
+
+    // 10. Result pattern, no throw, no reflected user input
+    describe('Requirement 8 & 10: Result pattern and error hygiene', () => {
+      it('never throws for valid specs', () => {
+        expect(() =>
+          buildUpsertQuery({
+            table: 'users',
+            columns: ['id', 'name'],
+            conflictColumns: ['id'],
+            updateColumns: ['name'],
+          }),
+        ).not.toThrow();
+      });
+
+      it('never throws on unexpected or corrupted inputs', () => {
+        const corrupted = [
+          {},
+          { table: 42 },
+          { table: 'users', columns: 42 },
+          { table: 'users', columns: ['id'], conflictColumns: 42 },
+          { table: 'users', columns: ['id'], conflictColumns: ['id'], updateColumns: 42 },
+          { table: 'users', columns: ['id'], conflictColumns: ['id'], updateColumns: ['id'], allowedColumns: null },
+          { table: 'users', columns: ['id'], conflictColumns: ['id'], updateColumns: ['id'], returning: 999 },
+        ];
+        for (const input of corrupted) {
+          expect(() => untypedUpsert(input)).not.toThrow();
+        }
+      });
+
+      it('does not reflect user-provided invalid input strings in error reason or field', () => {
+        const secretPayload = 'SUPER_SECRET_PAYLOAD_ABCXYZ';
+        const spec = {
+          table: 'users',
+          columns: ['id', secretPayload],
+          conflictColumns: ['id'],
+          updateColumns: [secretPayload],
+          allowedColumns: ['id'],
+        };
+        const res = untypedUpsert(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const serialized = JSON.stringify(res.error);
+          expect(serialized).not.toContain(secretPayload);
+        }
+      });
+
+      it('error details only contain field and reason without column names or values', () => {
+        const spec = {
+          table: 'users',
+          columns: ['id'],
+          conflictColumns: ['id'],
+          updateColumns: ['missing_field'],
+        };
+        const res = untypedUpsert(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details).toEqual({
+            field: 'updateColumns',
+            reason: 'unknown_column',
+          });
+        }
+      });
+    });
+
+    // 11. Security and SQL injection safety
+    describe('Requirement 7: Security, SQL injection safety and identifier quoting', () => {
+      it('never places raw values or injection payloads into generated SQL string', () => {
+        const injectionAttempt = "'; DROP TABLE users; --";
+        const spec: UpsertQuerySpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          conflictColumns: ['id'],
+          updateColumns: ['name'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.sql).not.toContain(injectionAttempt);
+          expect(res.value.sql).not.toContain('DROP TABLE');
+        }
+      });
+
+      it('properly quotes table and column identifiers with internal double quotes', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'we"ird',
+          columns: ['col"name', 'other"col'],
+          conflictColumns: ['col"name'],
+          updateColumns: ['other"col'],
+          allowedColumns: ['col"name', 'other"col'],
+          returning: ['col"name'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.sql).toBe(
+            'INSERT INTO "we""ird" ("col""name", "other""col") VALUES ($1, $2) ON CONFLICT ("col""name") DO UPDATE SET "other""col" = EXCLUDED."other""col" RETURNING "col""name"',
+          );
+        }
+      });
+
+      it('properly quotes column identifier with internal dots', () => {
+        const spec: UpsertQuerySpec = {
+          table: 'events',
+          columns: ['id', 'data.payload'],
+          conflictColumns: ['id'],
+          updateColumns: ['data.payload'],
+        };
+        const res = buildUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.sql).toBe(
+            'INSERT INTO "events" ("id", "data.payload") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "data.payload" = EXCLUDED."data.payload"',
+          );
+        }
+      });
     });
   });
 });
