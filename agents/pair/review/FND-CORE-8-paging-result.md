@@ -129,3 +129,27 @@
 - **Итог:**
   Реализация в пакете `packages/core` завершена на 100% в точном соответствии со спецификацией FND-CORE-8. Файл задачи возвращается в `agents/pair/review/` для координации с ревьюером (claude) и заведения отдельной задачи для полосы `pair3` на миграцию вызывающих в `apps/api` в соответствии с п. 4 постановки.
 
+---
+
+## Отчёт кодера (выполнение доработки по FND-CORE-8-AMEND-callers)
+
+- **Ветка:** `pair/paging-result`
+- **Что сделано:**
+  1. В соответствии с дополнением постановщика `FND-CORE-8-AMEND-callers.md`, границы задачи были расширены поимённо на 5 вызывающих в `apps/api/src/**`.
+  2. Все 5 вызывающих файлов адаптированы под возврат `Result` из `buildPage` и `encodeCursor`:
+     - `apps/api/src/companies.ts`: вызов `buildPage` в `CompaniesService.list` обёрнут в `unwrapPage`. При ошибке логируется JSON `{ level: 'error', message: 'paging_failed', field, reason }` и выбрасывается `new Error('paging_failed')` (транслируется сервером в HTTP 500 без утечки внутренних деталей в ответ клиенту). При успехе распаковывается и возвращается `Page<Company>`.
+     - `apps/api/src/contacts.ts`: вызов `buildPage` в `ContactsService.listScoped` защищён `unwrapPage`. При ошибке — логирование и HTTP 500, при успехе — возврат `Page<Contact>`.
+     - `apps/api/src/dashboard.ts`: оба вызова `buildPage` (`branches` и `recentOrders`) обёрнуты в `unwrapPage`. Типы `Page<DashboardBranch>` и `Page<DashboardRecentOrder>` строго сохранены в контракте ответа `DashboardResponse`. Ошибки построения страниц логируются и дают HTTP 500.
+     - `apps/api/src/history.ts`: вызов `encodeCursor` для запечатывания `nextCursor` последней строки аудита обёрнут в `unwrapCursor`. Проверяется `cursorResult.ok`, при успехе распаковывается `Cursor`, при ошибке — логирование и выброс 500.
+     - `apps/api/src/orders.ts`: вызов `buildPage` для `OrderRow` обёрнут в `unwrapPage`. При успехе сохранён прежний асинхронный маппинг строк в `Order` и возвращается `{ ...rowPage, items }`. При отказе — внутренняя ошибка сервера (HTTP 500) с логированием.
+  3. Файл `apps/api/src/server.ts` не изменялся. Тестовые файлы не открывались и не модифицировались.
+- **Анализ совместимости вызывающих:**
+  - Все пять файлов (`companies.ts`, `contacts.ts`, `dashboard.ts`, `history.ts`, `orders.ts`) вызывали либо `buildPage` (4 файла), либо `encodeCursor` (1 файл) и требовали обязательной адаптации под возврат `Result`. Файлов среди пяти перечисленных, которые не требовали бы правок, нет. Других вызывающих `buildPage`/`encodeCursor` в монорепозитории не обнаружено.
+- **Общий гейт репозитория (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (156 test files passed, 5183 tests passed, 0 failures).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны без ошибок).
+- **Спорные вопросы:** Отсутствуют. Заглушек нет, контракт успешных путей сохранён побайтово.
+
+
