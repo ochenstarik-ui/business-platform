@@ -29,3 +29,8 @@ export {
   type ManifestDiff,
   diffBlockManifests,
 } from './manifest-diff.js';
+export {
+  type RejectedModule,
+  type LoadPlan,
+  buildLoadPlan,
+} from './load-plan.js';

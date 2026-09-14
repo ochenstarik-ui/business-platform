@@ -697,7 +697,7 @@ describe('createModuleHost event routing (FND-API-8)', () => {
       }
     });
 
-    it('propagates duplicate_emitter error as is when two modules emit the same event', () => {
+    it('propagates duplicate_short_name error from permission registry when two modules share shortName (FND-API-11)', () => {
       const mod1 = createManifest({
         id: 'ru.krona.orders',
         apiPrefix: '/api/v1/orders',
@@ -715,7 +715,10 @@ describe('createModuleHost event routing (FND-API-8)', () => {
       expect(isErr(result)).toBe(true);
       if (isErr(result)) {
         expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details.reason).toBe('duplicate_emitter');
+        expect(result.error.details).toMatchObject({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
       }
     });
 

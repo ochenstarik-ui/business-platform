@@ -402,7 +402,7 @@ describe('buildModulePermissionRegistry unit tests (FND-API-3)', () => {
       }
     });
 
-    it('rejects duplicate permission across different modules', () => {
+    it('rejects colliding short names across different modules with duplicate_short_name (FND-API-11)', () => {
       const result = buildModulePermissionRegistry([
         {
           moduleId: 'ru.krona.staff',
@@ -416,7 +416,10 @@ describe('buildModulePermissionRegistry unit tests (FND-API-3)', () => {
       expect(isErr(result)).toBe(true);
       if (!result.ok) {
         expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details?.reason).toBe('duplicate_permission');
+        expect(result.error.details).toMatchObject({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
       }
     });
   });
@@ -617,6 +620,249 @@ describe('buildModulePermissionRegistry unit tests (FND-API-3)', () => {
         expect(result.error.details).toMatchObject({
           field: 'permissions',
           reason: 'invalid_permission',
+        });
+      }
+    });
+  });
+
+  describe('FND-API-11: Permission namespace short name collisions (duplicate_short_name)', () => {
+    it('rejects modules with different moduleId and identical shortName when permissions collide (duplicate_short_name instead of duplicate_permission)', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read', 'staff.export'],
+        },
+        {
+          moduleId: 'ru.krona.acme.staff',
+          permissions: ['staff.read', 'staff.export'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+      }
+    });
+
+    it('rejects modules with different moduleId and identical shortName when permissions do not collide', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read'],
+        },
+        {
+          moduleId: 'ru.krona.other.staff',
+          permissions: ['staff.write'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+      }
+    });
+
+    it('rejects modules with different moduleId and identical shortName when permissions are empty', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: [],
+        },
+        {
+          moduleId: 'ru.krona.other.staff',
+          permissions: [],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+      }
+    });
+
+    it('rejects modules with identical shortName regardless of registration order (reverse order)', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.other.staff',
+          permissions: ['staff.write'],
+        },
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+      }
+    });
+
+    it('rejects deeply nested moduleId with identical shortName', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.billing',
+          permissions: ['billing.pay'],
+        },
+        {
+          moduleId: 'ru.krona.deep.nested.sub.billing',
+          permissions: ['billing.charge'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+      }
+    });
+
+    it('does not reflect raw input identifiers or short names in error details or message', () => {
+      const sensitiveModuleId = 'ru.krona.secretvendor.staff';
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read'],
+        },
+        {
+          moduleId: sensitiveModuleId,
+          permissions: ['staff.view'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+        const detailsStr = JSON.stringify(result.error.details);
+        expect(detailsStr).not.toContain(sensitiveModuleId);
+        expect(detailsStr).not.toContain('secretvendor');
+        expect(detailsStr).not.toContain('staff');
+        expect(result.error.message).not.toContain(sensitiveModuleId);
+        expect(result.error.message).not.toContain('secretvendor');
+        expect(result.error.message).not.toContain('staff');
+      }
+    });
+
+    it('performs shortName collision check before parsing module permissions', () => {
+      // Second module has duplicate shortName AND invalid permission format
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read'],
+        },
+        {
+          moduleId: 'ru.krona.other.staff',
+          permissions: ['INVALID_PERMISSION_FORMAT'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_short_name',
+        });
+      }
+    });
+
+    it('allows modules with different short names to register successfully without regression', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read', 'staff.write'],
+        },
+        {
+          moduleId: 'ru.krona.billing',
+          permissions: ['billing.charge', 'billing.invoice'],
+        },
+        {
+          moduleId: 'ru.krona.help.desk',
+          permissions: ['desk.tickets.read'],
+        },
+      ]);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value.permissions).toHaveLength(5);
+        const permNames = result.value.permissions.map((p) => p.permission);
+        expect(permNames).toEqual([
+          'billing.charge',
+          'billing.invoice',
+          'desk.tickets.read',
+          'staff.read',
+          'staff.write',
+        ]);
+        expect(Object.isFrozen(result.value)).toBe(true);
+        expect(Object.isFrozen(result.value.permissions)).toBe(true);
+      }
+    });
+
+    it('still rejects exact duplicate moduleId with duplicate_module_id before duplicate_short_name', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read'],
+        },
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.write'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'moduleId',
+          reason: 'duplicate_module_id',
+        });
+      }
+    });
+
+    it('still rejects permissions out of module namespace with permission_out_of_namespace', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['other.read'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'permissions',
+          reason: 'permission_out_of_namespace',
+        });
+      }
+    });
+
+    it('still rejects exact duplicate permission within the same module with duplicate_permission', () => {
+      const result = buildModulePermissionRegistry([
+        {
+          moduleId: 'ru.krona.staff',
+          permissions: ['staff.read', 'staff.read'],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          reason: 'duplicate_permission',
         });
       }
     });

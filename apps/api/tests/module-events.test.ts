@@ -474,10 +474,64 @@ describe('buildModuleEventRoutes unit tests (FND-API-7)', () => {
       ]);
       expect(isErr(result)).toBe(true);
       if (!result.ok) {
+        expect(result.error).toBeInstanceOf(ValidationError);
         expect(result.error.details).toMatchObject({
           field: 'eventsEmitted',
           reason: 'duplicate_emitter',
         });
+        expect(result.error.details).toEqual({
+          field: 'eventsEmitted',
+          reason: 'duplicate_emitter',
+        });
+      }
+    });
+
+    it('returns duplicate_emitter regardless of module ordering in input', () => {
+      const result = buildModuleEventRoutes([
+        {
+          moduleId: 'ru.krona.marketplace.orders',
+          eventsEmitted: ['orders.created'],
+          eventsConsumed: [],
+        },
+        {
+          moduleId: 'ru.krona.orders',
+          eventsEmitted: ['orders.created'],
+          eventsConsumed: [],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'eventsEmitted',
+          reason: 'duplicate_emitter',
+        });
+      }
+    });
+
+    it('does not reflect module IDs or event payloads in duplicate_emitter error details', () => {
+      const result = buildModuleEventRoutes([
+        {
+          moduleId: 'ru.krona.orders',
+          eventsEmitted: ['orders.item_reserved', 'orders.created'],
+          eventsConsumed: [],
+        },
+        {
+          moduleId: 'ru.krona.special.orders',
+          eventsEmitted: ['orders.created'],
+          eventsConsumed: [],
+        },
+      ]);
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details).toEqual({
+          field: 'eventsEmitted',
+          reason: 'duplicate_emitter',
+        });
+        const detailsStr = JSON.stringify(result.error.details);
+        expect(detailsStr).not.toContain('ru.krona.orders');
+        expect(detailsStr).not.toContain('orders.created');
       }
     });
   });
