@@ -13,6 +13,7 @@ import {
   type FilterOperator,
   type FilterSpec,
   type Page,
+  type Result,
   type SortDirection,
   type SortSpec,
   type Ulid,
@@ -305,6 +306,25 @@ function isForeignKeyViolation(error: unknown): boolean {
   );
 }
 
+function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
+  if (!pageResult.ok) {
+    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
+    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
+    const reason =
+      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'paging_failed',
+        ...(field !== undefined ? { field } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      }),
+    );
+    throw new Error('paging_failed');
+  }
+  return pageResult.value;
+}
+
 /** Tenant-scoped contact use cases; all authorization happens before a connection is opened. */
 export class ContactsService {
   private readonly audited: AuthorizedActionExecutor;
@@ -396,11 +416,13 @@ export class ContactsService {
           parameters,
         ),
       );
-      return buildPage(
-        rows.map(contactFromRow),
-        options.limit,
-        (contact) => contact.id,
-        this.cursorSecret,
+      return unwrapPage(
+        buildPage(
+          rows.map(contactFromRow),
+          options.limit,
+          (contact) => contact.id,
+          this.cursorSecret,
+        ),
       );
     });
   }

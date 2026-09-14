@@ -75,3 +75,26 @@ npm run lint && npm run typecheck && npm test && npm run build
 В отчёте кодера отдельным пунктом: какие вызывающие оказались уже совместимы и почему.
 Если по ходу выяснится, что какой-то из пяти файлов задевать не требуется — так и написать,
 не править ради правки.
+
+---
+
+### Отчёт кодера (выполнение FND-CORE-8-AMEND-callers)
+
+- **Ветка:** `pair/paging-result`
+- **Что сделано:**
+  1. Адаптированы ровно 5 разрешённых вызывающих файлов в `apps/api/src/**`:
+     - `apps/api/src/companies.ts`: вызов `buildPage` в `CompaniesService.list` обёрнут в `unwrapPage`. Результат `result.ok` проверяется строго. При ошибке логируется JSON `{ level: 'error', message: 'paging_failed', field, reason }` и выбрасывается `new Error('paging_failed')` (транслируется сервером в HTTP 500 без утечки внутренних деталей в ответ клиенту). При успехе распаковывается `Page<Company>`.
+     - `apps/api/src/contacts.ts`: вызов `buildPage` в `ContactsService.listScoped` защищён `unwrapPage`. При ошибке — логирование и HTTP 500, при успехе — возврат `Page<Contact>`.
+     - `apps/api/src/dashboard.ts`: оба вызова `buildPage` (`branches` и `recentOrders`) обёрнуты в `unwrapPage`. Типы `Page<DashboardBranch>` и `Page<DashboardRecentOrder>` строго сохранены в контракте ответа `DashboardResponse`. Ошибки построения страниц логируются и дают HTTP 500.
+     - `apps/api/src/history.ts`: запечатывание `nextCursor` последней строки аудита через `encodeCursor` обёрнуто в `unwrapCursor`. Проверяется `cursorResult.ok`, при успехе распаковывается `Cursor`, при ошибке — логирование и выброс 500.
+     - `apps/api/src/orders.ts`: вызов `buildPage` для `OrderRow` обёрнут в `unwrapPage`. При успехе сохранён прежний асинхронный маппинг строк в `Order` и возвращается `{ ...rowPage, items }`. При отказе — внутренняя ошибка сервера (HTTP 500) с логированием.
+  2. Файл `apps/api/src/server.ts` не изменялся. Тестовые файлы не открывались и не модифицировались.
+- **Совместимость вызывающих:**
+  - Все пять файлов (`companies.ts`, `contacts.ts`, `dashboard.ts`, `history.ts`, `orders.ts`) вызывали либо `buildPage` (4 файла), либо `encodeCursor` (1 файл) и требовали обязательной адаптации под возврат `Result`. Файлов среди пяти перечисленных, которые не требовали бы правок, нет. Других вызывающих `buildPage`/`encodeCursor` в монорепозитории не обнаружено.
+- **Общий гейт репозитория (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (156 test files passed, 5183 tests passed, 0 failures).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны без ошибок).
+- **Спорные вопросы:** Отсутствуют. Заглушек нет, контракт успешных путей сохранён побайтово.
+

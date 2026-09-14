@@ -13,6 +13,7 @@ import {
   type FilterOperator,
   type FilterSpec,
   type Page,
+  type Result,
   type SortDirection,
   type SortSpec,
   type Ulid,
@@ -249,6 +250,25 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
+  if (!pageResult.ok) {
+    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
+    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
+    const reason =
+      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'paging_failed',
+        ...(field !== undefined ? { field } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      }),
+    );
+    throw new Error('paging_failed');
+  }
+  return pageResult.value;
+}
+
 /** Tenant-scoped company use cases protected by the CRM contact permissions. */
 export class CompaniesService {
   private readonly audited: AuthorizedActionExecutor;
@@ -313,11 +333,13 @@ export class CompaniesService {
           parameters,
         ),
       );
-      return buildPage(
-        rows.map(companyFromRow),
-        options.limit,
-        (company) => company.id,
-        this.cursorSecret,
+      return unwrapPage(
+        buildPage(
+          rows.map(companyFromRow),
+          options.limit,
+          (company) => company.id,
+          this.cursorSecret,
+        ),
       );
     });
   }

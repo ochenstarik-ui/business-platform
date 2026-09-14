@@ -16,6 +16,7 @@ import {
   type LocalDate,
   type MoneyTransport,
   type Page,
+  type Result,
   type Ulid,
 } from '@krona/core';
 
@@ -339,6 +340,25 @@ function emptySummary(): SummaryRow {
   };
 }
 
+function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
+  if (!pageResult.ok) {
+    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
+    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
+    const reason =
+      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'paging_failed',
+        ...(field !== undefined ? { field } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      }),
+    );
+    throw new Error('paging_failed');
+  }
+  return pageResult.value;
+}
+
 /** Read-only, tenant-scoped dashboard use case. All aggregates share one DB snapshot. */
 export class DashboardService {
   public constructor(
@@ -529,22 +549,24 @@ export class DashboardService {
           ],
         ),
       );
-      const branches = buildPage(
-        branchRows.map((row): DashboardBranch => ({
-          id: assertUlid(row.id),
-          name: row.name,
-          revenue: {
-            current: moneyTransport(amount(row.current_revenue_minor), settings.base_currency_code),
-            previous: moneyTransport(
-              amount(row.previous_revenue_minor),
-              settings.base_currency_code,
-            ),
-          },
-          orders: { current: count(row.current_orders), previous: count(row.previous_orders) },
-        })),
-        options.branchLimit,
-        (branch) => branch.id,
-        this.cursorSecret,
+      const branches = unwrapPage(
+        buildPage(
+          branchRows.map((row): DashboardBranch => ({
+            id: assertUlid(row.id),
+            name: row.name,
+            revenue: {
+              current: moneyTransport(amount(row.current_revenue_minor), settings.base_currency_code),
+              previous: moneyTransport(
+                amount(row.previous_revenue_minor),
+                settings.base_currency_code,
+              ),
+            },
+            orders: { current: count(row.current_orders), previous: count(row.previous_orders) },
+          })),
+          options.branchLimit,
+          (branch) => branch.id,
+          this.cursorSecret,
+        ),
       );
 
       let recentAnchor: Pick<RecentOrderRow, 'created_at'> | undefined;
@@ -592,22 +614,24 @@ export class DashboardService {
           ],
         ),
       );
-      const recentOrders = buildPage(
-        recentRows.map((row): DashboardRecentOrder => ({
-          id: assertUlid(row.id),
-          order_number: row.order_number,
-          status: row.status,
-          customer_type: row.customer_type,
-          customer_id: assertUlid(row.customer_id),
-          customer_name: row.customer_name,
-          branch_id: row.warehouse_id === null ? null : assertUlid(row.warehouse_id),
-          branch_name: row.warehouse_name,
-          total: moneyTransport(amount(row.total_amount), row.currency_code),
-          created_at: timestamp(row.created_at),
-        })),
-        options.recentLimit,
-        (order) => order.id,
-        this.cursorSecret,
+      const recentOrders = unwrapPage(
+        buildPage(
+          recentRows.map((row): DashboardRecentOrder => ({
+            id: assertUlid(row.id),
+            order_number: row.order_number,
+            status: row.status,
+            customer_type: row.customer_type,
+            customer_id: assertUlid(row.customer_id),
+            customer_name: row.customer_name,
+            branch_id: row.warehouse_id === null ? null : assertUlid(row.warehouse_id),
+            branch_name: row.warehouse_name,
+            total: moneyTransport(amount(row.total_amount), row.currency_code),
+            created_at: timestamp(row.created_at),
+          })),
+          options.recentLimit,
+          (order) => order.id,
+          this.cursorSecret,
+        ),
       );
 
       const currentRevenue = amount(summary.current_revenue_minor);
