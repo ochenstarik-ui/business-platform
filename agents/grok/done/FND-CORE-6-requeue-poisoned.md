@@ -104,3 +104,28 @@ export function requeuePoisoned(
 
 Перенеси этот файл в `agents/grok/done/` с отчётом, **из inbox убери сам**.
 Ветка `grok/requeue-poisoned`.
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/requeue-poisoned`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу задачи)
+- **Доска:** `agents/assignments.yaml` не трогал (inbox-only foundation)
+
+### Сделано
+- `packages/core/src/outbox.ts` — `ALLOWED_TRANSITIONS.poisoned = ['pending']`; типы `RequeueOutcome` / `RequeuePoisonedInput`; функция `requeuePoisoned` (через `transitionState` / `assertTransition`, сброс `attemptCount`/`nextAttemptAtMs`/`lastErrorKind`, `breaksPartitionOrder = !canDeliverInPartitionOrder(...)`, `Object.freeze` на outcome и record).
+- Экспорт из `packages/core/src/index.ts` (`requeuePoisoned`, `RequeueOutcome`, `RequeuePoisonedInput`).
+- `packages/core/tests/outbox.test.ts` — дополнены тесты: 4 не-poisoned → ConflictError; poisoned→pending с обнулением; canTransition; breaksPartitionOrder (null / меньше / больше); immutability + freeze. Существующие тесты не переписывались.
+- Файлы pair1 (`entity-*`) не трогались.
+
+### Спорное
+- Нет. Сигнатуру и реализацию опубликовали в одном feature-коммите (stub отдельно не оставляли): поведение полное, без заглушек. Result-тип включает `ValidationError` по спецификации, хотя текущий путь его не порождает (как у соседних transition API).
+
+### Гейт (проверено)
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 4712 passed, 1 skipped
+- `npm run build` — ок
+- `packages/core/tests/outbox.test.ts` — 18 passed (11 старых + 7 новых)
