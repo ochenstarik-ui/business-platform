@@ -653,3 +653,213 @@ describe('FND-CTR-6 — validateBlockManifest strict validation', () => {
   });
 });
 
+describe('FND-CTR-8 — trim consistency: reject leading/trailing whitespace in scalar and nested strings', () => {
+  describe('version leading/trailing whitespace rejection', () => {
+    it('rejects version with leading or trailing whitespace with invalid_type', () => {
+      const whitespaceVersions = [
+        '  1.0.0  ',
+        ' 1.0.0',
+        '1.0.0 ',
+        '\t1.0.0',
+        '1.0.0\n',
+        '\r\n1.0.0\r\n',
+      ];
+      for (const v of whitespaceVersions) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), version: v }),
+          { field: 'version', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('accepts valid version without leading/trailing whitespace', () => {
+      const validVersions = ['1.0.0', '0.1.0-alpha.1', '2.0.0-rc.3+build.123'];
+      for (const v of validVersions) {
+        const input = { ...validBase(), version: v };
+        assertOk(validateBlockManifest(input), input as BlockManifest);
+      }
+    });
+  });
+
+  describe('apiPrefix leading/trailing whitespace rejection', () => {
+    it('rejects apiPrefix with leading or trailing whitespace with invalid_type', () => {
+      const whitespacePrefixes = [
+        '  /api/v1  ',
+        ' /api/v1',
+        '/api/v1 ',
+        '\t/api/v1',
+        '/api/v1\n',
+        '\r\n/api/v1\r\n',
+      ];
+      for (const prefix of whitespacePrefixes) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), apiPrefix: prefix }),
+          { field: 'apiPrefix', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('accepts valid apiPrefix without leading/trailing whitespace', () => {
+      const validPrefixes = ['/api/v1', '/custom/prefix', '/a'];
+      for (const prefix of validPrefixes) {
+        const input = { ...validBase(), apiPrefix: prefix };
+        assertOk(validateBlockManifest(input), input as BlockManifest);
+      }
+    });
+  });
+
+  describe('uiExtensions slot and component leading/trailing whitespace rejection', () => {
+    it('rejects uiExtensions element with slot having leading or trailing whitespace with invalid_ui_extension', () => {
+      const badSlots = [
+        '  header  ',
+        ' header',
+        'header ',
+        '\theader',
+        'header\n',
+      ];
+      for (const slot of badSlots) {
+        assertValidationError(
+          validateBlockManifest({
+            ...validBase(),
+            uiExtensions: [{ slot, component: 'HeaderWidget' }],
+          }),
+          { field: 'uiExtensions', reason: 'invalid_ui_extension' },
+        );
+      }
+    });
+
+    it('rejects uiExtensions element with component having leading or trailing whitespace with invalid_ui_extension', () => {
+      const badComponents = [
+        '  HeaderWidget  ',
+        ' HeaderWidget',
+        'HeaderWidget ',
+        '\tHeaderWidget',
+        'HeaderWidget\n',
+      ];
+      for (const component of badComponents) {
+        assertValidationError(
+          validateBlockManifest({
+            ...validBase(),
+            uiExtensions: [{ slot: 'header', component }],
+          }),
+          { field: 'uiExtensions', reason: 'invalid_ui_extension' },
+        );
+      }
+    });
+
+    it('accepts valid uiExtensions without leading/trailing whitespace', () => {
+      const validExtensions = [
+        { slot: 'header', component: 'HeaderWidget' },
+        { slot: 'sidebar.panel', component: 'Sidebar Panel Component' },
+      ];
+      const input = {
+        ...validBase(),
+        uiExtensions: validExtensions,
+      };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+    });
+  });
+
+  describe('promoteTargets strings leading/trailing whitespace rejection', () => {
+    it('rejects promoteTargets element with label having leading or trailing whitespace with invalid_type', () => {
+      const badLabels = [
+        '  В сделку  ',
+        ' В сделку',
+        'В сделку ',
+        '\tВ сделку',
+        'В сделку\n',
+      ];
+      for (const label of badLabels) {
+        assertValidationError(
+          validateBlockManifest({
+            ...validBase(),
+            promoteTargets: [{ target: 'crm.Deal', label, command: 'crm.createDeal' }],
+          }),
+          { field: 'promoteTargets', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects promoteTargets element with command having leading or trailing whitespace with invalid_type', () => {
+      const badCommands = [
+        '  crm.createDeal  ',
+        ' crm.createDeal',
+        'crm.createDeal ',
+        '\tcrm.createDeal',
+        'crm.createDeal\n',
+      ];
+      for (const command of badCommands) {
+        assertValidationError(
+          validateBlockManifest({
+            ...validBase(),
+            promoteTargets: [{ target: 'crm.Deal', label: 'В сделку', command }],
+          }),
+          { field: 'promoteTargets', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects promoteTargets element with target having leading or trailing whitespace', () => {
+      const badTargets = [
+        '  crm.Deal  ',
+        ' crm.Deal',
+        'crm.Deal ',
+      ];
+      for (const target of badTargets) {
+        const res = validateBlockManifest({
+          ...validBase(),
+          promoteTargets: [{ target, label: 'В сделку', command: 'crm.createDeal' }],
+        });
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const { field, reason } = getFieldAndReason(res.error);
+          expect(field).toBe('promoteTargets');
+          expect(['invalid_type', 'invalid_promote_target']).toContain(reason);
+        }
+      }
+    });
+
+    it('accepts valid promoteTargets without leading/trailing whitespace', () => {
+      const input = {
+        ...validBase(),
+        promoteTargets: [
+          { target: 'crm.Deal', label: 'В сделку', command: 'crm.createDeal' },
+          { target: 'helpdesk.Ticket', label: 'Создать заявку', command: 'helpdesk.createTicket' },
+        ],
+      };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+    });
+  });
+
+  describe('security and error shape for untrimmed scalar/nested inputs', () => {
+    it('does not reflect untrimmed strings into error details', () => {
+      const untrimmedPayload = '  <script>evil()</script>  ';
+      const testCases: Record<string, unknown>[] = [
+        { ...validBase(), version: untrimmedPayload },
+        { ...validBase(), apiPrefix: untrimmedPayload },
+        { ...validBase(), uiExtensions: [{ slot: untrimmedPayload, component: 'Comp' }] },
+        { ...validBase(), uiExtensions: [{ slot: 'header', component: untrimmedPayload }] },
+        {
+          ...validBase(),
+          promoteTargets: [{ target: 'crm.Deal', label: untrimmedPayload, command: 'cmd' }],
+        },
+        {
+          ...validBase(),
+          promoteTargets: [{ target: 'crm.Deal', label: 'Label', command: untrimmedPayload }],
+        },
+      ];
+
+      for (const tc of testCases) {
+        const res = validateBlockManifest(tc);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const details = res.error.details ?? {};
+          expect(JSON.stringify(details)).not.toContain('evil');
+          expect(Object.keys(details).sort()).toEqual(['field', 'reason']);
+        }
+      }
+    });
+  });
+});
+
+
