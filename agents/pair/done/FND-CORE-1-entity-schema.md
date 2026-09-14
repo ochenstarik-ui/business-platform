@@ -97,3 +97,31 @@ export function buildEntitySchema(
 Только `packages/core/src/entity-schema.ts` плюс экспорт из `packages/core/src/index.ts`.
 `field-definition.ts` и `field-coerce.ts` не менять — они приняты и переиспользуются как есть.
 Ветка `pair/entity-schema`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/entity-schema`
+- **Что сделано:**
+  1. Опубликована поверхность первым коммитом (`46f025a`): типы `EntitySchemaField`, `EntitySchema`, сигнатура `buildEntitySchema` в `packages/core/src/entity-schema.ts` (с временным throw 'не реализовано'), экспорт из `packages/core/src/index.ts`. Ветка `pair/entity-schema` запушена в `origin` как сигнал тестировщику.
+  2. Проведена оркестрация двумя моделями: черновик Flash (high) и доработка Gemini Pro (high) по инвариантам, безопасности prototype pollution, работе со sparse-массивами, глубокой рекурсивной заморозке `deepFreeze` и краевым случаям.
+  3. Полностью реализована функция `buildEntitySchema(entity, systemFields, customFields)`:
+     - Валидация `entity`: непустая строка без пробелов по краям (`{field: 'entity', reason: 'invalid_value'}`).
+     - Валидация `systemFields` и `customFields`: проверка на массивы (`{field: ..., reason: 'invalid_type'}`).
+     - Проверка `systemFields`: запрет пустого массива (`{field: 'systemFields', reason: 'empty'}`). Допустим пустой `customFields`.
+     - Делегирование валидации каждого поля существующей функции `validateFieldDefinition`. При неуспехе возвращается `{field: ..., reason: 'invalid_definition'}` без дублирования проверок.
+     - Защита от затенения системных полей: кастомное поле с ключом системного возвращает `{field: 'customFields', reason: 'shadows_system_field'}`.
+     - Проверка дубликатов ключей: внутри `systemFields` (`{field: 'systemFields', reason: 'duplicate_key'}`) и внутри `customFields` (`{field: 'customFields', reason: 'duplicate_key'}`).
+     - Порядок полей: системные поля сохраняются в переданном порядке, кастомные сортируются строго по возрастанию ключа через `<`/`>` (без `localeCompare`).
+     - Маркировка происхождения: `system: true` для системных, `system: false` для кастомных.
+     - Чистый Result-контракт: без `throw`, возвращается `Result<EntitySchema, ValidationError>`.
+     - Ошибки валидации содержат только `{field, reason}` (без клиентских ключей и значений).
+     - Безопасное чтение свойств: только собственные свойства (`Object.prototype.hasOwnProperty`).
+     - Иммутабельность: входные массивы не мутируются, весь результат глубоко заморожен через `deepFreeze`.
+     - Файлы тестов не просматривались и не редактировались.
+  4. Пройден локальный гейт:
+     - `npm run lint` — ОК (0 errors, 0 warnings).
+     - `npm run typecheck` — ОК (0 errors).
+     - `npm test` — ОК (137 test files passed, 4027 tests passed, 0 failed).
+     - `npm run build` — ОК (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет. Спецификация FND-CORE-1 соблюдена полностью.
+

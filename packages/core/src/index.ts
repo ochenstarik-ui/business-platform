@@ -382,3 +382,9 @@ export {
   type FieldDefinition,
 } from './field-definition.js';
 
+export {
+  buildEntitySchema,
+  type EntitySchema,
+  type EntitySchemaField,
+} from './entity-schema.js';
+
