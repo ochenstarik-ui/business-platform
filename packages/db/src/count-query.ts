@@ -17,6 +17,7 @@ export interface CountQuerySpec {
 }
 
 /**
+ * @deprecated Устарело в пользу buildScopedCountQuery.
  * Builds a safe dynamic SELECT COUNT(*) SQL query from an entity specification.
  * Validates tenantColumn, deletedAtColumn, table identifier, and whereEquals conditions against allowedColumns.
  */
