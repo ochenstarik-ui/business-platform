@@ -308,6 +308,44 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       );
     });
 
+    describe('requiredPermissions validation (FND-API-24)', () => {
+      const invalidRequiredPermissions = [
+        123,
+        true,
+        false,
+        {},
+        [123],
+        [null],
+        [undefined],
+        ['staff.employee.read', 456],
+        [{}],
+        () => 'staff.employee.read',
+        Symbol('perm'),
+      ];
+
+      it.each(invalidRequiredPermissions)(
+        'returns err(field: "requiredPermissions", reason: "invalid_type") for non-string/non-string-array: %s',
+        (invalidRequired) => {
+          const input = {
+            pathname: '/api/v1/staff/profile',
+            table: validTable,
+            registry: validRegistry,
+            grantedPermissions: ['staff.employee.read'],
+            requiredPermissions: invalidRequired,
+          };
+          const result = resolveModuleRequest(input);
+          expect(isErr(result)).toBe(true);
+          if (!result.ok) {
+            expect(result.error).toBeInstanceOf(ValidationError);
+            expect(result.error.details).toEqual({
+              field: 'requiredPermissions',
+              reason: 'invalid_type',
+            });
+          }
+        },
+      );
+    });
+
     describe('Prototype pollution safety and own property checks', () => {
       it('rejects input that inherits table from prototype without own property', () => {
         const proto = {
@@ -888,6 +926,83 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
       );
       expect(isOk(resNotFound)).toBe(true);
       if (resNotFound.ok) expect(Object.isFrozen(resNotFound.value)).toBe(true);
+    });
+  });
+
+  describe('Multiple requiredPermissions resolution (FND-API-24)', () => {
+    it('dispatches when caller possesses all required permissions in array', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/billing/invoices/123',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: ['billing.invoices.read', 'billing.invoices.write'],
+        grantedPermissions: ['billing.invoices.read', 'billing.invoices.write'],
+      };
+      const result = resolveModuleRequest(input);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'dispatch',
+          moduleId: 'ru.krona.billing',
+          rest: '/invoices/123',
+        });
+        expect(Object.isFrozen(result.value)).toBe(true);
+      }
+    });
+
+    it('returns forbidden when caller lacks one of the required permissions', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/billing/invoices/123',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: ['billing.invoices.read', 'billing.invoices.write'],
+        grantedPermissions: ['billing.invoices.read'],
+      };
+      const result = resolveModuleRequest(input);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+        expect(Object.isFrozen(result.value)).toBe(true);
+      }
+    });
+
+    it('returns forbidden when requiredPermissions is empty array [] (closed decision)', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/staff/profile',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: [],
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+      };
+      const result = resolveModuleRequest(input);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+        expect(Object.isFrozen(result.value)).toBe(true);
+      }
+    });
+
+    it('supports requiredPermissions passed as single string for backward compatibility', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/staff/profile',
+        table: validTable,
+        registry: validRegistry,
+        requiredPermissions: 'staff.employee.read',
+        grantedPermissions: ['staff.employee.read'],
+      };
+      const result = resolveModuleRequest(input);
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'dispatch',
+          moduleId: 'ru.krona.staff',
+          rest: '/profile',
+        });
+      }
     });
   });
 });

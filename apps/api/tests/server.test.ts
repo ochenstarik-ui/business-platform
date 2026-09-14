@@ -1545,4 +1545,267 @@ describe('module access control and context integration (FND-API-21)', () => {
       expect(await response.json()).toEqual({ status: 'not_found' });
     });
   });
+
+  describe('Gate: Module permission gate requires all declared permissions without sort-order bias (FND-API-24)', () => {
+    it('serves request with 200 when module has single permission and caller possesses it', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.catalog',
+          apiPrefix: '/catalog',
+          permissions: ['catalog.view'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['catalog.view']);
+      const response = await requestWithHost(
+        '/api/v1/catalog/items',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({
+        status: 'ok',
+        module_id: 'ru.krona.catalog',
+        rest: '/items',
+      });
+    });
+
+    it('returns 404 not_found when module has single permission and caller lacks it', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.catalog',
+          apiPrefix: '/catalog',
+          permissions: ['catalog.view'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['other.permission']);
+      const response = await requestWithHost(
+        '/api/v1/catalog/items',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('module_id');
+      expect(body).not.toHaveProperty('moduleId');
+    });
+
+    it('serves request with 200 when module has two permissions and caller possesses BOTH', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.reports',
+          apiPrefix: '/reports',
+          permissions: ['reports.export', 'reports.view'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['reports.export', 'reports.view']);
+      const response = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({
+        status: 'ok',
+        module_id: 'ru.krona.reports',
+        rest: '/monthly',
+      });
+    });
+
+    it('returns 404 not_found when caller possesses only the first permission alphabetically (FND-API-24 core fix)', async () => {
+      // reports.export is lexicographically first, reports.view is second
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.reports',
+          apiPrefix: '/reports',
+          permissions: ['reports.export', 'reports.view'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['reports.export']);
+      const response = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('module_id');
+      expect(body).not.toHaveProperty('moduleId');
+    });
+
+    it('returns 404 not_found when caller possesses only the second permission alphabetically', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.reports',
+          apiPrefix: '/reports',
+          permissions: ['reports.export', 'reports.view'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['reports.view']);
+      const response = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('module_id');
+      expect(body).not.toHaveProperty('moduleId');
+    });
+
+    it('manifest declaration order has no impact on gating (reversing order yields identical 200 and 404 results)', async () => {
+      // Declared with reverse alphabetical order: reports.view before reports.export
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.reports',
+          apiPrefix: '/reports',
+          permissions: ['reports.view', 'reports.export'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      // Both granted -> 200
+      const bothRes = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer token-both' } },
+        { sessionService: createMockSessionService(['reports.export', 'reports.view']) },
+      );
+      expect(bothRes.status).toBe(200);
+
+      // Only first declared (reports.view) -> 404
+      const viewOnlyRes = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer token-view' } },
+        { sessionService: createMockSessionService(['reports.view']) },
+      );
+      expect(viewOnlyRes.status).toBe(404);
+
+      // Only second declared (reports.export) -> 404
+      const exportOnlyRes = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer token-export' } },
+        { sessionService: createMockSessionService(['reports.export']) },
+      );
+      expect(exportOnlyRes.status).toBe(404);
+
+      // Neither -> 404
+      const noneRes = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer token-none' } },
+        { sessionService: createMockSessionService([]) },
+      );
+      expect(noneRes.status).toBe(404);
+    });
+
+    it('module with zero permissions returns 404 even if caller possesses various permissions', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.emptyperms',
+          apiPrefix: '/emptyperms',
+          permissions: [],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['admin', 'emptyperms.all', '*']);
+      const response = await requestWithHost(
+        '/api/v1/emptyperms/action',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+    });
+
+    it('deniedPermissions on session subtracts from granted and blocks access when one of multiple permissions is denied', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.reports',
+          apiPrefix: '/reports',
+          permissions: ['reports.export', 'reports.view'],
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      // Session context has granted reports.export and reports.view, but deniedPermissions has reports.export
+      const sessionService = {
+        authenticate: vi.fn(async () => ({
+          sessionId: '01J00000000000000000000002',
+          context: {
+            tenantId: assertUlid('01J00000000000000000000000'),
+            userId: assertUlid('01J00000000000000000000001'),
+            roles: [],
+            permissions: [permission('reports.export'), permission('reports.view')],
+            deniedPermissions: [permission('reports.export')],
+            locale: 'en-US',
+            requestId: '01J00000000000000000000003',
+          },
+        })),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      };
+
+      const response = await requestWithHost(
+        '/api/v1/reports/monthly',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+    });
+  });
 });
