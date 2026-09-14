@@ -7,7 +7,7 @@ import {
   type ScopedSelectSpec,
 } from '../src/index.js';
 
-describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builder', () => {
+describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select with soft-delete filtering', () => {
   function getFieldAndReason(error: ValidationError): { field?: unknown; reason?: unknown } {
     const details = error.details;
     const record = error as unknown as Record<string, unknown>;
@@ -72,17 +72,18 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
   const untypedBuild = (spec: unknown): Result<ScopedSelect, ValidationError> =>
     buildScopedSelectQuery(spec);
 
-  describe('Requirement 1 & 6: Basic scoped SELECT queries and parameter ordering', () => {
-    it('builds minimal scoped query with only tenant condition (WHERE "tenant_id" = $1)', () => {
+  describe('Requirement 1 & 6: Basic scoped SELECT queries, default IS NULL and parameter ordering', () => {
+    it('builds minimal scoped query with tenant condition and default IS NULL', () => {
       const spec: ScopedSelectSpec = {
         table: 'users',
         columns: ['id', 'name'],
-        allowedColumns: ['id', 'name', 'tenant_id'],
+        allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
       };
       assertOk(
         buildScopedSelectQuery(spec),
-        'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1',
+        'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
         ['tenant_id'],
       );
     });
@@ -91,13 +92,14 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const spec: ScopedSelectSpec = {
         table: 'orders',
         columns: ['id', 'total_cents'],
-        allowedColumns: ['id', 'total_cents', 'tenant_id', 'status'],
+        allowedColumns: ['id', 'total_cents', 'tenant_id', 'status', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
       };
       assertOk(
         buildScopedSelectQuery(spec),
-        'SELECT "id", "total_cents" FROM "orders" WHERE "tenant_id" = $1 AND "status" = $2',
+        'SELECT "id", "total_cents" FROM "orders" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2',
         ['tenant_id', 'status'],
       );
     });
@@ -106,13 +108,14 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const spec: ScopedSelectSpec = {
         table: 'invoices',
         columns: ['id', 'number'],
-        allowedColumns: ['id', 'number', 'org_id', 'currency', 'state'],
+        allowedColumns: ['id', 'number', 'org_id', 'currency', 'state', 'deleted_at'],
         tenantColumn: 'org_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: ['currency', 'state'],
       };
       assertOk(
         buildScopedSelectQuery(spec),
-        'SELECT "id", "number" FROM "invoices" WHERE "org_id" = $1 AND "currency" = $2 AND "state" = $3',
+        'SELECT "id", "number" FROM "invoices" WHERE "org_id" = $1 AND "deleted_at" IS NULL AND "currency" = $2 AND "state" = $3',
         ['org_id', 'currency', 'state'],
       );
     });
@@ -121,13 +124,14 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const spec1: ScopedSelectSpec = {
         table: 'items',
         columns: ['id'],
-        allowedColumns: ['id', 'tenant_id', 'a', 'b', 'c'],
+        allowedColumns: ['id', 'tenant_id', 'a', 'b', 'c', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: ['c', 'a', 'b'],
       };
       assertOk(
         buildScopedSelectQuery(spec1),
-        'SELECT "id" FROM "items" WHERE "tenant_id" = $1 AND "c" = $2 AND "a" = $3 AND "b" = $4',
+        'SELECT "id" FROM "items" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "c" = $2 AND "a" = $3 AND "b" = $4',
         ['tenant_id', 'c', 'a', 'b'],
       );
     });
@@ -136,8 +140,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const spec: ScopedSelectSpec = {
         table: 'documents',
         columns: ['id', 'title'],
-        allowedColumns: ['id', 'title', 'company_id', 'status', 'created_at'],
+        allowedColumns: ['id', 'title', 'company_id', 'status', 'created_at', 'deleted_at'],
         tenantColumn: 'company_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
         orderBy: [{ field: 'created_at', direction: 'DESC' }],
         limit: 25,
@@ -145,7 +150,7 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       };
       assertOk(
         buildScopedSelectQuery(spec),
-        'SELECT "id", "title" FROM "documents" WHERE "company_id" = $1 AND "status" = $2 ORDER BY "created_at" DESC LIMIT 25 OFFSET 50',
+        'SELECT "id", "title" FROM "documents" WHERE "company_id" = $1 AND "deleted_at" IS NULL AND "status" = $2 ORDER BY "created_at" DESC LIMIT 25 OFFSET 50',
         ['company_id', 'status'],
       );
     });
@@ -223,7 +228,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
         }),
         {
           field: 'tenantColumn',
@@ -237,7 +243,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: undefined,
         }),
         {
@@ -252,7 +259,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: null,
         }),
         {
@@ -267,8 +275,25 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', ''],
+          allowedColumns: ['id', '', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: '',
+        }),
+        {
+          field: 'tenantColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects untrimmed tenantColumn with leading whitespace', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', ' tenant_id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
+          tenantColumn: ' tenant_id',
         }),
         {
           field: 'tenantColumn',
@@ -282,7 +307,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: 123,
         }),
         {
@@ -297,7 +323,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: true,
         }),
         {
@@ -312,7 +339,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: { name: 'tenant_id' },
         }),
         {
@@ -327,7 +355,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id'],
+          allowedColumns: ['id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: ['tenant_id'],
         }),
         {
@@ -344,7 +373,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: 'tenant_id',
         }),
         {
@@ -359,7 +389,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: 'TENANT_ID',
         }),
         {
@@ -372,7 +403,8 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'TENANT_ID'],
+          allowedColumns: ['id', 'TENANT_ID', 'deleted_at'],
+          deletedAtColumn: 'deleted_at',
           tenantColumn: 'tenant_id',
         }),
         {
@@ -383,14 +415,328 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
     });
   });
 
-  describe('Requirement 5: tenantColumn duplicated in whereEquals', () => {
-    it('rejects when tenantColumn is directly in whereEquals as the only condition', () => {
+  // -------------------------------------------------------------------------
+  // FND-DB-12: deletedAtColumn required and allowedColumns validation
+  // -------------------------------------------------------------------------
+  describe('FND-DB-12: deletedAtColumn required and allowedColumns validation', () => {
+    it('rejects missing deletedAtColumn property', () => {
       assertValidationError(
         untypedBuild({
           table: 'users',
           columns: ['id'],
           allowedColumns: ['id', 'tenant_id'],
           tenantColumn: 'tenant_id',
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects undefined deletedAtColumn', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: undefined,
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects null deletedAtColumn', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: null,
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects empty string deletedAtColumn', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', ''],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: '',
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects whitespace-only deletedAtColumn', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', '   '],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: '   ',
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects untrimmed deletedAtColumn with leading whitespace', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', ' deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: ' deleted_at',
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects untrimmed deletedAtColumn with trailing whitespace', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at '],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at ',
+        }),
+        {
+          field: 'deletedAtColumn',
+          reason: 'required',
+        },
+      );
+    });
+
+    it('rejects non-string deletedAtColumn values', () => {
+      const badValues = [123, true, false, {}, [], Symbol('del')];
+      for (const val of badValues) {
+        assertValidationError(
+          untypedBuild({
+            table: 'users',
+            columns: ['id'],
+            allowedColumns: ['id', 'tenant_id'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: val,
+          }),
+          {
+            field: 'deletedAtColumn',
+            reason: 'required',
+          },
+        );
+      }
+    });
+
+    it('rejects deletedAtColumn not present in allowedColumns', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        }),
+        {
+          field: ['deletedAtColumn', 'column'],
+          reason: 'column_not_allowed',
+        },
+      );
+    });
+
+    it('checks deletedAtColumn against allowedColumns with case sensitivity', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'DELETED_AT',
+        }),
+        {
+          field: ['deletedAtColumn', 'column'],
+          reason: 'column_not_allowed',
+        },
+      );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-12: includeDeleted validation and behavior
+  // -------------------------------------------------------------------------
+  describe('FND-DB-12: includeDeleted validation and behavior', () => {
+    it('omits IS NULL condition when includeDeleted is true', () => {
+      const spec: ScopedSelectSpec = {
+        table: 'users',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        includeDeleted: true,
+      };
+      assertOk(
+        buildScopedSelectQuery(spec),
+        'SELECT "id" FROM "users" WHERE "tenant_id" = $1',
+        ['tenant_id'],
+      );
+    });
+
+    it('omits IS NULL condition when includeDeleted is true with whereEquals', () => {
+      const spec: ScopedSelectSpec = {
+        table: 'users',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id', 'status', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        includeDeleted: true,
+        whereEquals: ['status'],
+      };
+      assertOk(
+        buildScopedSelectQuery(spec),
+        'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "status" = $2',
+        ['tenant_id', 'status'],
+      );
+    });
+
+    it('includes IS NULL condition when includeDeleted is explicitly false', () => {
+      const spec: ScopedSelectSpec = {
+        table: 'users',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        includeDeleted: false,
+      };
+      assertOk(
+        buildScopedSelectQuery(spec),
+        'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+        ['tenant_id'],
+      );
+    });
+
+    it('rejects string "true" with invalid_type', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          includeDeleted: 'true',
+        }),
+        {
+          field: 'includeDeleted',
+          reason: 'invalid_type',
+        },
+      );
+    });
+
+    it('rejects string "false" with invalid_type', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          includeDeleted: 'false',
+        }),
+        {
+          field: 'includeDeleted',
+          reason: 'invalid_type',
+        },
+      );
+    });
+
+    it('rejects string "yes" with invalid_type', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          includeDeleted: 'yes',
+        }),
+        {
+          field: 'includeDeleted',
+          reason: 'invalid_type',
+        },
+      );
+    });
+
+    it('rejects number 1 and 0 with invalid_type', () => {
+      for (const val of [1, 0, -1]) {
+        assertValidationError(
+          untypedBuild({
+            table: 'users',
+            columns: ['id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            includeDeleted: val,
+          }),
+          {
+            field: 'includeDeleted',
+            reason: 'invalid_type',
+          },
+        );
+      }
+    });
+
+    it('rejects null, object, and array with invalid_type', () => {
+      for (const val of [null, {}, [], { value: true }]) {
+        assertValidationError(
+          untypedBuild({
+            table: 'users',
+            columns: ['id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            includeDeleted: val,
+          }),
+          {
+            field: 'includeDeleted',
+            reason: 'invalid_type',
+          },
+        );
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Requirement 5 & FND-DB-12: whereEquals rejection rules
+  // -------------------------------------------------------------------------
+  describe('whereEquals rejection rules (tenantColumn duplicated & deletedAtColumn in whereEquals)', () => {
+    it('rejects when tenantColumn is in whereEquals', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
           whereEquals: ['tenant_id'],
         }),
         {
@@ -400,50 +746,70 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       );
     });
 
-    it('rejects when tenantColumn is in whereEquals after another condition', () => {
+    it('rejects when deletedAtColumn is in whereEquals alone', () => {
       assertValidationError(
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'status'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
           tenantColumn: 'tenant_id',
-          whereEquals: ['status', 'tenant_id'],
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['deleted_at'],
         }),
         {
           field: 'whereEquals',
-          reason: 'tenant_column_duplicated',
+          reason: 'deleted_at_in_where',
         },
       );
     });
 
-    it('rejects when tenantColumn is in whereEquals before another condition', () => {
+    it('rejects when deletedAtColumn is at start of whereEquals', () => {
       assertValidationError(
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'status'],
+          allowedColumns: ['id', 'tenant_id', 'status', 'deleted_at'],
           tenantColumn: 'tenant_id',
-          whereEquals: ['tenant_id', 'status'],
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['deleted_at', 'status'],
         }),
         {
           field: 'whereEquals',
-          reason: 'tenant_column_duplicated',
+          reason: 'deleted_at_in_where',
         },
       );
     });
 
-    it('rejects when tenantColumn is in whereEquals surrounded by other conditions', () => {
+    it('rejects when deletedAtColumn is at end of whereEquals', () => {
       assertValidationError(
         untypedBuild({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'status', 'role'],
+          allowedColumns: ['id', 'tenant_id', 'status', 'deleted_at'],
           tenantColumn: 'tenant_id',
-          whereEquals: ['status', 'tenant_id', 'role'],
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['status', 'deleted_at'],
         }),
         {
           field: 'whereEquals',
-          reason: 'tenant_column_duplicated',
+          reason: 'deleted_at_in_where',
+        },
+      );
+    });
+
+    it('rejects when deletedAtColumn is in middle of whereEquals', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'status', 'role', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['status', 'deleted_at', 'role'],
+        }),
+        {
+          field: 'whereEquals',
+          reason: 'deleted_at_in_where',
         },
       );
     });
@@ -454,13 +820,14 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const res = buildScopedSelectQuery({
         table: 'accounts',
         columns: ['id'],
-        allowedColumns: ['id', 'tenant_id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: undefined,
       });
       expect(isOk(res)).toBe(true);
       if (isOk(res)) {
-        expect(res.value.sql).toContain('WHERE "tenant_id" = $1');
+        expect(res.value.sql).toContain('WHERE "tenant_id" = $1 AND "deleted_at" IS NULL');
         expect(res.value.parameterOrder).toEqual(['tenant_id']);
       }
     });
@@ -469,9 +836,27 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const res = buildScopedSelectQuery({
         table: 'accounts',
         columns: ['id'],
-        allowedColumns: ['id', 'tenant_id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: [],
+      });
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        expect(res.value.sql).toContain('WHERE "tenant_id" = $1 AND "deleted_at" IS NULL');
+        expect(res.value.parameterOrder).toEqual(['tenant_id']);
+      }
+    });
+
+    it('includes WHERE even when includeDeleted is true and whereEquals is undefined', () => {
+      const res = buildScopedSelectQuery({
+        table: 'accounts',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        includeDeleted: true,
+        whereEquals: undefined,
       });
       expect(isOk(res)).toBe(true);
       if (isOk(res)) {
@@ -487,12 +872,13 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         const res = buildScopedSelectQuery({
           table: 'billing.invoices',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
           tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
         });
         assertOk(
           res,
-          'SELECT "id" FROM "billing"."invoices" WHERE "tenant_id" = $1',
+          'SELECT "id" FROM "billing"."invoices" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
           ['tenant_id'],
         );
       });
@@ -501,12 +887,13 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         const res = buildScopedSelectQuery({
           table: 'krona.billing.invoices',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
           tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
         });
         assertOk(
           res,
-          'SELECT "id" FROM "krona"."billing"."invoices" WHERE "tenant_id" = $1',
+          'SELECT "id" FROM "krona"."billing"."invoices" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
           ['tenant_id'],
         );
       });
@@ -516,8 +903,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: '',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
           }),
           {
             reason: 'empty_part',
@@ -530,8 +918,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users\0',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
           }),
           {
             reason: 'invalid_char',
@@ -546,8 +935,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: [],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
           }),
           {
             field: 'columns',
@@ -561,8 +951,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id', 'id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
           }),
           {
             field: 'columns',
@@ -576,8 +967,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id', 'secret'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
           }),
           {
             field: 'columns',
@@ -590,12 +982,28 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         const res = buildScopedSelectQuery({
           table: 'users',
           columns: ['id', 'tenant_id'],
-          allowedColumns: ['id', 'tenant_id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
           tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
         });
         assertOk(
           res,
-          'SELECT "id", "tenant_id" FROM "users" WHERE "tenant_id" = $1',
+          'SELECT "id", "tenant_id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
+          ['tenant_id'],
+        );
+      });
+
+      it('allows deletedAtColumn itself to be selected in columns', () => {
+        const res = buildScopedSelectQuery({
+          table: 'users',
+          columns: ['id', 'deleted_at'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+        });
+        assertOk(
+          res,
+          'SELECT "id", "deleted_at" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL',
           ['tenant_id'],
         );
       });
@@ -607,8 +1015,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
             whereEquals: ['disallowed_col'],
           }),
           {
@@ -622,8 +1031,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id', 'status'],
+            allowedColumns: ['id', 'tenant_id', 'status', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
             whereEquals: ['status', 'status'],
           }),
           {
@@ -638,13 +1048,14 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         const res = buildScopedSelectQuery({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'name'],
+          allowedColumns: ['id', 'tenant_id', 'name', 'deleted_at'],
           tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'name' }],
         });
         assertOk(
           res,
-          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 ORDER BY "name" ASC',
+          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL ORDER BY "name" ASC',
           ['tenant_id'],
         );
       });
@@ -653,13 +1064,14 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         const res = buildScopedSelectQuery({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id', 'created_at'],
+          allowedColumns: ['id', 'tenant_id', 'created_at', 'deleted_at'],
           tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
           orderBy: [{ field: 'created_at', direction: 'DESC' }],
         });
         assertOk(
           res,
-          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 ORDER BY "created_at" DESC',
+          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL ORDER BY "created_at" DESC',
           ['tenant_id'],
         );
       });
@@ -669,8 +1081,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
             orderBy: [{ field: 'not_allowed' }],
           }),
           {
@@ -685,14 +1098,15 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         const res = buildScopedSelectQuery({
           table: 'users',
           columns: ['id'],
-          allowedColumns: ['id', 'tenant_id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
           tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
           limit: 10,
           offset: 20,
         });
         assertOk(
           res,
-          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 LIMIT 10 OFFSET 20',
+          'SELECT "id" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL LIMIT 10 OFFSET 20',
           ['tenant_id'],
         );
       });
@@ -702,8 +1116,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
             limit: -5,
           }),
           {
@@ -717,8 +1132,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
           untypedBuild({
             table: 'users',
             columns: ['id'],
-            allowedColumns: ['id', 'tenant_id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
             tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
             limit: 10,
             offset: -10,
           }),
@@ -744,7 +1160,21 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const res = untypedBuild({
         table: 'users',
         columns: ['id'],
-        allowedColumns: ['id'],
+        allowedColumns: ['id', 'deleted_at'],
+        deletedAtColumn: 'deleted_at',
+      });
+      expect(isErr(res)).toBe(true);
+      if (isErr(res) && res.error.details) {
+        expect(Object.keys(res.error.details).sort()).toEqual(['field', 'reason']);
+      }
+    });
+
+    it('contains strictly field and reason in details for deletedAtColumn required', () => {
+      const res = untypedBuild({
+        table: 'users',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id'],
+        tenantColumn: 'tenant_id',
       });
       expect(isErr(res)).toBe(true);
       if (isErr(res) && res.error.details) {
@@ -756,9 +1186,25 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const res = untypedBuild({
         table: 'users',
         columns: ['id'],
-        allowedColumns: ['id', 'tenant_id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: ['tenant_id'],
+      });
+      expect(isErr(res)).toBe(true);
+      if (isErr(res) && res.error.details) {
+        expect(Object.keys(res.error.details).sort()).toEqual(['field', 'reason']);
+      }
+    });
+
+    it('contains strictly field and reason in details for deleted_at_in_where', () => {
+      const res = untypedBuild({
+        table: 'users',
+        columns: ['id'],
+        allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+        tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
+        whereEquals: ['deleted_at'],
       });
       expect(isErr(res)).toBe(true);
       if (isErr(res) && res.error.details) {
@@ -772,8 +1218,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
       const res = buildScopedSelectQuery({
         table: 'users',
         columns: ['id'],
-        allowedColumns: ['id', 'tenant_id', 'status'],
+        allowedColumns: ['id', 'tenant_id', 'status', 'deleted_at'],
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals: ['status'],
       });
       expect(isOk(res)).toBe(true);
@@ -785,7 +1232,7 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
 
     it('does not mutate input spec or arrays', () => {
       const columns = ['id', 'name'];
-      const allowedColumns = ['id', 'name', 'tenant_id', 'status'];
+      const allowedColumns = ['id', 'name', 'tenant_id', 'status', 'deleted_at'];
       const whereEquals = ['status'];
       const orderBy = [{ field: 'id', direction: 'ASC' as const }];
 
@@ -794,6 +1241,7 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         columns,
         allowedColumns,
         tenantColumn: 'tenant_id',
+        deletedAtColumn: 'deleted_at',
         whereEquals,
         orderBy,
         limit: 10,
@@ -825,8 +1273,9 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
         { table: 'users', columns: null },
         { table: 'users', columns: ['id'], allowedColumns: null },
         { table: 'users', columns: ['id'], allowedColumns: ['id'], tenantColumn: null },
-        { table: 'users', columns: ['id'], allowedColumns: ['id'], tenantColumn: 'id', whereEquals: null },
-        { table: 'users', columns: ['id'], allowedColumns: ['id'], tenantColumn: 'id', orderBy: [{ field: 'not_allowed' }] },
+        { table: 'users', columns: ['id'], allowedColumns: ['id', 'tenant_id'], tenantColumn: 'tenant_id', deletedAtColumn: null },
+        { table: 'users', columns: ['id'], allowedColumns: ['id', 'tenant_id', 'del'], tenantColumn: 'tenant_id', deletedAtColumn: 'del', whereEquals: null },
+        { table: 'users', columns: ['id'], allowedColumns: ['id', 'tenant_id', 'del'], tenantColumn: 'tenant_id', deletedAtColumn: 'del', orderBy: [{ field: 'not_allowed' }] },
       ];
 
       for (const input of evilInputs) {
@@ -837,7 +1286,7 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
     });
   });
 
-  describe('Invariant Gate: Tenant column condition cannot be bypassed', () => {
+  describe('Invariant Gate: Condition ordering and tenant + soft-delete cannot be bypassed', () => {
     const whereOptions = [
       { name: 'omitted whereEquals', whereEquals: undefined },
       { name: 'empty whereEquals', whereEquals: [] as readonly string[] },
@@ -860,12 +1309,13 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
     for (const w of whereOptions) {
       for (const o of orderOptions) {
         for (const p of paginationOptions) {
-          it(`guarantees tenant condition is present and first for combination: ${w.name}, ${o.name}, ${p.name}`, () => {
+          it(`guarantees tenant condition is first and deletedAt IS NULL is second: ${w.name}, ${o.name}, ${p.name}`, () => {
             const res = buildScopedSelectQuery({
               table: 'audit_logs',
               columns: ['id'],
-              allowedColumns: ['id', 'tenant_id', 'status', 'category'],
+              allowedColumns: ['id', 'tenant_id', 'status', 'category', 'deleted_at'],
               tenantColumn: 'tenant_id',
+              deletedAtColumn: 'deleted_at',
               whereEquals: w.whereEquals,
               orderBy: o.orderBy,
               limit: p.limit,
@@ -876,11 +1326,36 @@ describe('FND-DB-9 — buildScopedSelectQuery: tenant-scoped select query builde
             if (isOk(res)) {
               // Must have WHERE
               expect(res.value.sql).toMatch(/\bWHERE\b/);
-              // Tenant condition must be first in WHERE with placeholder $1
-              expect(res.value.sql).toMatch(/WHERE\s+"tenant_id"\s*=\s*\$1(\s+AND\s+|\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/);
+              // Tenant condition must be first in WHERE with placeholder $1, followed immediately by IS NULL
+              expect(res.value.sql).toMatch(/WHERE\s+"tenant_id"\s*=\s*\$1\s+AND\s+"deleted_at"\s+IS\s+NULL/);
               // parameterOrder must begin with tenantColumn
               expect(res.value.parameterOrder[0]).toBe('tenant_id');
               // Number of placeholders matches parameterOrder length
+              const placeholders = res.value.sql.match(/\$\d+/g) ?? [];
+              expect(placeholders.length).toBe(res.value.parameterOrder.length);
+            }
+          });
+
+          it(`guarantees tenant condition is first and IS NULL is absent when includeDeleted is true: ${w.name}, ${o.name}, ${p.name}`, () => {
+            const res = buildScopedSelectQuery({
+              table: 'audit_logs',
+              columns: ['id'],
+              allowedColumns: ['id', 'tenant_id', 'status', 'category', 'deleted_at'],
+              tenantColumn: 'tenant_id',
+              deletedAtColumn: 'deleted_at',
+              includeDeleted: true,
+              whereEquals: w.whereEquals,
+              orderBy: o.orderBy,
+              limit: p.limit,
+              offset: p.offset,
+            });
+
+            expect(isOk(res)).toBe(true);
+            if (isOk(res)) {
+              expect(res.value.sql).toMatch(/\bWHERE\b/);
+              expect(res.value.sql).not.toContain('IS NULL');
+              expect(res.value.sql).toMatch(/WHERE\s+"tenant_id"\s*=\s*\$1/);
+              expect(res.value.parameterOrder[0]).toBe('tenant_id');
               const placeholders = res.value.sql.match(/\$\d+/g) ?? [];
               expect(placeholders.length).toBe(res.value.parameterOrder.length);
             }
