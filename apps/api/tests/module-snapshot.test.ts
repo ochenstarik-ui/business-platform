@@ -23,11 +23,13 @@ import {
   buildUiExtensionIndex,
   type UiExtensionIndex,
 } from '../src/ui-extensions.js';
+import { type ModuleState } from '../src/module-lifecycle.js';
 
 interface TestModuleMount {
   readonly id: string;
   readonly moduleId?: string;
   readonly apiPrefix: string;
+  readonly state?: ModuleState;
   readonly enabled?: boolean;
 }
 
@@ -39,7 +41,7 @@ function createTestTable(modules: readonly TestModuleMount[] = []): ModuleMountT
           id: m.id,
           moduleId: m.moduleId ?? m.id,
           apiPrefix: m.apiPrefix,
-          enabled: m.enabled ?? true,
+          state: m.state ?? (m.enabled === false ? 'disabled' : 'enabled'),
         }),
       ),
     ),
@@ -566,8 +568,8 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
     it('counts disabled modules in totalModules but not in enabledModules', () => {
       const input = {
         table: createTestTable([
-          { id: 'ru.krona.disabled1', apiPrefix: '/api/v1/d1', enabled: false },
-          { id: 'ru.krona.disabled2', apiPrefix: '/api/v1/d2', enabled: false },
+          { id: 'ru.krona.disabled1', apiPrefix: '/api/v1/d1', state: 'disabled' },
+          { id: 'ru.krona.disabled2', apiPrefix: '/api/v1/d2', state: 'disabled' },
         ]),
         registry: createTestRegistry([]),
         eventRoutes: createTestEventRoutes([], []),
@@ -587,8 +589,8 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
     it('counts all modules when all are enabled', () => {
       const input = {
         table: createTestTable([
-          { id: 'ru.krona.en1', apiPrefix: '/api/v1/e1', enabled: true },
-          { id: 'ru.krona.en2', apiPrefix: '/api/v1/e2', enabled: true },
+          { id: 'ru.krona.en1', apiPrefix: '/api/v1/e1', state: 'enabled' },
+          { id: 'ru.krona.en2', apiPrefix: '/api/v1/e2', state: 'enabled' },
         ]),
         registry: createTestRegistry([]),
         eventRoutes: createTestEventRoutes([], []),
@@ -600,6 +602,115 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
       if (isOk(result)) {
         expect(result.value.totalModules).toBe(2);
         expect(result.value.enabledModules).toBe(2);
+      }
+    });
+
+    it('shows enabled: false for module in installed state (acceptance finding test)', () => {
+      const input = {
+        table: createTestTable([
+          { id: 'ru.krona.installed', apiPrefix: '/api/v1/installed', state: 'installed' },
+        ]),
+        registry: createTestRegistry([]),
+        eventRoutes: createTestEventRoutes([], []),
+        uiExtensions: createTestUiExtensions([]),
+      };
+
+      const result = buildModuleSnapshot(input);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value.totalModules).toBe(1);
+        expect(result.value.enabledModules).toBe(0);
+        expect(result.value.modules[0]?.enabled).toBe(false);
+      }
+    });
+
+    it('shows enabled: false for module in failed state', () => {
+      const input = {
+        table: createTestTable([
+          { id: 'ru.krona.failed', apiPrefix: '/api/v1/failed', state: 'failed' },
+        ]),
+        registry: createTestRegistry([]),
+        eventRoutes: createTestEventRoutes([], []),
+        uiExtensions: createTestUiExtensions([]),
+      };
+
+      const result = buildModuleSnapshot(input);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value.totalModules).toBe(1);
+        expect(result.value.enabledModules).toBe(0);
+        expect(result.value.modules[0]?.enabled).toBe(false);
+      }
+    });
+
+    it('determines enabled strictly via state === "enabled" across all four lifecycle states', () => {
+      const input = {
+        table: createTestTable([
+          { id: 'ru.krona.alpha', apiPrefix: '/api/v1/alpha', state: 'installed' },
+          { id: 'ru.krona.beta', apiPrefix: '/api/v1/beta', state: 'enabled' },
+          { id: 'ru.krona.delta', apiPrefix: '/api/v1/delta', state: 'disabled' },
+          { id: 'ru.krona.gamma', apiPrefix: '/api/v1/gamma', state: 'failed' },
+        ]),
+        registry: createTestRegistry([]),
+        eventRoutes: createTestEventRoutes([], []),
+        uiExtensions: createTestUiExtensions([]),
+      };
+
+      const result = buildModuleSnapshot(input);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value.totalModules).toBe(4);
+        expect(result.value.enabledModules).toBe(1);
+
+        const states = new Map(result.value.modules.map((m) => [m.moduleId, m.enabled]));
+        expect(states.get('ru.krona.alpha')).toBe(false);
+        expect(states.get('ru.krona.beta')).toBe(true);
+        expect(states.get('ru.krona.delta')).toBe(false);
+        expect(states.get('ru.krona.gamma')).toBe(false);
+      }
+    });
+
+    it('rejects input with legacy enabled field instead of state (acceptance requirement)', () => {
+      const input = {
+        table: {
+          modules: [
+            { id: 'ru.krona.legacy', apiPrefix: '/api/v1/legacy', enabled: true },
+          ],
+        },
+        registry: createTestRegistry([]),
+        eventRoutes: createTestEventRoutes([], []),
+        uiExtensions: createTestUiExtensions([]),
+      };
+
+      const result = buildModuleSnapshot(input as unknown as Parameters<typeof buildModuleSnapshot>[0]);
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) {
+        expect(result.error).toBeInstanceOf(ValidationError);
+        expect(result.error.details.field).toBe('table');
+        expect(result.error.details.reason).toBe('invalid_type');
+      }
+    });
+
+    it('rejects table modules without state or with invalid state values', () => {
+      for (const invalid of [undefined, null, '', 'active', 'true', 123, false, 'unknown']) {
+        const input = {
+          table: {
+            modules: [
+              { id: 'ru.krona.test', apiPrefix: '/api/v1/test', state: invalid },
+            ],
+          },
+          registry: createTestRegistry([]),
+          eventRoutes: createTestEventRoutes([], []),
+          uiExtensions: createTestUiExtensions([]),
+        };
+
+        const result = buildModuleSnapshot(input as unknown as Parameters<typeof buildModuleSnapshot>[0]);
+        expect(isErr(result), `expected error for state: ${String(invalid)}`).toBe(true);
+        if (isErr(result)) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.details.field).toBe('table');
+          expect(result.error.details.reason).toBe('invalid_type');
+        }
       }
     });
   });
@@ -845,7 +956,7 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
     it('does not mutate input structures or arrays', () => {
       const originalTable = {
         modules: [
-          { id: 'ru.krona.mod', apiPrefix: '/api/v1/mod', enabled: true },
+          { id: 'ru.krona.mod', apiPrefix: '/api/v1/mod', state: 'enabled' as const },
         ],
       };
       const originalRegistry = {
@@ -950,8 +1061,8 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
   describe('Integration with foundational builders', () => {
     it('accepts outputs of buildModuleMountTable, buildModulePermissionRegistry, buildModuleEventRoutes, and buildUiExtensionIndex', () => {
       const mountRes = buildModuleMountTable([
-        { id: 'ru.krona.catalog', apiPrefix: '/api/v1/catalog' },
-        { id: 'ru.krona.orders', apiPrefix: '/api/v1/orders' },
+        { id: 'ru.krona.catalog', apiPrefix: '/api/v1/catalog', state: 'enabled' },
+        { id: 'ru.krona.orders', apiPrefix: '/api/v1/orders', state: 'enabled' },
       ]);
       expect(isOk(mountRes)).toBe(true);
 
@@ -1026,6 +1137,35 @@ describe('buildModuleSnapshot unit tests (FND-API-10)', () => {
             emittedEventCount: 1,
             uiSlotCount: 0,
           });
+        }
+      }
+    });
+
+    it('integrates with buildModuleMountTable using default installed state (yielding enabled: false)', () => {
+      const mountRes = buildModuleMountTable([
+        { id: 'ru.krona.catalog', apiPrefix: '/api/v1/catalog' },
+        { id: 'ru.krona.orders', apiPrefix: '/api/v1/orders' },
+      ]);
+      expect(isOk(mountRes)).toBe(true);
+
+      const registryRes = buildModulePermissionRegistry([]);
+      const eventRes = buildModuleEventRoutes([], []);
+      const uiRes = buildUiExtensionIndex([]);
+
+      if (isOk(mountRes) && isOk(registryRes) && isOk(eventRes) && isOk(uiRes)) {
+        const result = buildModuleSnapshot({
+          table: mountRes.value,
+          registry: registryRes.value,
+          eventRoutes: eventRes.value,
+          uiExtensions: uiRes.value,
+        });
+
+        expect(isOk(result)).toBe(true);
+        if (isOk(result)) {
+          expect(result.value.totalModules).toBe(2);
+          expect(result.value.enabledModules).toBe(0);
+          expect(result.value.modules[0]?.enabled).toBe(false);
+          expect(result.value.modules[1]?.enabled).toBe(false);
         }
       }
     });

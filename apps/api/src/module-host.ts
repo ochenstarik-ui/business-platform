@@ -66,10 +66,10 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
       if (hasOwn(m, 'apiPrefix')) {
         item.apiPrefix = m.apiPrefix;
       }
-      if (hasOwn(m, 'enabled') && m.enabled !== undefined) {
-        item.enabled = m.enabled;
+      if (hasOwn(m, 'state') && m.state !== undefined) {
+        item.state = m.state;
       } else {
-        item.enabled = true;
+        item.state = 'installed';
       }
       mountItems.push(item);
     }

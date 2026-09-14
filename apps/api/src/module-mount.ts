@@ -1,4 +1,5 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
+import { type ModuleState } from './module-lifecycle.js';
 import { type MountedModule } from './module-route.js';
 
 export interface ModuleMountTable {
@@ -74,16 +75,19 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
         return err(new ValidationError({ reason: 'duplicate_prefix' }));
       }
 
-      // 5. Check enabled: boolean (defaults to true if omitted/undefined)
-      let enabled = true;
-      if (hasOwn(item, 'enabled')) {
-        const rawEnabled = (item as Record<string, unknown>).enabled;
-        if (rawEnabled !== undefined) {
-          if (typeof rawEnabled !== 'boolean') {
-            return err(new ValidationError({ field: 'enabled', reason: 'invalid_type' }));
-          }
-          enabled = rawEnabled;
+      // 5. Check state: ModuleState (defaults to 'installed' if omitted)
+      let state: ModuleState = 'installed';
+      if (hasOwn(item, 'state')) {
+        const rawState = (item as Record<string, unknown>).state;
+        if (
+          rawState !== 'installed' &&
+          rawState !== 'enabled' &&
+          rawState !== 'disabled' &&
+          rawState !== 'failed'
+        ) {
+          return err(new ValidationError(Object.freeze({ field: 'state', reason: 'invalid_state' })));
         }
+        state = rawState as ModuleState;
       }
 
       seenIds.add(rawId);
@@ -93,7 +97,7 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
         Object.freeze({
           id: rawId,
           apiPrefix: normalizedPrefix,
-          enabled,
+          state,
         }),
       );
     }

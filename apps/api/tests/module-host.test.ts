@@ -15,6 +15,7 @@ function createManifest(overrides: Record<string, unknown> = {}): Record<string,
     permissions: [`${shortName}.read`],
     entities: ['Item'],
     apiPrefix: `/api/v1/${shortName}`,
+    state: 'enabled',
     ...overrides,
   };
 }
@@ -276,12 +277,12 @@ describe('createModuleHost (FND-API-6)', () => {
       }
     });
 
-    it('defaults enabled to true when not provided', () => {
+    it('defaults state to installed when not provided (returns 404, never defaults to enabled)', () => {
       const manifest = createManifest({
         id: 'ru.krona.first',
         apiPrefix: '/api/v1/first',
       });
-      delete manifest.enabled;
+      delete manifest.state;
 
       const result = createModuleHost([manifest]);
       expect(isOk(result)).toBe(true);
@@ -289,16 +290,20 @@ describe('createModuleHost (FND-API-6)', () => {
         const handleResult = result.value.handle('/api/v1/first/items', undefined, []);
         expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
-          expect(handleResult.value.kind).toBe('proceed');
+          expect(handleResult.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
         }
       }
     });
 
-    it('respects enabled: false when specified', () => {
+    it('respects state: disabled when specified (returns 503, reason does not leak to response body)', () => {
       const manifest = createManifest({
         id: 'ru.krona.disabled',
         apiPrefix: '/api/v1/disabled',
-        enabled: false,
+        state: 'disabled',
       });
 
       const result = createModuleHost([manifest]);
@@ -312,6 +317,72 @@ describe('createModuleHost (FND-API-6)', () => {
             statusCode: 503,
             body: { status: 'module_unavailable' },
           });
+          const body = handleResult.value.body as Record<string, unknown>;
+          expect('reason' in body).toBe(false);
+        }
+      }
+    });
+
+    it('respects state: failed when specified (returns 503, reason does not leak to response body)', () => {
+      const manifest = createManifest({
+        id: 'ru.krona.failed',
+        apiPrefix: '/api/v1/failed',
+        state: 'failed',
+      });
+
+      const result = createModuleHost([manifest]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        const handleResult = result.value.handle('/api/v1/failed/items', undefined, []);
+        expect(isOk(handleResult)).toBe(true);
+        if (isOk(handleResult)) {
+          expect(handleResult.value).toEqual({
+            kind: 'respond',
+            statusCode: 503,
+            body: { status: 'module_unavailable' },
+          });
+          const body = handleResult.value.body as Record<string, unknown>;
+          expect('reason' in body).toBe(false);
+        }
+      }
+    });
+
+    it('respects state: installed when explicitly specified (returns 404)', () => {
+      const manifest = createManifest({
+        id: 'ru.krona.installed',
+        apiPrefix: '/api/v1/installed',
+        state: 'installed',
+      });
+
+      const result = createModuleHost([manifest]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        const handleResult = result.value.handle('/api/v1/installed/items', undefined, []);
+        expect(isOk(handleResult)).toBe(true);
+        if (isOk(handleResult)) {
+          expect(handleResult.value).toEqual({
+            kind: 'respond',
+            statusCode: 404,
+            body: { status: 'not_found' },
+          });
+        }
+      }
+    });
+
+    it('respects state: enabled when specified (proceeds)', () => {
+      const manifest = createManifest({
+        id: 'ru.krona.enabled',
+        apiPrefix: '/api/v1/enabled',
+        state: 'enabled',
+      });
+
+      const result = createModuleHost([manifest]);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        const handleResult = result.value.handle('/api/v1/enabled/items', undefined, []);
+        expect(isOk(handleResult)).toBe(true);
+        if (isOk(handleResult)) {
+          expect(handleResult.value.kind).toBe('proceed');
         }
       }
     });
@@ -462,7 +533,7 @@ describe('createModuleHost (FND-API-6)', () => {
       id: 'ru.krona.reports',
       apiPrefix: '/api/v1/reports',
       permissions: ['reports.view'],
-      enabled: false,
+      state: 'disabled',
     });
 
     let host: ModuleHost;

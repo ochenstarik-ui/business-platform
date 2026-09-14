@@ -1,14 +1,21 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
+import { type ModuleState } from './module-lifecycle.js';
+import { resolveModuleAvailability } from './module-availability.js';
 
 export interface MountedModule {
   readonly id: string; // 'ru.krona.staff'
   readonly apiPrefix: string; // '/api/v1/staff'
-  readonly enabled: boolean; // из lifecycle (disable → 503)
+  readonly state: ModuleState; // из lifecycle
 }
 
 export type ModuleRouteMatch =
   | { readonly kind: 'match'; readonly moduleId: string; readonly rest: string }
-  | { readonly kind: 'disabled'; readonly moduleId: string }
+  | {
+      readonly kind: 'unavailable';
+      readonly moduleId: string;
+      readonly statusCode: 503;
+      readonly reason: string;
+    }
   | { readonly kind: 'none' };
 
 function cleanPrefix(raw: string): string {
@@ -54,11 +61,11 @@ export function matchModuleRoute(
 ): Result<ModuleRouteMatch, ValidationError> {
   try {
     if (typeof pathname !== 'string' || pathname.trim().length === 0) {
-      return err(new ValidationError({ field: 'path', reason: 'invalid_path' }));
+      return err(new ValidationError(Object.freeze({ field: 'path', reason: 'invalid_path' })));
     }
 
     if (!Array.isArray(modules)) {
-      return ok({ kind: 'none' });
+      return ok(Object.freeze({ kind: 'none' }));
     }
 
     // Check for duplicate apiPrefix among modules
@@ -71,7 +78,7 @@ export function matchModuleRoute(
       }
       const clean = cleanPrefix(mod.apiPrefix);
       if (seenRawPrefixes.has(mod.apiPrefix) || seenCleanPrefixes.has(clean)) {
-        return err(new ValidationError({ reason: 'duplicate_prefix' }));
+        return err(new ValidationError(Object.freeze({ reason: 'duplicate_prefix' })));
       }
       seenRawPrefixes.add(mod.apiPrefix);
       seenCleanPrefixes.add(clean);
@@ -106,19 +113,39 @@ export function matchModuleRoute(
     }
 
     if (bestMatch === undefined) {
-      return ok({ kind: 'none' });
+      return ok(Object.freeze({ kind: 'none' }));
     }
 
-    if (!bestMatch.module.enabled) {
-      return ok({ kind: 'disabled', moduleId: bestMatch.module.id });
+    const availabilityResult = resolveModuleAvailability(bestMatch.module.state);
+    if (!availabilityResult.ok) {
+      return availabilityResult;
     }
 
-    return ok({
-      kind: 'match',
-      moduleId: bestMatch.module.id,
-      rest: bestMatch.rest,
-    });
+    const availability = availabilityResult.value;
+    if (availability.kind === 'serve') {
+      return ok(
+        Object.freeze({
+          kind: 'match',
+          moduleId: bestMatch.module.id,
+          rest: bestMatch.rest,
+        }),
+      );
+    }
+
+    if (availability.kind === 'unavailable') {
+      return ok(
+        Object.freeze({
+          kind: 'unavailable',
+          moduleId: bestMatch.module.id,
+          statusCode: availability.statusCode,
+          reason: availability.reason,
+        }),
+      );
+    }
+
+    // availability.kind === 'hidden' (installed state)
+    return ok(Object.freeze({ kind: 'none' }));
   } catch {
-    return err(new ValidationError({ field: 'path', reason: 'invalid_path' }));
+    return err(new ValidationError(Object.freeze({ field: 'path', reason: 'invalid_path' })));
   }
 }
