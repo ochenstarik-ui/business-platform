@@ -18,7 +18,7 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Check documentation consistency
         run: npm run check:docs
@@ -80,7 +80,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.filter.outputs.skip != 'true'
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Turborepo cache
         if: steps.filter.outputs.skip != 'true'
