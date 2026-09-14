@@ -76,9 +76,9 @@ quoteQualifiedIdentifier('sch"ema.tab"le') -> "sch""ema"."tab""le"
 - **Ветка:** `pair2/count-from-same-spec`
 - **Что сделано:**
   1. Влил `origin/main` в ветку `pair2/count-from-same-spec` (включая обновление зависимостей и фиксы CI).
-  2. Вынес валидацию и экранирование таблицы в единую функцию [`buildScopedTable`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-select.ts) в [`packages/db/src/scoped-select.ts`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-select.ts), экспортировал её в [`packages/db/src/index.ts`](file:///home/agy2-codex/business-platform/packages/db/src/index.ts).
-  3. Перевёл [`buildScopedSelectQuery`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-select.ts) на использование `buildScopedTable(spec)`.
-  4. В [`packages/db/src/scoped-count.ts`](file:///home/agy2-codex/business-platform/packages/db/src/scoped-count.ts):
+  2. Вынес валидацию и экранирование таблицы в единую функцию [`buildScopedTable`](../../../packages/db/src/scoped-select.ts) в [`packages/db/src/scoped-select.ts`](../../../packages/db/src/scoped-select.ts), экспортировал её в [`packages/db/src/index.ts`](../../../packages/db/src/index.ts).
+  3. Перевёл [`buildScopedSelectQuery`](../../../packages/db/src/scoped-select.ts) на использование `buildScopedTable(spec)`.
+  4. В [`packages/db/src/scoped-count.ts`](../../../packages/db/src/scoped-count.ts):
      - Полностью удалил `IDENTIFIER_PART_REGEX` и ручной разбор `table.split('.')`.
      - Заменил валидацию таблицы на вызов `buildScopedTable(spec)`.
      - Ошибки валидации таблицы теперь пробрасываются напрямую от `quoteQualifiedIdentifier` без подмены на `invalid_identifier`.
