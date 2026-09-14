@@ -65,15 +65,15 @@ FND-CORE-8 принят, ломающая подпись доведена до �
 
 - **Ветка:** `pair/unwrap-once`
 - **Что сделано:**
-  1. Создан общий модуль [paging-unwrap.ts](file:///home/agy-codex/business-platform/apps/api/src/paging-unwrap.ts) в `apps/api/src/`, экспортирующий хелперы `unwrapPage` и `unwrapCursor`. Вся логика распаковки и логирования объединена в единую внутреннюю функцию `unwrapPagingResult`.
+  1. Создан общий модуль [paging-unwrap.ts](../../../apps/api/src/paging-unwrap.ts) в `apps/api/src/`, экспортирующий хелперы `unwrapPage` и `unwrapCursor`. Вся логика распаковки и логирования объединена в единую внутреннюю функцию `unwrapPagingResult`.
   2. Устранено двойное чтение: свойства `field` и `reason` извлекаются исключительно из `result.error.details` через опциональную цепочку (`result.error.details?.field`, `result.error.details?.reason`), в соответствии со структурой `ValidationError`.
   3. Поведение полностью сохранено: в журнал ошибок (`console.error`) уходит сериализованный JSON `{ level: 'error', message: 'paging_failed', ...(field !== undefined ? { field } : {}), ...(reason !== undefined ? { reason } : {}) }`. Наружу пробрасывается исключение `throw new Error('paging_failed')`, которое сервером транслируется в HTTP 500 без утечки внутренних деталей в тело ответа.
   4. Все пять вызывающих сервисов переведены на импорт из общего модуля:
-     - [companies.ts](file:///home/agy-codex/business-platform/apps/api/src/companies.ts) — импортирует `unwrapPage`;
-     - [contacts.ts](file:///home/agy-codex/business-platform/apps/api/src/contacts.ts) — импортирует `unwrapPage`;
-     - [dashboard.ts](file:///home/agy-codex/business-platform/apps/api/src/dashboard.ts) — импортирует `unwrapPage`;
-     - [history.ts](file:///home/agy-codex/business-platform/apps/api/src/history.ts) — импортирует `unwrapCursor`;
-     - [orders.ts](file:///home/agy-codex/business-platform/apps/api/src/orders.ts) — импортирует `unwrapPage`.
+     - [companies.ts](../../../apps/api/src/companies.ts) — импортирует `unwrapPage`;
+     - [contacts.ts](../../../apps/api/src/contacts.ts) — импортирует `unwrapPage`;
+     - [dashboard.ts](../../../apps/api/src/dashboard.ts) — импортирует `unwrapPage`;
+     - [history.ts](../../../apps/api/src/history.ts) — импортирует `unwrapCursor`;
+     - [orders.ts](../../../apps/api/src/orders.ts) — импортирует `unwrapPage`.
   5. Очищены неиспользуемые импорты (в частности, `Result` из `@krona/core` в вызывающих файлах).
   6. Файлы `apps/api/src/server.ts`, `packages/core/src/paging.ts`, а также все файлы тестов (`tests/**`) не затрагивались и не открывались.
 - **Подсчёт локальных копий:**
