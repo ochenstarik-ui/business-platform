@@ -73,3 +73,28 @@ FND-CORE-8 принят и влит, но вместе с ним заехало 
 
 `apps/api/src/server.ts` и `apps/api/tests/server.test.ts` по-прежнему **не трогать** —
 их правит полоса `pair3`.
+
+---
+
+## Отчёт кодера (выполнение FND-API-22-AMEND)
+
+- **Ветка:** `pair/unwrap-once`
+- **Что сделано:**
+  1. В `apps/api/src/paging-unwrap.ts`:
+     - Ошибки класса `ValidationError` пробрасываются наружу как есть (`throw error`), благодаря чему существующий обработчик в `server.ts` возвращает HTTP 422 с `{ errors: [{ code, message, details }] }` и точными `field` и `reason`.
+     - Всё, что не является `ValidationError` (внутренние сбои), выбрасывается как `new Error('paging_failed')` и транслируется сервером в HTTP 500 `{ status: 'internal_error' }` без утечки внутренних деталей в тело ответа.
+     - Запись в журнал (`console.error`) сохранена для обоих случаев: логируются `level: 'error'`, `message: 'paging_failed'`, а также `field` и `reason` при наличии.
+  2. В `apps/api/src/history.ts`:
+     - По п. 4 выбран вариант возврата явной проверки `assertUlid(last.id)` вместо приведения типа `last.id as Ulid` (`unwrapCursor(encodeCursor(assertUlid(last.id), this.cursorSecret))`). Это обеспечивает runtime boundary check на уровне сервиса, гарантируя отказ с `ValidationError` при невалидном ULID.
+     - Также добавлена строгая проверка `assertUlid(anchor.id)` при поиске анкора курсора и валидация `assertUlid(row.id)` для всех строк выборки (включая n+1 строку).
+  3. Неприкосновенность файлов: `apps/api/src/server.ts`, `packages/core/src/paging.ts` и все файлы тестов (`tests/**`) не изменялись и не открывались.
+  4. Проверка дублей: дубликатов `unwrapPage` и `unwrapCursor` в `apps/api/src/` нет (0 копий).
+- **Выбор по п. 4 задания:**
+  Выбран возврат вызова `assertUlid(last.id)`. Это исключает небезопасные TypeScript-касты (`as Ulid`) и гарантирует выброс `ValidationError({ field: 'ulid', reason: 'invalid_ulid' })`, который доходит до клиента как HTTP 422.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН**
+  - `npm run typecheck` — **ПРОЙДЕН**
+  - `npm test` — **ПРОЙДЕН** (157 test files passed, 5281 tests passed, 0 failures)
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно)
+- **Спорные вопросы:** Отсутствуют. Все требования дополнения выполнены.
+
