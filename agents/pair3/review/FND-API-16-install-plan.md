@@ -112,3 +112,40 @@ export function buildModuleInstallPlan(
 `apps/api/src/module-install-plan.ts`, одна строка в `module-permissions.ts` (добавить `export`),
 удаление копии выражения в `module-registry-event.ts`, тесты. Ничего больше.
 Ветка `pair3/install-plan`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/install-plan`
+- **Что сделано:**
+  1. Шаг 0 — устранено дублирование `MODULE_ID_RE`:
+     - В `apps/api/src/module-permissions.ts` добавлено ключевое слово `export` к `MODULE_ID_RE` (остальной код файла не менялся).
+     - В `apps/api/src/module-registry-event.ts` удалена локальная копия выражения, `MODULE_ID_RE` импортирован из `./module-permissions.js`.
+     - В новом файле `apps/api/src/module-install-plan.ts` выражение `MODULE_ID_RE` импортировано из `./module-permissions.js` без повторного объявления.
+  2. Первым коммитом (`8ba4031`) опубликована контрактная поверхность: интерфейсы `InstallConflict`, `ModuleInstallPlan` и функция `buildModuleInstallPlan` (с throw-заглушкой). Ветка `pair3/install-plan` запушена в origin как сигнал тестировщику.
+  3. Полностью реализована функция `buildModuleInstallPlan` в `apps/api/src/module-install-plan.ts` (коммит `d9bc1e4`):
+     - Требование 1: Валидация `manifest` через публичный вход `validateBlockManifest` из `@krona/contracts`. При непрохождении возвращается `{ field: 'manifest', reason: 'invalid_manifest' }`.
+     - Требование 2: Валидация формы `table` и `registry` с возвратом `{ field: 'table' | 'registry', reason: 'invalid_type' }`.
+     - Требование 3: Полный сбор всех 4 видов конфликтов:
+       - `duplicate_module_id`: совпадение `id` с уже зарегистрированным модулем в `table`;
+       - `duplicate_short_name`: совпадение короткого имени (последнего сегмента reverse-DNS) при различающихся `moduleId` с модулями в `table`;
+       - `api_prefix_conflict`: пересечение префиксов маршрутов в обе стороны (совпадение, один префикс является продолжением другого по границе сегментов пути) с модулями в `table`;
+       - `permission_taken`: права модуля, уже занятые другим модулем (`perm.moduleId !== manifest.id`) в `registry`.
+     - Требование 4: Собираются все конфликты, а не только первый встретившийся.
+     - Требование 5: `installable` вычисляется строго как `conflicts.length === 0`.
+     - Требование 6: `InstallConflict` содержит строго `kind` и `count` без имен сущностей (инвариант сокрытия топологии).
+     - Требование 7: Сортировка `conflicts` по возрастанию `kind` через операторы `<`/`>` без использования `localeCompare`.
+     - Требование 8: Функция чистая, детерминированная, без обращения к системному времени хоста, локали или внешнему состоянию.
+     - Требование 9: Ошибки содержат строго `{ field, reason }`, результат глубоко заморожен через `Object.freeze`, вход не мутируется, исключений не выбрасывается (`throw` нет), возврат через `Result` (`ok`/`err`).
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась строго в `src/**` пакета `apps/api`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - Затрагивались только разрешенные файлы границ (`apps/api/src/module-install-plan.ts`, `apps/api/src/module-permissions.ts`, `apps/api/src/module-registry-event.ts`).
+  5. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка, проверка инвариантов, краевых случаев (типизация, сегментные префиксы, `stage`-обработка в catch) выполнены Gemini Pro (high).
+  6. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок, 0 предупреждений).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm test` (`vitest run`) — зелёный (144 файла тестов, 4354 теста passed, 0 failed).
+     - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Нормализация `apiPrefix`: если модуль объявляет `apiPrefix` без ведущего слэша или с замыкающим слэшем (например, `/api/v1/staff/`), префикс приводится к стандартному виду (`/api/v1/staff`), под которым он монтируется в хосте. При отсутствии `apiPrefix` в манифесте в плане выставляется `''`.
+
