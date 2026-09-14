@@ -137,3 +137,30 @@ expect(reason).toBe('conflicts_with_offset');
 - **Спорные моменты и примечания:**
   - `buildKeysetWhere` рассчитан на одиночные ключи (`KeysetWhereOptions.column: string`). Для составного курсора (2 и более колонок) сравнение кортежей `("a", "b") > ($p1, $p2)` сформировано напрямую с экранированием через `quoteIdentifier`, как оговорено в разделе «Границы» постановки (не дописывать `keyset-where.ts`).
   - Смешанные направления сортировки в составном ключе отвергаются с `{ field: 'orderBy', reason: 'mixed_order_directions' }` согласно варианту в постановке («а если не допускаете — тест на отказ»).
+
+## Rework (доработка по замечанию тестировщика):
+
+- **Замечания тестировщика (rework):**
+  После ужесточения вспомогательной функции `assertValidationError` в `packages/db/tests/count-query.test.ts` (раздел «Заодно») упало 9 тестов:
+  1. Валидация `allowedColumns` (4 теста): при пустом массиве, `undefined`, `null` или не-массиве функция возвращала `{ field: 'tenantColumn', reason: 'column_not_allowed' }` вместо `{ field: 'allowedColumns', reason: 'invalid_type' }`.
+  2. Валидация `whereEquals` (5 тестов): при недопустимой колонке возвращалось `{ field: 'where', reason: 'column_not_allowed' }`, а при дубликатах `{ field: 'where', reason: 'duplicate_column' }` вместо `{ field: 'whereEquals', ... }`.
+
+- **Что сделано кодером:**
+  1. В `packages/db/src/count-query.ts` проверка структуры `allowedColumns` вынесена до проверки `s.allowedColumns.includes(s.tenantColumn)`:
+     - Если `allowedColumns` не массив, пустой или содержит не-строки -> возвращается `{ field: 'allowedColumns', reason: 'invalid_type' }`.
+  2. В `packages/db/src/count-query.ts` добавлена строгая пре-валидация элементов `whereEquals` против `allowedColumns`:
+     - Колонка вне `allowedColumns` -> `{ field: 'whereEquals', reason: 'column_not_allowed' }`.
+     - Дубликат колонки -> `{ field: 'whereEquals', reason: 'duplicate_column' }`.
+  3. Добавлен защитный маппинг ошибок из `buildWhereEquals`: трансляция поля `where` в `whereEquals` и причины `field_not_allowed` в `column_not_allowed`.
+  4. Проведён независимый аудит Gemini Pro (high) по инвариантам, чистоте, защите от SQL-инъекций и иммутабельности.
+
+- **Гейт:**
+  - `npm run lint`: **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck`: **ПРОЙДЕН** (0 ошибок).
+  - `npm test`: **ПРОЙДЕН** (155 passed, 1 skipped; 5190 passed, 0 failed).
+  - `npm run build`: **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+
+- **Границы ролей:**
+  - Изменения производились строго в `packages/db/src/**` (`count-query.ts`).
+  - Файлы тестов не модифицировались и не просматривались.
+
