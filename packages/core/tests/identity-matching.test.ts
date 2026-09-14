@@ -6,6 +6,7 @@ import {
   nameSimilarity,
   findNameCandidates,
   editDistance,
+  normalizeName,
 } from '../src/index';
 
 describe('normalizeEmail', () => {
@@ -113,5 +114,36 @@ describe('name similarity', () => {
     });
     expect(loose.some((h) => h.item.id === 2)).toBe(true);
     expect(loose.every((h) => typeof h.similarity === 'number')).toBe(true);
+  });
+});
+
+
+describe('normalizeName (FND-CORE-11)', () => {
+  it('trims, lowercases, and collapses internal whitespace (happy path)', () => {
+    expect(normalizeName('  Anna   Petrova  ')).toBe('anna petrova');
+    expect(normalizeName('ИВАН Иванов')).toBe('иван иванов');
+  });
+
+  it('empty and whitespace-only become empty string', () => {
+    expect(normalizeName('')).toBe('');
+    expect(normalizeName('   ')).toBe('');
+    expect(normalizeName('\t\n')).toBe('');
+  });
+
+  it('handles wrong case, non-Latin, and very long input', () => {
+    expect(normalizeName('McDonald')).toBe('mcdonald');
+    expect(normalizeName('ÄÖÜ')).toBe('äöü');
+    const long = `${'Name '.repeat(2000)}X`;
+    const out = normalizeName(long);
+    expect(out.startsWith('name ')).toBe(true);
+    expect(out.endsWith(' x') || out.endsWith('x')).toBe(true);
+    expect(out.includes('  ')).toBe(false);
+  });
+
+  it('passes through __proto__ from JSON.parse without prototype pollution side effects', () => {
+    const payload = JSON.parse('{"name":"__proto__"}') as { name: string };
+    expect(normalizeName(payload.name)).toBe('__proto__');
+    const spaced = JSON.parse('{"name":"  __Proto__  "}') as { name: string };
+    expect(normalizeName(spaced.name)).toBe('__proto__');
   });
 });
