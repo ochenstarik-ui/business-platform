@@ -73,22 +73,6 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     if (s.whereEquals.includes(s.deletedAtColumn)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'deleted_at_in_where' }));
     }
-
-    if (s.whereEquals.length > 0) {
-      const allowedSet = new Set(s.allowedColumns as readonly string[]);
-      const seen = new Set<string>();
-
-      for (let i = 0; i < s.whereEquals.length; i++) {
-        const col = s.whereEquals[i];
-        if (typeof col !== 'string' || !allowedSet.has(col)) {
-          return err(new ValidationError({ field: 'whereEquals', reason: 'column_not_allowed' }));
-        }
-        if (seen.has(col)) {
-          return err(new ValidationError({ field: 'whereEquals', reason: 'duplicate_column' }));
-        }
-        seen.add(col);
-      }
-    }
   }
 
   const tenantScopeResult = buildTenantScope({

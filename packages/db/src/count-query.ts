@@ -72,21 +72,6 @@ export function buildCountQuery(spec: unknown): Result<string, ValidationError> 
     }
 
     if (s.whereEquals.length > 0) {
-      const allowedSet = new Set(s.allowedColumns);
-      const seen = new Set<string>();
-
-      for (let i = 0; i < s.whereEquals.length; i++) {
-        const col = s.whereEquals[i];
-        if (typeof col !== 'string' || !allowedSet.has(col)) {
-          return err(new ValidationError({ field: 'whereEquals', reason: 'column_not_allowed' }));
-        }
-
-        if (seen.has(col)) {
-          return err(new ValidationError({ field: 'whereEquals', reason: 'duplicate_column' }));
-        }
-        seen.add(col);
-      }
-
       const whereResult = buildWhereEquals(s.whereEquals as readonly string[], s.allowedColumns as readonly string[], 1);
       if (!whereResult.ok) {
         return whereResult;
