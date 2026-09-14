@@ -226,5 +226,10 @@ describe('HistoryService', () => {
     expect((caughtError as Error).message).not.toContain('cursor');
     expect((caughtError as Error).message).not.toContain('invalid_ulid');
     expect((caughtError as Error).message).not.toContain('id');
+    expect(caughtError).not.toHaveProperty('items');
+    expect(caughtError).not.toHaveProperty('hasMore');
+    expect((caughtError as Record<string, unknown>).field).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).details).toBeUndefined();
   });
 });

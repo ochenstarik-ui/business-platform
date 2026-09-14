@@ -192,5 +192,10 @@ describe('CompaniesService', () => {
     expect((caughtError as Error).message).toBe('paging_failed');
     expect((caughtError as Error).message).not.toContain('limit');
     expect((caughtError as Error).message).not.toContain('invalid_limit');
+    expect(caughtError).not.toHaveProperty('items');
+    expect(caughtError).not.toHaveProperty('hasMore');
+    expect((caughtError as Record<string, unknown>).field).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).details).toBeUndefined();
   });
 });
