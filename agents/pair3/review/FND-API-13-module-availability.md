@@ -73,3 +73,35 @@ export function resolveModuleAvailability(state: unknown): Result<ModuleAvailabi
 Только `apps/api/src/module-availability.ts` плюс экспорт, если он собирается в `index.ts`.
 `module-route.ts`, `module-http.ts` и `module-lifecycle.ts` **не менять** — подключение этой
 функции к маршрутизации будет отдельной задачей после приёмки. Ветка `pair3/module-availability`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/module-availability`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру, коммит `22ab93b`):
+     - В `apps/api/src/module-availability.ts` объявлен тип `ModuleAvailability`, реэкспорт `ModuleState` из `./module-lifecycle.js` и сигнатура чистой функции `resolveModuleAvailability(state: unknown): Result<ModuleAvailability, ValidationError>` со stub-телом (`throw new Error('не реализовано')`).
+     - Запушена ветка `pair3/module-availability` в `origin`.
+  2. Полностью реализована функция `resolveModuleAvailability` (коммит `00557e3`):
+     - Требование 1: Строгая валидация `state` без приведения типов (проверка строгого равенства с `'enabled'`, `'disabled'`, `'failed'`, `'installed'`). Невалидный вход (`null`, `undefined`, число, объект, массив, пустая строка, строка с пробелами, строка в другом регистре, неизвестная строка) возвращает `err(new ValidationError(Object.freeze({ field: 'state', reason: 'invalid_state' })))`.
+     - Требование 2: Таблица соответствий реализована в иммутабельной структуре:
+       - `enabled` → `{ kind: 'serve' }`
+       - `disabled` → `{ kind: 'unavailable', statusCode: 503, reason: 'module_disabled' }`
+       - `failed` → `{ kind: 'unavailable', statusCode: 503, reason: 'module_failed' }`
+       - `installed` → `{ kind: 'hidden', statusCode: 404 }`
+     - Требование 3: Поле `reason` строго различает `module_disabled` (плановое отключение) и `module_failed` (аварийный сбой модуля).
+     - Требование 4: `reason` является внутренним кодом для логов и панели, в теле HTTP-ответа наружу уходит только статус.
+     - Требование 5: Результат полностью заморожен (`Object.freeze`), функция чистая (без времени, локали, внешнего состояния, детерминирована, без `throw`).
+     - Требование 6: Детали ошибки содержат строго `{ field: 'state', reason: 'invalid_state' }` без отражения сырых значений из входа.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения производились исключительно в `apps/api/src/module-availability.ts`.
+     - Файлы тестов (`tests/**`) не модифицировались и не просматривались.
+     - Соседние файлы (`module-route.ts`, `module-http.ts`, `module-lifecycle.ts`) не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка, аудит краевых случаев, инвариантов и чистоты контракта выполнены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm run build` (`turbo run build`) — зелёный (15 из 15 пакетов собраны успешно).
+     - `npm test` (`vitest run`) — 135 файлов тестов, 3957 тестов зелёные (0 фейлов).
+- **Что спорно:**
+  - Вопросов и спорных моментов нет, спецификация задачи выполнена строго и полностью.
