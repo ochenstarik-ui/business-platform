@@ -179,7 +179,7 @@ describe('HistoryService', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
-  it('throws on encodeCursor failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+  it('re-throws ValidationError with field and reason when encodeCursor returns ValidationError (FND-API-22-AMEND)', async () => {
     const overflow = row(
       firstEventId,
       'company.created',
@@ -221,10 +221,105 @@ describe('HistoryService', () => {
       spy.mockRestore();
     }
 
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'invalid_ulid',
+    });
+    expect((caughtError as ValidationError).details?.field).toBe('cursor');
+    expect((caughtError as ValidationError).details?.reason).toBe('invalid_ulid');
+  });
+
+  it('throws generic paging_failed Error and does not leak internal error details when encodeCursor fails internally', async () => {
+    const overflow = row(
+      firstEventId,
+      'company.created',
+      '2026-09-06T10:00:00.000Z',
+      {
+        changes: [
+          {
+            field: 'name',
+            from: { kind: 'absent' },
+            to: { kind: 'value', value: 'Krona' },
+          },
+        ],
+      },
+      'company',
+    );
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return {
+          rows: [overflow, { ...overflow, id: secondEventId }],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const spy = vi.spyOn(core, 'encodeCursor').mockReturnValueOnce(
+      err(new Error('internal cursor signing failed') as unknown as ValidationError),
+    );
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context, () =>
+        service.list('company', entityId, { limit: 1 }),
+      );
+    } catch (err) {
+      caughtError = err;
+    } finally {
+      spy.mockRestore();
+    }
+
     expect(caughtError).toBeInstanceOf(Error);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
     expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('signing');
     expect((caughtError as Error).message).not.toContain('cursor');
-    expect((caughtError as Error).message).not.toContain('invalid_ulid');
-    expect((caughtError as Error).message).not.toContain('id');
+    expect(caughtError).not.toHaveProperty('items');
+    expect(caughtError).not.toHaveProperty('hasMore');
+    expect((caughtError as Record<string, unknown>).field).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).details).toBeUndefined();
+  });
+
+  it('throws ValidationError when boundary id is invalid and not a valid ULID (FND-API-22-AMEND)', async () => {
+    const overflow = row(
+      firstEventId,
+      'company.created',
+      '2026-09-06T10:00:00.000Z',
+      {
+        changes: [
+          {
+            field: 'name',
+            from: { kind: 'absent' },
+            to: { kind: 'value', value: 'Krona' },
+          },
+        ],
+      },
+      'company',
+    );
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return {
+          rows: [overflow, { ...overflow, id: 'not-a-valid-ulid' }],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context, () =>
+        service.list('company', entityId, { limit: 1 }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
   });
 });

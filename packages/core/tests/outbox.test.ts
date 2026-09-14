@@ -541,3 +541,70 @@ describe('validateRetryPolicy (FND-CORE-11)', () => {
     }
   });
 });
+
+
+describe('FND-CORE-12 DEFAULT_RETRY_POLICY freeze', () => {
+  it('mutation of DEFAULT_RETRY_POLICY does not change values', () => {
+    const snapshot = { ...DEFAULT_RETRY_POLICY };
+    expect(snapshot.baseDelayMs).toBe(1_000);
+    expect(snapshot.maxDelayMs).toBe(60_000);
+    expect(snapshot.maxAttempts).toBe(8);
+    expect(snapshot.jitterFraction).toBe(0.2);
+
+    try {
+      (DEFAULT_RETRY_POLICY as { baseDelayMs: number }).baseDelayMs = 1;
+    } catch {
+      /* frozen */
+    }
+    try {
+      (DEFAULT_RETRY_POLICY as { maxDelayMs: number }).maxDelayMs = 1;
+    } catch {
+      /* frozen */
+    }
+    try {
+      (DEFAULT_RETRY_POLICY as { maxAttempts: number }).maxAttempts = 1;
+    } catch {
+      /* frozen */
+    }
+    try {
+      (DEFAULT_RETRY_POLICY as { jitterFraction: number }).jitterFraction = 0;
+    } catch {
+      /* frozen */
+    }
+
+    expect(DEFAULT_RETRY_POLICY.baseDelayMs).toBe(snapshot.baseDelayMs);
+    expect(DEFAULT_RETRY_POLICY.maxDelayMs).toBe(snapshot.maxDelayMs);
+    expect(DEFAULT_RETRY_POLICY.maxAttempts).toBe(snapshot.maxAttempts);
+    expect(DEFAULT_RETRY_POLICY.jitterFraction).toBe(snapshot.jitterFraction);
+  });
+
+  it('custom retry policy works and does not mutate defaults', () => {
+    const snapshot = { ...DEFAULT_RETRY_POLICY };
+    const custom: RetryPolicy = {
+      baseDelayMs: 500,
+      maxDelayMs: 2_000,
+      maxAttempts: 3,
+      jitterFraction: 0,
+    };
+    const delay = computeRetryDelayMs(custom, 1, 0);
+    expect(isOk(delay)).toBe(true);
+    if (delay.ok) expect(delay.value).toBe(500);
+
+    const badPolicy = validateRetryPolicy({
+      baseDelayMs: -1,
+      maxDelayMs: 1_000,
+      maxAttempts: 3,
+      jitterFraction: 0,
+    });
+    expect(isErr(badPolicy)).toBe(true);
+    if (!badPolicy.ok) {
+      expect(badPolicy.error.details?.field).toBe('baseDelayMs');
+      expect(badPolicy.error.details?.reason).toBe('invalid');
+    }
+
+    expect(DEFAULT_RETRY_POLICY.baseDelayMs).toBe(snapshot.baseDelayMs);
+    expect(DEFAULT_RETRY_POLICY.maxDelayMs).toBe(snapshot.maxDelayMs);
+    expect(DEFAULT_RETRY_POLICY.maxAttempts).toBe(snapshot.maxAttempts);
+    expect(DEFAULT_RETRY_POLICY.jitterFraction).toBe(snapshot.jitterFraction);
+  });
+});

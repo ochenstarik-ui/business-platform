@@ -15,6 +15,7 @@ import {
   objectSchema,
   optionalSchema,
   parseUnknown,
+  DEFAULT_PARSE_LIMITS,
   type ValidationIssue,
 } from '../src/index';
 
@@ -238,5 +239,91 @@ describe('safety limits', () => {
       expect(result.value.items[0]?.price.amountMinor).toBe(49900n);
       expect(result.value.createdAt.toISOString()).toBe('2026-09-05T06:00:00.000Z');
     }
+  });
+});
+
+describe('FND-CORE-12 DEFAULT_PARSE_LIMITS freeze & boundaries', () => {
+  function nestValue(depth: number): unknown {
+    let value: unknown = 0;
+    for (let i = 0; i < depth; i += 1) value = [value];
+    return value;
+  }
+
+  function nestSchema(depth: number) {
+    let schema = arraySchema(intSchema({ min: 0 }));
+    for (let i = 1; i < depth; i += 1) {
+      schema = arraySchema(schema);
+    }
+    return schema;
+  }
+
+  it('mutation of DEFAULT_PARSE_LIMITS does not change values', () => {
+    const beforeDepth = DEFAULT_PARSE_LIMITS.maxDepth;
+    const beforeNodes = DEFAULT_PARSE_LIMITS.maxNodes;
+    expect(beforeDepth).toBe(32);
+    expect(beforeNodes).toBe(10_000);
+
+    try {
+      (DEFAULT_PARSE_LIMITS as { maxDepth: number }).maxDepth = 1_000_000;
+    } catch {
+      // TypeError in strict mode when frozen — expected
+    }
+    try {
+      (DEFAULT_PARSE_LIMITS as { maxNodes: number }).maxNodes = 1;
+    } catch {
+      // TypeError in strict mode when frozen — expected
+    }
+
+    expect(DEFAULT_PARSE_LIMITS.maxDepth).toBe(beforeDepth);
+    expect(DEFAULT_PARSE_LIMITS.maxNodes).toBe(beforeNodes);
+  });
+
+  it('default maxDepth boundary pair: 32 accepted, 33 rejected', () => {
+    const atLimit = nestSchema(32).parse(nestValue(32));
+    expect(isOk(atLimit)).toBe(true);
+
+    const over = nestSchema(33).parse(nestValue(33));
+    expect(isErr(over)).toBe(true);
+    if (!over.ok) {
+      const issues = issuesOf(over.error);
+      expect(issues.some((i) => i.reason === 'too_deep')).toBe(true);
+      const deep = issues.find((i) => i.reason === 'too_deep');
+      expect(deep?.reason).toBe('too_deep');
+    }
+  });
+
+  it('default maxNodes boundary pair: 10_000 nodes accepted, 10_001 rejected', () => {
+    // root array + N leaf ints → N+1 nodes; at limit N=9999 → 10_000 nodes
+    const atLimit = arraySchema(intSchema({ min: 0 })).parse(Array(9_999).fill(0));
+    expect(isOk(atLimit)).toBe(true);
+
+    const over = arraySchema(intSchema({ min: 0 })).parse(Array(10_000).fill(0));
+    expect(isErr(over)).toBe(true);
+    if (!over.ok) {
+      const issues = issuesOf(over.error);
+      const hit = issues.find((i) => i.reason === 'too_many_nodes');
+      expect(hit?.reason).toBe('too_many_nodes');
+      expect(typeof hit?.path).toBe('string');
+    }
+  });
+
+  it('custom limits work and do not mutate defaults', () => {
+    const before = { ...DEFAULT_PARSE_LIMITS };
+    const schema = nestSchema(5);
+    const customOk = schema.parse(nestValue(5), {
+      limits: { maxDepth: 5, maxNodes: 100 },
+    });
+    expect(isOk(customOk)).toBe(true);
+
+    const customReject = schema.parse(nestValue(5), {
+      limits: { maxDepth: 3, maxNodes: 100 },
+    });
+    expect(isErr(customReject)).toBe(true);
+    if (!customReject.ok) {
+      expect(issuesOf(customReject.error).some((i) => i.reason === 'too_deep')).toBe(true);
+    }
+
+    expect(DEFAULT_PARSE_LIMITS.maxDepth).toBe(before.maxDepth);
+    expect(DEFAULT_PARSE_LIMITS.maxNodes).toBe(before.maxNodes);
   });
 });
