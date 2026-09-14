@@ -32,6 +32,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+          expect(res.error.details?.field).toBe('limit');
+          expect(res.error.details?.reason).toBe('invalid_limit');
         }
       }
     });
@@ -46,6 +48,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+          expect(res.error.details?.field).toBe('limit');
+          expect(res.error.details?.reason).toBe('invalid_limit');
         }
       }
     });
@@ -58,6 +62,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
         expect(res.error).toBeInstanceOf(ValidationError);
         expect(res.error.code).toBe('VALIDATION_ERROR');
         expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+        expect(res.error.details?.field).toBe('limit');
+        expect(res.error.details?.reason).toBe('invalid_limit');
       }
     });
 
@@ -70,6 +76,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+          expect(res.error.details?.field).toBe('limit');
+          expect(res.error.details?.reason).toBe('invalid_limit');
         }
       }
     });
@@ -84,6 +92,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+          expect(res.error.details?.field).toBe('limit');
+          expect(res.error.details?.reason).toBe('invalid_limit');
         }
       }
     });
@@ -118,6 +128,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+          expect(res.error.details?.field).toBe('limit');
+          expect(res.error.details?.reason).toBe('invalid_limit');
         }
       }
     });
@@ -142,6 +154,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'cursor', reason: 'invalid_ulid' });
+          expect(res.error.details?.field).toBe('cursor');
+          expect(res.error.details?.reason).toBe('invalid_ulid');
         }
       }
     });
@@ -156,6 +170,8 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.code).toBe('VALIDATION_ERROR');
           expect(res.error.details).toEqual({ field: 'cursor', reason: 'invalid_ulid' });
+          expect(res.error.details?.field).toBe('cursor');
+          expect(res.error.details?.reason).toBe('invalid_ulid');
         }
       }
     });

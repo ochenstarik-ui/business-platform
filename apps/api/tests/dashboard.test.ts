@@ -347,4 +347,35 @@ describe('DashboardService', () => {
     ).rejects.toBeInstanceOf(ValidationError);
     expect(connect).not.toHaveBeenCalled();
   });
+
+  it('throws on buildPage failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+    const { service } = harness(
+      fakeQuery({
+        branches: [
+          {
+            id: branchId,
+            name: 'Main',
+            current_revenue_minor: '100',
+            previous_revenue_minor: '50',
+            current_orders: 1,
+            previous_orders: 1,
+          },
+        ],
+      }),
+    );
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context(dashboardPermissions()), () =>
+        service.get({ ...defaultQuery, branchLimit: -1 as unknown as number }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('limit');
+    expect((caughtError as Error).message).not.toContain('invalid_limit');
+  });
 });

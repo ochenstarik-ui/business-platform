@@ -235,4 +235,27 @@ describe('ContactsService', () => {
       'ROLLBACK',
     ]);
   });
+
+  it('throws on buildPage failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+    const query = vi.fn(async (sql: string) =>
+      sql.includes('FROM contacts')
+        ? { rows: [row(firstId, 'Ada'), row(secondId, 'Grace')], rowCount: 2 }
+        : { rows: [], rowCount: null },
+    );
+    const { service } = harness(query);
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
+        service.list({ ...defaultList, limit: -1 as unknown as number }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('limit');
+    expect((caughtError as Error).message).not.toContain('invalid_limit');
+  });
 });
