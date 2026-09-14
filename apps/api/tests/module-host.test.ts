@@ -1077,4 +1077,93 @@ describe('createModuleHost event routing (FND-API-8)', () => {
       }
     });
   });
+
+  describe('requiredPermissionFor on ModuleHost (FND-API-21)', () => {
+    it('exposes requiredPermissionFor as a function on ModuleHost', () => {
+      const res = createModuleHost([]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        expect(typeof res.value.requiredPermissionFor).toBe('function');
+      }
+    });
+
+    it('resolves required permission based on mount table api_prefix match', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+      });
+      const billing = createManifest({
+        id: 'ru.krona.billing',
+        apiPrefix: '/api/v1/billing',
+        permissions: ['billing.view'],
+      });
+
+      const res = createModuleHost([orders, billing]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        expect(host.requiredPermissionFor('/api/v1/orders/123')).toBe('orders.read');
+        expect(host.requiredPermissionFor('/api/v1/orders')).toBe('orders.read');
+        expect(host.requiredPermissionFor('/api/v1/billing/invoices')).toBe('billing.view');
+      }
+    });
+
+    it('returns undefined when pathname does not match any mounted module', () => {
+      const orders = createManifest({
+        id: 'ru.krona.orders',
+        apiPrefix: '/api/v1/orders',
+        permissions: ['orders.read'],
+      });
+
+      const res = createModuleHost([orders]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        expect(host.requiredPermissionFor('/api/v1/unknown')).toBeUndefined();
+        expect(host.requiredPermissionFor('/contacts')).toBeUndefined();
+        expect(host.requiredPermissionFor('')).toBeUndefined();
+      }
+    });
+
+    it('denies access (closed decision) when module is mounted but has no declared permissions', () => {
+      const noperm = createManifest({
+        id: 'ru.krona.noperm',
+        apiPrefix: '/api/v1/noperm',
+        permissions: [],
+      });
+
+      const res = createModuleHost([noperm]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        const perm = host.requiredPermissionFor('/api/v1/noperm/items');
+        expect(perm).toBeDefined();
+        expect(typeof perm).toBe('string');
+        const outcome = host.handle('/api/v1/noperm/items', perm, []);
+        expect(isOk(outcome)).toBe(true);
+        if (isOk(outcome)) {
+          expect(outcome.value.kind).toBe('respond');
+          if (outcome.value.kind === 'respond') {
+            expect(outcome.value.statusCode).toBe(404);
+          }
+        }
+      }
+    });
+
+    it('is safe against prototype pollution queries in requiredPermissionFor', () => {
+      const res = createModuleHost([]);
+      expect(isOk(res)).toBe(true);
+      if (isOk(res)) {
+        const host = res.value;
+        expect(() => host.requiredPermissionFor('/__proto__')).not.toThrow();
+        expect(host.requiredPermissionFor('/__proto__')).toBeUndefined();
+        expect(() => host.requiredPermissionFor('/constructor')).not.toThrow();
+        expect(host.requiredPermissionFor('/constructor')).toBeUndefined();
+        expect(() => host.requiredPermissionFor('/toString')).not.toThrow();
+        expect(host.requiredPermissionFor('/toString')).toBeUndefined();
+      }
+    });
+  });
 });
+
