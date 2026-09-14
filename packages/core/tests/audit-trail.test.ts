@@ -5,6 +5,7 @@ import {
   fromUnixMs,
   isOk,
   isErr,
+  ValidationError,
   FIELD_ABSENT,
   fieldValue,
   buildFieldHistory,
@@ -12,6 +13,9 @@ import {
   groupHistoryByField,
   isAbsent,
   isRedacted,
+  sortAuditEvents,
+  extractFieldChanges,
+  fieldPresenceEquals,
   type DomainEvent,
   type Ulid,
   type UtcInstant,
@@ -311,5 +315,229 @@ describe('validation', () => {
     if (!bad.ok) return;
     const history = buildFieldHistory([bad.value]);
     expect(isErr(history)).toBe(true);
+  });
+});
+
+
+describe('fieldPresenceEquals (FND-CORE-11)', () => {
+  it('absent equals absent; absent never equals a present value', () => {
+    expect(fieldPresenceEquals(FIELD_ABSENT, FIELD_ABSENT)).toBe(true);
+    expect(fieldPresenceEquals(FIELD_ABSENT, fieldValue(null))).toBe(false);
+    expect(fieldPresenceEquals(FIELD_ABSENT, fieldValue(''))).toBe(false);
+    expect(fieldPresenceEquals(fieldValue(0), FIELD_ABSENT)).toBe(false);
+  });
+
+  it('compares primitives with Object.is (NaN and -0)', () => {
+    expect(fieldPresenceEquals(fieldValue(1), fieldValue(1))).toBe(true);
+    expect(fieldPresenceEquals(fieldValue('a'), fieldValue('a'))).toBe(true);
+    expect(fieldPresenceEquals(fieldValue(null), fieldValue(null))).toBe(true);
+    expect(fieldPresenceEquals(fieldValue(NaN), fieldValue(NaN))).toBe(true);
+    expect(fieldPresenceEquals(fieldValue(0), fieldValue(-0))).toBe(false);
+    expect(fieldPresenceEquals(fieldValue(1), fieldValue(2))).toBe(false);
+  });
+
+  it('deep-compares plain objects via canonicalized JSON key order', () => {
+    expect(
+      fieldPresenceEquals(fieldValue({ b: 1, a: 2 }), fieldValue({ a: 2, b: 1 })),
+    ).toBe(true);
+    expect(
+      fieldPresenceEquals(fieldValue({ a: 1 }), fieldValue({ a: 2 })),
+    ).toBe(false);
+    expect(
+      fieldPresenceEquals(fieldValue([1, { x: 1 }]), fieldValue([1, { x: 1 }])),
+    ).toBe(true);
+  });
+});
+
+describe('extractFieldChanges (FND-CORE-11)', () => {
+  it('returns empty list when payload.changes is missing', () => {
+    const ev = createDomainEvent({
+      id: generateUlid(),
+      type: 'entity.field_changed',
+      tenantId: TENANT,
+      actorId: ACTOR_A,
+      occurredAt: instant(1),
+      requestId: 'req_missing',
+      schemaVersion: 1,
+      payload: {},
+    });
+    expect(isOk(ev)).toBe(true);
+    if (!ev.ok) return;
+    const r = extractFieldChanges(ev.value);
+    expect(r).toEqual({ ok: true, value: [] });
+  });
+
+  it('rejects non-array payload.changes with exact field/reason', () => {
+    const ev = createDomainEvent({
+      id: generateUlid(),
+      type: 'entity.field_changed',
+      tenantId: TENANT,
+      actorId: ACTOR_A,
+      occurredAt: instant(1),
+      requestId: 'req_bad',
+      schemaVersion: 1,
+      payload: { changes: 'nope' },
+    });
+    expect(isOk(ev)).toBe(true);
+    if (!ev.ok) return;
+    const r = extractFieldChanges(ev.value);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('payload.changes');
+      expect(r.error.details?.reason).toBe('not_array');
+    }
+  });
+
+  it('normalizes preferred from/to presence pairs', () => {
+    const ev = changeEvent({
+      at: 10,
+      changes: [
+        { field: 'title', from: FIELD_ABSENT, to: fieldValue('Hello') },
+        { field: 'title', from: fieldValue('Hello'), to: fieldValue(null) },
+      ],
+    });
+    const r = extractFieldChanges(ev);
+    expect(isOk(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.value).toHaveLength(2);
+    expect(r.value[0]).toEqual({
+      field: 'title',
+      from: FIELD_ABSENT,
+      to: fieldValue('Hello'),
+    });
+    expect(r.value[1]).toEqual({
+      field: 'title',
+      from: fieldValue('Hello'),
+      to: fieldValue(null),
+    });
+  });
+
+  it('legacy: missing key = absent; explicit null = present empty', () => {
+    const ev = changeEvent({
+      at: 20,
+      changes: [{ field: 'nick', new_value: 'x' }, { field: 'nick', old_value: 'x', new_value: null }],
+    });
+    const r = extractFieldChanges(ev);
+    expect(isOk(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.value[0]!.from).toEqual(FIELD_ABSENT);
+    expect(r.value[0]!.to).toEqual(fieldValue('x'));
+    expect(r.value[1]!.from).toEqual(fieldValue('x'));
+    expect(r.value[1]!.to).toEqual(fieldValue(null));
+  });
+
+  it('rejects empty field name with exact field/reason', () => {
+    const ev = changeEvent({
+      at: 30,
+      changes: [{ field: '   ', from: FIELD_ABSENT, to: fieldValue(1) }],
+    });
+    const r = extractFieldChanges(ev);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('changes.field');
+      expect(r.error.details?.reason).toBe('empty_field_name');
+    }
+  });
+
+  it('rejects incomplete from/to presence pair with field name as error field', () => {
+    const ev = changeEvent({
+      at: 40,
+      changes: [{ field: 'status', from: FIELD_ABSENT }],
+    });
+    const r = extractFieldChanges(ev);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('status');
+      expect(r.error.details?.reason).toBe('incomplete_presence_pair');
+    }
+  });
+
+  it('rejects non-object change entries', () => {
+    const ev = changeEvent({ at: 50, changes: [null as unknown as Record<string, unknown>] });
+    const r = extractFieldChanges(ev);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('changes');
+      expect(r.error.details?.reason).toBe('invalid_change');
+    }
+  });
+});
+
+describe('sortAuditEvents (FND-CORE-11)', () => {
+  it('orders by occurredAt then id using < / > (not localeCompare)', () => {
+    const idEarly = '01ARZ3NDEKTSV4RRFFQ69G5FAV' as Ulid;
+    const idLate = '01ARZ3NDEKTSV4RRFFQ69G5FAX' as Ulid;
+    expect(idEarly < idLate).toBe(true);
+
+    const a = changeEvent({
+      id: idLate,
+      at: 2_000,
+      changes: [{ field: 'a', from: FIELD_ABSENT, to: fieldValue(1) }],
+    });
+    const b = changeEvent({
+      id: idEarly,
+      at: 1_000,
+      changes: [{ field: 'b', from: FIELD_ABSENT, to: fieldValue(2) }],
+    });
+    const c = changeEvent({
+      id: idLate,
+      at: 1_000,
+      changes: [{ field: 'c', from: FIELD_ABSENT, to: fieldValue(3) }],
+    });
+    const d = changeEvent({
+      id: idEarly,
+      at: 1_000,
+      changes: [{ field: 'd', from: FIELD_ABSENT, to: fieldValue(4) }],
+    });
+
+    const sorted = sortAuditEvents([a, b, c, d]);
+    // occurredAt asc, then id via < / >; equal keys keep input relative order (b before d)
+    expect(sorted.map((e) => (e.payload as { changes: { field: string }[] }).changes[0]!.field)).toEqual([
+      'b',
+      'd',
+      'c',
+      'a',
+    ]);
+  });
+
+  it('keeps stable relative order for equal occurredAt+id keys', () => {
+    const sameId = '01ARZ3NDEKTSV4RRFFQ69G5FAV' as Ulid;
+    const first = changeEvent({
+      id: sameId,
+      at: 5_000,
+      changes: [{ field: 'first', from: FIELD_ABSENT, to: fieldValue(1) }],
+    });
+    const second = changeEvent({
+      id: sameId,
+      at: 5_000,
+      changes: [{ field: 'second', from: FIELD_ABSENT, to: fieldValue(2) }],
+    });
+    const sorted = sortAuditEvents([first, second]);
+    expect(
+      sorted.map((e) => (e.payload as { changes: { field: string }[] }).changes[0]!.field),
+    ).toEqual(['first', 'second']);
+    const reversed = sortAuditEvents([second, first]);
+    expect(
+      reversed.map((e) => (e.payload as { changes: { field: string }[] }).changes[0]!.field),
+    ).toEqual(['second', 'first']);
+  });
+
+  it('does not mutate the input array', () => {
+    const e1 = changeEvent({
+      at: 2,
+      changes: [{ field: 'x', from: FIELD_ABSENT, to: fieldValue(1) }],
+    });
+    const e2 = changeEvent({
+      at: 1,
+      changes: [{ field: 'y', from: FIELD_ABSENT, to: fieldValue(2) }],
+    });
+    const input = [e1, e2];
+    const copy = [...input];
+    sortAuditEvents(input);
+    expect(input).toEqual(copy);
   });
 });
