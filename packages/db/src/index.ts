@@ -54,3 +54,11 @@ export {
   type ScopedSelect,
 } from './scoped-select.js';
 
+export {
+  buildScopedUpdateQuery,
+  buildScopedDeleteQuery,
+  type ScopedUpdateSpec,
+  type ScopedDeleteSpec,
+  type ScopedWrite,
+} from './scoped-write.js';
+
