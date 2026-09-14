@@ -160,7 +160,7 @@ function harness(initialStatus?: string) {
       };
       return { rows: [storedOrder], rowCount: 1 };
     }
-    if (sql.includes('FROM orders') && sql.includes('WHERE id = $1')) {
+    if (sql.includes('FROM orders')) {
       return {
         rows: storedOrder === undefined ? [] : [storedOrder],
         rowCount: storedOrder ? 1 : 0,
@@ -279,5 +279,23 @@ describe('OrdersService', () => {
       runWithRequestContext(context([]), () => service.get(orderId)),
     ).rejects.toBeInstanceOf(Error);
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('throws on buildPage failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+    const { service } = harness('draft');
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('orders:read')]), () =>
+        service.list({ limit: -1 as unknown as number, sort: { field: 'id', direction: 'asc' } }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('limit');
+    expect((caughtError as Error).message).not.toContain('invalid_limit');
   });
 });
