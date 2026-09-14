@@ -87,3 +87,62 @@ expect(reason).toBe('empty');
 
 Файл задачи перенеси в `agents/grok/done/`, из inbox убери сам.
 PR не открывай — приму сам.
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/negative-precision`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу)
+- **Доска:** `agents/assignments.yaml` не трогал (FND inbox-only)
+- **`packages/core/src/**`:** не трогал
+
+### Сколько проверок ужесточено
+
+| Файл | Ужесточено | Комментарий |
+|------|------------|-------------|
+| `packages/core/tests/outbox.test.ts` | **9** | слабые `isErr` / `toThrow` / reason-без-field |
+| `packages/core/tests/events.test.ts` | **6** | `toThrow` без field/reason; `isErr` без деталей; reason-без-field |
+| `packages/core/tests/delivery-batch.test.ts` | **0** | негативы валидации уже с точными `field`+`reason` |
+| `packages/core/tests/partition.test.ts` | **0** | негативы уже через `detailsOf` → `{field, reason}` |
+| **Итого** | **15** | |
+
+#### outbox.test.ts (9)
+
+1. `assertTransition('pending','delivered')` — добавлен `field: 'state'` (reason уже был).
+2. Повторный `markDelivered` на `delivered` — `state` / `illegal_delivery_transition`.
+3. `computeRetryDelayMs(..., random=-0.01)` — `random` / `out_of_range`.
+4. `computeRetryDelayMs(..., random=1.01)` — `random` / `out_of_range`.
+5. `beginSending` на `poisoned` — `state` / `illegal_delivery_transition`.
+6. `beginSending` до `nextAttemptAtMs` — `nextAttemptAtMs` / `retry_not_due`.
+7. `assertPartitionDeliveryOrder` — добавлен `field: 'eventId'` (reason уже был).
+8. `partitionKey('')` — catch + `partitionKey` / `empty` (вместо голого `toThrow(ValidationError)`).
+9. `createDeliveryRecord({ partitionKey: '   ' })` — `partitionKey` / `empty`.
+
+#### events.test.ts (6)
+
+1. `eventType('Order confirmed')` — `type` / `invalid_event_type`.
+2. `eventType('OrderConfirmed')` — `type` / `invalid_event_type` (отдельное ожидание на каждый вход).
+3. `createDomainEvent` с `requestId: '  '` — `requestId` / `empty`.
+4. `createDomainEvent` с `schemaVersion: 0` — `schemaVersion` / `invalid_schema_version`.
+5. `readDomainEvent` (event v3, reader v2) — добавлен `field: 'schemaVersion'`.
+6. idempotency conflict (same key, different content) — добавлен `field: 'idempotencyKey'`.
+
+Ожидания писались из смысла кейса / контракта валидации в комментариях и сигнатурах `packages/core/src` (READ ONLY), **до** прогона.
+
+### Расхождения
+
+**Расхождений нет.** Все 15 ужесточённых ожиданий совпали с фактом; слабые проверки с комментарием `// FND-CORE-10: расхождение, см. отчёт` не понадобились.
+
+### Случаи без уверенной причины
+
+**Нет.** Для каждого негатива поле и причина однозначно следовали из имени кейса / входа и документированного контракта ошибок (`ValidationError` / `ConflictError` details).
+
+### Гейт (проверено)
+
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 5162 passed, 1 skipped (155 files passed | 1 skipped)
+- `npm run build` — ок (turbo 15/15)
+- Точечно четыре файла: outbox 18, delivery-batch 15, partition 39, events 8 — все зелёные

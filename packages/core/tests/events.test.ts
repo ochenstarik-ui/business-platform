@@ -43,8 +43,32 @@ function sampleEvent(overrides: Partial<{
 describe('eventType', () => {
   it('accepts machine names and rejects human labels', () => {
     expect(eventType('commerce.order.confirmed')).toBe('commerce.order.confirmed');
-    expect(() => eventType('Order confirmed')).toThrow(ValidationError);
-    expect(() => eventType('OrderConfirmed')).toThrow(ValidationError);
+
+    // Human label with space — not a machine event type.
+    let humanLabel: unknown;
+    try {
+      eventType('Order confirmed');
+    } catch (e) {
+      humanLabel = e;
+    }
+    expect(humanLabel).toBeInstanceOf(ValidationError);
+    if (humanLabel instanceof ValidationError) {
+      expect(humanLabel.details?.field).toBe('type');
+      expect(humanLabel.details?.reason).toBe('invalid_event_type');
+    }
+
+    // PascalCase without dots — not a machine event type.
+    let pascal: unknown;
+    try {
+      eventType('OrderConfirmed');
+    } catch (e) {
+      pascal = e;
+    }
+    expect(pascal).toBeInstanceOf(ValidationError);
+    if (pascal instanceof ValidationError) {
+      expect(pascal.details?.field).toBe('type');
+      expect(pascal.details?.reason).toBe('invalid_event_type');
+    }
   });
 });
 
@@ -69,6 +93,11 @@ describe('createDomainEvent / causality', () => {
       payload: {},
     });
     expect(isErr(badReq)).toBe(true);
+    if (!badReq.ok) {
+      expect(badReq.error).toBeInstanceOf(ValidationError);
+      expect(badReq.error.details?.field).toBe('requestId');
+      expect(badReq.error.details?.reason).toBe('empty');
+    }
 
     const badVer = createDomainEvent({
       id: generateUlid(),
@@ -81,6 +110,11 @@ describe('createDomainEvent / causality', () => {
       payload: {},
     });
     expect(isErr(badVer)).toBe(true);
+    if (!badVer.ok) {
+      expect(badVer.error).toBeInstanceOf(ValidationError);
+      expect(badVer.error.details?.field).toBe('schemaVersion');
+      expect(badVer.error.details?.reason).toBe('invalid_schema_version');
+    }
   });
 });
 
@@ -105,6 +139,7 @@ describe('schema version compatibility', () => {
     expect(isErr(read)).toBe(true);
     if (!read.ok) {
       expect(read.error).toBeInstanceOf(ValidationError);
+      expect(read.error.details?.field).toBe('schemaVersion');
       expect(read.error.details?.reason).toBe('incompatible_schema_version');
     }
   });
@@ -130,6 +165,7 @@ describe('idempotency', () => {
     expect(isErr(clash)).toBe(true);
     if (!clash.ok) {
       expect(clash.error).toBeInstanceOf(ConflictError);
+      expect(clash.error.details?.field).toBe('idempotencyKey');
       expect(clash.error.details?.reason).toBe('idempotency_conflict');
     }
   });

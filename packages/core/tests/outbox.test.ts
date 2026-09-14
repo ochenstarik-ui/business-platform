@@ -48,6 +48,7 @@ describe('delivery state transitions', () => {
     expect(isErr(bad)).toBe(true);
     if (!bad.ok) {
       expect(bad.error).toBeInstanceOf(ConflictError);
+      expect(bad.error.details?.field).toBe('state');
       expect(bad.error.details?.reason).toBe('illegal_delivery_transition');
     }
 
@@ -72,6 +73,11 @@ describe('delivery state transitions', () => {
 
     const again = markDelivered(done.value);
     expect(isErr(again)).toBe(true);
+    if (!again.ok) {
+      expect(again.error).toBeInstanceOf(ConflictError);
+      expect(again.error.details?.field).toBe('state');
+      expect(again.error.details?.reason).toBe('illegal_delivery_transition');
+    }
   });
 });
 
@@ -101,8 +107,20 @@ describe('retry delay: growth, ceiling, jitter', () => {
     expect(isOk(at1) && at1.value).toBe(capped);
     expect(isOk(at05) && at05.value).toBe(low + (capped - low) * 0.5);
 
-    expect(isErr(computeRetryDelayMs(policy, 1, -0.01))).toBe(true);
-    expect(isErr(computeRetryDelayMs(policy, 1, 1.01))).toBe(true);
+    const randomLow = computeRetryDelayMs(policy, 1, -0.01);
+    expect(isErr(randomLow)).toBe(true);
+    if (!randomLow.ok) {
+      expect(randomLow.error).toBeInstanceOf(ValidationError);
+      expect(randomLow.error.details?.field).toBe('random');
+      expect(randomLow.error.details?.reason).toBe('out_of_range');
+    }
+    const randomHigh = computeRetryDelayMs(policy, 1, 1.01);
+    expect(isErr(randomHigh)).toBe(true);
+    if (!randomHigh.ok) {
+      expect(randomHigh.error).toBeInstanceOf(ValidationError);
+      expect(randomHigh.error.details?.field).toBe('random');
+      expect(randomHigh.error.details?.reason).toBe('out_of_range');
+    }
   });
 });
 
@@ -160,7 +178,13 @@ describe('failDelivery: exhaustion and permanent errors', () => {
     expect(failed.value.nextAttemptAtMs).toBeNull();
 
     // Cannot restart a poisoned record
-    expect(isErr(beginSending(failed.value, 6_000))).toBe(true);
+    const restart = beginSending(failed.value, 6_000);
+    expect(isErr(restart)).toBe(true);
+    if (!restart.ok) {
+      expect(restart.error).toBeInstanceOf(ConflictError);
+      expect(restart.error.details?.field).toBe('state');
+      expect(restart.error.details?.reason).toBe('illegal_delivery_transition');
+    }
   });
 
   it('schedules delayed retry with injected nowMs + delay', () => {
@@ -183,6 +207,11 @@ describe('failDelivery: exhaustion and permanent errors', () => {
 
     const tooEarly = beginSending(failed.value, 1_999);
     expect(isErr(tooEarly)).toBe(true);
+    if (!tooEarly.ok) {
+      expect(tooEarly.error).toBeInstanceOf(ConflictError);
+      expect(tooEarly.error.details?.field).toBe('nextAttemptAtMs');
+      expect(tooEarly.error.details?.reason).toBe('retry_not_due');
+    }
 
     const ready = beginSending(failed.value, 2_000);
     expect(isOk(ready)).toBe(true);
@@ -223,6 +252,7 @@ describe('partition ordering', () => {
     expect(isErr(violation)).toBe(true);
     if (!violation.ok) {
       expect(violation.error).toBeInstanceOf(ConflictError);
+      expect(violation.error.details?.field).toBe('eventId');
       expect(violation.error.details?.reason).toBe('partition_order_violation');
     }
   });
@@ -256,13 +286,29 @@ describe('defaults', () => {
   });
 
   it('rejects empty partition keys', () => {
-    expect(() => partitionKey('')).toThrow(ValidationError);
+    let emptyCaught: unknown;
+    try {
+      partitionKey('');
+    } catch (e) {
+      emptyCaught = e;
+    }
+    expect(emptyCaught).toBeInstanceOf(ValidationError);
+    if (emptyCaught instanceof ValidationError) {
+      expect(emptyCaught.details?.field).toBe('partitionKey');
+      expect(emptyCaught.details?.reason).toBe('empty');
+    }
+
     const bad = createDeliveryRecord({
       id: generateUlid(),
       eventId: generateUlid(),
       partitionKey: '   ',
     });
     expect(isErr(bad)).toBe(true);
+    if (!bad.ok) {
+      expect(bad.error).toBeInstanceOf(ValidationError);
+      expect(bad.error.details?.field).toBe('partitionKey');
+      expect(bad.error.details?.reason).toBe('empty');
+    }
   });
 });
 
