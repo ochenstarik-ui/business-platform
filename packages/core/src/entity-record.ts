@@ -212,7 +212,11 @@ export function validateEntityRecord(
 
     const coerceRes = coerceFieldValue(raw, field.type);
     if (!coerceRes.ok) {
-      return coerceRes;
+      const reason =
+        coerceRes.error.details && typeof coerceRes.error.details.reason === 'string'
+          ? coerceRes.error.details.reason
+          : 'invalid_value';
+      return fail('input', reason);
     }
 
     values[fieldKey] = coerceRes.value;
