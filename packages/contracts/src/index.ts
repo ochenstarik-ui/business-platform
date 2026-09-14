@@ -35,3 +35,4 @@ export {
   buildLoadPlan,
 } from './load-plan.js';
 export { validatePromoteRequest } from './validate-promote.js';
+export { resolvePromoteRoute } from './resolve-promote.js';
