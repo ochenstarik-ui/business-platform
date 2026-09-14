@@ -60,6 +60,190 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
+export interface ScopedWhere {
+  readonly whereClause: string;
+  /**
+   * Порядок параметров в тексте SQL-запроса:
+   * 1. tenantColumn ($1)
+   * 2. whereEquals ($2..$k)
+   * 3. cursor columns ($k+1..$n) — если передан cursor
+   */
+  readonly parameterOrder: readonly string[];
+}
+
+/**
+ * Builds a safe dynamic SQL WHERE clause and parameter order for scoped queries.
+ * Validates tenantColumn, deletedAtColumn, includeDeleted, and whereEquals.
+ * Silently ignores presentation fields (table, columns, orderBy, limit, offset).
+ */
+export function buildScopedWhere(
+  spec: unknown,
+  cursor?: { readonly clause?: string; readonly columns?: readonly string[] },
+): Result<ScopedWhere, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const allowedColumns = hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
+  const tenantColumn = hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
+  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? s.deletedAtColumn : undefined;
+  const includeDeleted = hasOwn(s, 'includeDeleted') ? s.includeDeleted : undefined;
+  const whereEquals = hasOwn(s, 'whereEquals') ? s.whereEquals : undefined;
+
+  if (allowedColumns === undefined || !Array.isArray(allowedColumns)) {
+    return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
+  }
+
+  if (allowedColumns.length === 0) {
+    return err(new ValidationError({ field: 'allowedColumns', reason: 'empty_columns' }));
+  }
+
+  if (allowedColumns.some((col) => typeof col !== 'string')) {
+    return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
+  }
+
+  if (tenantColumn === undefined || tenantColumn === null) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
+  }
+
+  if (typeof tenantColumn !== 'string') {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'invalid_type' }));
+  }
+
+  if (tenantColumn.length === 0 || tenantColumn !== tenantColumn.trim()) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
+  }
+
+  if (!allowedColumns.includes(tenantColumn)) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'column_not_allowed' }));
+  }
+
+  if (deletedAtColumn === undefined || deletedAtColumn === null) {
+    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'required' }));
+  }
+
+  if (typeof deletedAtColumn !== 'string') {
+    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'invalid_type' }));
+  }
+
+  if (deletedAtColumn.length === 0 || deletedAtColumn !== deletedAtColumn.trim()) {
+    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'required' }));
+  }
+
+  const allowedSet = new Set(allowedColumns as readonly string[]);
+
+  if (!allowedSet.has(deletedAtColumn)) {
+    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'column_not_allowed' }));
+  }
+
+  if (includeDeleted !== undefined && typeof includeDeleted !== 'boolean') {
+    return err(new ValidationError({ field: 'includeDeleted', reason: 'invalid_type' }));
+  }
+
+  if (whereEquals !== undefined) {
+    if (!Array.isArray(whereEquals)) {
+      return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
+    }
+    if (whereEquals.includes(tenantColumn)) {
+      return err(new ValidationError({ field: 'whereEquals', reason: 'tenant_column_duplicated' }));
+    }
+    if (whereEquals.includes(deletedAtColumn)) {
+      return err(new ValidationError({ field: 'whereEquals', reason: 'deleted_at_in_where' }));
+    }
+  }
+
+  const tenantScopeResult = buildTenantScope({
+    column: tenantColumn,
+    allowedColumns: allowedColumns as readonly string[],
+    placeholderStart: 1,
+  });
+  if (!tenantScopeResult.ok) {
+    return tenantScopeResult;
+  }
+
+  const deletedAtQuote = quoteIdentifier(deletedAtColumn);
+  if (!deletedAtQuote.ok) {
+    return deletedAtQuote;
+  }
+
+  let whereEqualsClause = '';
+  if (whereEquals !== undefined && whereEquals.length > 0) {
+    const whereResult = buildWhereEquals(
+      whereEquals as readonly string[],
+      allowedColumns as readonly string[],
+      2,
+    );
+    if (!whereResult.ok) {
+      const details = whereResult.error.details;
+      if (details && details.field === 'where') {
+        const mappedReason =
+          details.reason === 'field_not_allowed'
+            ? 'column_not_allowed'
+            : details.reason;
+        return err(new ValidationError({ field: 'whereEquals', reason: mappedReason }));
+      }
+      return whereResult;
+    }
+    whereEqualsClause = whereResult.value.slice(6);
+  }
+
+  const conditions: string[] = [tenantScopeResult.value.clause];
+
+  if (includeDeleted !== true) {
+    conditions.push(`${deletedAtQuote.value} IS NULL`);
+  }
+
+  if (whereEqualsClause.length > 0) {
+    conditions.push(whereEqualsClause);
+  }
+
+  if (cursor?.clause && cursor.clause.length > 0) {
+    conditions.push(cursor.clause);
+  }
+
+  const whereClause = `WHERE ${conditions.join(' AND ')}`;
+
+  const parameterOrder: readonly string[] = Object.freeze([
+    tenantColumn as string,
+    ...((Array.isArray(whereEquals) ? whereEquals : []) as readonly string[]),
+    ...(cursor?.columns ?? []),
+  ]);
+
+  return ok(
+    Object.freeze({
+      whereClause,
+      parameterOrder,
+    }),
+  );
+}
+
+/**
+ * Safely resolves and quotes the table name from a spec object or string for scoped queries.
+ * Validates that `table` is present and a string, then quotes via quoteQualifiedIdentifier.
+ */
+export function buildScopedTable(specOrTable: unknown): Result<string, ValidationError> {
+  let table: unknown;
+  if (typeof specOrTable === 'string') {
+    table = specOrTable;
+  } else if (specOrTable && typeof specOrTable === 'object' && !Array.isArray(specOrTable)) {
+    table = hasOwn(specOrTable, 'table') ? (specOrTable as Record<string, unknown>).table : undefined;
+  } else {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  if (table === undefined) {
+    return err(new ValidationError({ field: 'table', reason: 'required' }));
+  }
+
+  if (typeof table !== 'string') {
+    return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
+  }
+
+  return quoteQualifiedIdentifier(table);
+}
+
 export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, ValidationError> {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
     return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
@@ -67,7 +251,6 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 
   const s = spec as Record<string, unknown>;
 
-  const table = hasOwn(s, 'table') ? s.table : undefined;
   const columns = hasOwn(s, 'columns') ? s.columns : undefined;
   const allowedColumns = hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
   const tenantColumn = hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
@@ -146,15 +329,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     return deletedAtQuote;
   }
 
-  if (table === undefined) {
-    return err(new ValidationError({ field: 'table', reason: 'required' }));
-  }
-
-  if (typeof table !== 'string') {
-    return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
-  }
-
-  const tableResult = quoteQualifiedIdentifier(table);
+  const tableResult = buildScopedTable(spec);
   if (!tableResult.ok) {
     return tableResult;
   }
@@ -184,7 +359,6 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     quotedColumns.push(quoteResult.value);
   }
 
-  let whereEqualsClause = '';
   const whereEqualsCount = Array.isArray(whereEquals) ? whereEquals.length : 0;
   if (whereEquals !== undefined && whereEquals.length > 0) {
     const whereResult = buildWhereEquals(
@@ -195,7 +369,6 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     if (!whereResult.ok) {
       return whereResult;
     }
-    whereEqualsClause = whereResult.value.slice(6);
   }
 
   let cursorClause = '';
@@ -331,23 +504,16 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     limitOffsetClause = limitResult.value;
   }
 
-  const conditions: string[] = [tenantScopeResult.value.clause];
-
-  if (includeDeleted !== true) {
-    conditions.push(`${deletedAtQuote.value} IS NULL`);
+  const scopedWhereResult = buildScopedWhere(spec, {
+    clause: cursorClause,
+    columns: cursorColumns,
+  });
+  if (!scopedWhereResult.ok) {
+    return scopedWhereResult;
   }
+  const scopedWhere = scopedWhereResult.value;
 
-  if (whereEqualsClause.length > 0) {
-    conditions.push(whereEqualsClause);
-  }
-
-  if (cursorClause.length > 0) {
-    conditions.push(cursorClause);
-  }
-
-  const whereClause = `WHERE ${conditions.join(' AND ')}`;
-
-  const parts = [`SELECT ${quotedColumns.join(', ')} FROM ${tableResult.value}`, whereClause];
+  const parts = [`SELECT ${quotedColumns.join(', ')} FROM ${tableResult.value}`, scopedWhere.whereClause];
   if (orderByClause.length > 0) {
     parts.push(orderByClause);
   }
@@ -357,15 +523,9 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 
   const sql = parts.join(' ');
 
-  const parameterOrder: readonly string[] = Object.freeze([
-    tenantColumn as string,
-    ...((Array.isArray(whereEquals) ? whereEquals : []) as readonly string[]),
-    ...cursorColumns,
-  ]);
-
   const scopedSelect: ScopedSelect = Object.freeze({
     sql,
-    parameterOrder,
+    parameterOrder: scopedWhere.parameterOrder,
   });
 
   return ok(scopedSelect);
