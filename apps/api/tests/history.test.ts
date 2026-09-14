@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { assertUlid, encodeCursor, permission, ValidationError } from '@krona/core';
+import * as core from '@krona/core';
+import { assertUlid, encodeCursor, err, permission, ValidationError } from '@krona/core';
 
 import { HistoryService, parseHistoryListOptions, type HistoryEntityType } from '../src/history.js';
 import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
@@ -153,12 +154,18 @@ describe('HistoryService', () => {
       service.list('company', entityId, { limit: 1 }),
     );
     expect(page.hasMore).toBe(true);
-    expect(page.nextCursor).toBe(encodeCursor(firstEventId, cursorSecret));
+    const expectedCursor = encodeCursor(firstEventId, cursorSecret);
+    expect(expectedCursor.ok).toBe(true);
+    if (!expectedCursor.ok) throw expectedCursor.error;
+    expect(page.nextCursor).toBe(expectedCursor.value);
   });
 
   it('rejects a forged cursor and missing request context before opening the database', async () => {
     const { service, connect } = harness(vi.fn());
-    const cursor = encodeCursor(firstEventId, cursorSecret);
+    const cursorRes = encodeCursor(firstEventId, cursorSecret);
+    expect(cursorRes.ok).toBe(true);
+    if (!cursorRes.ok) throw cursorRes.error;
+    const cursor = cursorRes.value;
     const forged = `${cursor.slice(0, -1)}${cursor.endsWith('A') ? 'B' : 'A'}`;
 
     await expect(
@@ -170,5 +177,54 @@ describe('HistoryService', () => {
       'Request context is not available',
     );
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('throws on encodeCursor failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+    const overflow = row(
+      firstEventId,
+      'company.created',
+      '2026-09-06T10:00:00.000Z',
+      {
+        changes: [
+          {
+            field: 'name',
+            from: { kind: 'absent' },
+            to: { kind: 'value', value: 'Krona' },
+          },
+        ],
+      },
+      'company',
+    );
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('ORDER BY occurred_at')) {
+        return {
+          rows: [overflow, { ...overflow, id: secondEventId }],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const spy = vi.spyOn(core, 'encodeCursor').mockReturnValueOnce(
+      err(new ValidationError({ field: 'cursor', reason: 'invalid_ulid' })),
+    );
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context, () =>
+        service.list('company', entityId, { limit: 1 }),
+      );
+    } catch (err) {
+      caughtError = err;
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('cursor');
+    expect((caughtError as Error).message).not.toContain('invalid_ulid');
+    expect((caughtError as Error).message).not.toContain('id');
   });
 });

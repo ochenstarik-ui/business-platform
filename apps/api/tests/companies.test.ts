@@ -109,12 +109,18 @@ describe('CompaniesService', () => {
 
     expect(page.items.map((company) => company.id)).toEqual([firstId, secondId]);
     expect(page.hasMore).toBe(true);
-    expect(page.nextCursor).toBe(encodeCursor(secondId, cursorSecret));
+    const secondCursor = encodeCursor(secondId, cursorSecret);
+    expect(secondCursor.ok).toBe(true);
+    if (!secondCursor.ok) throw secondCursor.error;
+    expect(page.nextCursor).toBe(secondCursor.value);
   });
 
   it('rejects a forged cursor before opening the database', async () => {
     const { service, connect } = harness(vi.fn());
-    const valid = encodeCursor(firstId, cursorSecret);
+    const validRes = encodeCursor(firstId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+    const valid = validRes.value;
     const forged = `${valid.slice(0, -1)}${valid.endsWith('A') ? 'B' : 'A'}`;
 
     await expect(
@@ -159,5 +165,32 @@ describe('CompaniesService', () => {
       expect.stringContaining('SELECT id FROM contacts'),
       'ROLLBACK',
     ]);
+  });
+
+  it('throws on buildPage failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+    const { service } = harness(
+      vi.fn(async (sql: string) =>
+        sql.includes('FROM companies')
+          ? {
+              rows: [row(firstId, 'Ada'), row(secondId, 'Grace')],
+              rowCount: 2,
+            }
+          : { rows: [], rowCount: null },
+      ),
+    );
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
+        service.list({ ...defaultList, limit: -1 as unknown as number }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('limit');
+    expect((caughtError as Error).message).not.toContain('invalid_limit');
   });
 });

@@ -16,6 +16,7 @@ import {
   type Money,
   type MoneyTransport,
   type Page,
+  type Result,
   type PricingDiscount,
   type PricingLineInput,
   type Rational,
@@ -483,6 +484,25 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
+  if (!pageResult.ok) {
+    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
+    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
+    const reason =
+      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        message: 'paging_failed',
+        ...(field !== undefined ? { field } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      }),
+    );
+    throw new Error('paging_failed');
+  }
+  return pageResult.value;
+}
+
 export class OrdersService {
   private readonly audited: AuthorizedActionExecutor;
 
@@ -537,11 +557,13 @@ export class OrdersService {
           parameters,
         ),
       );
-      const rowPage = buildPage(
-        rows,
-        options.limit,
-        (row) => assertUlid(row.id),
-        this.cursorSecret,
+      const rowPage = unwrapPage(
+        buildPage(
+          rows,
+          options.limit,
+          (row) => assertUlid(row.id),
+          this.cursorSecret,
+        ),
       );
       const items = await Promise.all(
         rowPage.items.map(async (row) =>
