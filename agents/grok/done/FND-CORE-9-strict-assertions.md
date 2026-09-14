@@ -56,3 +56,43 @@
 
 `agents/assignments.yaml` не трогай. Файл задачи перенеси в `agents/grok/done/`,
 из inbox убери сам. Ветка `grok/strict-assertions`.
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/strict-assertions`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу)
+- **Доска:** `agents/assignments.yaml` не трогал (FND inbox-only)
+
+### Аудит четырёх файлов
+
+Пройдены `packages/core/tests/outbox.test.ts`, `delivery-batch.test.ts`, `partition.test.ts`, `events.test.ts`.
+
+Искал негативные проверки, где ожидаемые `field`/`reason` заданы **списком**, диапазоном или через «или» (как хелпер `assertValidationError` с `string | string[]` + `toContain` в `packages/db/tests/*`, находка панели `9e367d21`).
+
+**Результат:** в этих четырёх файлах такого приёма **нет**.
+- Нет хелперов с `string | string[]` / `Array.isArray(expected.field|reason)` / `toContain(field|reason)`.
+- Негативные кейсы, где `field`/`reason` вообще проверяются, уже используют точное `toBe(...)` или `toEqual({ field, reason })`.
+- Общих импортов с OR-хелпером из db/core нет.
+
+### Сколько ужесточил
+
+**0** проверок ужесточил (нечего было заменять). Файлы тестов **не менял**. `src/` не трогал. `paging.test.ts` и `entity-*` не трогал.
+
+### Упавшие при ужесточении
+
+**Нет:** ужесточений не было, падений из-за смены ожиданий нет.
+
+### Замечено рядом (вне границ, не правил)
+
+В `outbox.test.ts` / `events.test.ts` часть негативных путей проверяет только `isErr` / `toThrow(ValidationError)` без точных `field`/`reason` (например `computeRetryDelayMs` с плохим random, `createDomainEvent` badReq/badVer, `eventType` human labels). Это **не** OR-списки из задания — отдельная тема усиления покрытия, не FND-CORE-9.
+
+### Гейт (проверено)
+
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 5089 passed, 1 skipped (155 files passed | 1 skipped)
+- `npm run build` — ок (turbo 15/15)
+- Четыре целевых файла без правок: outbox 18, delivery-batch 15, partition 39, events 8 — все зелёные
