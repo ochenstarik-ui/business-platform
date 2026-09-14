@@ -61,9 +61,3 @@ export function decodeCursor(
   return unwrapPagingResult(coreDecodeCursor(cursor, secret));
 }
 
-export function unwrapDecodedCursor<E = unknown>(cursorResult: Result<Ulid, E>): Ulid {
-  return unwrapPagingResult(cursorResult);
-}
-
-export const decodePagingCursor = decodeCursor;
-

@@ -225,6 +225,12 @@ describe('FND-CORE-15 export roundtrip contract', () => {
         'x+y',
         'safe-value',
         'email@krona.local',
+        // FND-CORE-16: formula after leading whitespace
+        ' =1+1',
+        '  @SUM(A1)',
+        '\n=1',
+        '\u00A0+cmd',
+        'a =1',
       ];
 
       for (const v of values) {
@@ -343,34 +349,12 @@ describe('FND-CORE-15 export roundtrip contract', () => {
       expect(neutralizeFormulaInjection('\n')).toBe('\n');
     });
 
-    it('dangerous after leading whitespace: first-char contract skips; soft spreadsheet finding', () => {
-      // Contract (JSDoc / needsFormulaNeutralization): first character only.
-      // Space / LF are not FORMULA_START → value returned unchanged.
-      // Spreadsheet-safety POV: many editors trim or still treat formula-after-
-      // whitespace as formula — safer would neutralize. Soft documents the gap
-      // (report) without bending the hard contract expectation.
-      const cases: Array<{ input: string; safer: string }> = [
-        { input: ' =1+1', safer: "' =1+1" },
-        { input: '\n=1', safer: "'\n=1" },
-        { input: '  @SUM(A1)', safer: "'  @SUM(A1)" },
-      ];
-      for (const { input, safer } of cases) {
-        const got = neutralizeFormulaInjection(input);
-        expect(got).toBe(input); // hard: contract = first-char only
-        if (got !== safer) {
-          // FND-CORE-15: расхождение, см. отчёт
-          expect
-            .soft(
-              true,
-              `spreadsheet-safety gap: ${JSON.stringify(input)} → ${JSON.stringify(got)}, safer would be ${JSON.stringify(safer)}`,
-            )
-            .toBe(true);
-        } else {
-          // Unexpected: implementation started matching safer — soft-flag for review
-          // FND-CORE-15: расхождение, см. отчёт
-          expect.soft(got, 'implementation now matches safer; revisit report').toBe(input);
-        }
-      }
+    it('dangerous after leading whitespace: first non-whitespace in FORMULA_START (FND-CORE-16)', () => {
+      // New contract: skip explicit leading whitespace, then check FORMULA_START / apostrophe.
+      expect(neutralizeFormulaInjection(' =1+1')).toBe("' =1+1");
+      expect(neutralizeFormulaInjection('\n=1')).toBe("'\n=1");
+      expect(neutralizeFormulaInjection('  @SUM(A1)')).toBe("'  @SUM(A1)");
+      expect(neutralizeFormulaInjection('\u00A0=1')).toBe("'\u00A0=1");
     });
   });
 
@@ -406,5 +390,71 @@ describe('FND-CORE-15 export roundtrip contract', () => {
         });
       });
     }
+  });
+});
+
+describe('FND-CORE-16 formula after leading whitespace', () => {
+  it('prefixes when first non-whitespace is in FORMULA_START', () => {
+    expect(neutralizeFormulaInjection(' =1+1')).toBe("' =1+1");
+    expect(neutralizeFormulaInjection('  @SUM(A1)')).toBe("'  @SUM(A1)");
+    expect(neutralizeFormulaInjection('\n=1')).toBe("'\n=1");
+    expect(neutralizeFormulaInjection('\r=1')).toBe("'\r=1");
+    expect(neutralizeFormulaInjection('\t=1')).toBe("'\t=1");
+    expect(neutralizeFormulaInjection('\u00A0=1+1')).toBe("'\u00A0=1+1");
+    expect(neutralizeFormulaInjection(' \n =1')).toBe("' \n =1");
+  });
+
+  it('does not prefix empty or whitespace-only values', () => {
+    expect(neutralizeFormulaInjection('')).toBe('');
+    expect(neutralizeFormulaInjection(' ')).toBe(' ');
+    expect(neutralizeFormulaInjection('  ')).toBe('  ');
+    expect(neutralizeFormulaInjection('\n')).toBe('\n');
+    expect(neutralizeFormulaInjection('\u00A0')).toBe('\u00A0');
+    expect(neutralizeFormulaInjection(' \n ')).toBe(' \n ');
+  });
+
+  it('leaves mid-string space before formula unchanged', () => {
+    expect(neutralizeFormulaInjection('a =1')).toBe('a =1');
+  });
+
+  it('strip is inverse of neutralize for whitespace-before-formula', () => {
+    for (const v of [
+      ' =1+1',
+      '  @SUM(A1)',
+      '\n=1',
+      '\u00A0=1',
+      ' ',
+      '',
+      'a =1',
+      '=1+1',
+      "'=1",
+      "'hello",
+      '\t=1',
+      '\r=1',
+    ]) {
+      expect(stripExportSafetyPrefix(neutralizeFormulaInjection(v))).toBe(v);
+    }
+  });
+
+  it('value starting with apostrophe still gets a second layer; strip peels one', () => {
+    expect(neutralizeFormulaInjection("'=1")).toBe("''=1");
+    expect(stripExportSafetyPrefix("''=1")).toBe("'=1");
+    expect(neutralizeFormulaInjection("'hello")).toBe("''hello");
+    expect(stripExportSafetyPrefix("''hello")).toBe("'hello");
+  });
+
+  it('full export→parse roundtrip restores space-before-formula original', () => {
+    const cols: readonly TabularExportColumn[] = [
+      { key: 'note', header: 'Note' },
+    ];
+    const records = [
+      { note: ' =1+1' },
+      { note: '  @SUM(A1)' },
+      { note: '\n=1' },
+    ];
+    const cells = roundTripCells(records, cols);
+    expect(cells[0]).toEqual([' =1+1']);
+    expect(cells[1]).toEqual(['  @SUM(A1)']);
+    expect(cells[2]).toEqual(['\n=1']);
   });
 });
