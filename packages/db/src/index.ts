@@ -55,6 +55,11 @@ export {
 } from './scoped-select.js';
 
 export {
+  buildScopedCountQuery,
+  type ScopedCount,
+} from './scoped-count.js';
+
+export {
   buildScopedUpdateQuery,
   buildScopedDeleteQuery,
   type ScopedUpdateSpec,
