@@ -30,7 +30,7 @@ export type RedactedPresence = { readonly kind: 'redacted' };
 
 export type HistoryPresence = FieldPresence | RedactedPresence;
 
-export const FIELD_ABSENT: FieldPresence = { kind: 'absent' };
+export const FIELD_ABSENT: FieldPresence = Object.freeze({ kind: 'absent' });
 
 export function fieldValue(value: unknown): FieldPresence {
   return { kind: 'value', value };

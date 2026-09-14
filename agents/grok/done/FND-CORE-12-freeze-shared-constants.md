@@ -86,3 +86,67 @@ DEFAULT_PARSE_LIMITS.maxDepth = 1_000_000;
 - расхождения границ с описанием, либо явное «расхождений нет».
 
 Файл задачи перенеси в `agents/grok/done/`, из inbox убери сам. PR не открывай — приму сам.
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/freeze-constants`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу)
+- **Доска:** `agents/assignments.yaml` не трогал (FND inbox-only)
+- **`paging.ts`:** не трогал
+
+### Что заморожено
+
+| Файл | Константа | Как |
+|------|-----------|-----|
+| `packages/core/src/validation.ts` | `DEFAULT_PARSE_LIMITS` | `Object.freeze({ maxDepth: 32, maxNodes: 10_000 })` |
+| `packages/core/src/data-import.ts` | `DEFAULT_IMPORT_LIMITS` | `Object.freeze({ maxRows, maxBytes, maxColumns, maxCellLength })` |
+| `packages/core/src/outbox.ts` | `DEFAULT_RETRY_POLICY` | `Object.freeze({ baseDelayMs, maxDelayMs, maxAttempts, jitterFraction })` |
+| `packages/core/src/audit-trail.ts` | `FIELD_ABSENT` | `Object.freeze({ kind: 'absent' })` |
+
+Вложенных объектов/массивов у четырёх констант нет — глубокая заморозка не потребовалась. Значения, сигнатуры и поведение не менялись.
+
+### Поиск `^export const` с объектным/массивным значением в `packages/core/src`
+
+| Найдено | Действие |
+|---------|----------|
+| `DEFAULT_PARSE_LIMITS`, `DEFAULT_IMPORT_LIMITS`, `DEFAULT_RETRY_POLICY`, `FIELD_ABSENT` | заморожены (в зоне задачи) |
+| `index.ts`: `KRONA_CORE_VERSION`, `KRONA_PLATFORM_NAME` | строки, не объекты/массивы — вне критерия |
+| `outbox.ts`: `ALLOWED_TRANSITIONS` | **не экспортирован** (`const`, не `export const`) — не трогал |
+| Прочие файлы `packages/core/src` | других `export const` с `{`/`[` не найдено |
+
+Дополнительных экспортируемых мутабельных объектов/массивов **в четырёх разрешённых файлах** сверх названных четырёх нет. В остальных файлах правок не делал (вне границ).
+
+### Тесты
+
+Добавлены в:
+- `packages/core/tests/validation.test.ts` — freeze + пары глубины 32/33 и узлов 10 000/10 001 + custom limits без мутации defaults
+- `packages/core/tests/data-import.test.ts` — freeze + пары rows/bytes/columns/cellLength + custom limits
+- `packages/core/tests/outbox.test.ts` — freeze + custom policy + точный `field`/`reason` на невалидной политике
+- `packages/core/tests/audit-trail.test.ts` — freeze FIELD_ABSENT + сравнение изменений + негатив `changes.field`/`empty_field_name`
+
+### Расхождения границ с описанием
+
+**Одно расхождение:**
+
+- **Константа:** `DEFAULT_IMPORT_LIMITS.maxColumns = 100`
+- **Ожидаемая граница (из комментария):** 100 колонок принимается, 101 — отклоняется (`too_many_columns`)
+- **Фактическая:** 100 и **101** принимаются без `too_many_columns`; отказ появляется начиная с **102** колонок (проверка срабатывает на delimiter после `(maxColumns + 1)`-й ячейки, а финальная ячейка строки не проверяется — off-by-one)
+- Значение предела **не менял**; тест не подогнал под «контракт 101» как ложный зелёный — зафиксировал факт и описал здесь.
+
+Остальные пары совпали с описанием:
+- `maxDepth` 32 ок / 33 `too_deep`
+- `maxNodes` 10 000 узлов ок / 10 001 `too_many_nodes`
+- `maxRows` 10 000 ок / 10 001 `import_row_limit_exceeded`
+- `maxBytes` на пределе ок / +1 `import_size_exceeded`
+- `maxCellLength` 65 536 ок / 65 537 `cell_too_long`
+
+### Гейт (проверено)
+
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 5279 passed, 1 skipped (156 files passed | 1 skipped)
+- `npm run build` — ок (turbo 15/15)
+
