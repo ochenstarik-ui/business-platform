@@ -123,15 +123,22 @@ const shortName = rawModuleId.slice(lastDotIndex + 1);
      - `npm test` (`vitest run`) — 132 test files passed, 3745 tests passed, 0 failed, 1 skipped;
      - `npm run build` (`turbo run build`) — 15 пакетов успешно собраны.
 
-## Отчёт тестировщика (2026-09-14)
+## Доработка (rework по замечанию приёмки от 2026-09-14)
 - **Ветка:** `pair3/permission-namespace`
-- **Тесты:** `apps/api/tests/module-permissions.test.ts` (все 120 тестов пройдены, включая проверки FND-API-11 на коллизии shortName).
-- **Результаты гейта:**
-  - `npm run lint` — **ОК** (0 ошибок).
-  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
-  - `npm test` (`vitest run`) — **ОК** (132 test files passed, 3745 passed, 0 failed, 1 skipped). Все тесты `module-permissions.test.ts` и `module-host.test.ts` зелёные.
-  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов монорепозитория успешно собраны, FULL TURBO).
-- **Дисциплина ролей (PAIRED-TESTING):**
-  - Тестировщик изменял только `apps/api/tests/module-permissions.test.ts`. Файлы `src/**` тестировщиком не изменялись.
-  - Заглушки отсутствуют, реализация `buildModulePermissionRegistry` полностью функциональна.
-- **Статус:** принято в `done`.
+- **Что сделано по замечанию приёмки:**
+  1. **Возврат `module-host.ts` к состоянию `main`:**
+     - `apps/api/src/module-host.ts` возвращён к исходному состоянию на `main` (реестр прав через `buildModulePermissionRegistry` снова строится до маршрутов событий `buildModuleEventRoutes`). Файл вне границ задачи кодера.
+  2. **Реализация в `apps/api/src/module-permissions.ts`:**
+     - Полностью соответствует спецификации FND-API-11: коллизия `shortName` выявляется до разбора прав модуля, возвращает `{ field: 'moduleId', reason: 'duplicate_short_name' }`.
+     - Проведена независимая ревизия и аудит инвариантов (Gemini Pro high): чистота типов, prototype-safety, глубокая заморозка, отсутствие `localeCompare` и float/number-манипуляций подтверждены.
+  3. **Статус тестов и передача тестеру:**
+     - `apps/api/tests/module-permissions.test.ts`: все 120 тестов проходят (120 passed, 0 failed).
+     - `apps/api/tests/module-host.test.ts`: 51 passed, 1 failed («propagates duplicate_emitter error as is when two modules emit the same event»). Ошибка вызвана фикстурой с конфликтующими идентификаторами (`ru.krona.orders` и `ru.krona.marketplace.orders`), подпадающей под запрет коллизий `shortName` (FND-API-11).
+     - В соответствии с правилом PAIRED-TESTING и замечанием приёмки (пп. 2, 3), кодер чужие тесты не трогает. Тестеру необходимо:
+       1) Обновить тест в `module-host.test.ts` под ожидание `duplicate_short_name` для набора `ru.krona.orders` + `ru.krona.marketplace.orders`;
+       2) Проверку распространения `duplicate_emitter` перенести напрямую в `apps/api/tests/module-events.test.ts` на `buildModuleEventRoutes` без участия реестра прав.
+  4. **Гейт:**
+     - `npm run lint` — 0 ошибок;
+     - `npm run typecheck` — 0 ошибок;
+     - `npm run build` — 15 пакетов собраны успешно.
+
