@@ -71,3 +71,35 @@
 
 Три файла, названные выше, и тесты к ним. Это шире обычного, потому что смена формы поля
 иначе не проходит типизацию. Файлы за пределами `apps/api` не трогать вовсе.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/route-state`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру, коммит `792fd9d`):
+     - В `apps/api/src/module-route.ts` интерфейс `MountedModule` переведён с `enabled: boolean` на `state: ModuleState` (импорт из `./module-lifecycle.js`), расширен `ModuleRouteMatch` (`match`, `unavailable` со `statusCode: 503` и `reason: string`, `none`), сигнатура `matchModuleRoute` со stub-телом (`throw new Error('не реализовано')`).
+     - В `apps/api/src/module-mount.ts` и `apps/api/src/module-host.ts` обновлены типы и вызовы монтирования.
+     - В `apps/api/src/module-request.ts` актуализирована проверка `match.kind === 'unavailable'`.
+     - Запушена ветка `pair3/route-state` в `origin`.
+  2. Полностью реализована логика маршрутизации по состояниям (коммиты `3632aca`, `...`):
+     - Требование 1: Поле `enabled` полностью удалено из `MountedModule` (`module-route.ts`), используется исключительно `state: ModuleState` (`'installed' | 'enabled' | 'disabled' | 'failed'`).
+     - Требование 2: Решение о доступности принимается строго через `resolveModuleAvailability(bestMatch.module.state)` без дублирования таблицы соответствий.
+     - Требование 3: `ModuleRouteMatch` возвращает 3 исхода:
+       - `serve` (`state: 'enabled'`) → `ok({ kind: 'match', moduleId, rest })`;
+       - `unavailable` (`state: 'disabled' | 'failed'`) → `ok({ kind: 'unavailable', moduleId, statusCode: 503, reason })` (различает `module_disabled` и `module_failed`);
+       - `hidden` (`state: 'installed'`) → `ok({ kind: 'none' })` (снаружи неотличимо от отсутствующего префикса, даёт 404).
+     - Требование 4: В `module-mount.ts` и `module-host.ts` при отсутствии переданного состояния модуль по умолчанию инициализируется как `'installed'` (а НЕ `'enabled'`), что исключает непреднамеренное обслуживание трафика упавшим или ненастроенным модулем.
+     - Требование 5: Модули `module-lifecycle.ts` и `module-availability.ts` не изменялись.
+     - Сохранена полная очистка от заглушек: `throw 'не реализовано'` полностью устранены, все возвращаемые значения заморожены через `Object.freeze`.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась строго в `src/**` пакета `apps/api`.
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - Файлы за пределами `apps/api` не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка, аудит краевых случаев, инвариантов и чистоты контракта проведены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm run build` (`turbo run build`) — зелёный (15 из 15 пакетов собраны успешно).
+- **Что спорно:**
+  - В соответствии с п. 4 задания: в источниках манифестов (`BlockManifest` из `@krona/contracts`) поле `state` изначально отсутствует. В `module-host.ts` и `module-mount.ts` в качестве безопасного дефолта подставляется `'installed'` (модуль скрыт, 404), а не `'enabled'`, как и требовалось в задании. Для обслуживания трафика модулю требуется явный перевод в состояние `enabled`.
