@@ -31,7 +31,7 @@
 #     note: null
 
 version: 1
-updated: 2026-09-06
+updated: 2026-09-14
 
 assignments:
   - task: W-01
@@ -533,3 +533,11 @@ assignments:
       encodeURIComponent, локали парны (плюрал-checker зелёный), сырых
       цветов нет, рефактор карточек поведение сохранил.
 
+
+  - task: FND-CORE-5
+    agent: grok
+    state: in_progress
+    branch: grok/delivery-batch
+    claimed_at: 2026-09-14
+    pr: null
+    note: selectDeliveryBatch — пачка доставки outbox (в работе)
