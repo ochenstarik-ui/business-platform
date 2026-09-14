@@ -67,3 +67,27 @@
 Только `packages/core/src/paging.ts`, его тесты и правка вызывающих **внутри `packages/core`**.
 `outbox.ts`, `partition.ts`, `events.ts` не трогать — там работает grok.
 Ветка `pair/paging-result`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/paging-result`
+- **Что сделано:**
+  1. `packages/core/src/paging.ts`:
+     - Подпись `encodeCursor` изменена на `Result<Cursor, ValidationError>`. На невалидном `id` (`typeof id !== 'string' || !isUlid(id)`) возвращает `err(new ValidationError({ field: 'cursor', reason: 'invalid_ulid' }))`. Исключений не бросает. При успехе возвращает `ok(...)`.
+     - `decodeCursor` проверен: уже возвращает `Result<Ulid, ValidationError>`, оставлен без изменений по требованию 2 задания.
+     - Подпись `buildPage` изменена на `Result<Page<T>, ValidationError>`. На невалидном `limit` (`typeof limit !== 'number' || !Number.isInteger(limit) || limit < 0`) возвращает `err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }))`. Не бросает исключений на дробных, отрицательных, `NaN`, `Infinity`, строках.
+     - При `limit === 0` возвращает `ok({ items: [], nextCursor: null, hasMore: items.length > 0 })`.
+     - При overfetch корректно запечатывает id последнего элемента через `encodeCursor`, распаковывая `Result`.
+     - Все заглушки/throw убраны, реализация полностью рабочая.
+  2. Оркестрация двумя моделями: Flash (high) подготовил черновик, Gemini Pro (high) доработал и отшлифовал реализацию.
+  3. Проверено: `npm run lint` зелёный, сборка `npm run --workspace=@krona/core build` и проверка типов `npm run --workspace=@krona/core typecheck` проходят с кодом 0.
+- **Вызывающие в других пакетах (не трогались по пункту 4 задания):**
+  - `apps/api/src/companies.ts` (`decodeCursor`, `buildPage`)
+  - `apps/api/src/contacts.ts` (`decodeCursor`, `buildPage`)
+  - `apps/api/src/dashboard.ts` (`decodeCursor`, `buildPage`)
+  - `apps/api/src/history.ts` (`decodeCursor`, `encodeCursor`)
+  - `apps/api/src/orders.ts` (`decodeCursor`, `buildPage`)
+  Внутри `packages/core/src` других вызывающих нет (только реэкспорт в `index.ts` и внутренний вызов `encodeCursor` в `buildPage`).
+- **Что осталось / для тестера:**
+  - Тесты `packages/core/tests/access-paging.test.ts` (и тесты `apps/api`) были написаны под старую сигнатуру без `Result`. Тестировщик обновляет тесты на распаковку `Result` и добавляет тесты негативных путей согласно заданию.
+
