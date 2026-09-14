@@ -81,3 +81,42 @@ return modulePerms[0]?.permission;
 
 Перед сдачей влейте `main` в ветку: установка зависимостей переехала на `npm ci`,
 и ветка со старым `package-lock.json` красит сборку.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+### 1. Что сделано
+- **`apps/api/src/module-host.ts`:**
+  - Обновлён интерфейс `ModuleHost`: метод `requiredPermissionFor` возвращает `readonly string[] | string | null | undefined`, метод `handle` принимает `requiredPermissions: readonly string[] | string | null | undefined`.
+  - Добавлен алиас `requiredPermissionsFor?: (pathname: string) => readonly string[] | null | undefined`.
+  - Добавлен нормативный комментарий с ограничением у `requiredPermissionFor`: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
+  - В `createModuleHost`:
+    - Если у модуля объявлено ровно одно право — `requiredPermissionFor` возвращает его строкой (поведение прежнее, обратная совместимость с тестами).
+    - Если объявлено несколько прав — возвращается замороженный массив всех прав модуля `Object.freeze(modulePerms.map((p) => p.permission))`.
+    - Если объявлено 0 прав — возвращается `null` (закрытое решение, доступ не выдаётся).
+    - Если путь не принадлежит смонтированному модулю — `undefined`.
+    - В `handle`: при `requiredPermissions === null` или `Array.isArray(requiredPermissions) && requiredPermissions.length === 0` возвращается закрытый отказ `toModuleHttpResponse({ kind: 'forbidden' })`.
+- **`apps/api/src/module-request.ts`:**
+  - `ModuleRequestInput` расширен для поддержки набора требуемых прав: `requiredPermissions?: readonly string[] | string` и `requiredPermission?: string | readonly string[]`.
+  - В `resolveModuleRequest`:
+    - При передаче свойства `requiredPermissions` валидируется строка либо массив строк (при невалидных типах — `ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' })`).
+    - При передаче `requiredPermission` валидируется строго строка (для сохранения обратной совместимости с юнит-тестами).
+    - При `requiredPermissions.length === 0` возвращается `{ kind: 'forbidden' }`.
+    - При нескольких правах проверяется наличие каждого права в реестре для данного модуля и наличие его в `grantedPermissions` актора. Доступ предоставляется только при обладании всеми требуемыми правами модуля.
+- **`apps/api/src/server.ts`:**
+  - Сигнатура возвращаемого типа `resolveModuleRequiredPermission` расширена до `readonly string[] | string | null | undefined` для сквозной передачи набора прав в `moduleHost.handle`.
+
+### 2. Ветка
+`pair3/permission-by-sort-order` (опубликована и запушена в `origin/pair3/permission-by-sort-order`).
+
+### 3. Что осталось спорным
+- Спорных моментов нет. Все требования спецификации FND-API-24 выполнены в полном объёме.
+- Полный набор всех существующих тестов репозитория (157 файлов, 5344 теста) зелёный.
+
+### 4. Статус гейта
+- `npm run lint` — ОК (0 ошибок)
+- `npm run typecheck` — ОК (0 ошибок)
+- `npm test` — ОК (157 файлов успешно, 1 пропущен, 5344 теста пройдено, 0 ошибок)
+- `npm run build` — ОК (15 пакетов собраны успешно)
+
