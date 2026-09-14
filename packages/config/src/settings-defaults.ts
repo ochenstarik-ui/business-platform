@@ -17,7 +17,7 @@ function isPlainObject(val: unknown): val is Record<string, unknown> {
   );
 }
 
-function isUnsafeKey(key: string): boolean {
+export function isUnsafeKey(key: string): boolean {
   return key === '__proto__' || key === 'constructor' || key === 'prototype';
 }
 

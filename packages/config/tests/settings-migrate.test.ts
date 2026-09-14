@@ -1121,4 +1121,334 @@ describe('FND-CFG-7 — migrateSettingsValues', () => {
       expect(res.values).toEqual({});
     });
   });
+
+  describe('FND-CFG-8 — Unsafe keys filter (__proto__, constructor, prototype)', () => {
+    function assertMigrationInvariant(
+      res: SettingsMigration,
+      unsafeKeys: readonly string[] = ['__proto__', 'constructor', 'prototype'],
+    ): void {
+      // 1. Every key in carried exists as an own property in values
+      for (const k of res.carried) {
+        expect(Object.prototype.hasOwnProperty.call(res.values, k)).toBe(true);
+      }
+
+      // 2. Every key in defaulted exists as an own property in values
+      for (const k of res.defaulted) {
+        expect(Object.prototype.hasOwnProperty.call(res.values, k)).toBe(true);
+      }
+
+      // 3. Every key in values occurs in EXACTLY ONE of carried, defaulted, conflicts
+      const valueKeys = Object.keys(res.values);
+      for (const k of valueKeys) {
+        const inCarried = res.carried.includes(k) ? 1 : 0;
+        const inDefaulted = res.defaulted.includes(k) ? 1 : 0;
+        const inConflicts = res.conflicts.some((c) => c.key === k) ? 1 : 0;
+        expect(inCarried + inDefaulted + inConflicts).toBe(1);
+      }
+
+      // 4. No unsafe keys appear in values or in any list
+      for (const unsafe of unsafeKeys) {
+        expect(Object.prototype.hasOwnProperty.call(res.values, unsafe)).toBe(false);
+        expect(res.carried).not.toContain(unsafe);
+        expect(res.dropped).not.toContain(unsafe);
+        expect(res.defaulted).not.toContain(unsafe);
+        expect(res.conflicts.some((c) => c.key === unsafe)).toBe(false);
+      }
+    }
+
+    it('excludes __proto__ field from values and all migration lists when added in nextSchema', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'normal_field', type: 'text', label: 'Normal', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'normal_field', type: 'text', label: 'Normal', required: false },
+              { key: '__proto__', type: 'text', label: 'Proto', required: false },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = { normal_field: 'existing' };
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.values.normal_field).toBe('existing');
+      expect(Object.prototype.hasOwnProperty.call(res.values, '__proto__')).toBe(false);
+      expect(res.carried).toEqual(['normal_field']);
+      expect(res.defaulted).toEqual([]);
+      expect(res.dropped).toEqual([]);
+      expect(res.conflicts).toEqual([]);
+      assertMigrationInvariant(res);
+    });
+
+    it('excludes __proto__ from dropped when present only in previousSchema', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'normal_field', type: 'text', label: 'Normal', required: false },
+              { key: '__proto__', type: 'text', label: 'Proto', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'normal_field', type: 'text', label: 'Normal', required: false },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = { normal_field: 'existing' };
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.values.normal_field).toBe('existing');
+      expect(res.carried).toEqual(['normal_field']);
+      expect(res.dropped).toEqual([]);
+      expect(res.defaulted).toEqual([]);
+      expect(res.conflicts).toEqual([]);
+      assertMigrationInvariant(res);
+    });
+
+    it('excludes __proto__ from carried, values, and conflicts when present in both schemas', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'normal_field', type: 'text', label: 'Normal', required: false },
+              { key: '__proto__', type: 'text', label: 'Proto', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'normal_field', type: 'text', label: 'Normal', required: false },
+              { key: '__proto__', type: 'integer', label: 'Proto Changed', required: false },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = JSON.parse('{"__proto__": "attack", "normal_field": "preserved"}');
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.values.normal_field).toBe('preserved');
+      expect(res.carried).toEqual(['normal_field']);
+      expect(res.conflicts).toEqual([]);
+      expect(res.defaulted).toEqual([]);
+      expect(res.dropped).toEqual([]);
+      expect(Object.prototype.hasOwnProperty.call(res.values, '__proto__')).toBe(false);
+      assertMigrationInvariant(res);
+    });
+
+    it('excludes constructor key from values and all migration lists (defaulted, dropped, carried, conflicts)', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'title', type: 'text', label: 'Title', required: false },
+              { key: 'constructor', type: 'text', label: 'Ctor', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'title', type: 'text', label: 'Title', required: false },
+              { key: 'new_item', type: 'text', label: 'New', required: false },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = { title: 'Hello', constructor: 'bad_value' };
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.values.title).toBe('Hello');
+      expect(res.values.new_item).toBe('');
+      expect(res.carried).toEqual(['title']);
+      expect(res.defaulted).toEqual(['new_item']);
+      expect(res.dropped).toEqual([]);
+      expect(res.conflicts).toEqual([]);
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'constructor')).toBe(false);
+      assertMigrationInvariant(res);
+    });
+
+    it('excludes prototype key from values and all migration lists (defaulted, dropped, carried, conflicts)', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'title', type: 'text', label: 'Title', required: false },
+              { key: 'prototype', type: 'text', label: 'ProtoKey', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g',
+            label: 'G',
+            fields: [
+              { key: 'title', type: 'text', label: 'Title', required: false },
+              { key: 'prototype', type: 'integer', label: 'ProtoKey Changed', required: false },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = { title: 'Hello', prototype: 'proto_val' };
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      expect(res.values.title).toBe('Hello');
+      expect(res.carried).toEqual(['title']);
+      expect(res.dropped).toEqual([]);
+      expect(res.defaulted).toEqual([]);
+      expect(res.conflicts).toEqual([]);
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'prototype')).toBe(false);
+      assertMigrationInvariant(res);
+    });
+
+    it('enforces the migration invariant on a mixed set of fields (carried, defaulted, conflicts, and unsafe keys)', () => {
+      const prevSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g1',
+            label: 'Group 1',
+            fields: [
+              { key: 'app_title', type: 'text', label: 'App Title', required: true },
+              { key: 'counter', type: 'integer', label: 'Counter', required: false },
+              { key: 'old_legacy', type: 'text', label: 'Old Legacy', required: false },
+              {
+                key: 'status',
+                type: 'select',
+                label: 'Status',
+                required: false,
+                options: [
+                  { value: 'active', label: 'Active' },
+                  { value: 'pending', label: 'Pending' },
+                  { value: 'archived', label: 'Archived' },
+                ],
+              },
+              { key: 'port', type: 'text', label: 'Port', required: false },
+              { key: 'api_token', type: 'text', label: 'API Token', required: false },
+              { key: '__proto__', type: 'text', label: 'Proto Field', required: false },
+              { key: 'constructor', type: 'text', label: 'Ctor Field', required: false },
+              { key: 'prototype', type: 'text', label: 'Prototype Field', required: false },
+            ],
+          },
+        ],
+      };
+
+      const nextSchema: NormalizedSettingsSchema = {
+        groups: [
+          {
+            key: 'g1',
+            label: 'Group 1',
+            fields: [
+              { key: 'app_title', type: 'text', label: 'App Title', required: true },
+              { key: 'counter', type: 'integer', label: 'Counter', required: false },
+              { key: 'new_tag', type: 'text', label: 'New Tag', required: false },
+              { key: 'new_limit', type: 'integer', label: 'New Limit', required: false },
+              {
+                key: 'status',
+                type: 'select',
+                label: 'Status',
+                required: false,
+                options: [
+                  { value: 'active', label: 'Active' },
+                  { value: 'pending', label: 'Pending' },
+                ],
+              },
+              { key: 'port', type: 'integer', label: 'Port', required: false },
+              { key: 'api_token', type: 'text', label: 'API Token', required: true },
+              { key: '__proto__', type: 'text', label: 'Proto Field', required: false },
+              { key: 'prototype', type: 'integer', label: 'Prototype Field', required: false },
+            ],
+          },
+        ],
+      };
+
+      const prevValues = JSON.parse(
+        JSON.stringify({
+          app_title: 'Krona Main',
+          counter: '42',
+          old_legacy: 'deprecated_val',
+          status: 'archived', // options narrowed: archived removed
+          port: '3000', // type changed: text -> integer
+          api_token: '', // now required: empty string
+          constructor: 'bad_ctor',
+          prototype: 'bad_proto',
+        }),
+      );
+      Object.defineProperty(prevValues, '__proto__', {
+        value: 'bad_proto_val',
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+
+      const res = expectOk(migrateSettingsValues(prevValues, prevSchema, nextSchema));
+
+      assertMigrationInvariant(res);
+
+      expect(res.carried).toEqual(['app_title', 'counter']);
+      expect(res.dropped).toEqual(['old_legacy']);
+      expect(res.defaulted).toEqual(['new_limit', 'new_tag']);
+      expect(res.conflicts).toEqual([
+        { key: 'api_token', reason: 'now_required' },
+        { key: 'port', reason: 'type_changed' },
+        { key: 'status', reason: 'options_narrowed' },
+      ]);
+
+      expect(res.values.app_title).toBe('Krona Main');
+      expect(res.values.counter).toBe('42');
+      expect(res.values.new_limit).toBe('0');
+      expect(res.values.new_tag).toBe('');
+      expect(res.values.status).toBe('active');
+      expect(res.values.port).toBe('0');
+      expect(Object.prototype.hasOwnProperty.call(res.values, 'api_token')).toBe(false);
+    });
+  });
 });
+

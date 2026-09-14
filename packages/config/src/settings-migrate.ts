@@ -1,7 +1,7 @@
 /* eslint-disable boundaries/dependencies */
 import { type Result, ValidationError, err, ok } from '@krona/core';
 import { type NormalizedSettingsSchema, type SettingsField } from './settings-schema.js';
-import { extractSettingsDefaults } from './settings-defaults.js';
+import { extractSettingsDefaults, isUnsafeKey } from './settings-defaults.js';
 import { freezeDeep } from './freeze-deep.js';
 
 export interface SettingsMigrationConflict {
@@ -63,6 +63,9 @@ function extractFields(schema: NormalizedSettingsSchema): Map<string, SettingsFi
     }
     for (const field of group.fields) {
       if (field && typeof field.key === 'string' && field.key.length > 0) {
+        if (isUnsafeKey(field.key)) {
+          continue;
+        }
         if (!fields.has(field.key)) {
           fields.set(field.key, field);
         }
@@ -95,10 +98,13 @@ export function migrateSettingsValues(
     const dropped: string[] = [];
     const defaulted: string[] = [];
     const conflicts: SettingsMigrationConflict[] = [];
-    const nextValues: Record<string, unknown> = {};
+    const nextValues: Record<string, unknown> = Object.create(null);
 
     // 1. Fields only in previous schema -> dropped
     for (const key of prevFields.keys()) {
+      if (isUnsafeKey(key)) {
+        continue;
+      }
       if (!nextFields.has(key)) {
         dropped.push(key);
       }
@@ -106,6 +112,9 @@ export function migrateSettingsValues(
 
     // 2. Process all fields in next schema
     for (const [key, nextField] of nextFields.entries()) {
+      if (isUnsafeKey(key)) {
+        continue;
+      }
       const prevField = prevFields.get(key);
       const defVal = getDefaultValue(nextField, nextDefaults);
 
@@ -202,8 +211,6 @@ export function migrateSettingsValues(
       }
     }
 
-
-
     // Sort all arrays using compareStrings (< / >)
     carried.sort(compareStrings);
     dropped.sort(compareStrings);
@@ -213,6 +220,9 @@ export function migrateSettingsValues(
     const sortedKeys = Object.keys(nextValues).sort(compareStrings);
     const finalValues: Record<string, unknown> = {};
     for (const k of sortedKeys) {
+      if (isUnsafeKey(k)) {
+        continue;
+      }
       Object.defineProperty(finalValues, k, {
         value: nextValues[k],
         enumerable: true,
