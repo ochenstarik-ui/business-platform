@@ -1,12 +1,23 @@
 {
-  auto_https off
+	auto_https off
+}
+
+(krona_app) {
+	@api path /sessions /sessions/* /contacts /contacts/* /companies /companies/* /orders /orders/* /dashboard /dashboard/* /history /history/* /context /context/* /health /health/* /ready /ready/* /api/v1 /api/v1/*
+	handle @api {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		respond "Не реализовано" 501
+	}
 }
 
 :80 {
-  reverse_proxy api:3000
+	import krona_app
 }
 
 :443 {
-  tls internal
-  reverse_proxy api:3000
+	tls internal
+	import krona_app
 }
