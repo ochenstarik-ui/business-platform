@@ -805,6 +805,40 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
         },
       );
     });
+
+    it('rejects when whereEquals contains column not in allowedColumns with field whereEquals', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['disallowed_col'],
+        }),
+        {
+          field: 'whereEquals',
+          reason: 'column_not_allowed',
+        },
+      );
+    });
+
+    it('rejects when whereEquals contains duplicate columns with field whereEquals', () => {
+      assertValidationError(
+        untypedBuild({
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'status', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['status', 'status'],
+        }),
+        {
+          field: 'whereEquals',
+          reason: 'duplicate_column',
+        },
+      );
+    });
   });
 
   describe('Requirement 7: WHERE clause is ALWAYS present', () => {
@@ -2245,6 +2279,412 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           expect(Object.isFrozen(res.value)).toBe(true);
           expect(Object.isFrozen(res.value.parameterOrder)).toBe(true);
         }
+      });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-17: Non-null columns requirement for cursor pagination (Method A)
+  // -------------------------------------------------------------------------
+  describe('FND-DB-17 — nonNullColumns declaration required for keyset pagination (Method A)', () => {
+    describe('Rejection rules when cursor columns are not declared non-null', () => {
+      it('rejects single-column cursor when nonNullColumns is omitted with field orderBy and reason column_nullable', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'id',
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+
+      it('rejects single-column cursor when cursor column is not in nonNullColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['name'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+
+      it('rejects multi-column cursor when nonNullColumns is empty', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'orders',
+          columns: ['id', 'created_at'],
+          allowedColumns: ['id', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: [],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+
+      it('rejects multi-column cursor when first column is missing from nonNullColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'orders',
+          columns: ['id', 'created_at'],
+          allowedColumns: ['id', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['id'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+
+      it('rejects multi-column cursor when last column (uniqueKey) is missing from nonNullColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'orders',
+          columns: ['id', 'created_at'],
+          allowedColumns: ['id', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['created_at'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+
+      it('rejects three-column cursor when middle column is missing from nonNullColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'tasks',
+          columns: ['id', 'priority', 'created_at'],
+          allowedColumns: ['id', 'priority', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'priority', direction: 'ASC' },
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['priority', 'id'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+    });
+
+    describe('Validation of nonNullColumns itself', () => {
+      it('rejects nonNullColumns as a non-array value with field nonNullColumns and reason invalid_type', () => {
+        const invalidTypes = ['id', 123, true, {}, null];
+        for (const val of invalidTypes) {
+          assertValidationError(
+            untypedBuild({
+              table: 'users',
+              columns: ['id'],
+              allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+              tenantColumn: 'tenant_id',
+              deletedAtColumn: 'deleted_at',
+              orderBy: [{ field: 'id', direction: 'ASC' }],
+              after: true,
+              uniqueKey: 'id',
+              nonNullColumns: val,
+            }),
+            {
+              field: 'nonNullColumns',
+              reason: 'invalid_type',
+            },
+          );
+        }
+      });
+
+      it('rejects nonNullColumns containing non-string items with field nonNullColumns and reason invalid_type', () => {
+        const invalidArrays = [[123], [null], [{}], ['id', 456]];
+        for (const val of invalidArrays) {
+          assertValidationError(
+            untypedBuild({
+              table: 'users',
+              columns: ['id'],
+              allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+              tenantColumn: 'tenant_id',
+              deletedAtColumn: 'deleted_at',
+              orderBy: [{ field: 'id', direction: 'ASC' }],
+              after: true,
+              uniqueKey: 'id',
+              nonNullColumns: val,
+            }),
+            {
+              field: 'nonNullColumns',
+              reason: 'invalid_type',
+            },
+          );
+        }
+      });
+
+      it('rejects nonNullColumns containing column not in allowedColumns with field nonNullColumns and reason column_not_allowed', () => {
+        assertValidationError(
+          untypedBuild({
+            table: 'users',
+            columns: ['id'],
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            orderBy: [{ field: 'id', direction: 'ASC' }],
+            after: true,
+            uniqueKey: 'id',
+            nonNullColumns: ['id', 'unknown_column'],
+          }),
+          {
+            field: 'nonNullColumns',
+            reason: 'column_not_allowed',
+          },
+        );
+      });
+    });
+
+    describe('Scope of nonNullColumns declaration', () => {
+      it('declaration applies specifically to cursor columns, not all columns in allowedColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name', 'status'],
+          allowedColumns: ['id', 'name', 'status', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['id'],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "name", "status" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "id" > $2 ORDER BY "id" ASC',
+          ['tenant_id', 'id'],
+        );
+      });
+
+      it('permits non-cursor columns from allowedColumns to be listed in nonNullColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['id', 'name', 'tenant_id'],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "id" > $2 ORDER BY "id" ASC',
+          ['tenant_id', 'id'],
+        );
+      });
+
+      it('declaring non-cursor columns non-null does not allow an undeclared cursor column to pass', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['name', 'tenant_id'],
+        };
+        assertValidationError(buildScopedSelectQuery(spec), {
+          field: 'orderBy',
+          reason: 'column_nullable',
+        });
+      });
+    });
+
+    describe('Positive execution with full query string comparison', () => {
+      it('builds single-column cursor with ASC direction when column is declared non-null', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'ASC' }],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['id'],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "id" > $2 ORDER BY "id" ASC',
+          ['tenant_id', 'id'],
+        );
+      });
+
+      it('builds single-column cursor with DESC direction when column is declared non-null', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'id', direction: 'DESC' }],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['id'],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "id" < $2 ORDER BY "id" DESC',
+          ['tenant_id', 'id'],
+        );
+      });
+
+      it('builds two-column tuple cursor with ASC direction when both columns are declared non-null', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'orders',
+          columns: ['id', 'created_at'],
+          allowedColumns: ['id', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['created_at', 'id'],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "created_at" FROM "orders" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND ("created_at", "id") > ($2, $3) ORDER BY "created_at" ASC, "id" ASC',
+          ['tenant_id', 'created_at', 'id'],
+        );
+      });
+
+      it('builds two-column tuple cursor with DESC direction when both columns are declared non-null', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'orders',
+          columns: ['id', 'created_at'],
+          allowedColumns: ['id', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'created_at', direction: 'DESC' },
+            { field: 'id', direction: 'DESC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['created_at', 'id'],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "created_at" FROM "orders" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND ("created_at", "id") < ($2, $3) ORDER BY "created_at" DESC, "id" DESC',
+          ['tenant_id', 'created_at', 'id'],
+        );
+      });
+
+      it('builds three-column tuple cursor with ASC direction and limit when all cursor columns are declared non-null', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'tasks',
+          columns: ['id', 'priority', 'created_at'],
+          allowedColumns: ['id', 'priority', 'created_at', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [
+            { field: 'priority', direction: 'ASC' },
+            { field: 'created_at', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['priority', 'created_at', 'id'],
+          limit: 25,
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "priority", "created_at" FROM "tasks" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND ("priority", "created_at", "id") > ($2, $3, $4) ORDER BY "priority" ASC, "created_at" ASC, "id" ASC LIMIT 25',
+          ['tenant_id', 'priority', 'created_at', 'id'],
+        );
+      });
+
+      it('preserves condition ordering, placeholders and parameterOrder with whereEquals and nonNullColumns cursor', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'records',
+          columns: ['id'],
+          allowedColumns: ['id', 'tenant_id', 'deleted_at', 'w1', 'w2', 'c1'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          whereEquals: ['w1', 'w2'],
+          orderBy: [
+            { field: 'c1', direction: 'ASC' },
+            { field: 'id', direction: 'ASC' },
+          ],
+          after: true,
+          uniqueKey: 'id',
+          nonNullColumns: ['c1', 'id'],
+          limit: 10,
+        };
+        const res = buildScopedSelectQuery(spec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(res.value.sql).toBe(
+            'SELECT "id" FROM "records" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "w1" = $2 AND "w2" = $3 AND ("c1", "id") > ($4, $5) ORDER BY "c1" ASC, "id" ASC LIMIT 10',
+          );
+          expect(res.value.parameterOrder).toEqual(['tenant_id', 'w1', 'w2', 'c1', 'id']);
+          expect(Object.isFrozen(res.value)).toBe(true);
+          expect(Object.isFrozen(res.value.parameterOrder)).toBe(true);
+        }
+      });
+
+      it('allows query without cursor (after omitted) without nonNullColumns', () => {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id', 'name'],
+          allowedColumns: ['id', 'name', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          orderBy: [{ field: 'name', direction: 'ASC' }],
+        };
+        assertOk(
+          buildScopedSelectQuery(spec),
+          'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL ORDER BY "name" ASC',
+          ['tenant_id'],
+        );
       });
     });
   });
