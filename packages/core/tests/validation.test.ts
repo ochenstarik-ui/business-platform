@@ -327,3 +327,158 @@ describe('FND-CORE-12 DEFAULT_PARSE_LIMITS freeze & boundaries', () => {
     expect(DEFAULT_PARSE_LIMITS.maxNodes).toBe(before.maxNodes);
   });
 });
+
+
+describe('FND-CORE-14 forbidden keys at nested depth', () => {
+  const FORBIDDEN = ['__proto__', 'constructor', 'prototype'] as const;
+
+  const leaf = objectSchema({
+    name: stringSchema({ minLength: 1 }),
+  });
+
+  const depth2 = objectSchema({
+    child: leaf,
+  });
+
+  const depth3 = objectSchema({
+    a: objectSchema({
+      b: leaf,
+    }),
+  });
+
+  const withArray = objectSchema({
+    items: arraySchema(leaf, { maxLength: 10 }),
+  });
+
+  const withOptional = objectSchema({
+    meta: optionalSchema(leaf),
+  });
+
+  const withMoney = objectSchema({
+    label: stringSchema({ minLength: 1 }),
+    price: moneyTransportSchema(),
+  });
+
+  const dualLevel = objectSchema({
+    child: leaf,
+  });
+
+  function ownForbidden(obj: object, key: string): boolean {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  function forbiddenIssues(error: ValidationError): ValidationIssue[] {
+    return issuesOf(error).filter((i) => i.reason === 'forbidden_key');
+  }
+
+  /**
+   * Contract expectation: nested forbidden keys must be rejected with path
+   * pointing at the level where the key was found. If the implementation
+   * lets a case through, keep a soft check + FND-CORE-14 comment (do not
+   * weaken the contract silently, and do not patch src/).
+   */
+  function expectForbiddenAt(
+    result: ReturnType<typeof leaf.parse>,
+    expectedPath: string,
+    softLabel: string,
+  ): void {
+    if (!isErr(result)) {
+      // FND-CORE-14: расхождение, см. отчёт
+      expect.soft(false, `${softLabel}: expected reject at ${expectedPath}, got ok`).toBe(true);
+      return;
+    }
+    const hit = forbiddenIssues(result.error).find((i) => i.path === expectedPath);
+    if (!hit) {
+      // FND-CORE-14: расхождение, см. отчёт
+      const paths = forbiddenIssues(result.error).map((i) => i.path);
+      expect
+        .soft(
+          false,
+          `${softLabel}: expected forbidden_key path ${expectedPath}, got [${paths.join(', ')}]`,
+        )
+        .toBe(true);
+      return;
+    }
+    expect(hit.reason).toBe('forbidden_key');
+    expect(hit.path).toBe(expectedPath);
+  }
+
+  for (const key of FORBIDDEN) {
+    it(`depth-2 declared field rejects own ${key} with path child.${key}`, () => {
+      const input = JSON.parse(`{"child":{"name":"x",${JSON.stringify(key)}:{"admin":true}}}`);
+      expect(ownForbidden(input.child as object, key)).toBe(true);
+      expectForbiddenAt(depth2.parse(input), `child.${key}`, `depth2/${key}`);
+    });
+
+    it(`depth-3 declared field rejects own ${key} with path a.b.${key}`, () => {
+      const input = JSON.parse(
+        `{"a":{"b":{"name":"x",${JSON.stringify(key)}:{"admin":true}}}}`,
+      );
+      expect(ownForbidden((input as { a: { b: object } }).a.b, key)).toBe(true);
+      expectForbiddenAt(depth3.parse(input), `a.b.${key}`, `depth3/${key}`);
+    });
+
+    it(`array item rejects own ${key} with path items[0].${key}`, () => {
+      const input = JSON.parse(
+        `{"items":[{"name":"x",${JSON.stringify(key)}:{"admin":true}}]}`,
+      );
+      expect(ownForbidden((input as { items: object[] }).items[0] as object, key)).toBe(true);
+      expectForbiddenAt(withArray.parse(input), `items[0].${key}`, `array/${key}`);
+    });
+
+    it(`optional field rejects own ${key} with path meta.${key}`, () => {
+      const input = JSON.parse(`{"meta":{"name":"x",${JSON.stringify(key)}:{"admin":true}}}`);
+      expect(ownForbidden((input as { meta: object }).meta, key)).toBe(true);
+      expectForbiddenAt(withOptional.parse(input), `meta.${key}`, `optional/${key}`);
+    });
+
+    it(`nested moneyTransport rejects own ${key} with path price.${key}`, () => {
+      const input = JSON.parse(
+        `{"label":"x","price":{"amount_minor":"100","currency_code":"RUB",${JSON.stringify(key)}:{"admin":true}}}`,
+      );
+      expect(ownForbidden((input as { price: object }).price, key)).toBe(true);
+      expectForbiddenAt(withMoney.parse(input), `price.${key}`, `money/${key}`);
+    });
+  }
+
+  it('reports forbidden keys on two levels at once (root and nested)', () => {
+    const input = JSON.parse(
+      '{"__proto__":{"admin":true},"child":{"name":"x","constructor":{"name":"Evil"}}}',
+    );
+    expect(ownForbidden(input as object, '__proto__')).toBe(true);
+    expect(ownForbidden((input as { child: object }).child, 'constructor')).toBe(true);
+
+    const result = dualLevel.parse(input);
+    if (!isErr(result)) {
+      // FND-CORE-14: расхождение, см. отчёт
+      expect.soft(false, 'dual-level: expected reject, got ok').toBe(true);
+      return;
+    }
+    const paths = forbiddenIssues(result.error).map((i) => i.path);
+    const hasRoot = paths.includes('__proto__');
+    const hasNested = paths.includes('child.constructor');
+    if (!hasRoot || !hasNested) {
+      // FND-CORE-14: расхождение, см. отчёт
+      expect
+        .soft(
+          false,
+          `dual-level: expected both __proto__ and child.constructor, got [${paths.join(', ')}]`,
+        )
+        .toBe(true);
+      return;
+    }
+    expect(hasRoot).toBe(true);
+    expect(hasNested).toBe(true);
+  });
+
+  it('reports prototype at depth-2 and __proto__ at depth-3 together via separate parses', () => {
+    // Sanity: path is the discovery level, not the root, for each independent case.
+    const d2 = JSON.parse('{"child":{"name":"x","prototype":{"x":1}}}');
+    expect(ownForbidden((d2 as { child: object }).child, 'prototype')).toBe(true);
+    expectForbiddenAt(depth2.parse(d2), 'child.prototype', 'path-check/depth2-prototype');
+
+    const d3 = JSON.parse('{"a":{"b":{"name":"x","__proto__":{"x":1}}}}');
+    expect(ownForbidden((d3 as { a: { b: object } }).a.b, '__proto__')).toBe(true);
+    expectForbiddenAt(depth3.parse(d3), 'a.b.__proto__', 'path-check/depth3-proto');
+  });
+});
