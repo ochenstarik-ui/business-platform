@@ -485,18 +485,14 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     limitOffsetClause = limitResult.value;
   }
 
-  const scopedWhereResult = isCursor
-    ? buildScopedWhere(spec, {
-        clause: cursorClause,
-        columns: cursorColumns,
-      })
-    : baseWhereResult;
-  if (!scopedWhereResult.ok) {
-    return scopedWhereResult;
-  }
-  const scopedWhere = scopedWhereResult.value;
+  const scopedWhereClause = isCursor
+    ? `${baseWhereResult.value.whereClause} AND ${cursorClause}`
+    : baseWhereResult.value.whereClause;
+  const scopedParameterOrder: readonly string[] = isCursor
+    ? Object.freeze([...baseWhereResult.value.parameterOrder, ...cursorColumns])
+    : baseWhereResult.value.parameterOrder;
 
-  const parts = [`SELECT ${quotedColumns.join(', ')} FROM ${tableResult.value}`, scopedWhere.whereClause];
+  const parts = [`SELECT ${quotedColumns.join(', ')} FROM ${tableResult.value}`, scopedWhereClause];
   if (orderByClause.length > 0) {
     parts.push(orderByClause);
   }
@@ -508,7 +504,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 
   const scopedSelect: ScopedSelect = Object.freeze({
     sql,
-    parameterOrder: scopedWhere.parameterOrder,
+    parameterOrder: scopedParameterOrder,
   });
 
   return ok(scopedSelect);
