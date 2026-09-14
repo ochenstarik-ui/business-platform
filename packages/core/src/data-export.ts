@@ -34,36 +34,15 @@ export type TabularExportOptions = {
 const FORMULA_START = new Set(['=', '+', '-', '@', '\t', '\r']);
 
 /**
- * Explicit leading characters skipped when scanning for a formula starter.
- * Skippable leading junk (not dangerous starters): space, TAB, LF, CR, NBSP,
- * form feed, vertical tab, typographic spaces U+2000–U+200A, line/paragraph
- * separators U+2028/U+2029, and BOM U+FEFF. Not Unicode `\s` (too broad).
- * Tab and CR stay in FORMULA_START: they are dangerous starters on their own;
- * the rest are only skippable noise before a real starter (or apostrophe).
+ * Leading junk skipped when scanning for a formula starter: Unicode White_Space
+ * or Format (Cf). Not JS `\s` (different set). Tab/CR are also White_Space but
+ * stay in FORMULA_START — danger checks must run before this predicate.
  */
-const LEADING_WHITESPACE = new Set([
-  ' ',
-  '\t',
-  '\n',
-  '\r',
-  '\u00A0',
-  '\f',
-  '\v',
-  '\u2000',
-  '\u2001',
-  '\u2002',
-  '\u2003',
-  '\u2004',
-  '\u2005',
-  '\u2006',
-  '\u2007',
-  '\u2008',
-  '\u2009',
-  '\u200A',
-  '\u2028',
-  '\u2029',
-  '\uFEFF',
-]);
+const SKIPPABLE_LEADING = /^[\p{White_Space}\p{Cf}]$/u;
+
+function isSkippableLeadingChar(ch: string): boolean {
+  return SKIPPABLE_LEADING.test(ch);
+}
 
 // ============================================================================
 // Value → machine string (no locale)
@@ -110,23 +89,19 @@ function needsFormulaNeutralization(value: string): boolean {
   if (value.length === 0) {
     return false;
   }
-  // Scan past LEADING_WHITESPACE; first significant char decides.
-  // Tab/CR are in both sets: FORMULA_START wins when they appear (dangerous
-  // starters). All-skippable-junk alone (spaces / FF / VT / etc.) is not a formula.
-  for (let i = 0; i < value.length; i++) {
-    const ch = value[i];
-    if (ch === undefined) {
-      return false;
-    }
+  // Danger first (FORMULA_START / apostrophe), then skip Unicode White_Space|Cf.
+  // Tab/CR are White_Space and FORMULA_START: checking danger first keeps them.
+  // All-skippable junk alone is not a formula.
+  for (const ch of value) {
     if (ch === "'") {
-      // Leading apostrophe (after optional skippable whitespace) is prefixed
+      // Leading apostrophe (after optional skippable leading) is prefixed
       // so strip() can peel exactly one layer without corrupting `'=...`.
       return true;
     }
     if (FORMULA_START.has(ch)) {
       return true;
     }
-    if (LEADING_WHITESPACE.has(ch)) {
+    if (isSkippableLeadingChar(ch)) {
       continue;
     }
     return false;
@@ -138,9 +113,9 @@ function needsFormulaNeutralization(value: string): boolean {
  * Neutralize spreadsheet formula injection.
  *
  * Technique: prefix a single ASCII apostrophe (`'`) when the first
- * non-skippable-whitespace character is `=`, `+`, `-`, `@`, TAB, CR, or `'`.
- * Skippable leading junk is the explicit set: space / TAB / LF / CR / NBSP /
- * FF / VT / U+2000–U+200A / U+2028 / U+2029 / BOM (not Unicode `\s`).
+ * non-skippable character is `=`, `+`, `-`, `@`, TAB, CR, or `'`.
+ * Skippable leading junk is Unicode White_Space or Format (Cf), not JS `\s`.
+ * Danger checks run before skippable so TAB/CR still neutralize.
  * Spreadsheet apps treat the cell as text. The prefix survives W-40's default
  * `trim: true` (unlike a bare TAB). Reverse with {@link stripExportSafetyPrefix}
  * after `parseTabularData` so logical data round-trips.
@@ -154,26 +129,21 @@ export function neutralizeFormulaInjection(value: string): string {
 
 /**
  * Remove one safety prefix added by {@link neutralizeFormulaInjection}.
- * Strips a leading `'` when the next non-skippable-whitespace character is a
- * formula starter or another `'`. Matches neutralize after the expanded
- * skippable set (space / TAB / LF / CR / NBSP / FF / VT / U+2000–U+200A /
- * U+2028 / U+2029 / BOM; TAB/CR remain starters). Safe on every cell from an
- * export produced by this module.
+ * Strips a leading `'` when the next non-skippable character is a formula
+ * starter or another `'`. Uses the same White_Space|Cf skippable rule as
+ * neutralize (danger before skippable; TAB/CR remain starters). Safe on every
+ * cell from an export produced by this module.
  */
 export function stripExportSafetyPrefix(value: string): string {
   if (value.length < 2 || value[0] !== "'") {
     return value;
   }
   const rest = value.slice(1);
-  for (let i = 0; i < rest.length; i++) {
-    const ch = rest[i];
-    if (ch === undefined) {
-      return value;
-    }
+  for (const ch of rest) {
     if (ch === "'" || FORMULA_START.has(ch)) {
       return value.slice(1);
     }
-    if (LEADING_WHITESPACE.has(ch)) {
+    if (isSkippableLeadingChar(ch)) {
       continue;
     }
     return value;
