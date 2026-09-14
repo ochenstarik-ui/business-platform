@@ -9,12 +9,12 @@ import {
   type Cursor,
   type FieldHistoryEntry,
   type Page,
-  type Result,
   type Ulid,
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
+import { unwrapCursor } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
@@ -86,25 +86,6 @@ export function parseHistoryListOptions(parameters: URLSearchParams): HistoryLis
   };
 }
 
-function unwrapCursor(cursorResult: Result<Cursor, ValidationError>): Cursor {
-  if (!cursorResult.ok) {
-    const details = (cursorResult.error.details ?? {}) as Record<string, unknown>;
-    const field = (cursorResult.error as unknown as Record<string, unknown>).field ?? details.field;
-    const reason =
-      (cursorResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'paging_failed',
-        ...(field !== undefined ? { field } : {}),
-        ...(reason !== undefined ? { reason } : {}),
-      }),
-    );
-    throw new Error('paging_failed');
-  }
-  return cursorResult.value;
-}
-
 /** Reads tenant-scoped audit events and delegates field-history folding to @krona/core. */
 export class HistoryService {
   public constructor(
@@ -140,7 +121,7 @@ export class HistoryService {
           ),
         )[0];
         if (anchor === undefined) throw validation('cursor', 'missing_anchor');
-        parameters.push(anchor.occurred_at, cursorId);
+        parameters.push(anchor.occurred_at, assertUlid(anchor.id));
         cursorClause = ` AND (occurred_at, id) < ($4, $5)`;
       }
 
@@ -156,6 +137,9 @@ export class HistoryService {
           parameters,
         ),
       );
+      for (const row of rows) {
+        assertUlid(row.id);
+      }
       const hasMore = rows.length > options.limit;
       const pageRows = hasMore ? rows.slice(0, options.limit) : rows;
       const events = pageRows.map((row) => {
@@ -188,7 +172,7 @@ export class HistoryService {
         hasMore,
         nextCursor:
           hasMore && last !== undefined
-            ? unwrapCursor(encodeCursor(last.id as Ulid, this.cursorSecret))
+            ? unwrapCursor(encodeCursor(assertUlid(last.id), this.cursorSecret))
             : null,
       };
     });

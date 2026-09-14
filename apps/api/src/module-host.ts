@@ -7,23 +7,21 @@ import {
 import { buildModuleEventRoutes, type ModuleEventRoutes } from './module-events.js';
 import { type ModuleHttpOutcome, toModuleHttpResponse } from './module-http.js';
 import { buildModuleMountTable } from './module-mount.js';
-import { buildModulePermissionRegistry, type ModulePermissionRegistry } from './module-permissions.js';
+import { buildModulePermissionRegistry } from './module-permissions.js';
 import { resolveModuleRequest } from './module-request.js';
 import { type MountedModule } from './module-route.js';
 
 export interface ModuleHost {
   /** id модулей в корректном порядке загрузки */
   readonly moduleIds: readonly string[];
-  /** Реестр прав модулей (опционально) */
-  readonly registry?: ModulePermissionRegistry;
   /** решение по входящему запросу, уже в виде HTTP-исхода */
   readonly handle: (
     pathname: string,
-    requiredPermission: string | undefined,
+    requiredPermission: string | null | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
   /** требуемое право для пути по таблице монтирования и реестру прав хоста */
-  readonly requiredPermissionFor: (pathname: string) => string | undefined;
+  readonly requiredPermissionFor: (pathname: string) => string | null | undefined;
 
   /** НОВОЕ: маршруты событий, посчитанные один раз при создании host'а */
   readonly eventRoutes: ModuleEventRoutes;
@@ -37,16 +35,17 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function cleanPathPrefix(raw: string): string {
-  if (typeof raw !== 'string') return '';
-  let p = raw.trim();
-  if (!p.startsWith('/')) p = '/' + p;
-  p = p.replace(/\/+$/, '');
-  return p === '' ? '/' : p;
+const API_V1_PREFIX = '/api/v1';
+
+export function normalizeApiPath(pathname: string): string {
+  if (typeof pathname !== 'string') return '';
+  const clean = pathname.trim();
+  if (clean === API_V1_PREFIX) return '/';
+  if (clean.startsWith(`${API_V1_PREFIX}/`)) return clean.slice(API_V1_PREFIX.length);
+  return clean;
 }
 
 function pathMatchesPrefix(path: string, prefix: string): boolean {
-  if (prefix === '/') return true;
   if (path === prefix) return true;
   if (path.startsWith(prefix + '/')) return true;
   return false;
@@ -59,19 +58,10 @@ function findMountedModule(
   if (typeof pathname !== 'string' || pathname.trim().length === 0) {
     return undefined;
   }
-  const clean = pathname.trim();
-  const normalized =
-    clean === '/api/v1' ? '/' : clean.startsWith('/api/v1/') ? clean.slice(7) : clean;
-  const withV1 = normalized === '/' ? '/api/v1' : `/api/v1${normalized}`;
-
+  const normalized = normalizeApiPath(pathname);
   for (const mod of modules) {
     if (!mod || typeof mod.apiPrefix !== 'string') continue;
-    const prefix = cleanPathPrefix(mod.apiPrefix);
-    if (
-      pathMatchesPrefix(clean, prefix) ||
-      pathMatchesPrefix(normalized, prefix) ||
-      pathMatchesPrefix(withV1, prefix)
-    ) {
+    if (pathMatchesPrefix(normalized, mod.apiPrefix)) {
       return mod;
     }
   }
@@ -109,7 +99,9 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
       const item: Record<string, unknown> = {
         id: manifest.id,
       };
-      if (hasOwn(m, 'apiPrefix')) {
+      if (hasOwn(m, 'apiPrefix') && typeof m.apiPrefix === 'string') {
+        item.apiPrefix = normalizeApiPath(m.apiPrefix);
+      } else if (hasOwn(m, 'apiPrefix')) {
         item.apiPrefix = m.apiPrefix;
       }
       if (hasOwn(m, 'state') && m.state !== undefined) {
@@ -164,70 +156,49 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     // 7. ModuleHost
     const host: ModuleHost = Object.freeze({
       moduleIds,
-      requiredPermissionFor(pathname: string): string | undefined {
+      requiredPermissionFor: (pathname: string): string | null | undefined => {
         if (typeof pathname !== 'string' || pathname.trim().length === 0) {
           return undefined;
         }
-        const matchedModule = findMountedModule(pathname, mountTable.modules);
+        const normalized = normalizeApiPath(pathname);
+        const matchedModule = findMountedModule(normalized, mountTable.modules);
         if (matchedModule === undefined) {
           return undefined;
         }
-        const effectiveRegistry =
-          this && typeof this === 'object' && 'registry' in this && this.registry
-            ? (this.registry as ModulePermissionRegistry)
-            : registry;
-        const modulePerms = effectiveRegistry.permissions.filter((p) => p.moduleId === matchedModule.id);
+        const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedModule.id);
         if (modulePerms.length === 0) {
           // Closed decision: module without declared permissions -> access cannot be granted
-          return `${matchedModule.id}.:denied`;
+          return null;
         }
         return modulePerms[0]?.permission;
       },
       handle: (
         pathname: string,
-        requiredPermission: string | undefined,
+        requiredPermission: string | null | undefined,
         grantedPermissions: readonly string[],
       ): Result<ModuleHttpOutcome, ValidationError> => {
         try {
-          let decisionResult = resolveModuleRequest({
-            pathname,
+          if (typeof pathname !== 'string') {
+            return err(new ValidationError({ field: 'pathname', reason: 'invalid_type' }));
+          }
+
+          const normalizedPath = normalizeApiPath(pathname);
+
+          if (requiredPermission === null) {
+            // Closed decision: module without declared permissions -> access cannot be granted (404)
+            return toModuleHttpResponse({ kind: 'forbidden' });
+          }
+
+          const decisionResult = resolveModuleRequest({
+            pathname: normalizedPath,
             table: mountTable,
             registry,
-            requiredPermission,
+            requiredPermission: requiredPermission ?? undefined,
             grantedPermissions,
           });
 
-          if (decisionResult.ok && decisionResult.value.kind === 'not_found') {
-            const altPath = pathname.startsWith('/api/v1/')
-              ? pathname.slice(7)
-              : pathname === '/api/v1'
-                ? '/'
-                : `/api/v1${pathname.startsWith('/') ? '' : '/'}${pathname}`;
-            const altResult = resolveModuleRequest({
-              pathname: altPath,
-              table: mountTable,
-              registry,
-              requiredPermission,
-              grantedPermissions,
-            });
-            if (altResult.ok && altResult.value.kind !== 'not_found') {
-              decisionResult = altResult;
-            }
-          }
-
           if (!decisionResult.ok) {
             return decisionResult;
-          }
-
-          if (decisionResult.value.kind === 'dispatch') {
-            const matchedMod = findMountedModule(pathname, mountTable.modules);
-            if (matchedMod !== undefined) {
-              const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedMod.id);
-              if (modulePerms.length === 0) {
-                // Closed decision: module without declared permissions -> access cannot be granted (404)
-                return toModuleHttpResponse({ kind: 'forbidden' });
-              }
-            }
           }
 
           return toModuleHttpResponse(decisionResult.value);

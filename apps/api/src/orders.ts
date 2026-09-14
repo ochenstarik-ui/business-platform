@@ -16,7 +16,6 @@ import {
   type Money,
   type MoneyTransport,
   type Page,
-  type Result,
   type PricingDiscount,
   type PricingLineInput,
   type Rational,
@@ -29,6 +28,7 @@ import {
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
+import { unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
@@ -482,25 +482,6 @@ function isUniqueViolation(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
   );
-}
-
-function unwrapPage<T>(pageResult: Result<Page<T>, ValidationError>): Page<T> {
-  if (!pageResult.ok) {
-    const details = (pageResult.error.details ?? {}) as Record<string, unknown>;
-    const field = (pageResult.error as unknown as Record<string, unknown>).field ?? details.field;
-    const reason =
-      (pageResult.error as unknown as Record<string, unknown>).reason ?? details.reason;
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        message: 'paging_failed',
-        ...(field !== undefined ? { field } : {}),
-        ...(reason !== undefined ? { reason } : {}),
-      }),
-    );
-    throw new Error('paging_failed');
-  }
-  return pageResult.value;
 }
 
 export class OrdersService {
