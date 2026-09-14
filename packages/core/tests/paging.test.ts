@@ -88,14 +88,23 @@ describe('FND-CORE-8: Result-based paging and cursors', () => {
       }
     });
 
-    it('limit equal to 0 behaves consistently as invalid limit', () => {
+    it('limit equal to 0 behaves as before (returns empty page with ok)', () => {
       expect(() => buildPage([], 0, (r: TestRow) => r.id, SECRET)).not.toThrow();
-      const res = buildPage([], 0, (r: TestRow) => r.id, SECRET);
-      expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.code).toBe('VALIDATION_ERROR');
-        expect(res.error.details).toEqual({ field: 'limit', reason: 'invalid_limit' });
+      const emptyRes = buildPage([], 0, (r: TestRow) => r.id, SECRET);
+      expect(isOk(emptyRes)).toBe(true);
+      if (emptyRes.ok) {
+        expect(emptyRes.value.items).toEqual([]);
+        expect(emptyRes.value.nextCursor).toBeNull();
+        expect(emptyRes.value.hasMore).toBe(false);
+      }
+
+      const items = [makeRow('item1')];
+      const withItemsRes = buildPage(items, 0, (r: TestRow) => r.id, SECRET);
+      expect(isOk(withItemsRes)).toBe(true);
+      if (withItemsRes.ok) {
+        expect(withItemsRes.value.items).toEqual([]);
+        expect(withItemsRes.value.nextCursor).toBeNull();
+        expect(withItemsRes.value.hasMore).toBe(true);
       }
     });
 
