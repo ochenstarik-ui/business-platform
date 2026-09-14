@@ -583,16 +583,15 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
       };
       const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        expect(result.value.kind).toBe('forbidden');
-      } else {
-        expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details.field).toMatch(/^(input|requiredPermissions)$/);
-        expect(result.error.details.reason).toMatch(/^(invalid_type|required)$/);
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
       }
     });
 
-    it('returns forbidden or ValidationError when requiredPermissions is omitted and caller lacks module declared permissions', () => {
+    it('returns forbidden when requiredPermissions is omitted and caller lacks module declared permissions', () => {
       const input = {
         pathname: '/api/v1/billing/invoices/99',
         table: validTable,
@@ -600,12 +599,11 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         grantedPermissions: [],
       };
       const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        expect(result.value.kind).toBe('forbidden');
-      } else {
-        expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details.field).toMatch(/^(input|requiredPermissions)$/);
-        expect(result.error.details.reason).toMatch(/^(invalid_type|required)$/);
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
       }
     });
 
@@ -617,12 +615,64 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
         grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
       };
       const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      expect(isOk(result)).toBe(true);
       if (isOk(result)) {
-        expect(result.value.kind).toBe('forbidden');
-      } else {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+      }
+    });
+
+    it('returns ValidationError with exact field and reason when requiredPermissions is explicitly undefined', () => {
+      const input = {
+        pathname: '/api/v1/staff/employees',
+        table: validTable,
+        registry: validRegistry,
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+        requiredPermissions: undefined,
+      };
+      const result = resolveModuleRequest(input as unknown as ModuleRequestInput);
+      expect(isErr(result)).toBe(true);
+      if (!result.ok) {
         expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details.field).toMatch(/^(input|requiredPermissions)$/);
-        expect(result.error.details.reason).toMatch(/^(invalid_type|required)$/);
+        expect(result.error.details).toEqual({
+          field: 'requiredPermissions',
+          reason: 'invalid_type',
+        });
+      }
+    });
+
+    it('returns forbidden when requiredPermissions is empty array []', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/staff/employees',
+        table: validTable,
+        registry: validRegistry,
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+        requiredPermissions: [],
+      };
+      const result = resolveModuleRequest(input);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
+      }
+    });
+
+    it('returns forbidden when requiredPermissions is null', () => {
+      const input: ModuleRequestInput = {
+        pathname: '/api/v1/staff/employees',
+        table: validTable,
+        registry: validRegistry,
+        grantedPermissions: ['staff.employee.read', 'staff.employee.write'],
+        requiredPermissions: null,
+      };
+      const result = resolveModuleRequest(input);
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        expect(result.value).toEqual<ModuleDecision>({
+          kind: 'forbidden',
+        });
       }
     });
 
