@@ -125,3 +125,45 @@ export function buildUpsertQuery(spec: unknown): Result<BuiltQuery, ValidationEr
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации FND-DB-5 реализованы в точности по контракту.
 
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/upsert-query`
+- **Тесты:**
+  - Написан комплексный набор модульных тестов для `buildUpsertQuery` в `packages/db/tests/write-query.test.ts` (37 новых тестов, всего 98 тестов в файле):
+    1. **Валидация spec:** не объект, примитивы, массивы, null/undefined -> `{ field: 'spec', reason: 'invalid_type' }`.
+    2. **Валидация table:** пустая строка, пробелы, null byte, слишком много частей -> трансляция ошибок `quoteQualifiedIdentifier`. Корректное экранирование простых (`"users"`) и составных схемных таблиц (`"public"."users"`), экранирование внутренних кавычек (`"we""ird"`).
+    3. **Валидация columns:** пустой массив -> `empty_columns`, дубликаты -> `duplicate_column`, отсутствие в `allowedColumns` -> `field_not_allowed`, регистрозависимость.
+    4. **Валидация conflictColumns:** пустой массив или не массив -> `invalid_type`, дубликаты -> `duplicate_column`, отсутствие в `allowedColumns` -> `column_not_allowed`, регистрозависимость.
+    5. **Валидация updateColumns:** не массив -> `invalid_type`, дубликаты -> `duplicate_column`, колонка отсутствует в `columns` -> `unknown_column` (даже если есть в `allowedColumns`), регистрозависимость.
+    6. **Валидация returning:** пустой массив -> ошибка, дубликаты -> `duplicate_column`, отсутствие в `allowedColumns` -> `field_not_allowed`.
+    7. **Генерация SQL:**
+       - Пустой `updateColumns` -> `ON CONFLICT (...) DO NOTHING`.
+       - Непустой `updateColumns` -> `ON CONFLICT (...) DO UPDATE SET "col" = EXCLUDED."col"`.
+       - Сохранение порядка `updateColumns` в `DO UPDATE SET`.
+       - Поддержка составных ключей конфликта `conflictColumns`.
+       - Поддержка `RETURNING` (одна или несколько колонок).
+       - Работа без указания `allowedColumns`.
+    8. **Инварианты parameterOrder:**
+       - `parameterOrder` содержит ровно `columns` в исходном порядке.
+       - Длина `parameterOrder` строго совпадает с количеством плейсхолдеров `$N` в SQL.
+       - Значения в `DO UPDATE SET` берутся исключительно из `EXCLUDED`, без создания дополнительных параметров.
+       - Колонки из `conflictColumns` и `returning` не добавляются в `parameterOrder`.
+    9. **Иммутабельность и безопасность:**
+       - Заморозка результата (`Object.isFrozen(res.value)` и `Object.isFrozen(res.value.parameterOrder)`).
+       - Работа с глубоко замороженными входными объектами (`Object.freeze`).
+       - Безопасность прототипа (`Object.create(null)`).
+       - Отсутствие мутаций входных массивов и объектов.
+    10. **Result pattern и гигиена ошибок:**
+        - Никаких исключений (`throw`) ни на валидных, ни на повреждённых входных данных.
+        - Сообщения об ошибках не утекают пользовательские данные или секреты (только `{ field, reason }`).
+    11. **SQL-инъекции и экранирование идентификаторов:**
+        - Экранирование кавычек в именах таблиц и колонок (`"we""ird"`).
+        - Экранирование идентификаторов с внутренними точками (`"data.payload"`).
+- **Гейт:**
+  - `npm run lint` — зелёный (0 ошибок).
+  - `npm run typecheck` — зелёный (0 ошибок).
+  - `npm test` — зелёный (133 сьюта passed, 3853 теста passed, 0 failed, module boundaries соблюдены).
+  - `npm run build` — зелёный (15/15 пакетов собраны).
+- **Границы ролей:**
+  - Работа велась строго в `packages/db/tests/**`. Реализация в `packages/db/src/**` не изменялась и не просматривалась.
+
