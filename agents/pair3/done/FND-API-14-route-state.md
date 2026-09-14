@@ -162,3 +162,27 @@
      - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок);
      - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
 
+## Отчёт тестировщика по доработке замечания приёмки (2026-09-14)
+- **Ветка:** `pair3/route-state`
+- **Тесты:** `apps/api/tests/module-snapshot.test.ts`.
+- **Покрытие замечаний приёмки:**
+  1. Добавлены тесты на соответствие `enabled = state === 'enabled'`:
+     - Модуль в состоянии `installed` возвращает `enabled: false` (и не учитывается в `enabledModules`).
+     - Модуль в состоянии `failed` возвращает `enabled: false`.
+     - Все 4 состояния проверены в связке: `installed` -> `false`, `enabled` -> `true`, `disabled` -> `false`, `failed` -> `false`.
+  2. Добавлены негативные тесты на отказ от устаревшего поля `enabled`:
+     - Входная таблица со старым форматом `{ enabled: true }` без поля `state` отвергается с `ValidationError` (`field: 'table'`, `reason: 'invalid_type'`).
+     - Невалидные значения `state` (`undefined`, `null`, `""`, `"active"`, `"true"`, `123`, `false`, `"unknown"`) отвергаются с `ValidationError` (`field: 'table'`, `reason: 'invalid_type'`).
+  3. Актуализирован интеграционный тест с `buildModuleMountTable`:
+     - С явным `state: 'enabled'` проверяет полноту снимка и `enabledModules: 2`.
+     - С дефолтным `installed` состоянием проверяет корректность монтирования и `enabledModules: 0` (`enabled: false`).
+- **Результаты гейта на ветке:**
+  - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (139 test files passed, 1 skipped, 4126 passed, 0 failed).
+  - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик работал строго в `apps/api/tests/**`. Файлы реализации `src/**` не изменялись.
+  - Заглушки отсутствуют, поведение проверено реальным прогоном тестов.
+- **Статус:** принято в `done`.
+
