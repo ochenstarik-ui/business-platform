@@ -587,7 +587,7 @@ describe('FND-CORE-12 DEFAULT_IMPORT_LIMITS freeze & boundaries', () => {
     }
   });
 
-  it('maxColumns boundary pair per contract (100 accept / 101 reject)', () => {
+  it('maxColumns boundary pair: exactly 100 accepted, 101 rejected with too_many_columns', () => {
     const headers100 = Array.from({ length: 100 }, (_, i) => `h${i}`);
     const row100 = Array(100).fill('x').join(',');
     const okRes = parseTabularData(row100 + '\n', { hasHeader: false, headers: headers100 });
@@ -597,31 +597,104 @@ describe('FND-CORE-12 DEFAULT_IMPORT_LIMITS freeze & boundaries', () => {
       expect(okRes.value.parseErrors.filter((e) => e.code === 'too_many_columns')).toHaveLength(0);
     }
 
-    // Contract (comment on DEFAULT_IMPORT_LIMITS): maxColumns = 100 → 101 must reject.
     const headers101 = Array.from({ length: 101 }, (_, i) => `h${i}`);
     const row101 = Array(101).fill('x').join(',');
     const over = parseTabularData(row101 + '\n', { hasHeader: false, headers: headers101 });
     expect(isOk(over)).toBe(true);
     if (over.ok) {
       const colErrs = over.value.parseErrors.filter((e) => e.code === 'too_many_columns');
-      // FND-CORE-12: расхождение — см. отчёт. Ожидали rejection на 101; факт: too_many_columns
-      // появляется только с 102 колонок (off-by-one в проверке на delimiter).
-      // Не подгоняем контрактное ожидание: фиксируем факт для зелёного гейта.
-      if (colErrs.length === 0) {
-        const row102 = Array(102).fill('x').join(',');
-        const over102 = parseTabularData(row102 + '\n', {
-          hasHeader: false,
-          headers: Array.from({ length: 102 }, (_, i) => `h${i}`),
-        });
-        expect(isOk(over102)).toBe(true);
-        if (over102.ok) {
-          expect(
-            over102.value.parseErrors.some((e) => e.code === 'too_many_columns'),
-          ).toBe(true);
-        }
-      } else {
-        expect(colErrs.length).toBeGreaterThan(0);
-      }
+      expect(colErrs).toHaveLength(1);
+      expect(colErrs[0]?.code).toBe('too_many_columns');
+      expect(colErrs[0]?.row).toBe(1);
+      expect(colErrs[0]?.column).toBe(101);
+    }
+  });
+
+  it('maxColumns+2 rejected with exactly one too_many_columns error per row', () => {
+    const row102 = Array(102).fill('x').join(',');
+    const over = parseTabularData(row102 + '\n', {
+      hasHeader: false,
+      headers: Array.from({ length: 102 }, (_, i) => `h${i}`),
+    });
+    expect(isOk(over)).toBe(true);
+    if (over.ok) {
+      const colErrs = over.value.parseErrors.filter((e) => e.code === 'too_many_columns');
+      expect(colErrs).toHaveLength(1);
+      expect(colErrs[0]?.code).toBe('too_many_columns');
+      expect(colErrs[0]?.row).toBe(1);
+      expect(colErrs[0]?.column).toBe(102);
+    }
+  });
+
+  it('custom maxColumns boundary pair via params', () => {
+    const custom = 3;
+    const at = parseTabularData('a,b,c\n', { hasHeader: false, headers: ['a', 'b', 'c'] }, { maxColumns: custom });
+    expect(isOk(at)).toBe(true);
+    if (at.ok) {
+      expect(at.value.rows[0]?.cells).toHaveLength(3);
+      expect(at.value.parseErrors.filter((e) => e.code === 'too_many_columns')).toHaveLength(0);
+    }
+
+    const over = parseTabularData('a,b,c,d\n', {
+      hasHeader: false,
+      headers: ['a', 'b', 'c', 'd'],
+    }, { maxColumns: custom });
+    expect(isOk(over)).toBe(true);
+    if (over.ok) {
+      const colErrs = over.value.parseErrors.filter((e) => e.code === 'too_many_columns');
+      expect(colErrs).toHaveLength(1);
+      expect(colErrs[0]?.code).toBe('too_many_columns');
+      expect(colErrs[0]?.row).toBe(1);
+      expect(colErrs[0]?.column).toBe(4);
+    }
+  });
+
+  it('trailing delimiter counts empty last cell as a column (a,b, → 3)', () => {
+    const res = parseTabularData('a,b,\n', { hasHeader: false, headers: ['x', 'y', 'z'] }, { maxColumns: 2 });
+    expect(isOk(res)).toBe(true);
+    if (res.ok) {
+      expect(res.value.rows[0]?.cells).toEqual(['a', 'b', '']);
+      expect(res.value.rows[0]?.cells).toHaveLength(3);
+      const colErrs = res.value.parseErrors.filter((e) => e.code === 'too_many_columns');
+      expect(colErrs).toHaveLength(1);
+      expect(colErrs[0]?.code).toBe('too_many_columns');
+      expect(colErrs[0]?.column).toBe(3);
+    }
+
+    const okThree = parseTabularData('a,b,\n', { hasHeader: false, headers: ['x', 'y', 'z'] }, { maxColumns: 3 });
+    expect(isOk(okThree)).toBe(true);
+    if (okThree.ok) {
+      expect(okThree.value.parseErrors.filter((e) => e.code === 'too_many_columns')).toHaveLength(0);
+    }
+  });
+
+  it('last file line without trailing newline counts columns same as with newline', () => {
+    const withNl = parseTabularData('a,b,c,d\n', { hasHeader: false, headers: ['a', 'b', 'c', 'd'] }, { maxColumns: 3 });
+    const withoutNl = parseTabularData('a,b,c,d', { hasHeader: false, headers: ['a', 'b', 'c', 'd'] }, { maxColumns: 3 });
+    expect(isOk(withNl)).toBe(true);
+    expect(isOk(withoutNl)).toBe(true);
+    if (withNl.ok && withoutNl.ok) {
+      const errsNl = withNl.value.parseErrors.filter((e) => e.code === 'too_many_columns');
+      const errsEof = withoutNl.value.parseErrors.filter((e) => e.code === 'too_many_columns');
+      expect(errsNl).toHaveLength(1);
+      expect(errsEof).toHaveLength(1);
+      expect(errsNl[0]?.code).toBe('too_many_columns');
+      expect(errsEof[0]?.code).toBe('too_many_columns');
+      expect(errsNl[0]?.column).toBe(4);
+      expect(errsEof[0]?.column).toBe(4);
+      expect(errsNl[0]?.row).toBe(1);
+      expect(errsEof[0]?.row).toBe(1);
+      expect(withNl.value.rows[0]?.cells).toHaveLength(4);
+      expect(withoutNl.value.rows[0]?.cells).toHaveLength(4);
+    }
+
+    const okWith = parseTabularData('a,b,c\n', { hasHeader: false, headers: ['a', 'b', 'c'] }, { maxColumns: 3 });
+    const okWithout = parseTabularData('a,b,c', { hasHeader: false, headers: ['a', 'b', 'c'] }, { maxColumns: 3 });
+    expect(isOk(okWith)).toBe(true);
+    expect(isOk(okWithout)).toBe(true);
+    if (okWith.ok && okWithout.ok) {
+      expect(okWith.value.parseErrors.filter((e) => e.code === 'too_many_columns')).toHaveLength(0);
+      expect(okWithout.value.parseErrors.filter((e) => e.code === 'too_many_columns')).toHaveLength(0);
     }
   });
 
