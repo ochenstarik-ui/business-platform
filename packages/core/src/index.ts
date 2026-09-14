@@ -174,6 +174,7 @@ export {
   canDeliverInPartitionOrder,
   assertPartitionDeliveryOrder,
   sortByPartitionOrder,
+  requeuePoisoned,
   type DeliveryState,
   type DeliveryErrorKind,
   type PartitionKey,
@@ -181,6 +182,8 @@ export {
   type DeliveryRecord,
   type CreateDeliveryRecordInput,
   type FailDeliveryInput,
+  type RequeueOutcome,
+  type RequeuePoisonedInput,
 } from './outbox.js';
 
 export {
