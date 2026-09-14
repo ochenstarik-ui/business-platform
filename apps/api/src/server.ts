@@ -353,171 +353,6 @@ export function isBuiltinRoute(pathname: string): boolean {
   return false;
 }
 
-export function resolveModuleRequiredPermission(
-  moduleHost: ModuleHost,
-  pathname: string,
-): string | undefined {
-  if (typeof moduleHost !== 'object' || moduleHost === null) {
-    return undefined;
-  }
-
-  const hostRecord = moduleHost as unknown as Record<string, unknown>;
-
-  // 1. Direct function on moduleHost
-  if (typeof hostRecord.getRequiredPermission === 'function') {
-    try {
-      const res = (hostRecord.getRequiredPermission as (p: string) => unknown)(pathname);
-      if (typeof res === 'string') return res;
-    } catch {
-      // ignore
-    }
-  }
-  if (typeof hostRecord.resolveRequiredPermission === 'function') {
-    try {
-      const res = (hostRecord.resolveRequiredPermission as (p: string) => unknown)(pathname);
-      if (typeof res === 'string') return res;
-    } catch {
-      // ignore
-    }
-  }
-
-  // 2. Direct string on moduleHost
-  if (typeof hostRecord.requiredPermission === 'string') {
-    return hostRecord.requiredPermission;
-  }
-
-  // 3. Inspect registry / permissionRegistry
-  const rawRegistry = Object.prototype.hasOwnProperty.call(hostRecord, 'registry')
-    ? hostRecord.registry
-    : Object.prototype.hasOwnProperty.call(hostRecord, 'permissionRegistry')
-      ? hostRecord.permissionRegistry
-      : undefined;
-
-  const cleanPath = pathname.replace(/^\/+/, '').replace(/\/+$/, '');
-  const pathSegments = cleanPath.split('/');
-  const firstSegment = pathSegments[0] ?? '';
-
-  if (typeof rawRegistry === 'object' && rawRegistry !== null) {
-    const regRecord = rawRegistry as Record<string, unknown>;
-    if (typeof regRecord.getRequiredPermission === 'function') {
-      try {
-        const res = (regRecord.getRequiredPermission as (p: string) => unknown)(pathname);
-        if (typeof res === 'string') return res;
-      } catch {
-        // ignore
-      }
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(regRecord, 'permissions') &&
-      Array.isArray(regRecord.permissions)
-    ) {
-      const permissions = regRecord.permissions;
-      let matchedPerm: string | undefined = undefined;
-
-      for (let i = 0; i < permissions.length; i++) {
-        const item = permissions[i];
-        if (typeof item === 'object' && item !== null) {
-          const itemRecord = item as Record<string, unknown>;
-          if (
-            Object.prototype.hasOwnProperty.call(itemRecord, 'permission') &&
-            typeof itemRecord.permission === 'string'
-          ) {
-            const perm = itemRecord.permission;
-            const moduleId =
-              Object.prototype.hasOwnProperty.call(itemRecord, 'moduleId') &&
-              typeof itemRecord.moduleId === 'string'
-                ? itemRecord.moduleId
-                : undefined;
-            if (moduleId !== undefined) {
-              const shortName = moduleId.slice(moduleId.lastIndexOf('.') + 1);
-              if (firstSegment === shortName || cleanPath.startsWith(shortName)) {
-                matchedPerm = perm;
-                break;
-              }
-            }
-            const permNamespace = perm.split('.')[0] ?? '';
-            if (firstSegment === permNamespace || cleanPath.startsWith(permNamespace)) {
-              matchedPerm = perm;
-              break;
-            }
-          }
-        } else if (typeof item === 'string') {
-          const permNamespace = item.split('.')[0] ?? '';
-          if (firstSegment === permNamespace || cleanPath.startsWith(permNamespace)) {
-            matchedPerm = item;
-            break;
-          }
-        }
-      }
-
-      if (matchedPerm !== undefined) {
-        return matchedPerm;
-      }
-
-      // If exactly 1 permission in registry and none matched specifically
-      if (permissions.length === 1) {
-        const item = permissions[0];
-        if (typeof item === 'object' && item !== null) {
-          const itemRecord = item as Record<string, unknown>;
-          if (
-            Object.prototype.hasOwnProperty.call(itemRecord, 'permission') &&
-            typeof itemRecord.permission === 'string'
-          ) {
-            return itemRecord.permission;
-          }
-        } else if (typeof item === 'string') {
-          return item;
-        }
-      }
-    }
-  }
-
-  // 4. Inspect hostRecord.permissions directly
-  if (
-    Object.prototype.hasOwnProperty.call(hostRecord, 'permissions') &&
-    Array.isArray(hostRecord.permissions)
-  ) {
-    const permissions = hostRecord.permissions;
-    for (let i = 0; i < permissions.length; i++) {
-      const item = permissions[i];
-      if (typeof item === 'object' && item !== null) {
-        const itemRecord = item as Record<string, unknown>;
-        if (
-          Object.prototype.hasOwnProperty.call(itemRecord, 'permission') &&
-          typeof itemRecord.permission === 'string'
-        ) {
-          const perm = itemRecord.permission;
-          const permNamespace = perm.split('.')[0] ?? '';
-          if (firstSegment === permNamespace || cleanPath.startsWith(permNamespace)) {
-            return perm;
-          }
-        }
-      } else if (typeof item === 'string') {
-        const permNamespace = item.split('.')[0] ?? '';
-        if (firstSegment === permNamespace || cleanPath.startsWith(permNamespace)) {
-          return item;
-        }
-      }
-    }
-    if (permissions.length === 1) {
-      const item = permissions[0];
-      if (typeof item === 'object' && item !== null) {
-        const itemRecord = item as Record<string, unknown>;
-        if (
-          Object.prototype.hasOwnProperty.call(itemRecord, 'permission') &&
-          typeof itemRecord.permission === 'string'
-        ) {
-          return itemRecord.permission;
-        }
-      } else if (typeof item === 'string') {
-        return item;
-      }
-    }
-  }
-
-  return undefined;
-}
 
 export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
@@ -716,7 +551,10 @@ export function createApiServer(options: ApiServerOptions): Server {
                 request.resume();
               }
 
-              const requiredPermission = resolveModuleRequiredPermission(moduleHost, pathname);
+              const requiredPermission =
+                typeof moduleHost.requiredPermissionFor === 'function'
+                  ? moduleHost.requiredPermissionFor(pathname)
+                  : undefined;
 
               const deniedSet =
                 authenticated.context.deniedPermissions &&
@@ -730,8 +568,8 @@ export function createApiServer(options: ApiServerOptions): Server {
 
               const outcomeResult = moduleHost.handle(
                 pathname,
-                requiredPermission,
                 grantedPermissions,
+                requiredPermission,
               );
               if (!outcomeResult.ok) {
                 sendJson(response, 404, { status: 'not_found' });

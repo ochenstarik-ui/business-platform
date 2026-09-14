@@ -7,18 +7,29 @@ import {
 import { buildModuleEventRoutes, type ModuleEventRoutes } from './module-events.js';
 import { type ModuleHttpOutcome, toModuleHttpResponse } from './module-http.js';
 import { buildModuleMountTable } from './module-mount.js';
-import { buildModulePermissionRegistry } from './module-permissions.js';
+import { buildModulePermissionRegistry, type ModulePermissionRegistry } from './module-permissions.js';
 import { resolveModuleRequest } from './module-request.js';
 
 export interface ModuleHost {
   /** id модулей в корректном порядке загрузки */
   readonly moduleIds: readonly string[];
+  /** Реестр прав модулей */
+  readonly registry: ModulePermissionRegistry;
   /** решение по входящему запросу, уже в виде HTTP-исхода */
-  readonly handle: (
-    pathname: string,
-    requiredPermission: string | undefined,
-    grantedPermissions: readonly string[],
-  ) => Result<ModuleHttpOutcome, ValidationError>;
+  readonly handle: {
+    (
+      pathname: string,
+      grantedPermissions: readonly string[],
+      requiredPermission: string | undefined,
+    ): Result<ModuleHttpOutcome, ValidationError>;
+    (
+      pathname: string,
+      requiredPermission: string | undefined,
+      grantedPermissions: readonly string[],
+    ): Result<ModuleHttpOutcome, ValidationError>;
+  };
+  /** требуемое право для пути по таблице монтирования и реестру прав хоста */
+  readonly requiredPermissionFor: (pathname: string) => string | undefined;
 
   /** НОВОЕ: маршруты событий, посчитанные один раз при создании host'а */
   readonly eventRoutes: ModuleEventRoutes;
@@ -117,11 +128,26 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     // 7. ModuleHost
     const host: ModuleHost = Object.freeze({
       moduleIds,
+      registry,
+      requiredPermissionFor: (_pathname: string): string | undefined => {
+        throw new Error('не реализовано');
+      },
       handle: (
         pathname: string,
-        requiredPermission: string | undefined,
-        grantedPermissions: readonly string[],
+        arg2: string | undefined | readonly string[],
+        arg3?: string | undefined | readonly string[],
       ): Result<ModuleHttpOutcome, ValidationError> => {
+        let requiredPermission: string | undefined;
+        let grantedPermissions: readonly string[] = [];
+
+        if (Array.isArray(arg2)) {
+          grantedPermissions = arg2;
+          requiredPermission = typeof arg3 === 'string' ? arg3 : undefined;
+        } else {
+          requiredPermission = typeof arg2 === 'string' ? arg2 : undefined;
+          grantedPermissions = Array.isArray(arg3) ? arg3 : [];
+        }
+
         try {
           const decisionResult = resolveModuleRequest({
             pathname,
