@@ -399,3 +399,9 @@ export {
   validateEntityRecord,
   type ValidatedRecord,
 } from './entity-record.js';
+
+export {
+  migrateEntityRecord,
+  type RecordMigrationLoss,
+  type RecordMigration,
+} from './entity-record-migrate.js';

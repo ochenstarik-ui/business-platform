@@ -106,3 +106,28 @@ export function migrateEntityRecord(
 Только `packages/core/src/entity-record-migrate.ts` плюс экспорт из `packages/core/src/index.ts`.
 `entity-schema.ts`, `entity-schema-diff.ts`, `entity-record.ts` не менять — они приняты.
 Ветка `pair/record-migrate`.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/record-migrate`
+- **Что сделано:**
+  1. Опубликована поверхность первым коммитом (`ec8796f`): типы `RecordMigrationLoss`, `RecordMigration`, сигнатура `migrateEntityRecord` в `packages/core/src/entity-record-migrate.ts` (с временной throw-заглушкой 'не реализовано'), экспорт из `packages/core/src/index.ts`. Ветка `pair/record-migrate` запушена в `origin` как сигнал тестировщику.
+  2. Оркестрация двумя моделями: черновик Flash (high) и доработка/верификация Gemini Pro (high) по инвариантам, строгому соблюдению контракта `diffEntitySchema`, изоляции неизвестных данных и глубокой рекурсивной заморозке `deepFreeze`.
+  3. Полностью реализована функция `migrateEntityRecord(previous, next, values)` в `packages/core/src/entity-record-migrate.ts`:
+     - Сравнение схем делегировано в принятый `diffEntitySchema` из `./entity-schema-diff.js`; ошибки схемы (`previous`/`next` `invalid_type`, `entity_mismatch`, `system_fields_mismatch`) пробрасываются как есть без подмены.
+     - Валидация `values`: проверка на объект (не null, не массив); при нарушении возвращается `err(new ValidationError({ field: 'values', reason: 'invalid_type' }))`.
+     - Обработка потерь (`losses`): поля с `kind === 'removed'` со значением в `values` переносятся в `losses` с причиной `field_removed`; поля с `kind === 'type_changed'` со значением в `values` переносятся в `losses` с причиной `type_changed` и не попадают в `values`.
+     - Неизвестные поля во `values` (которых нет ни в одной из схем) молча игнорируются.
+     - Перенос значений (`carried` / `values`): поля, присутствующие в обеих схемах с неизменным типом, переносятся как есть без повторной валидации; ключ заносится в `carried`.
+     - Требуемые значения (`requiresValue`): все обязательные поля новой схемы (`definition.required === true`), для которых в результате нет значения (отсутствовало изначально, новое поле или потеряно из-за смены типа), попадают в `requiresValue`. Значения по умолчанию намеренно не подставляются.
+     - Флаг `safe`: строго `losses.length === 0 && requiresValue.length === 0`.
+     - Сортировка списков: `carried` и `requiresValue` отсортированы по возрастанию `<`/`>`; `losses` отсортирован по `key`, затем по `reason` через `<`/`>`. `localeCompare` не используется.
+     - Точность чисел и денег: `Number`, `parseFloat`, `toFixed` не используются; `bigint` и строки переносятся в неизменном виде.
+     - Безопасность и чистота: только чистые функции без исключений (`Result`), чтение только собственных свойств (`hasOwn`), глубокая заморозка результата через `deepFreeze`.
+     - Дисциплина ролей (PAIRED-TESTING): работа велась строго в `packages/core/src/**`. Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+  4. Пройден локальный гейт:
+     - `npm run lint` — **ОК** (0 errors, 0 warnings);
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 errors);
+     - `npm test` — **ОК** (144 test files passed, 1 skipped, 4354 passed, 0 failed);
+     - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны успешно).
+- **Что спорно:** Спорных моментов нет. Все требования спецификации FND-CORE-4 выполнены в точности.
