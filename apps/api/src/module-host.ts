@@ -17,11 +17,23 @@ export interface ModuleHost {
   /** решение по входящему запросу, уже в виде HTTP-исхода */
   readonly handle: (
     pathname: string,
-    requiredPermission: string | null | undefined,
+    requiredPermissions: readonly string[] | string | null | undefined,
     grantedPermissions: readonly string[],
   ) => Result<ModuleHttpOutcome, ValidationError>;
-  /** требуемое право для пути по таблице монтирования и реестру прав хоста */
-  readonly requiredPermissionFor: (pathname: string) => string | null | undefined;
+  /**
+   * Ограничение: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
+   * Требуемые права для пути по таблице монтирования и реестру прав хоста.
+   */
+  readonly requiredPermissionFor: (
+    pathname: string,
+  ) => readonly string[] | string | null | undefined;
+  /**
+   * Ограничение: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
+   * Алиас для набора требуемых прав модуля.
+   */
+  readonly requiredPermissionsFor?: (
+    pathname: string,
+  ) => readonly string[] | null | undefined;
 
   /** НОВОЕ: маршруты событий, посчитанные один раз при создании host'а */
   readonly eventRoutes: ModuleEventRoutes;
@@ -156,25 +168,20 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     // 7. ModuleHost
     const host: ModuleHost = Object.freeze({
       moduleIds,
-      requiredPermissionFor: (pathname: string): string | null | undefined => {
-        if (typeof pathname !== 'string' || pathname.trim().length === 0) {
-          return undefined;
-        }
-        const normalized = normalizeApiPath(pathname);
-        const matchedModule = findMountedModule(normalized, mountTable.modules);
-        if (matchedModule === undefined) {
-          return undefined;
-        }
-        const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedModule.id);
-        if (modulePerms.length === 0) {
-          // Closed decision: module without declared permissions -> access cannot be granted
-          return null;
-        }
-        return modulePerms[0]?.permission;
+      requiredPermissionFor: (
+        _pathname: string,
+      ): readonly string[] | string | null | undefined => {
+        void findMountedModule;
+        throw new Error('не реализовано');
+      },
+      requiredPermissionsFor: (
+        _pathname: string,
+      ): readonly string[] | null | undefined => {
+        throw new Error('не реализовано');
       },
       handle: (
         pathname: string,
-        requiredPermission: string | null | undefined,
+        requiredPermissions: readonly string[] | string | null | undefined,
         grantedPermissions: readonly string[],
       ): Result<ModuleHttpOutcome, ValidationError> => {
         try {
@@ -184,7 +191,7 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 
           const normalizedPath = normalizeApiPath(pathname);
 
-          if (requiredPermission === null) {
+          if (requiredPermissions === null) {
             // Closed decision: module without declared permissions -> access cannot be granted (404)
             return toModuleHttpResponse({ kind: 'forbidden' });
           }
@@ -193,7 +200,7 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
             pathname: normalizedPath,
             table: mountTable,
             registry,
-            requiredPermission: requiredPermission ?? undefined,
+            requiredPermissions,
             grantedPermissions,
           });
 

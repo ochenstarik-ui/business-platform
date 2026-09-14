@@ -350,7 +350,7 @@ export function isBuiltinRoute(pathname: string): boolean {
 export function resolveModuleRequiredPermission(
   moduleHost: ModuleHost,
   pathname: string,
-): string | null | undefined {
+): readonly string[] | string | null | undefined {
   if (typeof moduleHost !== 'object' || moduleHost === null) {
     return undefined;
   }
