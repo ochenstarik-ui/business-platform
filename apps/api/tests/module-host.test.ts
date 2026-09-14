@@ -64,14 +64,13 @@ describe('createModuleHost (FND-API-6)', () => {
         expect(Object.isFrozen(host)).toBe(true);
 
         const handleResult = host.handle('/api/v1/test', undefined, []);
+        expect(isOk(handleResult)).toBe(true);
         if (isOk(handleResult)) {
           expect(handleResult.value).toEqual({
             kind: 'respond',
             statusCode: 404,
             body: { status: 'not_found' },
           });
-        } else {
-          expect(handleResult.error).toBeInstanceOf(ValidationError);
         }
       }
     });
@@ -484,14 +483,13 @@ describe('createModuleHost (FND-API-6)', () => {
         // handle('/api/v1/second/test') should still be not_found
         const reqSecond = host.requiredPermissionsFor('/api/v1/second/test');
         const handleSecond = host.handle('/api/v1/second/test', reqSecond, ['second.read']);
+        expect(isOk(handleSecond)).toBe(true);
         if (isOk(handleSecond)) {
           expect(handleSecond.value).toEqual({
             kind: 'respond',
             statusCode: 404,
             body: { status: 'not_found' },
           });
-        } else {
-          expect(handleSecond.error).toBeInstanceOf(ValidationError);
         }
       }
     });
@@ -586,14 +584,13 @@ describe('createModuleHost (FND-API-6)', () => {
 
       const reqUnknown = host.requiredPermissionsFor('/api/v1/unknown/endpoint');
       const res = host.handle('/api/v1/unknown/endpoint', reqUnknown, []);
+      expect(isOk(res)).toBe(true);
       if (isOk(res)) {
         expect(res.value).toEqual({
           kind: 'respond',
           statusCode: 404,
           body: { status: 'not_found' },
         });
-      } else {
-        expect(res.error).toBeInstanceOf(ValidationError);
       }
     });
 
@@ -647,6 +644,7 @@ describe('createModuleHost (FND-API-6)', () => {
       host = setupHost();
 
       const res = host.handle('/api/v1/users/public', undefined, []);
+      expect(isOk(res)).toBe(true);
       if (isOk(res)) {
         expect(res.value.kind).not.toBe('proceed');
         expect(res.value).toEqual({
@@ -654,8 +652,6 @@ describe('createModuleHost (FND-API-6)', () => {
           statusCode: 404,
           body: { status: 'not_found' },
         });
-      } else {
-        expect(res.error).toBeInstanceOf(ValidationError);
       }
     });
 
@@ -666,6 +662,7 @@ describe('createModuleHost (FND-API-6)', () => {
         'users.read',
         'users.write',
       ]);
+      expect(isOk(res)).toBe(true);
       if (isOk(res)) {
         expect(res.value.kind).not.toBe('proceed');
         expect(res.value).toEqual({
@@ -673,8 +670,6 @@ describe('createModuleHost (FND-API-6)', () => {
           statusCode: 404,
           body: { status: 'not_found' },
         });
-      } else {
-        expect(res.error).toBeInstanceOf(ValidationError);
       }
     });
 
@@ -1318,14 +1313,13 @@ describe('createModuleHost event routing (FND-API-8)', () => {
         const host = res.value;
         expect(host.requiredPermissionsFor('/')).toBeUndefined();
         const outcome = host.handle('/', undefined, []);
+        expect(isOk(outcome)).toBe(true);
         if (isOk(outcome)) {
           expect(outcome.value).toEqual({
             kind: 'respond',
             statusCode: 404,
             body: { status: 'not_found' },
           });
-        } else {
-          expect(outcome.error).toBeInstanceOf(ValidationError);
         }
       }
     });
@@ -1675,6 +1669,7 @@ describe('createModuleHost event routing (FND-API-8)', () => {
 
       // Call handle with undefined requiredPermissions and empty granted permissions
       const resUndefined = host.handle('/api/v1/users/public', undefined, []);
+      expect(isOk(resUndefined)).toBe(true);
       if (isOk(resUndefined)) {
         expect(resUndefined.value.kind).not.toBe('proceed');
         expect(resUndefined.value).toEqual({
@@ -1682,12 +1677,11 @@ describe('createModuleHost event routing (FND-API-8)', () => {
           statusCode: 404,
           body: { status: 'not_found' },
         });
-      } else {
-        expect(resUndefined.error).toBeInstanceOf(ValidationError);
       }
 
       // Call handle with undefined requiredPermissions even when caller has all module permissions
       const resWithPerms = host.handle('/api/v1/users/public', undefined, ['users.read', 'users.write']);
+      expect(isOk(resWithPerms)).toBe(true);
       if (isOk(resWithPerms)) {
         expect(resWithPerms.value.kind).not.toBe('proceed');
         expect(resWithPerms.value).toEqual({
@@ -1695,8 +1689,6 @@ describe('createModuleHost event routing (FND-API-8)', () => {
           statusCode: 404,
           body: { status: 'not_found' },
         });
-      } else {
-        expect(resWithPerms.error).toBeInstanceOf(ValidationError);
       }
     });
 
@@ -1750,6 +1742,7 @@ describe('createModuleHost event routing (FND-API-8)', () => {
 
         // 3. handle with undefined
         const resUndef = host.handle('/api/v1/open/items', undefined, callerPerms);
+        expect(isOk(resUndef)).toBe(true);
         if (isOk(resUndef)) {
           expect(resUndef.value.kind).not.toBe('proceed');
           expect(resUndef.value).toEqual({
@@ -1757,8 +1750,6 @@ describe('createModuleHost event routing (FND-API-8)', () => {
             statusCode: 404,
             body: { status: 'not_found' },
           });
-        } else {
-          expect(resUndef.error).toBeInstanceOf(ValidationError);
         }
       }
     });
