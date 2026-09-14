@@ -22,8 +22,7 @@ export interface PartitionParts {
 const PART_MAX_LEN = 128;
 const PART_CHARSET = /^[A-Za-z0-9_.-]+$/;
 
-const PART_FIELDS = ['tenantId', 'aggregateType', 'aggregateId'] as const;
-type PartField = (typeof PART_FIELDS)[number];
+type PartField = 'tenantId' | 'aggregateType' | 'aggregateId';
 
 function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
