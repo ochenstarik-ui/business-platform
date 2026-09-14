@@ -27,5 +27,6 @@ export * from './settings-diff.js';
 export * from './settings-storage.js';
 export * from './settings-defaults.js';
 export * from './settings-engine.js';
+export * from './settings-migrate.js';
 export type { SettingsValue } from './settings-storage.js';
 

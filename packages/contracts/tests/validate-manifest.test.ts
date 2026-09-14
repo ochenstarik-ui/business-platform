@@ -300,3 +300,356 @@ describe('FND-CONTRACT-2 — validateBlockManifest', () => {
     expect(Object.keys(details).sort()).toEqual(['field', 'reason']);
   });
 });
+
+describe('FND-CTR-6 — validateBlockManifest strict validation', () => {
+  it('succeeds when all optional fields are omitted', () => {
+    const minimal = validBase();
+    assertOk(validateBlockManifest(minimal), minimal as BlockManifest);
+  });
+
+  describe('uiExtensions validation', () => {
+    it('rejects uiExtensions when not an array with invalid_type', () => {
+      const nonArrays = ['not-array', 123, true, {}, null];
+      for (const val of nonArrays) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), uiExtensions: val }),
+          { field: 'uiExtensions', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects uiExtensions when array contains non-object elements with invalid_ui_extension', () => {
+      const badElements = [null, 'string', 123, true, []];
+      for (const item of badElements) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), uiExtensions: [item] }),
+          { field: 'uiExtensions', reason: 'invalid_ui_extension' },
+        );
+      }
+    });
+
+    it('rejects uiExtensions when element is missing or has invalid slot with invalid_ui_extension', () => {
+      const badSlots = [
+        {},
+        { component: 'Comp' },
+        { slot: 123, component: 'Comp' },
+        { slot: null, component: 'Comp' },
+        { slot: '', component: 'Comp' },
+        { slot: '   ', component: 'Comp' },
+        { slot: '\t\n', component: 'Comp' },
+      ];
+      for (const item of badSlots) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), uiExtensions: [item] }),
+          { field: 'uiExtensions', reason: 'invalid_ui_extension' },
+        );
+      }
+    });
+
+    it('rejects uiExtensions when element is missing or has invalid component with invalid_ui_extension', () => {
+      const badComponents = [
+        { slot: 'header' },
+        { slot: 'header', component: 123 },
+        { slot: 'header', component: null },
+        { slot: 'header', component: '' },
+        { slot: 'header', component: '   ' },
+        { slot: 'header', component: '\t\n' },
+        { slot: 'header', component: {} },
+      ];
+      for (const item of badComponents) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), uiExtensions: [item] }),
+          { field: 'uiExtensions', reason: 'invalid_ui_extension' },
+        );
+      }
+    });
+
+    it('rejects uiExtensions if any element in a multi-element array is invalid', () => {
+      assertValidationError(
+        validateBlockManifest({
+          ...validBase(),
+          uiExtensions: [
+            { slot: 'header', component: 'HeaderWidget' },
+            { slot: '', component: 'BadWidget' },
+          ],
+        }),
+        { field: 'uiExtensions', reason: 'invalid_ui_extension' },
+      );
+    });
+
+    it('accepts valid uiExtensions (empty array or valid objects)', () => {
+      const empty = { ...validBase(), uiExtensions: [] };
+      assertOk(validateBlockManifest(empty), empty as BlockManifest);
+
+      const withExtensions = {
+        ...validBase(),
+        uiExtensions: [
+          { slot: 'header', component: 'HeaderWidget' },
+          { slot: 'sidebar.panel', component: 'SidebarPanel' },
+        ],
+      };
+      assertOk(validateBlockManifest(withExtensions), withExtensions as BlockManifest);
+    });
+  });
+
+  describe('promoteTargets validation', () => {
+    it('rejects promoteTargets elements with target not matching PROMOTE_TARGET_RE', () => {
+      const badTargets = [
+        'invalid target with spaces',
+        '123bad',
+        'no_dot',
+        '.leading.dot',
+        'trailing.dot.',
+        'has special!chars',
+      ];
+      for (const target of badTargets) {
+        const res = validateBlockManifest({
+          ...validBase(),
+          promoteTargets: [{ target, label: 'Label', command: 'cmd' }],
+        });
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const { field, reason } = getFieldAndReason(res.error);
+          expect(field).toBe('promoteTargets');
+          expect(['invalid_promote_target', 'invalid_type']).toContain(reason);
+        }
+      }
+    });
+  });
+
+  describe('routes validation', () => {
+    it('rejects routes when not an array with invalid_type', () => {
+      const nonArrays = ['string', 42, true, {}, null];
+      for (const val of nonArrays) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), routes: val }),
+          { field: 'routes', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects routes with non-string elements with invalid_type', () => {
+      const badElements = [123, null, true, {}, []];
+      for (const item of badElements) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), routes: [item] }),
+          { field: 'routes', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('accepts valid routes (empty array or non-empty strings)', () => {
+      const empty = { ...validBase(), routes: [] };
+      assertOk(validateBlockManifest(empty), empty as BlockManifest);
+
+      const withRoutes = {
+        ...validBase(),
+        routes: ['/channels', '/channels/:id', '/settings'],
+      };
+      assertOk(validateBlockManifest(withRoutes), withRoutes as BlockManifest);
+    });
+  });
+
+  describe('version validation', () => {
+    it('rejects version when not a string with invalid_type', () => {
+      const nonStrings = [123, true, {}, [], null];
+      for (const val of nonStrings) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), version: val }),
+          { field: 'version', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects empty and whitespace-only version', () => {
+      for (const v of ['', '   ', '\t\n']) {
+        const res = validateBlockManifest({ ...validBase(), version: v });
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const { field, reason } = getFieldAndReason(res.error);
+          expect(field).toBe('version');
+          expect(['required', 'invalid_type']).toContain(reason);
+        }
+      }
+    });
+
+    it('accepts non-empty version string', () => {
+      const input = { ...validBase(), version: '1.0.0' };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+
+      const inputPre = { ...validBase(), version: '0.1.0-alpha.1' };
+      assertOk(validateBlockManifest(inputPre), inputPre as BlockManifest);
+    });
+  });
+
+  describe('apiPrefix validation (5a)', () => {
+    it('rejects apiPrefix when not a string with invalid_type', () => {
+      const nonStrings = [42, true, {}, [], null];
+      for (const val of nonStrings) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), apiPrefix: val }),
+          { field: 'apiPrefix', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('rejects empty and whitespace-only apiPrefix with invalid_type', () => {
+      for (const val of ['', '   ', '\t\n']) {
+        assertValidationError(
+          validateBlockManifest({ ...validBase(), apiPrefix: val }),
+          { field: 'apiPrefix', reason: 'invalid_type' },
+        );
+      }
+    });
+
+    it('accepts non-empty apiPrefix string', () => {
+      const input = { ...validBase(), apiPrefix: '/api/v1' };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+
+      const inputCustom = { ...validBase(), apiPrefix: '/custom/prefix' };
+      assertOk(validateBlockManifest(inputCustom), inputCustom as BlockManifest);
+    });
+  });
+
+  describe('rejection of empty and whitespace strings across all string arrays', () => {
+    const stringArrayFields = [
+      'dependencies',
+      'permissions',
+      'entities',
+      'eventsEmitted',
+      'eventsConsumed',
+      'optionalDependencies',
+      'configurableEntities',
+      'routes',
+    ] as const;
+
+    for (const field of stringArrayFields) {
+      it(`rejects empty string in ${field}`, () => {
+        const input = {
+          ...validBase(),
+          // For configurableEntities, entities must contain valid elements if tested together
+          entities: ['Channel', 'Thread'],
+          [field]: [''],
+        };
+        const res = validateBlockManifest(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const info = getFieldAndReason(res.error);
+          expect(info.field).toBe(field);
+          expect(typeof info.reason).toBe('string');
+          expect((info.reason as string).length).toBeGreaterThan(0);
+        }
+      });
+
+      it(`rejects whitespace-only string in ${field}`, () => {
+        const input = {
+          ...validBase(),
+          entities: ['Channel', 'Thread'],
+          [field]: ['   '],
+        };
+        const res = validateBlockManifest(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const info = getFieldAndReason(res.error);
+          expect(info.field).toBe(field);
+          expect(typeof info.reason).toBe('string');
+          expect((info.reason as string).length).toBeGreaterThan(0);
+        }
+      });
+
+      it(`rejects whitespace element alongside valid elements in ${field}`, () => {
+        const validItem = field === 'configurableEntities' ? 'Channel' : 'valid.item';
+        const input = {
+          ...validBase(),
+          entities: ['Channel', 'Thread'],
+          [field]: [validItem, '   '],
+        };
+        const res = validateBlockManifest(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const info = getFieldAndReason(res.error);
+          expect(info.field).toBe(field);
+          expect(typeof info.reason).toBe('string');
+          expect((info.reason as string).length).toBeGreaterThan(0);
+        }
+      });
+    }
+  });
+
+  describe('configurableEntities subset validation', () => {
+    it('rejects configurableEntities containing entities not in entities', () => {
+      const res = validateBlockManifest({
+        ...validBase(),
+        entities: ['Channel', 'Thread'],
+        configurableEntities: ['Channel', 'UnknownEntity'],
+      });
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        const { field, reason } = getFieldAndReason(res.error);
+        expect(field).toBe('configurableEntities');
+        expect(['unknown_entity', 'unknown_configurable_entity']).toContain(reason);
+      }
+    });
+
+    it('accepts configurableEntities when it is a valid subset of entities', () => {
+      const input = {
+        ...validBase(),
+        entities: ['Channel', 'Thread', 'Message'],
+        configurableEntities: ['Channel', 'Message'],
+      };
+      assertOk(validateBlockManifest(input), input as BlockManifest);
+
+      const emptyConfig = {
+        ...validBase(),
+        entities: ['Channel'],
+        configurableEntities: [],
+      };
+      assertOk(validateBlockManifest(emptyConfig), emptyConfig as BlockManifest);
+    });
+  });
+
+  describe('full manifest and error details security', () => {
+    it('returns ok for a full manifest with all optional fields valid', () => {
+      const fullInput = {
+        ...validBase(),
+        version: '1.2.3',
+        apiPrefix: '/api/v1',
+        optionalDependencies: ['ru.krona.auth'],
+        configurableEntities: ['Channel'],
+        eventsEmitted: ['channel.created'],
+        eventsConsumed: ['user.registered'],
+        routes: ['/channels', '/channels/:id'],
+        uiExtensions: [
+          { slot: 'header.action', component: 'CreateChannelButton' },
+          { slot: 'sidebar.nav', component: 'ChannelNavItem' },
+        ],
+        promoteTargets: [
+          { target: 'crm.Deal', label: 'В сделку', command: 'crm.createDeal' },
+        ],
+      };
+      assertOk(validateBlockManifest(fullInput), fullInput as BlockManifest);
+    });
+
+    it('does not reflect raw values for new fields into error details', () => {
+      const evilPayload = '<script>alert("xss")</script>';
+      const testCases: Record<string, unknown>[] = [
+        { ...validBase(), uiExtensions: [{ slot: evilPayload, component: 123 }] },
+        { ...validBase(), version: { evil: evilPayload } },
+        { ...validBase(), apiPrefix: { evil: evilPayload } },
+        { ...validBase(), routes: [evilPayload, '   '] },
+        { ...validBase(), dependencies: ['ru.krona.core', evilPayload + '   '] },
+      ];
+
+      for (const tc of testCases) {
+        const res = validateBlockManifest(tc);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          const details = res.error.details ?? {};
+          expect(JSON.stringify(details)).not.toContain('alert');
+          expect(Object.keys(details).sort()).toEqual(['field', 'reason']);
+        }
+      }
+    });
+  });
+});
+
