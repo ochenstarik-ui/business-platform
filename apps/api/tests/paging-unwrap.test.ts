@@ -20,7 +20,7 @@ describe('unwrapPage', () => {
     expect(unwrapped.nextCursor).toBe('cursor-token');
   });
 
-  it('throws exact paging_failed error and does not leak validation details on failure', () => {
+  it('re-throws ValidationError as is when buildPage returns ValidationError (FND-API-22-AMEND)', () => {
     const validationError = new ValidationError({
       field: 'limit',
       reason: 'invalid_limit',
@@ -36,10 +36,32 @@ describe('unwrapPage', () => {
       errorSpy.mockRestore();
     }
 
+    expect(caught).toBeInstanceOf(ValidationError);
+    expect(caught).toBe(validationError);
+    expect((caught as ValidationError).details).toEqual({
+      field: 'limit',
+      reason: 'invalid_limit',
+    });
+  });
+
+  it('throws generic paging_failed Error and does not leak details when buildPage error is not ValidationError', () => {
+    const internalError = new Error('internal secret or signature breakdown');
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let caught: unknown;
+    try {
+      unwrapPage(err(internalError as unknown as ValidationError));
+    } catch (error) {
+      caught = error;
+    } finally {
+      errorSpy.mockRestore();
+    }
+
     expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(ValidationError);
     expect((caught as Error).message).toBe('paging_failed');
-    expect((caught as Error).message).not.toContain('limit');
-    expect((caught as Error).message).not.toContain('invalid_limit');
+    expect((caught as Error).message).not.toContain('secret');
+    expect((caught as Error).message).not.toContain('signature');
     expect((caught as Record<string, unknown>).field).toBeUndefined();
     expect((caught as Record<string, unknown>).reason).toBeUndefined();
     expect((caught as Record<string, unknown>).details).toBeUndefined();
@@ -102,7 +124,7 @@ describe('unwrapCursor', () => {
     expect(unwrapped).toBe(cursor);
   });
 
-  it('throws exact paging_failed error and does not leak validation details on failure', () => {
+  it('re-throws ValidationError as is when encodeCursor returns ValidationError (FND-API-22-AMEND)', () => {
     const validationError = new ValidationError({
       field: 'cursor',
       reason: 'invalid_ulid',
@@ -118,10 +140,31 @@ describe('unwrapCursor', () => {
       errorSpy.mockRestore();
     }
 
+    expect(caught).toBeInstanceOf(ValidationError);
+    expect(caught).toBe(validationError);
+    expect((caught as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'invalid_ulid',
+    });
+  });
+
+  it('throws generic paging_failed Error and does not leak details when encodeCursor error is not ValidationError', () => {
+    const internalError = new Error('cursor signing failed');
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let caught: unknown;
+    try {
+      unwrapCursor(err(internalError as unknown as ValidationError));
+    } catch (error) {
+      caught = error;
+    } finally {
+      errorSpy.mockRestore();
+    }
+
     expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(ValidationError);
     expect((caught as Error).message).toBe('paging_failed');
-    expect((caught as Error).message).not.toContain('cursor');
-    expect((caught as Error).message).not.toContain('invalid_ulid');
+    expect((caught as Error).message).not.toContain('signing');
     expect((caught as Record<string, unknown>).field).toBeUndefined();
     expect((caught as Record<string, unknown>).reason).toBeUndefined();
     expect((caught as Record<string, unknown>).details).toBeUndefined();

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { assertUlid, ConflictError, permission, ValidationError } from '@krona/core';
+import * as core from '@krona/core';
+import { assertUlid, ConflictError, err, permission, ValidationError } from '@krona/core';
 
 import { OrdersService, parseOrderListOptions } from '../src/orders.js';
 import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
@@ -160,7 +161,7 @@ function harness(initialStatus?: string) {
       };
       return { rows: [storedOrder], rowCount: 1 };
     }
-    if (sql.includes('FROM orders')) {
+    if (sql.includes('FROM orders') && sql.includes('WHERE id = $1')) {
       return {
         rows: storedOrder === undefined ? [] : [storedOrder],
         rowCount: storedOrder ? 1 : 0,
@@ -281,7 +282,7 @@ describe('OrdersService', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
-  it('throws on buildPage failure without returning an empty list or leaking details (FND-CORE-8)', async () => {
+  it('re-throws ValidationError with field and reason when limit is invalid (FND-API-22-AMEND)', async () => {
     const { service } = harness('draft');
 
     let caughtError: unknown;
@@ -293,10 +294,38 @@ describe('OrdersService', () => {
       caughtError = err;
     }
 
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'limit',
+      reason: 'invalid_limit',
+    });
+    expect((caughtError as ValidationError).details?.field).toBe('limit');
+    expect((caughtError as ValidationError).details?.reason).toBe('invalid_limit');
+  });
+
+  it('throws generic paging_failed Error and does not leak internal error details on internal failure', async () => {
+    const { service } = harness('draft');
+
+    const spy = vi
+      .spyOn(core, 'buildPage')
+      .mockReturnValueOnce(err(new Error('internal secret or signature breakdown') as unknown as ValidationError));
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('orders:read')]), () =>
+        service.list({ limit: 10, sort: { field: 'id', direction: 'asc' } }),
+      );
+    } catch (err) {
+      caughtError = err;
+    } finally {
+      spy.mockRestore();
+    }
+
     expect(caughtError).toBeInstanceOf(Error);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
     expect((caughtError as Error).message).toBe('paging_failed');
-    expect((caughtError as Error).message).not.toContain('limit');
-    expect((caughtError as Error).message).not.toContain('invalid_limit');
+    expect((caughtError as Error).message).not.toContain('secret');
+    expect((caughtError as Error).message).not.toContain('signature');
     expect(caughtError).not.toHaveProperty('items');
     expect(caughtError).not.toHaveProperty('hasMore');
     expect((caughtError as Record<string, unknown>).field).toBeUndefined();
