@@ -45,12 +45,11 @@ function safeEqual(a: Buffer, b: Buffer): boolean {
  * Encode a ULID into an opaque cursor. `secret` must be supplied by the caller
  * (env / KMS) — the library never embeds a default key.
  */
-export function encodeCursor(id: Ulid, secret: Uint8Array | string): Cursor {
-  if (!isUlid(id)) {
-    throw new ValidationError({ field: 'cursor', reason: 'invalid_ulid' });
-  }
-  const sig = hmacSha256(secret, id);
-  return `${b64url(id)}${SEP}${b64url(sig)}` as Cursor;
+export function encodeCursor(
+  id: Ulid,
+  secret: Uint8Array | string,
+): Result<Cursor, ValidationError> {
+  throw new Error('не реализовано');
 }
 
 /**
@@ -104,25 +103,6 @@ export function buildPage<T>(
   limit: number,
   getId: (item: T) => Ulid,
   secret: Uint8Array | string,
-): Page<T> {
-  if (!Number.isInteger(limit) || limit < 0) {
-    throw new ValidationError({ field: 'limit', reason: 'invalid_limit' });
-  }
-  if (limit === 0) {
-    return { items: [], nextCursor: null, hasMore: items.length > 0 };
-  }
-  const hasMore = items.length > limit;
-  const pageItems = hasMore ? items.slice(0, limit) : items.slice();
-  if (pageItems.length === 0) {
-    return { items: pageItems, nextCursor: null, hasMore: false };
-  }
-  if (!hasMore) {
-    return { items: pageItems, nextCursor: null, hasMore: false };
-  }
-  const last = pageItems[pageItems.length - 1]!;
-  return {
-    items: pageItems,
-    nextCursor: encodeCursor(getId(last), secret),
-    hasMore: true,
-  };
+): Result<Page<T>, ValidationError> {
+  throw new Error('не реализовано');
 }
