@@ -111,7 +111,7 @@ function createTestManifest(overrides: Record<string, unknown> = {}): Record<str
     dependencies: [],
     permissions: [`${shortName}.read`],
     entities: ['Item'],
-    apiPrefix: `/api/v1/${shortName}`,
+    apiPrefix: `/${shortName}`,
     state: 'enabled',
     ...overrides,
   };
@@ -614,7 +614,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
-          apiPrefix: '/api/v1/custom',
           state: 'enabled',
         }),
       ]);
@@ -632,7 +631,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
-          apiPrefix: '/api/v1/custom',
           state: 'enabled',
         }),
       ]);
@@ -651,7 +649,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.disabled',
-          apiPrefix: '/api/v1/disabled',
           state: 'disabled',
         }),
       ]);
@@ -672,7 +669,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.failed',
-          apiPrefix: '/api/v1/failed',
           state: 'failed',
         }),
       ]);
@@ -709,12 +705,10 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.disabled',
-          apiPrefix: '/api/v1/disabled',
           state: 'disabled',
         }),
         createTestManifest({
           id: 'ru.krona.failed',
-          apiPrefix: '/api/v1/failed',
           state: 'failed',
         }),
       ]);
@@ -738,7 +732,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.installed',
-          apiPrefix: '/api/v1/installed',
           state: 'installed',
         }),
       ]);
@@ -760,7 +753,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
-          apiPrefix: '/api/v1/custom',
           state: 'enabled',
         }),
       ]);
@@ -803,7 +795,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.contacts',
-          apiPrefix: '/api/v1/contacts',
           state: 'enabled',
         }),
       ]);
@@ -824,13 +815,21 @@ describe('moduleHost integration (FND-API-20)', () => {
       expect(body).toMatchObject({ data: [], meta: { next_cursor: null, has_more: false } });
       expect(contactsService.list).toHaveBeenCalled();
       expect(handleMock).not.toHaveBeenCalled();
+
+      const responseV1 = await requestWithHost(
+        '/api/v1/contacts',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-for-test' } },
+        { contactsService, sessionService: sessions },
+      );
+      expect(responseV1.status).toBe(200);
+      expect(handleMock).not.toHaveBeenCalled();
     });
 
     it('ensures core /health endpoint is not shadowed by a module', async () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.health',
-          apiPrefix: '/api/v1/health',
           state: 'enabled',
         }),
       ]);
@@ -850,7 +849,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.ready',
-          apiPrefix: '/api/v1/ready',
           state: 'enabled',
         }),
       ]);
@@ -870,7 +868,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
-          apiPrefix: '/api/v1/custom',
           state: 'enabled',
         }),
       ]);
@@ -893,7 +890,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.disabled',
-          apiPrefix: '/api/v1/disabled',
           state: 'disabled',
         }),
       ]);
@@ -913,15 +909,14 @@ describe('moduleHost integration (FND-API-20)', () => {
     it('sets security headers on 404 module responses', async () => {
       const hostRes = createModuleHost([
         createTestManifest({
-          id: 'ru.krona.custom',
-          apiPrefix: '/api/v1/custom',
-          state: 'enabled',
+          id: 'ru.krona.installed',
+          state: 'installed',
         }),
       ]);
       expect(isOk(hostRes)).toBe(true);
       if (!isOk(hostRes)) return;
 
-      const response = await requestWithHost('/api/v1/custom/notfound', hostRes.value);
+      const response = await requestWithHost('/api/v1/installed/endpoint', hostRes.value);
       expect(response.status).toBe(404);
       expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
       expect(response.headers.get('X-Frame-Options')).toBe('DENY');
@@ -933,7 +928,6 @@ describe('moduleHost integration (FND-API-20)', () => {
       const hostRes = createModuleHost([
         createTestManifest({
           id: 'ru.krona.custom',
-          apiPrefix: '/api/v1/custom',
           state: 'enabled',
         }),
       ]);
