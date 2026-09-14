@@ -79,7 +79,21 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     }
     const mountTable = mountResult.value;
 
-    // 5. Построить маршруты событий через buildModuleEventRoutes
+    // 5. Построить реестр прав через buildModulePermissionRegistry
+    const permissionItems: Array<Record<string, unknown>> = [];
+    for (const manifest of validatedManifests) {
+      permissionItems.push({
+        moduleId: manifest.id,
+        permissions: manifest.permissions,
+      });
+    }
+    const registryResult = buildModulePermissionRegistry(permissionItems);
+    if (!registryResult.ok) {
+      return registryResult;
+    }
+    const registry = registryResult.value;
+
+    // 6. Построить маршруты событий через buildModuleEventRoutes
     const eventItems: Array<Record<string, unknown>> = [];
     for (const manifest of validatedManifests) {
       const m = manifest as unknown as Record<string, unknown>;
@@ -99,20 +113,6 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     for (const route of eventRoutes.routes) {
       subscribersMap.set(route.event, Object.freeze([...route.consumedBy]));
     }
-
-    // 6. Построить реестр прав через buildModulePermissionRegistry
-    const permissionItems: Array<Record<string, unknown>> = [];
-    for (const manifest of validatedManifests) {
-      permissionItems.push({
-        moduleId: manifest.id,
-        permissions: manifest.permissions,
-      });
-    }
-    const registryResult = buildModulePermissionRegistry(permissionItems);
-    if (!registryResult.ok) {
-      return registryResult;
-    }
-    const registry = registryResult.value;
 
     // 7. ModuleHost
     const host: ModuleHost = Object.freeze({
