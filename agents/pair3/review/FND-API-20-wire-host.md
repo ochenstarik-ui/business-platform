@@ -76,3 +76,38 @@
 
 Только `apps/api/src/server.ts` и тесты к нему. Файлы хоста (`module-*.ts`) **не менять** —
 они приняты. Ветка `pair3/wire-host`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/wire-host`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру, коммит `64e5060`):
+     - В `apps/api/src/server.ts` добавлен импорт `ModuleHost` из `./module-host.js` и расширен интерфейс `ApiServerOptions` необязательным полем `moduleHost?: ModuleHost`.
+     - Добавлена и экспортирована функция `isBuiltinRoute(pathname: string): boolean`, определяющая приоритетные маршруты ядра (`/health`, `/ready`, `/sessions`, `/contacts`, `/companies`, `/orders`, `/dashboard`, `/context`, `/history`).
+     - Запушена ветка `pair3/wire-host` в `origin`.
+  2. Полностью реализована маршрутизация хоста модулей (коммит `1e8aea8`):
+     - Встроенные маршруты имеют строгий приоритет: вызовы `isBuiltinRoute(pathname)` гарантируют, что ни один модуль не сможет перехватить пути ядра (`/health`, `/ready`, `/sessions`, `/contacts`, `/companies`, `/orders`, `/dashboard`, `/context`, `/history`).
+     - Все запросы, не совпавшие со встроенными маршрутами, при наличии `moduleHost` направляются в существующий механизм `moduleHost.handle(pathname, undefined, [])` после нормализации префикса `/api/v1` через `normalizeApiPath`.
+     - При ответе модуля `respond`:
+       - Статусы 404 (включая несовпадение и состояние `installed`) и 503 (состояния `disabled` и `failed`) формируются через существующий `module-http`.
+       - Внутренний код причины (`reason`, например `module_disabled` / `module_failed`) безопасно фиксируется в серверном журнале с `request_id` и `pathname`, но строго удаляется из тела ответа перед отправкой клиенту. В ответе клиенту выдаётся только статус `{ status: 'module_unavailable' }` / `{ status: 'not_found' }`.
+       - Проверки свойств выполнены безопасно против Prototype Pollution через `Object.prototype.hasOwnProperty.call`.
+     - При исходе модуля `proceed`:
+       - Сервер отдаёт статус 200 с телом `{ status: 'ok', module_id: outcome.moduleId, moduleId: outcome.moduleId, rest: outcome.rest }`.
+     - При отсутствии `moduleHost` поведение сервера остаётся на 100% неизменным (полная обратная совместимость со всеми существующими тестами без единой правки).
+     - К модульным ответам применяются общие правила: заголовки безопасности (`applySecurityHeaders`), `x-request-id`, проверка `accept: application/json` (`requireJsonAccept`), а также контроль предела размера тела `MAX_BODY_BYTES` (1 МБ) с кодом 413 `payload_too_large`.
+     - Все заглушки `throw 'не реализовано'` полностью устранены.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась строго в `src/**` пакета `apps/api` (`apps/api/src/server.ts`).
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - Файлы хоста (`module-*.ts`) не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка, аудит инвариантов, краевых случаев, prototype-safety и чистоты контракта выполнены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — **ОК** (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+     - `npm test` (`vitest run`) — **ОК** (155 test files passed, 1 skipped, 5089 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Спорных моментов нет. Все требования FND-API-20 выполнены в точности по спецификации.
+
