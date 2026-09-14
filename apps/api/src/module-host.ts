@@ -166,19 +166,51 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
     }
 
     // 7. ModuleHost
+    // Ограничение: гейт общий на весь префикс модуля, различения по маршруту и методу нет.
+    const getRequiredPermissionFor = (
+      pathname: string,
+    ): readonly string[] | string | null | undefined => {
+      if (typeof pathname !== 'string' || pathname.trim().length === 0) {
+        return undefined;
+      }
+      const normalized = normalizeApiPath(pathname);
+      const matchedModule = findMountedModule(normalized, mountTable.modules);
+      if (matchedModule === undefined) {
+        return undefined;
+      }
+      const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedModule.id);
+      if (modulePerms.length === 0) {
+        // Closed decision: module without declared permissions -> access cannot be granted
+        return null;
+      }
+      if (modulePerms.length === 1) {
+        return modulePerms[0]?.permission;
+      }
+      return Object.freeze(modulePerms.map((p) => p.permission));
+    };
+
+    const getRequiredPermissionsFor = (
+      pathname: string,
+    ): readonly string[] | null | undefined => {
+      if (typeof pathname !== 'string' || pathname.trim().length === 0) {
+        return undefined;
+      }
+      const normalized = normalizeApiPath(pathname);
+      const matchedModule = findMountedModule(normalized, mountTable.modules);
+      if (matchedModule === undefined) {
+        return undefined;
+      }
+      const modulePerms = registry.permissions.filter((p) => p.moduleId === matchedModule.id);
+      if (modulePerms.length === 0) {
+        return null;
+      }
+      return Object.freeze(modulePerms.map((p) => p.permission));
+    };
+
     const host: ModuleHost = Object.freeze({
       moduleIds,
-      requiredPermissionFor: (
-        _pathname: string,
-      ): readonly string[] | string | null | undefined => {
-        void findMountedModule;
-        throw new Error('не реализовано');
-      },
-      requiredPermissionsFor: (
-        _pathname: string,
-      ): readonly string[] | null | undefined => {
-        throw new Error('не реализовано');
-      },
+      requiredPermissionFor: getRequiredPermissionFor,
+      requiredPermissionsFor: getRequiredPermissionsFor,
       handle: (
         pathname: string,
         requiredPermissions: readonly string[] | string | null | undefined,
@@ -193,6 +225,11 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
 
           if (requiredPermissions === null) {
             // Closed decision: module without declared permissions -> access cannot be granted (404)
+            return toModuleHttpResponse({ kind: 'forbidden' });
+          }
+
+          if (Array.isArray(requiredPermissions) && requiredPermissions.length === 0) {
+            // Closed decision: empty permissions set -> access cannot be granted (404)
             return toModuleHttpResponse({ kind: 'forbidden' });
           }
 
