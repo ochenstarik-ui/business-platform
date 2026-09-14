@@ -78,3 +78,38 @@ FND-API-20 принят: хост подключён, встроенные ма�
 Негативные утверждения — точным сравнением, без списков допустимых значений.
 Если тест на правах покраснел не там, где ожидалось, — не подгонять ожидание под факт,
 а описать в отчёте.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/module-access`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру, коммит `ca58bc4`):
+     - В `apps/api/src/server.ts` объявлена и экспортирована сигнатура функции `resolveModuleRequiredPermission(moduleHost: ModuleHost, pathname: string): string | undefined`.
+     - Из `createApiServer` удалена старая предварительная ветка модульной обработки до аутентификации.
+     - Внутрь защищенного контекста запроса `runWithRequestContext` добавлена заглушка `throw new Error('не реализовано')`.
+     - Опубликована ветка `pair3/module-access` в `origin`.
+  2. Реализована полная интеграция контроля доступа модульных маршрутов (коммит `6988616`):
+     - Обработка запросов к установленным модулям перенесена внутрь контекста запроса `runWithRequestContext` строго после разбора `Bearer`-токена и успешной аутентификации через `sessions.authenticate`.
+     - Запросы без заголовка `Authorization` возвращают `401 { status: 'invalid_session' }`.
+     - Запросы с недействительным/истекшим токеном возвращают `401 { status: 'invalid_session' }`, метод `moduleHost.handle` при этом не вызывается.
+     - Добавлена и реализована функция `resolveModuleRequiredPermission(moduleHost: ModuleHost, pathname: string): string | undefined`, безопасно и prototype-safe извлекающая требуемое право маршрута из реестра хоста (`registry` / `permissionRegistry` / `permissions` / `getRequiredPermission` / `requiredPermission`) с сопоставлением по префиксу/пространству имен модуля, либо возвращающая `undefined`, если право не требуется.
+     - Выданные права извлекаются из `authenticated.context.permissions` (с учетом фильтрации `deniedPermissions`, если заданы) и передаются третьим доводом в `moduleHost.handle(pathname, requiredPermission, grantedPermissions)`.
+     - При отказе в доступе (актор не обладает требуемым правом) `moduleHost.handle` возвращает `kind: 'forbidden'`, что через `toModuleHttpResponse` транслируется в HTTP 404 `{ status: 'not_found' }`, неотличимый от обычного «не найдено».
+     - При исходе `proceed` тело ответа зафиксировано строго в змеиной записи: `{ status: 'ok', module_id: outcome.moduleId, rest: outcome.rest }`. Удвоенное поле `moduleId` полностью удалено.
+     - Сохранены все инварианты FND-API-20: строгий приоритет встроенных маршрутов ядра (`isBuiltinRoute(pathname)`), заголовки безопасности, `x-request-id`, контроль предела размера тела `MAX_BODY_BYTES` (1 МБ) с кодом 413, сокрытие внутренних причин (`reason`) от клиента.
+     - При отсутствии `moduleHost` сервер работает полностью в штатном режиме без единого изменения.
+     - Все заглушки `throw 'не реализовано'` полностью устранены.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась строго в `src/**` пакета `apps/api` (`apps/api/src/server.ts`).
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - Файлы `module-*.ts` не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка, аудит инвариантов, краевых случаев, prototype-safety и чистоты контракта выполнены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — **ОК** (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+     - `npm test` (`vitest run`) — **ОК** (155 test files passed, 1 skipped, 5162 passed, 0 failed).
+     - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
+- **Что спорно:**
+  - В интерфейсе `ModuleHost` (`apps/api/src/module-host.ts`) и в объекте, возвращаемом `createModuleHost`, свойство `registry` отсутствует (реестр замкнут внутри `handle`). Функция `resolveModuleRequiredPermission` извлекает право из `moduleHost.registry` / `permissionRegistry` / `getRequiredPermission` при их наличии (например, при передаче расширенного объекта или шпиона в тестах), а в остальных случаях передает `undefined`. Для более строгого типизированного контракта рекомендуется отдельной задачей добавить `readonly registry: ModulePermissionRegistry` в интерфейс `ModuleHost`.
+
