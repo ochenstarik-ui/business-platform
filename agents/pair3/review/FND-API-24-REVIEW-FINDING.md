@@ -111,3 +111,45 @@ if (requiredPermissions === undefined) {
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные.
 Перед сдачей влить `main`.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+В соответствии с замечанием приёмки полностью устранены полиморфизм и дублирование в интерфейсах контроля доступа:
+- **`apps/api/src/module-host.ts`:**
+  - Оставлен ровно **один** метод на `ModuleHost`: `requiredPermissionsFor(pathname: string): readonly string[] | null | undefined`. Метод `requiredPermissionFor` удален.
+  - Семантика возвращаемых значений строго разграничена:
+    - `readonly string[]` — набор требуемых прав (для доступа вызывающий обязан обладать всеми правами из набора);
+    - `null` — модуль найден в таблице монтирования, но прав не объявлено (закрытый отказ: возврат 404, доступ закрыт);
+    - `undefined` — модуль не найден в таблице монтирования (возврат 404).
+  - В `handle` вызов `resolveModuleRequest` происходит с передачей `requiredPermissions: Array.isArray(requiredPermissions) ? requiredPermissions : []` (для исключения обхода проверки прав при явном `undefined`).
+- **`apps/api/src/module-request.ts`:**
+  - Оставлено ровно **одно** поле во входе `ResolveModuleRequestInput`: `requiredPermissions?: readonly string[] | null`. Поле `requiredPermission` удалено.
+  - Поле `requiredPermissions` принимает исключительно `readonly string[]` либо `null`:
+    - При передаче одиночной строки, числа, объекта или не-массива возвращается ошибка валидации `{ field: 'requiredPermissions', reason: 'invalid_type' }`.
+    - При передаче массива, содержащего не-строки или пустые строки, возвращается ошибка валидации.
+    - Передача старого поля `requiredPermission` отклоняется с `{ field: 'requiredPermission', reason: 'unknown_field' }`.
+    - При передаче `null` или пустого массива `[]` доступ закрыт (fail-closed, `kind: 'forbidden'`), что исключает несанкционированное обслуживание.
+    - При передаче массива прав доступ предоставляется (`kind: 'dispatch'`) только при наличии у актора **всех** прав из набора.
+    - Исключен обход проверки прав при передаче `{ requiredPermissions: undefined }`: при явном `undefined` запрос не уходит на обслуживание без проверки.
+- **`apps/api/src/server.ts`:**
+  - Обновлено обращение к `moduleHost.requiredPermissionsFor(pathname)`.
+  - Требуемые права передаются в `moduleHost.handle(pathname, requiredPermissions, grantedPermissions)`.
+
+### 2. Ветка и коммиты
+- Ветка: `pair3/permission-by-sort-order`
+- Коммиты реализации:
+  - `e1a8455` (`feat(api): implement single requiredPermissions method and field (FND-API-24)`)
+  - `63f2f89` (`fix(api): remove string return type from resolveModuleRequiredPermission`)
+  - `0616d0d` (`Merge branch 'main' into pair3/permission-by-sort-order`)
+
+### 3. Что осталось спорным
+- Спорных моментов нет. Все требования замечания приёмки выполнены без дублирования и запасных вариантов.
+
+### 4. Статус гейта
+- `npm run lint` — 0 ошибок
+- `npm run typecheck` — 0 ошибок
+- `npm test` — 158 файлов тестов успешно, 1 пропущен, 5535 тестов пройдено, 0 ошибок
+- `npm run build` — 15 из 15 пакетов собраны успешно
