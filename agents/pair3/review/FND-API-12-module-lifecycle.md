@@ -89,3 +89,44 @@ export function applyModuleLifecycleTransition(
 собирается. `module-host.ts`, `module-route.ts`, `module-http.ts` и `module-mount.ts`
 **не трогать** — подключение состояний к маршрутизации будет отдельной задачей, после приёмки
 этой. Ветка `pair3/module-lifecycle`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/module-lifecycle`
+- **Что сделано:**
+  1. Опубликована поверхность в первом коммите (сигнал тестеру, коммит `77ba697`):
+     - В `apps/api/src/module-lifecycle.ts` объявлены типы `ModuleState`, `ModuleAction`, интерфейс `LifecycleTransition` и сигнатура чистой функции `applyModuleLifecycleTransition` со stub-телом (`throw new Error('не реализовано')`).
+     - Запушена ветка `pair3/module-lifecycle` в `origin`.
+  2. Полностью реализована функция `applyModuleLifecycleTransition` (коммит `12660f7`):
+     - Требование 1: Строгая валидация типов состояний и действий через `VALID_STATE_SET` (`Set<unknown>`) и `VALID_ACTION_SET` (`Set<unknown>`) с проверкой строгого вхождения без приведения типов. Невалидное состояние возвращает `err(new ValidationError({ field: 'current', reason: 'invalid_state' }))`. Невалидное действие возвращает `err(new ValidationError({ field: 'action', reason: 'invalid_action' }))`.
+     - Требование 2: Таблица переходов реализована декларативно в замороженном объекте `TRANSITIONS`:
+       - `installed` + `enable` → `enabled` (`noop: false`)
+       - `enabled` + `disable` → `disabled` (`noop: false`)
+       - `disabled` + `enable` → `enabled` (`noop: false`)
+       - любое состояние, кроме `failed`, + `fail` → `failed` (`noop: false`)
+       - `failed` + `recover` → `disabled` (`noop: false`, строго не `enabled`)
+       - `disabled` + `uninstall` → `installed` (`noop: false`)
+       - `failed` + `uninstall` → `installed` (`noop: false`)
+     - Требование 3: Переход `failed` + `enable` запрещён — возвращает `err(new ValidationError({ field: 'action', reason: 'transition_not_allowed' }))`.
+     - Требование 4: Переход `enabled` + `uninstall` запрещён — возвращает `err(new ValidationError({ field: 'action', reason: 'transition_not_allowed' }))`.
+     - Требование 5: Повторные действия реализованы как идемпотентные `noop: true` с `to === from`:
+       - `enabled` + `enable` → `enabled` (`noop: true`)
+       - `disabled` + `disable` → `disabled` (`noop: true`)
+       - `failed` + `fail` → `failed` (`noop: true`)
+     - Все остальные неразрешённые переходы (`installed` + `disable`, `installed` + `recover`, `installed` + `uninstall`, `enabled` + `recover`, `disabled` + `recover`, `failed` + `disable`) возвращают `err(new ValidationError({ field: 'action', reason: 'transition_not_allowed' }))`.
+     - Требование 6: Все детали ошибок содержат строго `{ field, reason }` и не содержат отражения значений из входа.
+     - Требование 7: Результат полностью иммутабелен (все объекты и возвращаемые структуры заморожены через `Object.freeze`), входные аргументы не мутируются, функция не бросает исключений (`throw`), результат возвращается исключительно через тип `Result`.
+     - Требование 8: Функция абсолютно детерминирована и чиста — никаких обращений к системному времени, таймерам, часовым поясам или локали хоста.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения производились строго в `apps/api/src/module-lifecycle.ts`.
+     - Файлы тестов (`tests/**`) не модифицировались и не просматривались.
+     - Соседние модули (`module-host.ts`, `module-route.ts`, `module-http.ts`, `module-mount.ts` и т.д.) не изменялись.
+  4. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка и глубокий аудит краевых случаев, инвариантов и чистоты контракта проведены Gemini Pro (high).
+  5. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm run build` (`turbo run build`) — зелёный (15 из 15 пакетов собраны успешно).
+     - `npm test` (`vitest run`) — 134 файла тестов, 3899 тестов зелёные (0 фейлов).
+- **Что спорно:**
+  - Вопросов и спорных моментов нет, спецификация задачи выполнена строго и полностью.
