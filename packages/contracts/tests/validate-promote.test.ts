@@ -918,6 +918,22 @@ describe('FND-CTR-9 — validatePromoteRequest', () => {
       );
     });
 
+    it('rejects constructor in nested object with payload:unsafe_key', () => {
+      const nestedConstructor = JSON.parse('{"data": {"meta": {"constructor": "bad"}}}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: nestedConstructor }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
+    it('rejects __proto__ in an object inside an array with payload:unsafe_key', () => {
+      const arrayProto = JSON.parse('{"records": [{"__proto__": {"injected": 1}}]}');
+      assertValidationError(
+        validatePromoteRequest({ ...baseRequest(), payload: arrayProto }, defaultAllowed),
+        { field: 'payload', reason: 'unsafe_key' },
+      );
+    });
+
     it('accepts normal deeply nested payload without unsafe keys and preserves all fields', () => {
       const safeNestedPayload = {
         profile: {
