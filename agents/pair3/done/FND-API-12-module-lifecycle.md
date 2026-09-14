@@ -130,3 +130,28 @@ export function applyModuleLifecycleTransition(
      - `npm test` (`vitest run`) — 134 файла тестов, 3899 тестов зелёные (0 фейлов).
 - **Что спорно:**
   - Вопросов и спорных моментов нет, спецификация задачи выполнена строго и полностью.
+
+## Отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/module-lifecycle`
+- **Тесты:** `apps/api/tests/module-lifecycle.test.ts` (46 тестов по спецификации FND-API-12).
+- **Покрытие требований спецификации:**
+  - Сигнатура чистой функции `applyModuleLifecycleTransition`, отсутствие бросания исключений (`throw`), результат строго через `Result`.
+  - Требование 1: строгая валидация типов состояний `ModuleState` ('installed' | 'enabled' | 'disabled' | 'failed') и действий `ModuleAction` ('enable' | 'disable' | 'fail' | 'recover' | 'uninstall'). Невалидные типы (null, undefined, числа, булевы, объекты, массивы, функции, символы, bigint) и строки (пустые, с пробелами, разный регистр, неизвестные значения) возвращают `ValidationError` с `{ field: 'current', reason: 'invalid_state' }` или `{ field: 'action', reason: 'invalid_action' }`. При невалидности обоих полей приоритет у валидации `current`.
+  - Требование 2: все разрешённые переходы (`installed` + `enable` → `enabled`, `enabled` + `disable` → `disabled`, `disabled` + `enable` → `enabled`, любое состояние кроме `failed` + `fail` → `failed`, `failed` + `recover` → `disabled` (строго не `enabled`), `disabled` + `uninstall` → `installed`, `failed` + `uninstall` → `installed`) возвращают `noop: false`.
+  - Требование 3: запрет перехода `failed` + `enable` (`transition_not_allowed`), восстановление возможно только через двухшаговый переход (`recover` → `disabled`, затем `enable` → `enabled`).
+  - Требование 4: запрет перехода `enabled` + `uninstall` (`transition_not_allowed`), снятие возможно только после выключения (`disable` → `disabled`, затем `uninstall` → `installed`).
+  - Требование 5: повтор действия идемпотентен (`noop: true`, `to === from`) для `enabled` + `enable`, `disabled` + `disable`, `failed` + `fail`.
+  - Исчерпывающая матрица состояний и переходов: протестированы все 20 комбинаций (4 состояния × 5 действий), каждый недопустимый переход возвращает `transition_not_allowed`.
+  - Требование 6: детали ошибок содержат строго `{ field, reason }` без отражения сырых значений аргументов или конфиденциальных данных.
+  - Требование 7: иммутабельность — возвращаемый объект перехода заморожен (`Object.isFrozen`), входные аргументы не мутируются.
+  - Требование 8: функция чистая и детерминированная — повторные вызовы с одинаковыми аргументами возвращают идентичный результат, независимость от времени хоста и локали.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (135 passed, 1 skipped, 3945 passed, 0 failed). Все 46 тестов в `module-lifecycle.test.ts` зелёные.
+  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов монорепозитория успешно собраны, 14 cached, 1 build).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер изменял только `apps/api/src/module-lifecycle.ts`.
+  - Тестировщик создал и изменял только `apps/api/tests/module-lifecycle.test.ts`. Файлы `src/**` не изменялись и не просматривались.
+  - Заглушки отсутствуют, реализация `applyModuleLifecycleTransition` полностью функциональна.
+- **Статус:** принято в `done`.
