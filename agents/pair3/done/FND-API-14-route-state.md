@@ -117,3 +117,26 @@
      - `npm test` (`vitest run`) — **ОК** (136 test files passed, 3998 tests passed, 0 failed, 1 skipped);
      - `npm run build` (`turbo run build`) — **ОК** (15 пакетов монорепозитория успешно собраны).
 
+## Отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/route-state`
+- **Тесты:** `apps/api/tests/module-route.test.ts`, `apps/api/tests/module-host.test.ts`, `apps/api/tests/module-mount.test.ts`, `apps/api/tests/module-request.test.ts`.
+- **Покрытие требований спецификации FND-API-14:**
+  - `enabled` → `match` (обслуживание запроса, возвращает rest path).
+  - `disabled` → `unavailable` (statusCode: 503, reason: `module_disabled`).
+  - `failed` → `unavailable` (statusCode: 503, reason: `module_failed`), строго отличается от `module_disabled`.
+  - `installed` → `none` (снаружи неотличимо от отсутствующего префикса, даёт 404).
+  - Несуществующий префикс → `none` (404).
+  - Порядок выбора наиболее специфичного префикса сохранён (longest prefix wins, order-independent).
+  - `reason` не утекает клиенту в тело HTTP ответа (проверено в `module-host.test.ts`).
+  - Вся тестовая сюита платформы (включая интеграционный тест `module-snapshot.test.ts` после rework кодера) полностью проходит без регрессий.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (136 test files passed, 3998 tests passed, 0 failed, 1 skipped).
+  - `npm run build` (`turbo run build --force`) — **ОК** (15 из 15 пакетов монорепозитория собраны успешно).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер работал строго в `apps/api/src/**`.
+  - Тестировщик актуализировал и расширял тесты строго в `apps/api/tests/**`, реализацию не модифицировал.
+  - Заглушки отсутствуют, реализация полностью функциональна.
+- **Статус:** принято в `done`.
+
