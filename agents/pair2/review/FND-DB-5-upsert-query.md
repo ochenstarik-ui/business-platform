@@ -88,3 +88,40 @@ export function buildUpsertQuery(spec: unknown): Result<BuiltQuery, ValidationEr
 
 Только `packages/db/src/write-query.ts` плюс экспорт из `packages/db/src/index.ts` и тесты.
 Ветка `pair2/upsert-query`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/upsert-query`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Объявлен интерфейс `UpsertQuerySpec` и экспортирована сигнатура `buildUpsertQuery` в `packages/db/src/write-query.ts`.
+     - Добавлен экспорт `buildUpsertQuery` и `type UpsertQuerySpec` в `packages/db/src/index.ts`.
+     - Опубликован первый коммит с поверхностью в ветку `pair2/upsert-query` и отправлен в `origin` — сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик подготовлен Flash (high); доработка краевых случаев, чистоты и инвариантов выполнена Gemini Pro (high).
+     - Реализована функция `buildUpsertQuery(spec: unknown)` с возвратом `Result<BuiltQuery, ValidationError>`.
+     - Валидация входного `spec` (не объект или массив возвращает `{field: 'spec', reason: 'invalid_type'}`).
+     - Экранирование таблицы через `quoteQualifiedIdentifier(s.table)`.
+     - Поддержка опционального `allowedColumns`: расширены общие хелперы `validateColumns` и `validateReturning` для опционального `allowedSet`, сохраняя полную обратную совместимость для `buildInsertQuery` и `buildUpdateQuery`.
+     - Валидация `columns` через `validateColumns(s.columns, allowedSet)`.
+     - Валидация `conflictColumns`: не массив или пустой список возвращает `{field: 'conflictColumns', reason: 'invalid_type'}`; проверка дублей внутри списка (`{field: 'conflictColumns', reason: 'duplicate_column'}`); если задан `allowedColumns`, проверка на вхождение (`{field: 'conflictColumns', reason: 'column_not_allowed'}`); экранирование колонок через `quoteIdentifier`.
+     - Валидация `updateColumns`: не массив возвращает `{field: 'updateColumns', reason: 'invalid_type'}`; проверка дублей (`{field: 'updateColumns', reason: 'duplicate_column'}`); проверка вхождения каждой колонки в список `columns` (`{field: 'updateColumns', reason: 'unknown_column'}`); экранирование колонок через `quoteIdentifier`.
+     - Построение секции разрешения конфликтов:
+       - Пустой `updateColumns` генерирует `ON CONFLICT (...) DO NOTHING`.
+       - Непустой `updateColumns` генерирует `ON CONFLICT (...) DO UPDATE SET "col" = EXCLUDED."col"` в порядке `updateColumns` без параметров.
+     - Валидация `returning` через `validateReturning(s.returning, allowedSet)`.
+     - Генерация плейсхолдеров через `buildValuesPlaceholders(1, columns.length, 1)`.
+     - Инвариант: `parameterOrder` содержит ровно `columns` в исходном порядке, длина строго совпадает с количеством плейсхолдеров.
+     - Заморозка результата через `Object.freeze` (как самого объекта, так и `parameterOrder`), входные данные не мутируются, чистый `Result` без `throw`.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (`tsc --build`, 0 ошибок).
+     - `npm test` — зелёный (133 passed, 3809 passed, 0 failed, границы пакетов соблюдены).
+     - `npm run build` — зелёный (15/15 пакетов собраны).
+  4. **Границы ролей:**
+     - Работал строго в `packages/db/src/**` (`write-query.ts`, `index.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-DB-5 реализованы в точности по контракту.
+
