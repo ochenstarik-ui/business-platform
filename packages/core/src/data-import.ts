@@ -45,12 +45,12 @@ export type ResolvedImportLimits = {
   readonly maxCellLength: number;
 };
 
-export const DEFAULT_IMPORT_LIMITS: ResolvedImportLimits = {
+export const DEFAULT_IMPORT_LIMITS: ResolvedImportLimits = Object.freeze({
   maxRows: 10_000,
   maxBytes: 10 * 1024 * 1024,
   maxColumns: 100,
   maxCellLength: 65_536,
-};
+});
 
 export type TabularRow = {
   /** 1-based physical line number in source input */
