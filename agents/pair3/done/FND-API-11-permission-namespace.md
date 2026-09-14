@@ -142,3 +142,24 @@ const shortName = rawModuleId.slice(lastDotIndex + 1);
      - `npm run typecheck` — 0 ошибок;
      - `npm run build` — 15 пакетов собраны успешно.
 
+## Итоговый отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/permission-namespace`
+- **Что сделано по замечанию приёмки:**
+  1. **Обновление теста в `apps/api/tests/module-host.test.ts`:**
+     - Тест с набором модулей `ru.krona.orders` и `ru.krona.marketplace.orders` переведён на ожидание ошибки `duplicate_short_name` (`{ field: 'moduleId', reason: 'duplicate_short_name' }`), соответствующей поведению `buildModulePermissionRegistry` при коллизии пространств имён shortName по спецификации FND-API-11.
+  2. **Проверка распространения `duplicate_emitter` в `apps/api/tests/module-events.test.ts`:**
+     - Дополнены проверки для `buildModuleEventRoutes` в `Requirement 5: Duplicate emitter across modules`: подтверждено возвращение ошибки `duplicate_emitter` (`{ field: 'eventsEmitted', reason: 'duplicate_emitter' }`), независимость от порядка следования модулей в манифестах и отсутствие отражения идентификаторов модулей и имён событий в деталях ошибки.
+  3. **Статус тестов:**
+     - `apps/api/tests/module-permissions.test.ts` — 120 passed (0 failed);
+     - `apps/api/tests/module-host.test.ts` — 52 passed (0 failed);
+     - `apps/api/tests/module-events.test.ts` — 133 passed (0 failed).
+- **Результаты полного гейта:**
+  - `npm run lint` — **ОК** (0 ошибок);
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок);
+  - `npm test` (`vitest run`) — **ОК** (133 test files passed, 3822 passed, 0 failed, 1 skipped);
+  - `npm run build` (`turbo run build`) — **ОК** (15 пакетов монорепозитория успешно собраны, FULL TURBO).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик изменял только `apps/api/tests/**` (`apps/api/tests/module-host.test.ts`, `apps/api/tests/module-events.test.ts`).
+  - Файлы `src/**` тестировщиком не изменялись.
+- **Статус:** принято в `done`.
+
