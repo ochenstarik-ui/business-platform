@@ -140,3 +140,25 @@
   - Заглушки отсутствуют, реализация полностью функциональна.
 - **Статус:** принято в `done`.
 
+## Доработка (rework по замечанию приёмки от 2026-09-14)
+- **Ветка:** `pair3/route-state`
+- **Что сделано по замечанию приёмки:**
+  1. **Реализация в `apps/api/src/module-snapshot.ts`:**
+     - Замечание 1: вычисление `enabled` переведено на строгое сравнение `(m.state as ModuleState) === 'enabled'`, без перечисления через отрицание (`state !== 'disabled' && state !== 'failed'`). Модуль в состоянии `installed` теперь корректно отображается как `enabled: false`.
+     - Замечание 2: убран приём устаревшего поля `enabled`. Функция принимает исключительно поле `state: ModuleState` (`'installed' | 'enabled' | 'disabled' | 'failed'`). Отсутствие поля `state` или невалидное его значение трактуется как ошибка входа: возвращает `err(new ValidationError({ field: 'table', reason: 'invalid_type' }))`.
+  2. **Аудит инвариантов и качества (Gemini Pro high):**
+     - Проверена безопасность prototype-pollution (`hasOwn`), глубокая заморозка структуры результатов (`Object.freeze`), целочисленный подсчёт счётчиков без float/number/toFixed, независимость от локали и часового пояса, строгая типизация.
+  3. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в `apps/api/src/module-snapshot.ts`.
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+  4. **Статус тестов и передача тестеру:**
+     - Модульные тесты маршрутизации (`module-route.test.ts`, `module-mount.test.ts`, `module-host.test.ts`, `module-request.test.ts`, `module-availability.test.ts`, `module-lifecycle.test.ts`): все 337 тестов проходят (100% зелёные).
+     - Согласно п. 3 замечания приёмки, тестеру необходимо актуализировать фикстуры и тесты в `apps/api/tests/module-snapshot.test.ts`:
+       1) Учесть, что `buildModuleSnapshot` теперь принимает `state` вместо `enabled` (тесты, передающие вход с `enabled` вместо `state`, отвергаются);
+       2) Для модулей в состоянии `installed` проверять `enabled: false`;
+       3) В интеграционном тесте с `buildModuleMountTable` учесть, что модули монтируются с дефолтным состоянием `installed`, поэтому `enabledModules` равен 0 (или явно задавать `state: 'enabled'` для проверки активных модулей).
+  5. **Результаты локального гейта:**
+     - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений);
+     - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок);
+     - `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно).
+
