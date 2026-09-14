@@ -2,7 +2,6 @@ import {
   assertUlid,
   buildPage,
   ConflictError,
-  decodeCursor,
   filterBy,
   generateUlid,
   NotFoundError,
@@ -21,7 +20,7 @@ import {
 import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
-import { unwrapPage } from './paging-unwrap.js';
+import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
@@ -271,7 +270,7 @@ export class CompaniesService {
 
   public async list(options: CompanyListOptions): Promise<Page<Company>> {
     requirePermission(getRequestContext(), READ_COMPANIES);
-    const cursorId = this.decodeCursor(options.cursor);
+    const cursorId = decodeCursor(options.cursor, this.cursorSecret);
     return this.transaction.execute(async (client) => {
       const clauses = ['deleted_at IS NULL'];
       const parameters: unknown[] = [];
@@ -479,13 +478,6 @@ export class CompaniesService {
         return companyFromRow(company);
       },
     );
-  }
-
-  private decodeCursor(cursor: Cursor | undefined): Ulid | undefined {
-    if (cursor === undefined) return undefined;
-    const decoded = decodeCursor(cursor, this.cursorSecret);
-    if (!decoded.ok) throw decoded.error;
-    return decoded.value;
   }
 
   private async findRequired(client: SqlClient, companyId: Ulid): Promise<Company> {

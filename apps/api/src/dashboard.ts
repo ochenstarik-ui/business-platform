@@ -2,7 +2,6 @@ import {
   addLocalDays,
   assertUlid,
   buildPage,
-  decodeCursor,
   isoWeekday,
   localDate,
   money,
@@ -21,7 +20,7 @@ import {
 
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
-import { unwrapPage } from './paging-unwrap.js';
+import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
@@ -326,11 +325,6 @@ function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function decode(cursor: Cursor | undefined, secret: string): Ulid | undefined {
-  if (cursor === undefined) return undefined;
-  return unwrap(decodeCursor(cursor, secret));
-}
-
 function emptySummary(): SummaryRow {
   return {
     current_revenue_minor: '0',
@@ -368,8 +362,8 @@ export class DashboardService {
     if (options.recentLimit > this.options.maxPageSize) {
       throw validation('recent_limit', 'limit_exceeded');
     }
-    const branchCursorId = decode(options.branchCursor, this.cursorSecret);
-    const recentCursorId = decode(options.recentCursor, this.cursorSecret);
+    const branchCursorId = decodeCursor(options.branchCursor, this.cursorSecret);
+    const recentCursorId = decodeCursor(options.recentCursor, this.cursorSecret);
 
     return this.transaction.execute(async (client) => {
       const context = getRequestContext();

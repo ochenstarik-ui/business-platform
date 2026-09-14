@@ -125,12 +125,105 @@ describe('CompaniesService', () => {
     const valid = validRes.value;
     const forged = `${valid.slice(0, -1)}${valid.endsWith('A') ? 'B' : 'A'}`;
 
-    await expect(
-      runWithRequestContext(context([permission('contacts:read')]), () =>
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
         service.list({ ...defaultList, cursor: forged as typeof valid }),
-      ),
-    ).rejects.toBeInstanceOf(ValidationError);
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'forged_cursor',
+    });
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cursor signed with a different key before opening the database', async () => {
+    const { service, connect } = harness(vi.fn());
+    const foreignRes = encodeCursor(firstId, 'different-secret-key-at-least-32-chars!!');
+    expect(foreignRes.ok).toBe(true);
+    if (!foreignRes.ok) throw foreignRes.error;
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
+        service.list({ ...defaultList, cursor: foreignRes.value }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'forged_cursor',
+    });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('rejects corrupted cursors (empty, truncated, extra delimiter) before opening the database', async () => {
+    const { service, connect } = harness(vi.fn());
+    const validRes = encodeCursor(firstId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+    const valid = validRes.value;
+
+    const corruptedCases = [
+      '',
+      valid.slice(0, 10),
+      `${valid}.extra`,
+    ];
+
+    for (const badCursor of corruptedCases) {
+      let caughtError: unknown;
+      try {
+        await runWithRequestContext(context([permission('contacts:read')]), () =>
+          service.list({ ...defaultList, cursor: badCursor as unknown as typeof valid }),
+        );
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(ValidationError);
+      expect((caughtError as ValidationError).details).toEqual({
+        field: 'cursor',
+        reason: 'invalid_cursor',
+      });
+    }
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('successful path: fetches next page with valid cursor and does not leak field, reason, or cursor secret in returned items', async () => {
+    const validRes = encodeCursor(firstId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM companies')) {
+        return {
+          rows: [row(secondId, 'Grace'), row(thirdId, 'Linus')],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ ...defaultList, cursor: validRes.value }),
+    );
+
+    expect(page.items.map((c) => c.id)).toEqual([secondId, thirdId]);
+    expect(page).not.toHaveProperty('field');
+    expect(page).not.toHaveProperty('reason');
+    for (const item of page.items) {
+      expect(item).not.toHaveProperty('field');
+      expect(item).not.toHaveProperty('reason');
+    }
   });
 
   it('denies reads and writes before opening a database connection', async () => {
@@ -233,6 +326,38 @@ describe('CompaniesService', () => {
     expect((caughtError as Error).message).not.toContain('signature');
     expect(caughtError).not.toHaveProperty('items');
     expect(caughtError).not.toHaveProperty('hasMore');
+    expect((caughtError as Record<string, unknown>).field).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).details).toBeUndefined();
+  });
+
+  it('throws generic paging_failed Error and does not leak internal error details when decodeCursor fails internally', async () => {
+    const validRes = encodeCursor(firstId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+
+    const { service } = harness(vi.fn());
+
+    const spy = vi
+      .spyOn(core, 'decodeCursor')
+      .mockReturnValueOnce(err(new Error('internal secret or signature breakdown') as unknown as ValidationError));
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
+        service.list({ ...defaultList, cursor: validRes.value }),
+      );
+    } catch (err) {
+      caughtError = err;
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('secret');
+    expect((caughtError as Error).message).not.toContain('signature');
     expect((caughtError as Record<string, unknown>).field).toBeUndefined();
     expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
     expect((caughtError as Record<string, unknown>).details).toBeUndefined();

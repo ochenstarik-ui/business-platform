@@ -65,3 +65,25 @@ expect(caughtError).toBeInstanceOf(ValidationError);
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные.
 Перед сдачей влить `main`.
+
+---
+
+## Отчёт кодера
+
+- **Ветка:** `pair/cursor-decode-once`
+- **Что сделано:**
+  1. В `apps/api/src/history.ts`:
+     - Валидация `assertUlid(row.id)` перенесена после отсечения страницы `pageRows = hasMore ? rows.slice(0, options.limit) : rows` и выполняется строго для строк отдаваемой страницы `pageRows`, а также для последней строки `last = pageRows.at(-1)`, на которой строится `nextCursor`.
+     - Лишняя `(limit + 1)`-я строка (peek) используется исключительно как индикатор `hasMore = rows.length > options.limit`. Её поля не попадают в ответ и не проверяются на ULID, предотвращая отказ всей ленты аудита из-за повреждения записи за пределами отдаваемого среза.
+     - Поведение при повреждении `id` внутри отдаваемой страницы сохранено: выбрасывается `ValidationError` (`{ field: 'ulid', reason: 'invalid_ulid' }`), транслируемый в HTTP 422.
+  2. Оркестрация: черновой проход выполнен на Flash (high), проверка краевых условий (0 строк, ровно `limit` строк, `limit + 1` строк, битый ULID внутри страницы / в peek-строке) и инвариантов выполнена через Gemini Pro (high).
+  3. Неприкосновенность файлов: файлы в `tests/**` кодером не трогались и не читались; `apps/api/src/server.ts`, `module-*.ts` и `packages/core/src/paging.ts` не изменялись.
+  4. Синхронизация: влита актуальная ветка `origin/main` перед сдачей.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (159 файлов тестов [158 passed, 1 skipped], 5468 тестов [5467 passed, 1 skipped], 0 падений).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны).
+- **Спорные вопросы:**
+  - Отсутствуют.
+

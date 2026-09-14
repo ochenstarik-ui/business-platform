@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import * as core from '@krona/core';
-import { assertUlid, ConflictError, err, permission, ValidationError } from '@krona/core';
+import {
+  assertUlid,
+  ConflictError,
+  encodeCursor,
+  err,
+  permission,
+  ValidationError,
+} from '@krona/core';
 
 import { OrdersService, parseOrderListOptions } from '../src/orders.js';
 import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
@@ -161,7 +168,7 @@ function harness(initialStatus?: string) {
       };
       return { rows: [storedOrder], rowCount: 1 };
     }
-    if (sql.includes('FROM orders') && sql.includes('WHERE id = $1')) {
+    if (sql.includes('FROM orders')) {
       return {
         rows: storedOrder === undefined ? [] : [storedOrder],
         rowCount: storedOrder ? 1 : 0,
@@ -328,6 +335,138 @@ describe('OrdersService', () => {
     expect((caughtError as Error).message).not.toContain('signature');
     expect(caughtError).not.toHaveProperty('items');
     expect(caughtError).not.toHaveProperty('hasMore');
+    expect((caughtError as Record<string, unknown>).field).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
+    expect((caughtError as Record<string, unknown>).details).toBeUndefined();
+  });
+
+  it('rejects a forged cursor before opening the database', async () => {
+    const { service, connect } = harness();
+    const validRes = encodeCursor(orderId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+    const valid = validRes.value;
+    const forged = `${valid.slice(0, -1)}${valid.endsWith('A') ? 'B' : 'A'}`;
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('orders:read')]), () =>
+        service.list({ limit: 10, sort: { field: 'id', direction: 'asc' }, cursor: forged as typeof valid }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'forged_cursor',
+    });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cursor signed with a different key before opening the database', async () => {
+    const { service, connect } = harness();
+    const foreignRes = encodeCursor(orderId, 'different-secret-key-at-least-32-chars!!');
+    expect(foreignRes.ok).toBe(true);
+    if (!foreignRes.ok) throw foreignRes.error;
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('orders:read')]), () =>
+        service.list({ limit: 10, sort: { field: 'id', direction: 'asc' }, cursor: foreignRes.value }),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'cursor',
+      reason: 'forged_cursor',
+    });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('rejects corrupted cursors (empty, truncated, extra delimiter) before opening the database', async () => {
+    const { service, connect } = harness();
+    const validRes = encodeCursor(orderId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+    const valid = validRes.value;
+
+    const corruptedCases = [
+      '',
+      valid.slice(0, 10),
+      `${valid}.extra`,
+    ];
+
+    for (const badCursor of corruptedCases) {
+      let caughtError: unknown;
+      try {
+        await runWithRequestContext(context([permission('orders:read')]), () =>
+          service.list({ limit: 10, sort: { field: 'id', direction: 'asc' }, cursor: badCursor as unknown as typeof valid }),
+        );
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(ValidationError);
+      expect((caughtError as ValidationError).details).toEqual({
+        field: 'cursor',
+        reason: 'invalid_cursor',
+      });
+    }
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('successful path: fetches next page with valid cursor and does not leak field, reason, or cursor secret in returned items', async () => {
+    const validRes = encodeCursor(orderId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+
+    const { service } = harness('draft');
+
+    const page = await runWithRequestContext(context([permission('orders:read')]), () =>
+      service.list({ limit: 10, sort: { field: 'id', direction: 'asc' }, cursor: validRes.value }),
+    );
+
+    expect(page.items).toHaveLength(1);
+    expect(page).not.toHaveProperty('field');
+    expect(page).not.toHaveProperty('reason');
+    for (const item of page.items) {
+      expect(item).not.toHaveProperty('field');
+      expect(item).not.toHaveProperty('reason');
+    }
+  });
+
+  it('throws generic paging_failed Error and does not leak internal error details when decodeCursor fails internally', async () => {
+    const validRes = encodeCursor(orderId, cursorSecret);
+    expect(validRes.ok).toBe(true);
+    if (!validRes.ok) throw validRes.error;
+
+    const { service } = harness('draft');
+
+    const spy = vi
+      .spyOn(core, 'decodeCursor')
+      .mockReturnValueOnce(err(new Error('internal secret or signature breakdown') as unknown as ValidationError));
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('orders:read')]), () =>
+        service.list({ limit: 10, sort: { field: 'id', direction: 'asc' }, cursor: validRes.value }),
+      );
+    } catch (err) {
+      caughtError = err;
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
+    expect((caughtError as Error).message).toBe('paging_failed');
+    expect((caughtError as Error).message).not.toContain('secret');
+    expect((caughtError as Error).message).not.toContain('signature');
     expect((caughtError as Record<string, unknown>).field).toBeUndefined();
     expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
     expect((caughtError as Record<string, unknown>).details).toBeUndefined();
