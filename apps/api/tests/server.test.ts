@@ -75,6 +75,7 @@ async function requestWithHost(
   moduleHost: Parameters<typeof createApiServer>[0]['moduleHost'],
   init?: RequestInit,
   extraOptions?: Partial<Parameters<typeof createApiServer>[0]>,
+  requestOptions?: { omitAuth?: boolean },
 ): Promise<Response> {
   const sessionService = extraOptions?.sessionService ?? createMockSessionService();
   const server = createApiServer({
@@ -90,7 +91,7 @@ async function requestWithHost(
   if (address === null || typeof address === 'string') throw new Error('Expected TCP address');
 
   const headers = new Headers(init?.headers);
-  if (!headers.has('authorization')) {
+  if (!requestOptions?.omitAuth && !headers.has('authorization')) {
     headers.set('authorization', 'Bearer valid-for-test');
   }
 
@@ -121,7 +122,9 @@ function wrapModuleHostWithSpy(host: ModuleHost): {
   host: ModuleHost;
   handleMock: ReturnType<typeof vi.fn>;
 } {
-  const handleMock = vi.fn((...args: Parameters<ModuleHost['handle']>) => host.handle(...args));
+  const handleMock = vi.fn((...args: Parameters<ModuleHost['handle']>) =>
+    host.handle(...args),
+  );
   const wrapped: ModuleHost = {
     get moduleIds() {
       return host.moduleIds;
@@ -130,6 +133,7 @@ function wrapModuleHostWithSpy(host: ModuleHost): {
       return host.eventRoutes;
     },
     subscribersOf: (evt: string) => host.subscribersOf(evt),
+    requiredPermissionFor: (pathname: string) => host.requiredPermissionFor(pathname),
     handle: handleMock,
   };
   return { host: wrapped, handleMock };
@@ -623,8 +627,12 @@ describe('moduleHost integration (FND-API-20)', () => {
       const response = await requestWithHost('/api/v1/custom/endpoint', hostRes.value);
       expect(response.status).toBe(200);
       const body = (await response.json()) as Record<string, unknown>;
-      expect(body).toBeDefined();
-      expect(body.status).toBe('ok');
+      expect(body).toEqual({
+        status: 'ok',
+        module_id: 'ru.krona.custom',
+        rest: '/endpoint',
+      });
+      expect(body).not.toHaveProperty('moduleId');
     });
 
     it('serves route when requested without /api/v1 prefix (normalized)', async () => {
@@ -640,7 +648,12 @@ describe('moduleHost integration (FND-API-20)', () => {
       const response = await requestWithHost('/custom/endpoint', hostRes.value);
       expect(response.status).toBe(200);
       const body = (await response.json()) as Record<string, unknown>;
-      expect(body.status).toBe('ok');
+      expect(body).toEqual({
+        status: 'ok',
+        module_id: 'ru.krona.custom',
+        rest: '/endpoint',
+      });
+      expect(body).not.toHaveProperty('moduleId');
     });
   });
 
@@ -950,6 +963,437 @@ describe('moduleHost integration (FND-API-20)', () => {
       expect(response.status).toBe(413);
       const body = (await response.json()) as Record<string, unknown>;
       expect(body).toEqual({ status: 'payload_too_large' });
+    });
+  });
+});
+
+describe('module access control and context integration (FND-API-21)', () => {
+  describe('Requirement 1: Authentication enforcement on module routes', () => {
+    it('returns 401 invalid_session when Authorization header is missing on module route (/api/v1 prefix)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService();
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        undefined,
+        { sessionService },
+        { omitAuth: true },
+      );
+
+      expect(response.status).toBe(401);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'invalid_session' });
+      expect(sessionService.authenticate).not.toHaveBeenCalled();
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 invalid_session when Authorization header is missing on module route (unprefixed)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService();
+
+      const response = await requestWithHost(
+        '/custom/endpoint',
+        spiedHost,
+        undefined,
+        { sessionService },
+        { omitAuth: true },
+      );
+
+      expect(response.status).toBe(401);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'invalid_session' });
+      expect(sessionService.authenticate).not.toHaveBeenCalled();
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 invalid_session when Authorization header is malformed (non-Bearer) and does not call handle', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService();
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Basic dXNlcjpwYXNz' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(401);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'invalid_session' });
+      expect(sessionService.authenticate).not.toHaveBeenCalled();
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 invalid_session when token is invalid and does not call handle (spy verification)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = {
+        authenticate: vi.fn(async () => {
+          throw new Error('invalid or expired session token');
+        }),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      };
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer bad-or-expired-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(401);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'invalid_session' });
+      expect(sessionService.authenticate).toHaveBeenCalledWith(
+        'bad-or-expired-token',
+        expect.any(String),
+      );
+      expect(handleMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Requirement 2 & 3: Permission resolution and forwarding to moduleHost.handle', () => {
+    it('passes real caller permissions from context to handle (not an empty list)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+          permissions: ['custom.read'],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const grantedList = ['custom.read', 'custom.write', 'analytics.view'];
+      const sessionService = createMockSessionService(grantedList);
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(200);
+      expect(handleMock).toHaveBeenCalledTimes(1);
+      const [calledPath, calledRequired, calledGranted] = handleMock.mock.calls[0];
+      expect(calledPath).toBe('/custom/endpoint');
+      expect(calledRequired).toBe('custom.read');
+      expect(calledRequired).not.toBeUndefined();
+      expect(calledGranted).toEqual(grantedList);
+      expect(calledGranted).not.toEqual([]);
+    });
+
+    it('serves module response when caller possesses the required permission', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+          permissions: ['custom.read'],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService(['custom.read']);
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({
+        status: 'ok',
+        module_id: 'ru.krona.custom',
+        rest: '/endpoint',
+      });
+      expect(body).not.toHaveProperty('moduleId');
+
+      expect(handleMock).toHaveBeenCalledTimes(1);
+      const [calledPath, calledRequired, calledGranted] = handleMock.mock.calls[0];
+      expect(calledPath).toBe('/custom/endpoint');
+      expect(calledRequired).toBe('custom.read');
+      expect(calledRequired).not.toBeUndefined();
+      expect(calledGranted).toEqual(['custom.read']);
+    });
+
+    it('returns 404 not_found indistinguishable from standard missing route when caller lacks required permission', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+          permissions: ['custom.read'],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService(['other.permission']);
+
+      const deniedResponse = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(deniedResponse.status).toBe(404);
+      const deniedBody = (await deniedResponse.json()) as Record<string, unknown>;
+      expect(deniedBody).toEqual({ status: 'not_found' });
+
+      const missingResponse = await requestWithHost(
+        '/api/v1/nonexistent/route',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+      expect(missingResponse.status).toBe(404);
+      const missingBody = (await missingResponse.json()) as Record<string, unknown>;
+      expect(deniedBody).toEqual(missingBody);
+
+      expect(deniedBody).not.toHaveProperty('reason');
+      expect(deniedBody).not.toHaveProperty('moduleId');
+      expect(deniedBody).not.toHaveProperty('module_id');
+      expect(JSON.stringify(deniedBody)).not.toContain('custom');
+      expect(handleMock).toHaveBeenCalled();
+      expect(handleMock).toHaveBeenNthCalledWith(
+        1,
+        '/custom/endpoint',
+        'custom.read',
+        ['other.permission'],
+      );
+    });
+
+    it('does not grant access when module has no declared permissions in registry (closed decision)', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.noperm',
+          state: 'enabled',
+          permissions: [],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = createMockSessionService(['any.permission', 'admin']);
+
+      const response = await requestWithHost(
+        '/api/v1/noperm/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+      expect(body).not.toHaveProperty('reason');
+      expect(body).not.toHaveProperty('moduleId');
+      expect(body).not.toHaveProperty('module_id');
+    });
+
+    it('subtracts deniedPermissions from caller permissions before calling handle', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+          permissions: ['custom.read'],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+      const sessionService = {
+        authenticate: vi.fn(async () => ({
+          sessionId: '01J00000000000000000000002',
+          context: {
+            tenantId: assertUlid('01J00000000000000000000000'),
+            userId: assertUlid('01J00000000000000000000001'),
+            roles: [],
+            permissions: [permission('custom.read'), permission('custom.write')],
+            deniedPermissions: ['custom.read'],
+            locale: 'en-US',
+            requestId: '01J00000000000000000000003',
+          },
+        })),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      };
+
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+
+      expect(response.status).toBe(404);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body).toEqual({ status: 'not_found' });
+
+      expect(handleMock).toHaveBeenCalledTimes(1);
+      const [, calledRequired, calledGranted] = handleMock.mock.calls[0];
+      expect(calledGranted).toEqual(['custom.write']);
+      expect(calledGranted).not.toContain('custom.read');
+      expect(calledRequired).toBe('custom.read');
+    });
+  });
+
+  describe('Requirement: Proceed response body schema', () => {
+    it('ensures proceed response body contains solely snake_case module_id and no moduleId', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.reports',
+          state: 'enabled',
+          permissions: ['reports.read'],
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const sessionService = createMockSessionService(['reports.read']);
+      const response = await requestWithHost(
+        '/api/v1/reports/summary',
+        hostRes.value,
+        { headers: { authorization: 'Bearer valid-token' } },
+        { sessionService },
+      );
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+
+      expect(body).toEqual({
+        status: 'ok',
+        module_id: 'ru.krona.reports',
+        rest: '/summary',
+      });
+      expect(body).not.toHaveProperty('moduleId');
+      expect(Object.keys(body).sort()).toEqual(['module_id', 'rest', 'status']);
+    });
+  });
+
+  describe('Requirement 4 & 5: Preservation of FND-API-20 invariants', () => {
+    it('sets security headers and x-request-id on 401 invalid_session responses for module paths', async () => {
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.custom',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const customReqId = '01J00000000000000000000099';
+      const response = await requestWithHost(
+        '/api/v1/custom/endpoint',
+        hostRes.value,
+        { headers: { 'x-request-id': customReqId } },
+        undefined,
+        { omitAuth: true },
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+      expect(response.headers.get('Content-Security-Policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(response.headers.get('x-request-id')).toBe(customReqId);
+    });
+
+    it('continues to give core built-in routes strict priority over modules', async () => {
+      const contactsService = {
+        list: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
+        get: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+        delete: vi.fn(),
+      };
+      const context = {
+        tenantId: assertUlid('01J00000000000000000000000'),
+        userId: assertUlid('01J00000000000000000000001'),
+        roles: [],
+        permissions: [permission('contacts:read')],
+        locale: 'en-US',
+        requestId: '01J00000000000000000000003',
+      };
+      const sessions = {
+        authenticate: vi.fn(async () => ({
+          sessionId: '01J00000000000000000000002',
+          context,
+        })),
+        refresh: vi.fn(),
+        revoke: vi.fn(),
+      };
+
+      const hostRes = createModuleHost([
+        createTestManifest({
+          id: 'ru.krona.contacts',
+          state: 'enabled',
+        }),
+      ]);
+      expect(isOk(hostRes)).toBe(true);
+      if (!isOk(hostRes)) return;
+
+      const { host: spiedHost, handleMock } = wrapModuleHostWithSpy(hostRes.value);
+
+      const response = await requestWithHost(
+        '/contacts',
+        spiedHost,
+        { headers: { authorization: 'Bearer valid-for-test' } },
+        { contactsService, sessionService: sessions },
+      );
+
+      expect(response.status).toBe(200);
+      expect(contactsService.list).toHaveBeenCalled();
+      expect(handleMock).not.toHaveBeenCalled();
     });
   });
 });

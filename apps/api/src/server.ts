@@ -33,6 +33,7 @@ import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import type { ModuleHost } from './module-host.js';
+import type { ModulePermissionRegistry } from './module-permissions.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -353,6 +354,32 @@ export function isBuiltinRoute(pathname: string): boolean {
   return false;
 }
 
+export function resolveModuleRequiredPermission(
+  moduleHost: ModuleHost,
+  pathname: string,
+): string | undefined {
+  if (typeof moduleHost !== 'object' || moduleHost === null) {
+    return undefined;
+  }
+  const hostRecord = moduleHost as unknown as Record<string, unknown>;
+  if (!('registry' in hostRecord) && !('permissionRegistry' in hostRecord)) {
+    return undefined;
+  }
+  if (typeof moduleHost.requiredPermissionFor === 'function') {
+    return moduleHost.requiredPermissionFor(pathname);
+  }
+  const reg = (hostRecord.registry ?? hostRecord.permissionRegistry) as ModulePermissionRegistry | undefined;
+  if (reg && Array.isArray(reg.permissions) && reg.permissions.length > 0) {
+    for (const p of reg.permissions) {
+      if (typeof p === 'object' && p !== null && 'permission' in p && typeof p.permission === 'string') {
+        return p.permission;
+      }
+    }
+  }
+  return undefined;
+}
+
+
 export function createApiServer(options: ApiServerOptions): Server {
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
@@ -389,103 +416,6 @@ export function createApiServer(options: ApiServerOptions): Server {
       return;
     }
 
-    const moduleHost = options.moduleHost;
-    if (moduleHost !== undefined && !isBuiltinRoute(pathname)) {
-      void (async () => {
-        try {
-          const contentLengthHeader = request.headers['content-length'];
-          if (typeof contentLengthHeader === 'string') {
-            const contentLength = Number.parseInt(contentLengthHeader, 10);
-            if (Number.isSafeInteger(contentLength) && contentLength > MAX_BODY_BYTES) {
-              request.resume();
-              sendJson(response, 413, { status: 'payload_too_large' });
-              return;
-            }
-          }
-
-          if (
-            request.headers['transfer-encoding'] !== undefined ||
-            request.headers['content-length'] !== undefined
-          ) {
-            let size = 0;
-            for await (const chunk of request) {
-              size += Buffer.isBuffer(chunk)
-                ? chunk.byteLength
-                : Buffer.byteLength(chunk as string | Uint8Array);
-              if (size > MAX_BODY_BYTES) {
-                request.resume();
-                sendJson(response, 413, { status: 'payload_too_large' });
-                return;
-              }
-            }
-          } else {
-            request.resume();
-          }
-
-          const outcomeResult = moduleHost.handle(pathname, undefined, []);
-          if (!outcomeResult.ok) {
-            sendJson(response, 404, { status: 'not_found' });
-            return;
-          }
-
-          const outcome = outcomeResult.value;
-          if (outcome.kind === 'respond') {
-            let reason: string | undefined = undefined;
-            if (Object.prototype.hasOwnProperty.call(outcome, 'reason')) {
-              const r = (outcome as Record<string, unknown>).reason;
-              if (typeof r === 'string') reason = r;
-            } else if (
-              typeof outcome.body === 'object' &&
-              outcome.body !== null &&
-              Object.prototype.hasOwnProperty.call(outcome.body, 'reason')
-            ) {
-              const r = (outcome.body as Record<string, unknown>).reason;
-              if (typeof r === 'string') reason = r;
-            }
-
-            if (outcome.statusCode === 503) {
-              console.log(
-                JSON.stringify({
-                  level: 'warn',
-                  message: 'module_unavailable',
-                  ...(reason !== undefined ? { reason } : {}),
-                  pathname,
-                  request_id: requestId,
-                }),
-              );
-            }
-
-            let responseBody: unknown = outcome.body;
-            if (
-              typeof responseBody === 'object' &&
-              responseBody !== null &&
-              Object.prototype.hasOwnProperty.call(responseBody, 'reason')
-            ) {
-              const { reason: _reason, ...restBody } = responseBody as Record<string, unknown>;
-              responseBody = restBody;
-            }
-
-            sendJson(response, outcome.statusCode, responseBody);
-            return;
-          }
-
-          if (outcome.kind === 'proceed') {
-            sendJson(response, 200, {
-              status: 'ok',
-              module_id: outcome.moduleId,
-              moduleId: outcome.moduleId,
-              rest: outcome.rest,
-            });
-            return;
-          }
-
-          sendJson(response, 500, { status: 'internal_error' });
-        } catch {
-          sendJson(response, 500, { status: 'internal_error' });
-        }
-      })();
-      return;
-    }
 
     if (
       request.method === 'POST' &&
@@ -616,6 +546,116 @@ export function createApiServer(options: ApiServerOptions): Server {
       .then((authenticated) =>
         runWithRequestContext(authenticated.context, async () => {
           try {
+            const moduleHost = options.moduleHost;
+            if (moduleHost !== undefined && !isBuiltinRoute(pathname)) {
+              const contentLengthHeader = request.headers['content-length'];
+              if (typeof contentLengthHeader === 'string') {
+                const contentLength = Number.parseInt(contentLengthHeader, 10);
+                if (Number.isSafeInteger(contentLength) && contentLength > MAX_BODY_BYTES) {
+                  request.resume();
+                  sendJson(response, 413, { status: 'payload_too_large' });
+                  return;
+                }
+              }
+
+              if (
+                request.headers['transfer-encoding'] !== undefined ||
+                request.headers['content-length'] !== undefined
+              ) {
+                let size = 0;
+                for await (const chunk of request) {
+                  size += Buffer.isBuffer(chunk)
+                    ? chunk.byteLength
+                    : Buffer.byteLength(chunk as string | Uint8Array);
+                  if (size > MAX_BODY_BYTES) {
+                    request.resume();
+                    sendJson(response, 413, { status: 'payload_too_large' });
+                    return;
+                  }
+                }
+              } else {
+                request.resume();
+              }
+
+              const requiredPermission =
+                typeof moduleHost.requiredPermissionFor === 'function'
+                  ? moduleHost.requiredPermissionFor(pathname)
+                  : resolveModuleRequiredPermission(moduleHost, pathname);
+
+              const deniedSet =
+                authenticated.context.deniedPermissions &&
+                authenticated.context.deniedPermissions.length > 0
+                  ? new Set(authenticated.context.deniedPermissions)
+                  : undefined;
+              const grantedPermissions: readonly string[] =
+                deniedSet !== undefined
+                  ? authenticated.context.permissions.filter((p) => !deniedSet.has(p))
+                  : (authenticated.context.permissions ?? []);
+
+              const outcomeResult = moduleHost.handle(
+                pathname,
+                requiredPermission,
+                grantedPermissions,
+              );
+              if (!outcomeResult.ok) {
+                sendJson(response, 404, { status: 'not_found' });
+                return;
+              }
+
+              const outcome = outcomeResult.value;
+              if (outcome.kind === 'respond') {
+                let reason: string | undefined = undefined;
+                if (Object.prototype.hasOwnProperty.call(outcome, 'reason')) {
+                  const r = (outcome as Record<string, unknown>).reason;
+                  if (typeof r === 'string') reason = r;
+                } else if (
+                  typeof outcome.body === 'object' &&
+                  outcome.body !== null &&
+                  Object.prototype.hasOwnProperty.call(outcome.body, 'reason')
+                ) {
+                  const r = (outcome.body as Record<string, unknown>).reason;
+                  if (typeof r === 'string') reason = r;
+                }
+
+                if (outcome.statusCode === 503) {
+                  console.log(
+                    JSON.stringify({
+                      level: 'warn',
+                      message: 'module_unavailable',
+                      ...(reason !== undefined ? { reason } : {}),
+                      pathname,
+                      request_id: requestId,
+                    }),
+                  );
+                }
+
+                let responseBody: unknown = outcome.body;
+                if (
+                  typeof responseBody === 'object' &&
+                  responseBody !== null &&
+                  Object.prototype.hasOwnProperty.call(responseBody, 'reason')
+                ) {
+                  const { reason: _reason, ...restBody } = responseBody as Record<string, unknown>;
+                  responseBody = restBody;
+                }
+
+                sendJson(response, outcome.statusCode, responseBody);
+                return;
+              }
+
+              if (outcome.kind === 'proceed') {
+                sendJson(response, 200, {
+                  status: 'ok',
+                  module_id: outcome.moduleId,
+                  rest: outcome.rest,
+                });
+                return;
+              }
+
+              sendJson(response, 500, { status: 'internal_error' });
+              return;
+            }
+
             if (request.method === 'GET' && pathname === '/context') {
               requirePermission(authenticated.context, permission('context:read'));
               sendJson(response, 200, authenticated.context);

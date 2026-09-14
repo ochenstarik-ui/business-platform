@@ -79,3 +79,37 @@ readonly uniqueColumns?: readonly string[];
 ## Отчёт
 
 Одной строкой: какой способ объявления уникальности оставлен и почему именно он.
+
+## Отчёт кодера (agy2-codex)
+
+- **Обоснование выбора единственного способа уникальности:**
+  Оставлен `uniqueKey?: string`: явное указание имени уникальной колонки (tie-breaker) валидируется против последнего ключа `orderBy`, исключая случайную сортировку по неуникальному полю и защищая контракт запроса.
+- **Ветка:** `pair2/one-way-to-say-unique`
+- **Что сделано:**
+  1. **Поверхность (коммит `07e5943`):**
+     - В `ScopedSelectSpec` оставлен единственный параметр уникальности: `uniqueKey?: string`. Поля `uniqueColumn`, `isLastKeyUnique`, `uniqueColumns` удалены.
+     - В `ScopedSelectSpec` оставлен единственный тип курсора: `readonly after?: boolean`. Варианты `string | readonly string[]` удалены.
+     - Опубликована сигнатура с заглушкой `throw new Error('не реализовано')` и запушена ветка в `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash high + аудит Gemini Pro high):**
+     - Реализован `buildScopedSelectQuery` в `packages/db/src/scoped-select.ts`.
+     - Все поля входной спецификации (`spec`) и элементы `orderBy` читаются строго через собственные свойства (`hasOwn(spec, prop)` через `Object.prototype.hasOwnProperty.call`). Объекты, у которых поля находятся в прототипе (`Object.create(proto)`), корректно отклоняются валидатором.
+     - Если `table` не является собственным свойством спецификации — возвращается отказ `{ field: 'table', reason: 'required' }`.
+     - Поле `after` принимает только `boolean` (`true` включает курсорный режим, `false`/отсутствие — обычный режим). Значения любого другого типа (включая пустую строку `''`) отклоняются с `{ field: 'after', reason: 'invalid_type' }`.
+     - `after: true` и `offset !== undefined` взаимоисключающи: возвращается `{ field: 'after', reason: 'conflicts_with_offset' }`.
+     - В курсорном режиме (`after: true`):
+       - Если `uniqueKey` отсутствует или не совпадает с последним полем `orderBy` — возвращается `{ field: 'orderBy', reason: 'last_key_not_unique' }`.
+       - Убранные ранее поля `uniqueColumn`, `isLastKeyUnique`, `uniqueColumns` полностью удалены из кода и не могут активировать курсор.
+       - Недопустимая колонка в `orderBy` возвращает `{ field: 'orderBy', reason: 'column_not_allowed' }` (вместо прежнего `'after'`).
+       - Недопустимое направление в `orderBy` возвращает `{ field: 'orderBy', reason: 'invalid_direction' }` (вместо `'sort'`).
+       - Элемент `orderBy` без собственного свойства `field` возвращает `{ field: 'orderBy', reason: 'required' }`.
+       - Ошибки транслятора `buildOrderByClause` с полем `'sort'` маппятся в `'orderBy'`.
+     - Все инварианты FND-DB-14 сохранены: сквозная нумерация плейсхолдеров (`$1` tenant, `$2..$k` whereEquals, `$k+1..$n` cursor), построение предиката курсора через `buildKeysetWhere` (для 1 колонки) или кортежное сравнение `(col1, col2) > ($p1, $p2)` (для 2+ колонок), неизменяемость результата (`Object.freeze`).
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (156 passed, 1 skipped; 5235 тестов прошло, 0 падений).
+     - `npm run build` — зелёный (все 15 пакетов собраны).
+  4. **Границы ролей:**
+     - Изменения вносились исключительно в `packages/db/src/scoped-select.ts`.
+     - Файлы тестов не изменялись и не открывались.
+
