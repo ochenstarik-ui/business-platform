@@ -94,3 +94,73 @@ expect(reason).toBe('conflicts_with_offset');
 Если после ужесточения какой-то тест покраснел — **не подгоняй ожидание под факт**.
 Остановись и опиши в отчёте: значит, код возвращает не то, что мы думали, и это находка,
 а не помеха.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/keyset-in-scoped-select`
+- **Что сделано:**
+  1. **Поверхность (первый коммит `74b4fda`):**
+     - В `ScopedSelectSpec` добавлены поля для курсорной постраничности: `after?: boolean | string | readonly string[]`, `uniqueKey?: string`, `uniqueColumn?: string`, `isLastKeyUnique?: boolean`, `uniqueColumns?: readonly string[]`.
+     - Опубликована сигнатура с заглушкой `throw new Error('не реализовано')` и подробными JSDoc-комментариями с контрактом кодов ошибок.
+     - Запушена ветка `pair2/keyset-in-scoped-select` в `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash high + аудит Gemini Pro high):**
+     - Все заглушки «не реализовано» удалены, написан полный рабочий код в `packages/db/src/scoped-select.ts`.
+     - `after` и `offset`: взаимно исключающие (`isCursor && s.offset !== undefined`), возвращает `{ field: 'after', reason: 'conflicts_with_offset' }`.
+     - `orderBy` при курсоре: обязателен, не может быть пустым, иначе `{ field: 'orderBy', reason: 'required' }`.
+     - Обязательный разрыв равенства (tie-breaker): последний ключ `orderBy` обязан быть объявлен уникальным через `isLastKeyUnique: true`, `uniqueKey`, `uniqueColumn` или `uniqueColumns`. По умолчанию — отказ `{ field: 'orderBy', reason: 'last_key_not_unique' }`.
+     - Направление сортировки:
+       - `ASC` (по умолчанию) -> оператор `>`, строки строго после курсора.
+       - `DESC` -> оператор `<`, строки строго до курсора.
+       - Смешанные направления в составном ключе отвергаются с `{ field: 'orderBy', reason: 'mixed_order_directions' }`.
+     - Построение условия курсора:
+       - Для 1 колонки переиспользован `buildKeysetWhere` (`column: singleCol, direction: sortDir === 'ASC' ? 'after' : 'before', placeholderStart`).
+       - Для составных ключей (2+ колонок) построено лексикографическое сравнение кортежей по стандарту SQL: `("c1", "c2") > ($p1, $p2)` с экранированием идентификаторов через `quoteIdentifier`.
+     - Проверка `allowedColumns`: все колонки курсора обязаны входить в `allowedColumns`, иначе `{ field: 'after', reason: 'column_not_allowed' }`.
+     - Порядок условий в `WHERE`: `tenantScope`, `deletedAt IS NULL` (если `includeDeleted !== true`), `whereEquals`, `cursor`. Все соединяются через `AND`.
+     - Порядок параметров и сквозная нумерация:
+       - `$1` — `tenantColumn`.
+       - `$2..$k` — `whereEquals`.
+       - `$k+1..$n` — колонки курсора.
+       - `parameterOrder` перечисляет параметры ровно в этом порядке.
+     - Постраничность с `limit`: при наличии `after` формируется `LIMIT N` (без `OFFSET`).
+     - Поведение без курсора: полностью сохранено и идентично исходному (100% обратная совместимость).
+     - Код не содержит `throw` в рантайме, результат и `parameterOrder` заморожены через `Object.freeze`.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (155 passed, 1 skipped; 5162 теста прошло, 0 падений).
+     - `npm run build` — зелёный (все 15 пакетов собраны).
+  4. **Границы ролей:**
+     - Работал исключительно в `packages/db/src/**` (`scoped-select.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты и примечания:**
+  - `buildKeysetWhere` рассчитан на одиночные ключи (`KeysetWhereOptions.column: string`). Для составного курсора (2 и более колонок) сравнение кортежей `("a", "b") > ($p1, $p2)` сформировано напрямую с экранированием через `quoteIdentifier`, как оговорено в разделе «Границы» постановки (не дописывать `keyset-where.ts`).
+  - Смешанные направления сортировки в составном ключе отвергаются с `{ field: 'orderBy', reason: 'mixed_order_directions' }` согласно варианту в постановке («а если не допускаете — тест на отказ»).
+
+## Rework (доработка по замечанию тестировщика):
+
+- **Замечания тестировщика (rework):**
+  После ужесточения вспомогательной функции `assertValidationError` в `packages/db/tests/count-query.test.ts` (раздел «Заодно») упало 9 тестов:
+  1. Валидация `allowedColumns` (4 теста): при пустом массиве, `undefined`, `null` или не-массиве функция возвращала `{ field: 'tenantColumn', reason: 'column_not_allowed' }` вместо `{ field: 'allowedColumns', reason: 'invalid_type' }`.
+  2. Валидация `whereEquals` (5 тестов): при недопустимой колонке возвращалось `{ field: 'where', reason: 'column_not_allowed' }`, а при дубликатах `{ field: 'where', reason: 'duplicate_column' }` вместо `{ field: 'whereEquals', ... }`.
+
+- **Что сделано кодером:**
+  1. В `packages/db/src/count-query.ts` проверка структуры `allowedColumns` вынесена до проверки `s.allowedColumns.includes(s.tenantColumn)`:
+     - Если `allowedColumns` не массив, пустой или содержит не-строки -> возвращается `{ field: 'allowedColumns', reason: 'invalid_type' }`.
+  2. В `packages/db/src/count-query.ts` добавлена строгая пре-валидация элементов `whereEquals` против `allowedColumns`:
+     - Колонка вне `allowedColumns` -> `{ field: 'whereEquals', reason: 'column_not_allowed' }`.
+     - Дубликат колонки -> `{ field: 'whereEquals', reason: 'duplicate_column' }`.
+  3. Добавлен защитный маппинг ошибок из `buildWhereEquals`: трансляция поля `where` в `whereEquals` и причины `field_not_allowed` в `column_not_allowed`.
+  4. Проведён независимый аудит Gemini Pro (high) по инвариантам, чистоте, защите от SQL-инъекций и иммутабельности.
+
+- **Гейт:**
+  - `npm run lint`: **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck`: **ПРОЙДЕН** (0 ошибок).
+  - `npm test`: **ПРОЙДЕН** (155 passed, 1 skipped; 5190 passed, 0 failed).
+  - `npm run build`: **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+
+- **Границы ролей:**
+  - Изменения производились строго в `packages/db/src/**` (`count-query.ts`).
+  - Файлы тестов не модифицировались и не просматривались.
+

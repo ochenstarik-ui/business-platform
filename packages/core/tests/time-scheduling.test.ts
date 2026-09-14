@@ -3,7 +3,9 @@ import {
   unwrap,
   isOk,
   isErr,
+  ValidationError,
   toUnixMs,
+  fromUnixMs,
   zonedParts,
   localDate,
   localTime,
@@ -28,6 +30,12 @@ import {
   nextWorkingInstant,
   addWorkHours,
   nextOccurrences,
+  workIntervalOnDate,
+  intervalFromInstants,
+  intervalDurationMs,
+  isEmptyInterval,
+  localDatesEqual,
+  compareLocalDate,
   type WorkCalendar,
   type LocalDate,
   type LocalTime,
@@ -397,5 +405,112 @@ describe('recurrence', () => {
       { year: 2026, month: 9, day: 14 },
       { year: 2026, month: 10, day: 12 },
     ]);
+  });
+});
+
+
+describe('compareLocalDate / localDatesEqual (FND-CORE-11)', () => {
+  it('orders by year, then month, then day via numeric < / > (not localeCompare)', () => {
+    expect(compareLocalDate(ld(2025, 12, 31), ld(2026, 1, 1))).toBe(-1);
+    expect(compareLocalDate(ld(2026, 1, 1), ld(2025, 12, 31))).toBe(1);
+    expect(compareLocalDate(ld(2026, 2, 10), ld(2026, 3, 1))).toBe(-1);
+    expect(compareLocalDate(ld(2026, 3, 1), ld(2026, 2, 10))).toBe(1);
+    expect(compareLocalDate(ld(2026, 9, 5), ld(2026, 9, 6))).toBe(-1);
+    expect(compareLocalDate(ld(2026, 9, 6), ld(2026, 9, 5))).toBe(1);
+    expect(compareLocalDate(ld(2026, 9, 5), ld(2026, 9, 5))).toBe(0);
+  });
+
+  it('localDatesEqual is true only when all civil components match', () => {
+    expect(localDatesEqual(ld(2026, 9, 5), ld(2026, 9, 5))).toBe(true);
+    expect(localDatesEqual(ld(2026, 9, 5), ld(2026, 9, 6))).toBe(false);
+    expect(localDatesEqual(ld(2026, 9, 5), ld(2025, 9, 5))).toBe(false);
+    expect(localDatesEqual(ld(2026, 1, 1), { year: 2026, month: 1, day: 1 })).toBe(true);
+  });
+});
+
+describe('isEmptyInterval / intervalDurationMs (FND-CORE-11)', () => {
+  it('isEmptyInterval is true only for kind empty', () => {
+    expect(isEmptyInterval(emptyInterval())).toBe(true);
+    expect(isEmptyInterval(unwrap(degenerateInterval(0)))).toBe(false);
+    expect(isEmptyInterval(unwrap(rangeInterval(0, 10)))).toBe(false);
+  });
+
+  it('intervalDurationMs is end-start for ranges and 0 otherwise', () => {
+    expect(intervalDurationMs(unwrap(rangeInterval(1_000, 4_000)))).toBe(3_000);
+    expect(intervalDurationMs(emptyInterval())).toBe(0);
+    expect(intervalDurationMs(unwrap(degenerateInterval(42)))).toBe(0);
+  });
+});
+
+describe('intervalFromInstants (FND-CORE-11)', () => {
+  it('builds a half-open range from two instants', () => {
+    const start = unwrap(fromUnixMs(1_000));
+    const end = unwrap(fromUnixMs(5_000));
+    const r = intervalFromInstants(start, end);
+    expect(r).toEqual({ ok: true, value: { kind: 'range', startMs: 1_000, endMs: 5_000 } });
+  });
+
+  it('equal instants become degenerate (measure zero)', () => {
+    const t = unwrap(fromUnixMs(2_500));
+    expect(intervalFromInstants(t, t)).toEqual({
+      ok: true,
+      value: { kind: 'degenerate', atMs: 2_500 },
+    });
+  });
+
+  it('rejects start after end with exact field/reason', () => {
+    const start = unwrap(fromUnixMs(10_000));
+    const end = unwrap(fromUnixMs(1_000));
+    const r = intervalFromInstants(start, end);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('range');
+      expect(r.error.details?.reason).toBe('start_after_end');
+    }
+  });
+});
+
+describe('workIntervalOnDate (FND-CORE-11)', () => {
+  const tz = 'Europe/Moscow';
+  const cal = officeCalendar(tz);
+
+  it('returns empty interval on non-working weekday', () => {
+    // 2026-09-05 is Saturday
+    const r = workIntervalOnDate(cal, ld(2026, 9, 5));
+    expect(r).toEqual({ ok: true, value: { kind: 'empty' } });
+  });
+
+  it('returns empty interval on a holiday', () => {
+    const withHoliday = officeCalendar(tz, { holidays: [ld(2026, 9, 7)] });
+    const r = workIntervalOnDate(withHoliday, ld(2026, 9, 7));
+    expect(r).toEqual({ ok: true, value: { kind: 'empty' } });
+  });
+
+  it('returns absolute [workStart, workEnd) on a working Monday', () => {
+    // Monday 2026-09-07; Moscow UTC+3 → 09:00 = 06:00Z, 18:00 = 15:00Z
+    const r = workIntervalOnDate(cal, ld(2026, 9, 7));
+    expect(isOk(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.kind).toBe('range');
+    if (r.value.kind !== 'range') return;
+    expect(r.value.endMs - r.value.startMs).toBe(9 * MS_HOUR);
+    const startParts = unwrap(zonedParts(new Date(r.value.startMs), tz));
+    const endParts = unwrap(zonedParts(new Date(r.value.endMs), tz));
+    expect({ h: startParts.hour, m: startParts.minute }).toEqual({ h: 9, m: 0 });
+    expect({ h: endParts.hour, m: endParts.minute }).toEqual({ h: 18, m: 0 });
+  });
+
+  it('respects transfer that marks a weekend as working', () => {
+    const transferred = officeCalendar(tz, {
+      transfers: [{ date: ld(2026, 9, 5), working: true }],
+    });
+    const r = workIntervalOnDate(transferred, ld(2026, 9, 5));
+    expect(isOk(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.kind).toBe('range');
+    if (r.value.kind === 'range') {
+      expect(intervalDurationMs(r.value)).toBe(9 * MS_HOUR);
+    }
   });
 });

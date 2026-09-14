@@ -92,3 +92,58 @@
   я разберу отдельно.
 
 Файл задачи перенеси в `agents/grok/done/`, из inbox убери сам. PR не открывай — приму сам.
+
+
+---
+
+## Отчёт исполнителя (grok)
+
+- **Ветка:** `grok/uncovered-exports`
+- **Состояние:** `in_review`
+- **PR:** не открывал (по протоколу)
+- **Доска:** `agents/assignments.yaml` не трогал (FND inbox-only)
+- **`packages/core/src/**`:** не трогал
+
+### Сколько проверок добавлено (по функциям)
+
+Считаются отдельные `expect(...)` / негативные пары `field`+`reason` в новых блоках FND-CORE-11.
+
+| Функция | Файл теста | Проверок (≈) | Комментарий |
+|---------|------------|--------------|-------------|
+| `compareLocalDate` | `time-scheduling.test.ts` | **7** | порядок year/month/day через `<`/`>`; равенство |
+| `localDatesEqual` | `time-scheduling.test.ts` | **4** | true только при полном совпадении |
+| `isEmptyInterval` | `time-scheduling.test.ts` | **3** | empty / degenerate / range |
+| `intervalDurationMs` | `time-scheduling.test.ts` | **3** | range length; 0 для empty/degenerate |
+| `intervalFromInstants` | `time-scheduling.test.ts` | **6** | happy range; degenerate; `range`/`start_after_end` |
+| `workIntervalOnDate` | `time-scheduling.test.ts` | **10** | weekend empty; holiday; Mon 09–18; transfer |
+| `fieldPresenceEquals` | `audit-trail.test.ts` | **12** | absent; Object.is (NaN/−0); deep JSON canonicalize |
+| `extractFieldChanges` | `audit-trail.test.ts` | **22** | missing→[]; not_array; from/to; legacy; empty field; incomplete pair; invalid change |
+| `sortAuditEvents` | `audit-trail.test.ts` | **6** | occurredAt+id через `<`/`>`; stable equal keys; no mutate |
+| `validateRational` | `money-rounding.test.ts` | **9** | happy + huge bigint; zero/neg numerator; den≤0 → `rate.denominator`/`non_positive_denominator` |
+| `roundMoney` | `money-rounding.test.ts` | **18** | modes; >MAX_SAFE_INTEGER bigint; `factorDenom`/`non_positive_factor`; invalid mode |
+| `parseCurrencyCode` | `money-parse.test.ts` | **16** | A-Z{3}; empty/ws/case/non-Latin/long; `__proto__` via JSON.parse |
+| `parseUnitCode` | `inventory.test.ts` | **12** | as-is; empty_unit; long/`__proto__`; non-string |
+| `normalizeName` | `identity-matching.test.ts` | **10** | trim/lower/collapse; empty; Cyrillic/long; `__proto__` JSON |
+| `validateRetryPolicy` | `outbox.test.ts` | **20** | happy+bounds; base/max/attempts/jitter exact field+reason |
+| **Итого** | 7 файлов | **≈158** | новых `it`-кейсов: 49 (5211 passed vs ~5162 до задачи) |
+
+### Расхождения
+
+**Расхождений нет.** Все ожидания, сформулированные из JSDoc/контракта в `src` (READ ONLY) до прогона, совпали с фактом. Слабые проверки с комментарием `// FND-CORE-11: расхождение, см. отчёт` не понадобились.
+
+Отдельно по порядку: `compareLocalDate` и `sortAuditEvents` / `compareEvents` сравнивают через `<` / `>`, **не** через `localeCompare` — дефекта locale в этих местах нет.
+
+### Функции с неоднозначным договором
+
+**Нет критичных.** Для всех пятнадцати договор выводится из сигнатур, JSDoc и тел валидации (`field`/`reason`). Замечания низкой тяжести (не расхождения):
+
+1. **`parseUnitCode`** — отклоняет только пустую/пробельную строку; регистр, не-латиница, длина и `__proto__` принимаются as-is (без нормализации/trim значения). Это следует из кода, но в комментарии к `UnitCode` не сказано явно про «accept anything non-empty».
+2. **`normalizeName`** — нет `Result`/ошибок: любой string → string; отказ не моделируется.
+3. **`validateRational`** — проверяет только `denominator > 0`; отрицательный numerator допускается на этом уровне (отсекается выше в tax/FX).
+
+### Гейт (проверено)
+
+- `npm run lint` — ок
+- `npm run typecheck` — ок
+- `npm test` — 5211 passed, 1 skipped (155 files passed | 1 skipped)
+- `npm run build` — ок (turbo 15/15)

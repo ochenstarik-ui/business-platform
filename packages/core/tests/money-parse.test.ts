@@ -5,6 +5,7 @@ import {
   isErr,
   parseMoney,
   formatMoney,
+  parseCurrencyCode,
   type MoneyTransport,
 } from '../src/index';
 
@@ -528,5 +529,58 @@ describe('parseMoney specification requirements (PILOT-5)', () => {
         }
       }
     });
+  });
+});
+
+
+describe('parseCurrencyCode (FND-CORE-11)', () => {
+  it('accepts ISO-4217 alphabetic codes (exactly 3 uppercase A-Z)', () => {
+    expect(parseCurrencyCode('USD')).toEqual({ ok: true, value: 'USD' });
+    expect(parseCurrencyCode('RUB')).toEqual({ ok: true, value: 'RUB' });
+    expect(parseCurrencyCode('EUR')).toEqual({ ok: true, value: 'EUR' });
+    expect(parseCurrencyCode('JPY')).toEqual({ ok: true, value: 'JPY' });
+  });
+
+  it('rejects empty, whitespace, wrong case, non-Latin, too long, and short codes', () => {
+    const cases: Array<{ input: string; note: string }> = [
+      { input: '', note: 'empty' },
+      { input: '   ', note: 'whitespace' },
+      { input: 'usd', note: 'lowercase' },
+      { input: 'Usd', note: 'mixed case' },
+      { input: 'US', note: 'too short' },
+      { input: 'USDD', note: 'too long' },
+      { input: 'РУБ', note: 'non-Latin' },
+      { input: 'US1', note: 'digit' },
+      { input: 'US$', note: 'symbol' },
+    ];
+    for (const tc of cases) {
+      const r = parseCurrencyCode(tc.input);
+      expect(isErr(r), tc.note).toBe(true);
+      if (!r.ok) {
+        expect(r.error).toBeInstanceOf(ValidationError);
+        expect(r.error.details?.field).toBe('currency_code');
+        expect(r.error.details?.reason).toBe('invalid_iso4217');
+      }
+    }
+  });
+
+  it('rejects __proto__ string from JSON.parse (untrusted input)', () => {
+    const payload = JSON.parse('{"code":"__proto__"}') as { code: string };
+    const r = parseCurrencyCode(payload.code);
+    expect(isErr(r)).toBe(true);
+    if (!r.ok) {
+      expect(r.error).toBeInstanceOf(ValidationError);
+      expect(r.error.details?.field).toBe('currency_code');
+      expect(r.error.details?.reason).toBe('invalid_iso4217');
+    }
+  });
+
+  it('does not coerce via Number — currency remains a string brand only', () => {
+    // Contract: no numeric parsing path; only /^[A-Z]{3}$/
+    const r = parseCurrencyCode('USD');
+    expect(isOk(r)).toBe(true);
+    if (!r.ok) return;
+    expect(typeof r.value).toBe('string');
+    expect(r.value).toBe('USD');
   });
 });
