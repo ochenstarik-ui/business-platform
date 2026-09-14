@@ -217,10 +217,14 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
             effectiveReq = requiredPermissions;
           }
 
+          if (requiredPermissions === undefined) {
+            throw new Error('не реализовано');
+          }
+
           const reqInput: Record<string, unknown> = {
             pathname: normalizedPath,
             table: mountTable,
-            registry: requiredPermissions === undefined ? Object.freeze({ permissions: Object.freeze([]) }) : registry,
+            registry,
             grantedPermissions,
           };
           if (effectiveReq !== undefined) {

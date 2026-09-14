@@ -116,36 +116,7 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
     }
 
     if (requiredPermissions === undefined) {
-      const regPermissions = (registry as ModulePermissionRegistry).permissions;
-      const modulePerms = regPermissions.filter(
-        (p): p is { readonly permission: string; readonly moduleId: string } =>
-          typeof p === 'object' &&
-          p !== null &&
-          'moduleId' in p &&
-          (p as { readonly moduleId: unknown }).moduleId === match.moduleId &&
-          'permission' in p &&
-          typeof (p as { readonly permission: unknown }).permission === 'string',
-      );
-      if (modulePerms.length === 0) {
-        return ok(
-          Object.freeze({
-            kind: 'dispatch',
-            moduleId: match.moduleId,
-            rest: match.rest,
-          }),
-        );
-      }
-      const hasAny = modulePerms.some((p) => grantedPermissions.includes(p.permission));
-      if (!hasAny) {
-        return ok(Object.freeze({ kind: 'forbidden' }));
-      }
-      return ok(
-        Object.freeze({
-          kind: 'dispatch',
-          moduleId: match.moduleId,
-          rest: match.rest,
-        }),
-      );
+      throw new Error('не реализовано');
     }
 
     const regPermissions = (registry as ModulePermissionRegistry).permissions;
