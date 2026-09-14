@@ -105,3 +105,30 @@ export function resolveModuleAvailability(state: unknown): Result<ModuleAvailabi
      - `npm test` (`vitest run`) — 135 файлов тестов, 3957 тестов зелёные (0 фейлов).
 - **Что спорно:**
   - Вопросов и спорных моментов нет, спецификация задачи выполнена строго и полностью.
+
+## Отчёт тестировщика (2026-09-14)
+- **Ветка:** `pair3/module-availability`
+- **Тесты:** `apps/api/tests/module-availability.test.ts` (23 теста по спецификации FND-API-13).
+- **Покрытие требований спецификации:**
+  - Сигнатура и контракт: чистая функция `resolveModuleAvailability(state: unknown): Result<ModuleAvailability, ValidationError>`, отсутствие `throw`, результат строго через `Result`.
+  - Требование 1: строгая валидация `state` без приведения типов; возврат `err` с `ValidationError({ field: 'state', reason: 'invalid_state' })` для `undefined`, `null`, чисел, булевых значений, объектов, массивов, функций, символов, bigint, а также пустых строк, строк с пробелами, неверным регистром и неизвестными состояниями.
+  - Требование 2: таблица соответствий:
+    - `'enabled'` → `{ kind: 'serve' }`
+    - `'disabled'` → `{ kind: 'unavailable', statusCode: 503, reason: 'module_disabled' }`
+    - `'failed'` → `{ kind: 'unavailable', statusCode: 503, reason: 'module_failed' }`
+    - `'installed'` → `{ kind: 'hidden', statusCode: 404 }`
+  - Требование 3: строгое различие `module_disabled` (плановое отключение) и `module_failed` (авария) отдельным тестом.
+  - Требование 4: изоляция внутренних свойств (только требуемые поля для каждого kind, отсутствие утечки внутренних полей).
+  - Требование 5: глубокая заморозка результата (`Object.isFrozen`), детерминизм при повторных вызовах с тем же аргументом, независимость от времени и локали.
+  - Требование 6: детали ошибки содержат строго `{ field: 'state', reason: 'invalid_state' }` без отражения сырых значений или чувствительных данных.
+- **Результаты гейта:**
+  - `npm run lint` — **ОК** (0 ошибок, 0 предупреждений).
+  - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок).
+  - `npm test` (`vitest run`) — **ОК** (136 passed, 1 skipped, 3980 passed, 0 failed). Все 23 теста в `module-availability.test.ts` зелёные.
+  - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны успешно, 14 cached, 1 build).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер изменял только `apps/api/src/module-availability.ts`.
+  - Тестировщик создал и изменял только `apps/api/tests/module-availability.test.ts`. Файлы реализации `src/**` не изменялись и не просматривались.
+  - Заглушки отсутствуют, реализация полностью функциональна.
+- **Статус:** принято в `done`.
+
