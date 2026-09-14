@@ -136,6 +136,7 @@ Implemented canonical partition-key construction/parsing in `packages/core`:
 ### Commits on branch (`main..HEAD`)
 
 ```
+78d0367 chore(agents): move FND-CORE-7 to done with report
 08f17eb fix(core): drop unused PART_FIELDS const in partition.ts
 eeba508 feat(core): implement derivePartitionKey and parsePartitionKey
 3a04a6a feat(core): publish derivePartitionKey / parsePartitionKey signatures
@@ -144,6 +145,7 @@ eeba508 feat(core): implement derivePartitionKey and parsePartitionKey
 Full hashes:
 
 ```
+78d0367f9e8ade6d3b9afbf2bb0a9aa4b7d677f9
 08f17eb50f696cc8415588e353141e88bb2e3649
 eeba5081be3aa47325a4046340280e7fc21804cc
 3a04a6a941ead411aaee5646b647a9b063928f17
