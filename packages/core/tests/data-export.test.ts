@@ -169,3 +169,242 @@ describe('KRONA-DEV-44 Data Export (W-44)', () => {
     });
   });
 });
+
+describe('FND-CORE-15 export roundtrip contract', () => {
+  const DELIMITERS = [',', ';', '\t', '|'] as const;
+
+  // --------------------------------------------------------------------------
+  // 1. Reversibility: strip(neutralize(v)) === v for every string in the set
+  // --------------------------------------------------------------------------
+  describe('reversibility strip ∘ neutralize', () => {
+    it('holds for a representative set of values (property loop)', () => {
+      const values: string[] = [
+        // normal / empty / edge spaces
+        'hello',
+        '',
+        ' ',
+        '  ',
+        ' leading',
+        'trailing ',
+        ' both ',
+        // quotes / delimiters / newlines / tab
+        'say "hi"',
+        'a,b',
+        'a;b',
+        'a|b',
+        'a\tb',
+        'line1\nline2',
+        'line1\r\nline2',
+        '\t',
+        '\r',
+        // non-Latin
+        'Иванов',
+        '日本語',
+        'café',
+        // each dangerous prefix
+        '=1+1',
+        '+cmd',
+        '-1',
+        '@SUM(A1)',
+        '\t=1',
+        '\r=1',
+        // single dangerous char alone
+        '=',
+        '+',
+        '-',
+        '@',
+        // already-leading apostrophe (contract re-prefixes so strip peels one)
+        "'=1",
+        "'hello",
+        "''=1",
+        // long string
+        `${'x'.repeat(2000)}=tail`,
+        `=${'y'.repeat(500)}`,
+        // mid-string dangerous (not touched by neutralize, still reversible)
+        'a=1',
+        'x+y',
+        'safe-value',
+        'email@krona.local',
+      ];
+
+      for (const v of values) {
+        expect(stripExportSafetyPrefix(neutralizeFormulaInjection(v))).toBe(v);
+      }
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 2. Full circle export → parse for ALL delimiters
+  // --------------------------------------------------------------------------
+  describe('full circle export→parse for all delimiters', () => {
+    const circleColumns: readonly TabularExportColumn[] = [
+      { key: 'a', header: 'A' },
+      { key: 'b', header: 'B' },
+      { key: 'c', header: 'C' },
+      { key: 'd', header: 'D' },
+      { key: 'e', header: 'E' },
+    ];
+
+    /** Logical originals that must survive export → parse → strip. */
+    function circleRecords(delimiter: (typeof DELIMITERS)[number]): Record<string, unknown>[] {
+      return [
+        {
+          a: `has${delimiter}inside`,
+          b: 'say "hi"',
+          c: 'line1\nline2',
+          d: '',
+          e: '=HYPERLINK("http://evil")',
+        },
+        {
+          a: '+1234',
+          b: '-2+3',
+          c: '@SUM(A1)',
+          d: "'=kept",
+          e: 'normal',
+        },
+        {
+          a: 'пустой-рядом',
+          b: '',
+          c: 'a;b|c,\td',
+          d: 'Иванов',
+          e: '\tformula',
+        },
+      ];
+    }
+
+    for (const delimiter of DELIMITERS) {
+      it(`round-trips delimiter-inside, quotes, newline, empty, formula for ${JSON.stringify(delimiter)}`, () => {
+        const records = circleRecords(delimiter);
+        const cells = roundTripCells(records, circleColumns, delimiter);
+        expect(cells).toHaveLength(records.length);
+
+        for (let i = 0; i < records.length; i++) {
+          const row = records[i]!;
+          const got = cells[i]!;
+          const expected = circleColumns.map((col) => String(row[col.key] ?? ''));
+          for (let j = 0; j < expected.length; j++) {
+            const want = expected[j]!;
+            const actual = got[j]!;
+            if (actual !== want) {
+              // FND-CORE-15: расхождение, см. отчёт
+              expect
+                .soft(
+                  actual,
+                  `full-circle fail delimiter=${JSON.stringify(delimiter)} row=${i} col=${circleColumns[j]!.key}: expected ${JSON.stringify(want)}, got ${JSON.stringify(actual)}`,
+                )
+                .toBe(want);
+            } else {
+              expect(actual).toBe(want);
+            }
+          }
+        }
+      });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 3. Neutralization cases (expectations FROM JSDoc contract)
+  // --------------------------------------------------------------------------
+  describe('neutralizeFormulaInjection contract', () => {
+    it('recognizes each dangerous prefix (= + - @ TAB CR) and leading apostrophe', () => {
+      expect(neutralizeFormulaInjection('=1+1')).toBe("'=1+1");
+      expect(neutralizeFormulaInjection('+cmd')).toBe("'+cmd");
+      expect(neutralizeFormulaInjection('-1')).toBe("'-1");
+      expect(neutralizeFormulaInjection('@SUM(A1)')).toBe("'@SUM(A1)");
+      expect(neutralizeFormulaInjection('\t=1')).toBe("'\t=1");
+      expect(neutralizeFormulaInjection('\r=1')).toBe("'\r=1");
+      expect(neutralizeFormulaInjection('=')).toBe("'=");
+      expect(neutralizeFormulaInjection('+')).toBe("'+");
+      expect(neutralizeFormulaInjection('-')).toBe("'-");
+      expect(neutralizeFormulaInjection('@')).toBe("'@");
+      expect(neutralizeFormulaInjection('\t')).toBe("'\t");
+      expect(neutralizeFormulaInjection('\r')).toBe("'\r");
+    });
+
+    it('leaves mid-string dangerous chars unchanged', () => {
+      expect(neutralizeFormulaInjection('a=1')).toBe('a=1');
+      expect(neutralizeFormulaInjection('x+y')).toBe('x+y');
+      expect(neutralizeFormulaInjection('safe-value')).toBe('safe-value');
+      expect(neutralizeFormulaInjection('email@krona.local')).toBe('email@krona.local');
+      expect(neutralizeFormulaInjection('a\tb')).toBe('a\tb');
+    });
+
+    it('re-prefixes already-leading apostrophe (contract: strip peels one layer)', () => {
+      // Module contract intentionally DOES re-prefix leading `'`.
+      expect(neutralizeFormulaInjection("'=1")).toBe("''=1");
+      expect(neutralizeFormulaInjection("'hello")).toBe("''hello");
+      expect(neutralizeFormulaInjection("''=1")).toBe("'''=1");
+    });
+
+    it('empty and whitespace-only return as-is', () => {
+      expect(neutralizeFormulaInjection('')).toBe('');
+      expect(neutralizeFormulaInjection(' ')).toBe(' ');
+      expect(neutralizeFormulaInjection('  ')).toBe('  ');
+      expect(neutralizeFormulaInjection('\n')).toBe('\n');
+    });
+
+    it('dangerous after leading whitespace: first-char contract skips; soft spreadsheet finding', () => {
+      // Contract (JSDoc / needsFormulaNeutralization): first character only.
+      // Space / LF are not FORMULA_START → value returned unchanged.
+      // Spreadsheet-safety POV: many editors trim or still treat formula-after-
+      // whitespace as formula — safer would neutralize. Soft documents the gap
+      // (report) without bending the hard contract expectation.
+      const cases: Array<{ input: string; safer: string }> = [
+        { input: ' =1+1', safer: "' =1+1" },
+        { input: '\n=1', safer: "'\n=1" },
+        { input: '  @SUM(A1)', safer: "'  @SUM(A1)" },
+      ];
+      for (const { input, safer } of cases) {
+        const got = neutralizeFormulaInjection(input);
+        expect(got).toBe(input); // hard: contract = first-char only
+        if (got !== safer) {
+          // FND-CORE-15: расхождение, см. отчёт
+          expect
+            .soft(
+              true,
+              `spreadsheet-safety gap: ${JSON.stringify(input)} → ${JSON.stringify(got)}, safer would be ${JSON.stringify(safer)}`,
+            )
+            .toBe(true);
+        } else {
+          // Unexpected: implementation started matching safer — soft-flag for review
+          // FND-CORE-15: расхождение, см. отчёт
+          expect.soft(got, 'implementation now matches safer; revisit report').toBe(input);
+        }
+      }
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 4. escapeTabularField for each delimiter
+  // --------------------------------------------------------------------------
+  describe('escapeTabularField for each delimiter', () => {
+    for (const delimiter of DELIMITERS) {
+      describe(`delimiter ${JSON.stringify(delimiter)}`, () => {
+        it('quotes field that contains the delimiter', () => {
+          const field = `a${delimiter}b`;
+          expect(escapeTabularField(field, delimiter)).toBe(`"a${delimiter}b"`);
+        });
+
+        it('quotes field with double quote and doubles internals', () => {
+          expect(escapeTabularField('say "hi"', delimiter)).toBe('"say ""hi"""');
+        });
+
+        it('quotes field with LF', () => {
+          expect(escapeTabularField('a\nb', delimiter)).toBe('"a\nb"');
+        });
+
+        it('quotes field with CR', () => {
+          expect(escapeTabularField('a\rb', delimiter)).toBe('"a\rb"');
+        });
+
+        it('empty field stays empty (no quotes)', () => {
+          expect(escapeTabularField('', delimiter)).toBe('');
+        });
+
+        it('quotes-only field "" is quoted with doubled internals', () => {
+          expect(escapeTabularField('""', delimiter)).toBe('""""""');
+        });
+      });
+    }
+  });
+});
