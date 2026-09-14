@@ -71,3 +71,31 @@ const rawModuleId = candidate.moduleId;
 
 Четыре файла, названные выше, и тесты к ним. `module-permissions.ts` не трогать —
 там уже всё сделано в прошлой задаче. Ветка `pair3/consolidate`.
+
+## Отчёт кодера (2026-09-14)
+- **Ветка:** `pair3/consolidate`
+- **Что сделано:**
+  1. Часть 1 — консолидация `MODULE_ID_RE`:
+     - В `apps/api/src/module-events.ts`, `apps/api/src/module-mount.ts`, `apps/api/src/ui-extensions.ts` удалены локальные объявления регулярного выражения `MODULE_ID_RE`.
+     - В каждом из этих трёх файлов добавлен импорт `MODULE_ID_RE` из `./module-permissions.js`.
+     - Больше ничего в этих трёх файлах не затронуто. В `apps/api/src/` осталось ровно одно объявление `MODULE_ID_RE` (в `module-permissions.ts`).
+  2. Первым коммитом (`7a9c6de`) опубликована контрактная поверхность с throw-заглушкой в `buildModuleRegistryEvent` и запушена ветка `pair3/consolidate` в `origin` как сигнал тестировщику.
+  3. Часть 2 — проверка собственных свойств в `buildModuleRegistryEvent` (коммит `cbaca99`):
+     - Добавлена вспомогательная функция `hasOwn(obj: object, prop: string): boolean`, вызывающая `Object.prototype.hasOwnProperty.call(obj, prop)`.
+     - Поля `moduleId`, `from`, `to`, `occurredAt` теперь проверяются на наличие собственного свойства перед чтением.
+     - При отсутствии собственного свойства (или нахождении свойства в прототипе) возвращаются те же самые ошибки (`{ field: 'moduleId', reason: 'invalid_id' }`, `{ field: 'from' | 'to', reason: 'invalid_state' }`, `{ field: 'occurredAt', reason: 'invalid_datetime' }`), новые коды причин не вводились.
+     - Ошибки по-прежнему содержат только `{field, reason}` без отражения входа. Результат и ошибки заморожены (`Object.freeze`).
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась строго в `src/**` пакета `apps/api`.
+     - Файлы тестов (`tests/**`) не создавались, не модифицировались и не просматривались.
+     - Затрагивались строго разрешённые файлы (`apps/api/src/module-events.ts`, `apps/api/src/module-mount.ts`, `apps/api/src/ui-extensions.ts`, `apps/api/src/module-registry-event.ts`). Файл `module-permissions.ts` не изменялся.
+  5. Оркестрация двумя моделями:
+     - Черновик реализации выполнен Flash (high).
+     - Доработка и верификация краевых случаев (объекты с `Object.create`, отсутствие собственных свойств, изоляция контекста, отсутствие мутаций) проведены Gemini Pro (high). Замечаний нет.
+  6. Локальный гейт:
+     - `npm run lint` — зелёный (0 ошибок, 0 предупреждений).
+     - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+     - `npm test` (`vitest run`) — зелёный (147 файлов тестов, 4542 теста passed, 0 failed).
+     - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Спорных моментов нет. Реализация точно следует спецификации и закрывает унаследованные свойства, сохраняя обратную совместимость со всеми существующими проверками.
