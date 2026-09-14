@@ -41,6 +41,7 @@ export function buildModulePermissionRegistry(
     }
 
     const seenModuleIds = new Set<string>();
+    const seenShortNames = new Set<string>();
     const seenPermissions = new Set<string>();
     const registeredPermissions: RegisteredPermission[] = [];
 
@@ -65,7 +66,16 @@ export function buildModulePermissionRegistry(
         return err(new ValidationError({ field: 'moduleId', reason: 'duplicate_module_id' }));
       }
 
-      // 3. Validate permissions array
+      // Extract short name of moduleId (last segment of reverse-DNS)
+      const lastDotIndex = rawModuleId.lastIndexOf('.');
+      const shortName = rawModuleId.slice(lastDotIndex + 1);
+
+      // 3. Duplicate shortName check (before parsing module permissions)
+      if (seenShortNames.has(shortName)) {
+        return err(new ValidationError({ field: 'moduleId', reason: 'duplicate_short_name' }));
+      }
+
+      // 4. Validate permissions array
       if (!hasOwn(item, 'permissions')) {
         return err(new ValidationError({ field: 'permissions', reason: 'invalid_type' }));
       }
@@ -74,11 +84,7 @@ export function buildModulePermissionRegistry(
         return err(new ValidationError({ field: 'permissions', reason: 'invalid_type' }));
       }
 
-      // Extract short name of moduleId (last segment of reverse-DNS)
-      const lastDotIndex = rawModuleId.lastIndexOf('.');
-      const shortName = rawModuleId.slice(lastDotIndex + 1);
-
-      // 4. Validate each permission
+      // 5. Validate each permission
       for (let j = 0; j < rawPermissions.length; j++) {
         const rawPerm = rawPermissions[j];
 
@@ -110,9 +116,10 @@ export function buildModulePermissionRegistry(
       }
 
       seenModuleIds.add(rawModuleId);
+      seenShortNames.add(shortName);
     }
 
-    // 5. Sort permissions ascending by permission (< / >)
+    // 6. Sort permissions ascending by permission (< / >)
     registeredPermissions.sort((a, b) => {
       if (a.permission < b.permission) return -1;
       if (a.permission > b.permission) return 1;
