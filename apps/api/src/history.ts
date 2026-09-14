@@ -135,11 +135,11 @@ export class HistoryService {
           parameters,
         ),
       );
-      for (const row of rows) {
-        assertUlid(row.id);
-      }
       const hasMore = rows.length > options.limit;
       const pageRows = hasMore ? rows.slice(0, options.limit) : rows;
+      for (const row of pageRows) {
+        assertUlid(row.id);
+      }
       const events = pageRows.map((row) => {
         const event = createDomainEvent({
           id: assertUlid(row.id),
