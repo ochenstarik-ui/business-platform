@@ -541,3 +541,56 @@ describe('sortAuditEvents (FND-CORE-11)', () => {
     expect(input).toEqual(copy);
   });
 });
+
+
+describe('FND-CORE-12 FIELD_ABSENT freeze & change comparison', () => {
+  it('mutation of FIELD_ABSENT does not change values', () => {
+    expect(FIELD_ABSENT.kind).toBe('absent');
+    try {
+      (FIELD_ABSENT as { kind: string }).kind = 'value';
+    } catch {
+      /* frozen */
+    }
+    expect(FIELD_ABSENT.kind).toBe('absent');
+    expect(isAbsent(FIELD_ABSENT)).toBe(true);
+  });
+
+  it('change comparison still works with frozen FIELD_ABSENT', () => {
+    expect(fieldPresenceEquals(FIELD_ABSENT, FIELD_ABSENT)).toBe(true);
+    expect(fieldPresenceEquals(FIELD_ABSENT, fieldValue(null))).toBe(false);
+    expect(fieldPresenceEquals(FIELD_ABSENT, fieldValue(''))).toBe(false);
+
+    const events = [
+      changeEvent({
+        at: 10_000,
+        changes: [{ field: 'title', from: FIELD_ABSENT, to: fieldValue('Hello') }],
+      }),
+      changeEvent({
+        at: 20_000,
+        changes: [{ field: 'title', from: fieldValue('Hello'), to: FIELD_ABSENT }],
+      }),
+    ];
+    const history = buildFieldHistory(events);
+    expect(isOk(history)).toBe(true);
+    if (!history.ok) return;
+    expect(history.value).toHaveLength(2);
+    expect(history.value[0]!.from).toEqual(FIELD_ABSENT);
+    expect(history.value[0]!.to).toEqual(fieldValue('Hello'));
+    expect(history.value[1]!.to).toEqual(FIELD_ABSENT);
+    expect(isAbsent(history.value[1]!.to)).toBe(true);
+
+    // Negative: empty field name still yields exact field+reason
+    const bad = extractFieldChanges(
+      changeEvent({
+        at: 1,
+        changes: [{ field: '   ', from: FIELD_ABSENT, to: fieldValue(1) }],
+      }),
+    );
+    expect(isErr(bad)).toBe(true);
+    if (!bad.ok) {
+      expect(bad.error).toBeInstanceOf(ValidationError);
+      expect(bad.error.details?.field).toBe('changes.field');
+      expect(bad.error.details?.reason).toBe('empty_field_name');
+    }
+  });
+});

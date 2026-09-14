@@ -22,10 +22,10 @@ export type ParseLimits = {
   readonly maxNodes: number;
 };
 
-export const DEFAULT_PARSE_LIMITS: ParseLimits = {
+export const DEFAULT_PARSE_LIMITS: ParseLimits = Object.freeze({
   maxDepth: 32,
   maxNodes: 10_000,
-};
+});
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
