@@ -86,3 +86,38 @@ export function buildTenantScope(options: unknown): Result<TenantScope, Validati
 Только `packages/db/src/tenant-scope.ts` плюс экспорт из `packages/db/src/index.ts` и тесты.
 `keyset-where.ts`, `where-equals.ts`, `select-query.ts`, `count-query.ts` **не менять** —
 подключение к ним будет отдельной задачей. Ветка `pair2/tenant-scope`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/tenant-scope`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Объявлены интерфейсы `TenantScopeOptions`, `TenantScope` и сигнатура функции `buildTenantScope(options: unknown): Result<TenantScope, ValidationError>`.
+     - Функция и типы экспортированы из `packages/db/src/index.ts`.
+     - Опубликован первый коммит с поверхностью в ветку `pair2/tenant-scope` и отправлен в remote `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик подготовлен Flash (high), проверка краевых случаев, инвариантов и чистоты проведена Gemini Pro (high).
+     - Строение и порядок проверок воспроизведены строго по аналогии с `buildKeysetWhere`.
+     - Валидация входных `options`: не объект или массив → `err(new ValidationError({ field: 'options', reason: 'invalid_type' }))`.
+     - Валидация `allowedColumns`: проверяется массив непустой длины, состоящий строго из строк, иначе `err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }))`.
+     - Валидация `column`: проверяется тип string и принадлежность к `allowedColumns`, иначе `err(new ValidationError({ field: 'column', reason: 'column_not_allowed' }))`.
+     - Имя колонки экранируется через `quoteIdentifier`. Ошибки валидации идентификатора пробрасываются напрямую.
+     - Валидация `placeholderStart`: строго безопасное целое число ≥ 1 (`Number.isSafeInteger(opts.placeholderStart) && opts.placeholderStart >= 1`), иначе `err(new ValidationError({ field: 'placeholderStart', reason: 'invalid_value' }))` до любого использования.
+     - Условие строго на равенство (`${quoteResult.value} = $${opts.placeholderStart}`). Никаких `IN` и списков.
+     - Значение арендатора в SQL не попадает — только плейсхолдер `$N`.
+     - `parameterCount` всегда равен `1`.
+     - Ошибки содержат строго `{ field, reason }` без пользовательских значений и имен колонок.
+     - Результат заморожен через `Object.freeze`. Входные параметры не мутируются.
+     - `throw` отсутствует, возврат только через `Result` (`ok`/`err`).
+     - Правила по отсутствию `number`/`parseFloat`/`toFixed` на денежном пути соблюдены.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (141 сьют прошёл, 1 skipped; 4230 тестов пройдено, 1 skipped, 0 падений).
+     - `npm run build` — зелёный (все 15 пакетов монорепозитория успешно собраны через Turbo).
+  4. **Границы ролей:**
+     - Работал исключительно в `packages/db/src/**` (`tenant-scope.ts`, `index.ts`).
+     - Файлы тестов не модифицировались и не просматривались.
+
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-DB-8 выполнены в полном объёме.
