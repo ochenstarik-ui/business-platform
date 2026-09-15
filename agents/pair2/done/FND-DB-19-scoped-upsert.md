@@ -133,3 +133,34 @@ buildScopedUpsertQuery(spec: unknown): Result<ScopedWrite, ValidationError>
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации FND-DB-19 выполнены.
 
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/scoped-upsert`
+- **Что сделано:**
+  1. **Разработка тестов по тексту спецификации:**
+     - В [`../../../packages/db/tests/scoped-write.test.ts`](../../../packages/db/tests/scoped-write.test.ts) добавлен полный набор тестов для `buildScopedUpsertQuery` и `ScopedUpsertSpec` строго по тексту задачи FND-DB-19.
+     - **Сердце задачи (`conflictColumns` с арендатором):** отдельным блоком тестов закреплён отказ `{ field: 'conflictColumns', reason: 'tenant_column_required' }`, если `conflictColumns` не содержит `tenantColumn`. Проверены позитивные сценарии при нахождении `tenantColumn` в любой позиции списка конфликта.
+     - **Порядок колонок и параметров:** закреплено, что колонка арендатора добавляется первой (`parameterOrder = [tenantColumn, ...columns]`) и порядок колонок в SQL `INSERT INTO <table> (...) VALUES (...)` строго совпадает с `parameterOrder`.
+     - **Различие `DO NOTHING` и `DO UPDATE`:** проверено, что пустой `updateColumns: []` порождает `ON CONFLICT (...) DO NOTHING`, а непустой `updateColumns` порождает `ON CONFLICT (...) DO UPDATE SET ...`, сохраняя порядок колонок. Проверено, что это два строго разных SQL-запроса.
+     - **Неизменяемость арендатора при обновлении:** закреплён отказ `{ field: 'updateColumns', reason: 'tenant_column_immutable' }` при наличии `tenantColumn` в `updateColumns`.
+     - **Все отказы из пункта 6 и валидации поимённо:**
+       1. `columns: []` -> `{ field: 'columns', reason: 'empty_columns' }`.
+       2. `conflictColumns: []` -> `{ field: 'conflictColumns', reason: 'empty_columns' }`.
+       3. `returning: []` -> `{ field: 'returning', reason: 'empty_returning' }`.
+       4. `tenantColumn` в `columns` -> `{ field: 'columns', reason: 'tenant_column_duplicated' }`.
+       5. `tenantColumn` не строка / пустая / с пробелами -> `{ field: 'tenantColumn', reason: 'required' }`.
+       6. `tenantColumn` не в `allowedColumns` -> `{ field: 'tenantColumn', reason: 'column_not_allowed' }`.
+     - **Возврат RETURNING и схема:** проверена поддержка `RETURNING` (одна и несколько колонок), а также квалифицированных схемой таблиц (`billing.subscriptions`).
+     - **Иммутабельность и заморозка:** проверена заморозка возвращаемого объекта `ScopedWrite` и массива `parameterOrder` (`Object.isFrozen`), а также отсутствие мутаций входного объекта спецификации и переданных массивов.
+     - **Делегированные проверки `buildUpsertQuery`:** проверены отказы при неизвестных/не разрешённых колонках, дубликатах колонок, пустом имени таблицы и недопустимых символах.
+     - **Инвариант гейта:** проверено, что при любых допустимых входных данных колонка арендатора гарантированно присутствует первой в `parameterOrder` и в списке колонок SQL.
+  2. **Результаты полного гейта:**
+     - `npm run lint`: ✅ 0 ошибок.
+     - `npm run typecheck`: ✅ 0 ошибок.
+     - `npm test`: ✅ 160 файлов тестов пройдено (1 пропущен), 5719 тестов пройдено (1 пропущен), 0 ошибок.
+     - `npm run build`: ✅ все 15 пакетов собраны успешно через turborepo.
+  3. **Соблюдение границ ролей (PAIRED-TESTING):**
+     - Файлы реализации `packages/db/src/**` не читались и не редактировались.
+     - Изменения производились исключительно в `packages/db/tests/scoped-write.test.ts`.
+- Задача перенесена в `agents/pair2/done/`.
+
