@@ -3,7 +3,7 @@
 - **Задание:** `../inbox/FND-API-37-builtin-routes-single-source.md` (перенесён в done)
 - **Агент:** grok
 - **Дата:** 2026-09-15
-- **Ветка / коммиты:** `grok/builtin-routes-single-source` / ff9a3c47ecb10a720646e2bba6a4cb303ed433b1
+- **Ветка / коммиты:**  / 03e2c5136c41c204daab9a1057674a1ec78e6a3a
 - **PR:** не открывался (по протоколу)
 
 ## Что сделано
