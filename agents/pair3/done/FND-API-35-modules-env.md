@@ -94,3 +94,45 @@ systemd, под менеджером процессов или из среды �
 - `npm run typecheck` — **ОК** (0 ошибок)
 - `npm test` — **ОК** (160 файлов успешно, 1 пропущен, 5622 теста пройдено, 0 ошибок)
 - `npm run build` — **ОК** (15 из 15 пакетов собраны успешно)
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что покрыто тестами (`apps/api/tests/module-host-env.test.ts`)
+- **Константы имён переменных окружения:**
+  - `MODULES_CONFIG_ENV === 'MODULES_CONFIG'`
+  - `MODULES_FILE_ENV === 'MODULES_FILE'`
+- **Поведение по умолчанию и пустые/пробельные значения:**
+  - Переменные не заданы, пустые строки `''` или состоят только из пробельных символов — возвращается `undefined`, хост не создаётся (включая передачу через `options.env`).
+  - Пустой JSON-массив `'[]'` или пустой файл — возвращается `undefined`.
+- **Переход к `MODULES_FILE` при пустом/пробельном `MODULES_CONFIG` (FND-API-35):**
+  - При `MODULES_CONFIG=''` и заданном `MODULES_FILE` хост успешно создаётся из файла описаний (как через `process.env`, так и через `options.env`).
+  - При `MODULES_CONFIG` из одних пробелов/переводов строк (`'   \t\n  '`) и заданном `MODULES_FILE` хост успешно создаётся из файла описаний.
+- **Приоритет при одновременном задании обеих переменных:**
+  - Если обе содержательны, `MODULES_CONFIG` имеет строгий приоритет над `MODULES_FILE` (проверено как для встроенного JSON против файла, так и для файла против файла, а также через `options.env`).
+- **Строгий отказ на относительных путях (FND-API-35):**
+  - Относительные пути (`relative/path.json`, `./path.json`, `../path.json`) в `MODULES_FILE` или `MODULES_CONFIG` категорически отклоняются с `ModuleHostStartupError` (`MODULE_HOST_STARTUP_ERROR`).
+  - Проверено, что отказ не зависит от `process.cwd()`: даже если файл физически присутствует в текущем каталоге процесса, относительный путь отклоняется.
+- **Негативные проверки с точной сверкой полей `field` и `reason`:**
+  - Битый синтаксис JSON в `MODULES_CONFIG` или `MODULES_FILE` — `ModuleHostStartupError`.
+  - Несуществующий файл — `ModuleHostStartupError`.
+  - Не-массив манифестов (`{ not: 'an array' }`) — `ModuleHostStartupError`, `cause.details: { field: 'manifests', reason: 'invalid_type' }`.
+  - Ошибки валидации манифеста (пропущенные `name`, `dependencies`, `permissions`, невалидный `id`, невалидный `state`, дубликаты `id`) — `ModuleHostStartupError`, `cause.details` точно проверены по `{ field, reason }`.
+- **Жизненный цикл `startApi`:**
+  - При `MODULES_CONFIG=''` и валидном `MODULES_FILE` сервис `startApi` поднимается с хостом модулей из файла.
+  - При невалидном `MODULES_FILE` или невалидном `MODULES_CONFIG` запуск `startApi` аварийно прерывается с `ModuleHostStartupError` и ошибкой в консоли.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+- Тестировщик работал исключительно в `apps/api/tests/module-host-env.test.ts`.
+- Исходный код реализации в `apps/api/src/**` не просматривался и не изменялся.
+
+### 3. Статус гейта
+- `npm run lint` — **ОК** (0 ошибок)
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок)
+- `npm test` (`vitest run`) — **ОК** (160 файлов успешно, 1 пропущен, 5648 тестов пройдено, 0 ошибок)
+- `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно)
+
+### 4. Вердикт
+Все требования FND-API-35 выполнены и доказаны тестами. Гейт полностью зелёный.
+Задача переносится из `agents/pair3/review/` в `agents/pair3/done/`.
