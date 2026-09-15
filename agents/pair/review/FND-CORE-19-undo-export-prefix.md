@@ -123,3 +123,35 @@ readonly undoExportSafetyPrefix?: boolean;
   - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно).
 - **Спорные вопросы:**
   - Отсутствуют. Все тесты зелёные, гейт чистый.
+
+---
+
+## Отчёт rework кодера (agy-codex)
+
+- **Ветка:** `pair/import-undo-safety-prefix`
+- **Замечание ревьюера:** [agents/pair/rework/FND-CORE-19-REVIEW-FINDING.md](../../rework/FND-CORE-19-REVIEW-FINDING.md) — разбор заголовков при `trim: false`. В прежней реализации `main` заголовки обрезались безусловно `(h ? h.trim() : col_${idx + 1})`. Приведение `headers` в зависимость от флага `trim` изменяло имена ключей в `row.values` при `trim: false` даже при выключенном `undoExportSafetyPrefix`.
+- **Что сделано:**
+  1. В [packages/core/src/data-import.ts](../../../packages/core/src/data-import.ts):
+     - Восстановлено безусловное обрезание заголовков:
+       ```ts
+       headers = rawRows[0].cells.map((h, idx) => {
+         const base = h ? h.trim() : `col_${idx + 1}`;
+         return undoExportSafetyPrefix ? stripExportSafetyPrefix(base) : base;
+       });
+       ```
+     - Тем самым полностью сохранено тождественное поведение `main` при `undoExportSafetyPrefix: false` / `undefined`, включая случай `trim: false` и генерацию `col_${idx + 1}`.
+     - Порядок «сначала обрезка, затем снятие защитной кавычки» строго соблюдён.
+  2. Оркестрация двумя моделями:
+     - Черновик исправления — Flash (high).
+     - Доработка и верификация инвариантов, краевых случаев и чистоты кода — Gemini Pro (high).
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения ограничены только `packages/core/src/data-import.ts`.
+     - Файлы тестов не читались и не изменялись.
+- **Гейт (локальный прогон):**
+  - Влит `origin/main`.
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (160 test files passed, 1 skipped; 5693 tests passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+- **Спорные вопросы:**
+  - Отсутствуют. Замечание полностью устранено, контракт сохранён в точности.
