@@ -72,3 +72,33 @@ readonly undoExportSafetyPrefix?: boolean;
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`): проверка комплекта документов считает их от него.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/import-undo-safety-prefix`
+- **Что сделано:**
+  1. В [packages/core/src/data-import.ts](../../../packages/core/src/data-import.ts):
+     - В `TabularParseOptions` добавлено поле `readonly undoExportSafetyPrefix?: boolean | undefined;` со значением по умолчанию `false`.
+     - Импортирована функция `stripExportSafetyPrefix` из `./data-export.js`. Собственная реализация снятия кавычки не создавалась, `data-export.ts` оставлен без изменений.
+     - В `parseTabularData` при `undoExportSafetyPrefix: true` обеспечивается снятие защитного префикса ровно один раз на ячейку через `stripExportSafetyPrefix`:
+       - Обрабатываются и заголовки (`headers`), и данные (`row.cells` и `row.values`).
+       - Соблюдён строгий порядок: сначала снятие CSV-кавычек и обрезка пробелов (`trim`), если она активна, и только затем снятие защитного префикса.
+       - Сохранены инварианты `col_X` для пустых заголовков.
+     - По умолчанию (`undoExportSafetyPrefix: false` или `undefined`) поведение полностью идентично прежнему.
+  2. Оркестрация двумя моделями:
+     - Черновик реализации выполнен на Flash (high).
+     - Анализ краевых случаев, проверка порядка обрезки пробелов/кавычек и чистоты — Gemini Pro (high).
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения внесены исключительно в `packages/core/src/data-import.ts`.
+     - `previewImport` не изменялся.
+     - Файлы тестов (`tests/**`) не читались и не редактировались.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (160 test files passed, 1 skipped; 5655 tests passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+  - Ветка `origin/main` актуальна и влита в рабочую ветку.
+- **Спорные вопросы:**
+  - Отсутствуют. Заглушек нет, реализация завершена полностью.
