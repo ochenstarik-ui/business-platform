@@ -33,6 +33,7 @@ import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import { type ModuleHost, normalizeApiPath } from './module-host.js';
+import { resolveModuleHostFromEnvironment } from './module-host-env.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -921,6 +922,8 @@ export async function startApi(): Promise<void> {
     throw new Error('HISTORY_CURSOR_SECRET is required');
   }
 
+  const moduleHost = resolveModuleHostFromEnvironment();
+
   const pool = createDatabasePool(databaseUrl);
   const readinessCheck = createReadinessChecker({
     pool,
@@ -957,6 +960,7 @@ export async function startApi(): Promise<void> {
     dashboardService,
     ordersService,
     historyService,
+    ...(moduleHost !== undefined ? { moduleHost } : {}),
   });
   const port = Number.parseInt(process.env.PORT ?? '3000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
