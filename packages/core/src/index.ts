@@ -444,3 +444,11 @@ export {
   CYRILLIC_TO_LATIN,
   slugifyTenantDomain,
 } from './tenant-domain-slug.js';
+
+export {
+  TENANT_DOMAIN_ADJECTIVES,
+  TENANT_DOMAIN_NOUNS,
+  type RandomInt,
+  generateTenantDomain,
+} from './tenant-domain-generator.js';
+
