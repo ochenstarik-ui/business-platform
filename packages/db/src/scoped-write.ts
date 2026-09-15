@@ -1,6 +1,6 @@
 import { type Result, ok, err, ValidationError } from '@krona/core';
 import { buildTenantScope } from './tenant-scope.js';
-import { buildInsertQuery, buildUpdateQuery } from './write-query.js';
+import { buildInsertQuery, buildUpdateQuery, buildUpsertQuery } from './write-query.js';
 import { buildDeleteQuery } from './delete-query.js';
 
 export interface ScopedInsertSpec {
@@ -29,6 +29,17 @@ export interface ScopedDeleteSpec {
   readonly tenantColumn: string;
   /** ОБЯЗАТЕЛЬНО и непусто — см. требование 4. */
   readonly whereEquals: readonly string[];
+  readonly returning?: readonly string[];
+}
+
+export interface ScopedUpsertSpec {
+  readonly table: string;
+  readonly columns: readonly string[];
+  readonly conflictColumns: readonly string[];
+  readonly updateColumns: readonly string[];
+  readonly allowedColumns: readonly string[];
+  /** ОБЯЗАТЕЛЬНО. */
+  readonly tenantColumn: string;
   readonly returning?: readonly string[];
 }
 
@@ -246,4 +257,80 @@ export function buildScopedInsertQuery(spec: unknown): Result<ScopedWrite, Valid
   return ok(scopedWrite);
 }
 
+export function buildScopedUpsertQuery(spec: unknown): Result<ScopedWrite, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  if (
+    typeof s.tenantColumn !== 'string' ||
+    s.tenantColumn.length === 0 ||
+    s.tenantColumn !== s.tenantColumn.trim()
+  ) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
+  }
+
+  if (!Array.isArray(s.allowedColumns) || !s.allowedColumns.includes(s.tenantColumn)) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'column_not_allowed' }));
+  }
+
+  if (!s.columns || !Array.isArray(s.columns) || s.columns.length === 0) {
+    return err(new ValidationError({ field: 'columns', reason: 'empty_columns' }));
+  }
+
+  if (s.columns.includes(s.tenantColumn)) {
+    return err(new ValidationError({ field: 'columns', reason: 'tenant_column_duplicated' }));
+  }
+
+  if (s.conflictColumns !== undefined && !Array.isArray(s.conflictColumns)) {
+    return err(new ValidationError({ field: 'conflictColumns', reason: 'invalid_type' }));
+  }
+
+  if (!s.conflictColumns || s.conflictColumns.length === 0) {
+    return err(new ValidationError({ field: 'conflictColumns', reason: 'empty_columns' }));
+  }
+
+  if (!s.conflictColumns.includes(s.tenantColumn)) {
+    return err(new ValidationError({ field: 'conflictColumns', reason: 'tenant_column_required' }));
+  }
+
+  if (!s.updateColumns || !Array.isArray(s.updateColumns)) {
+    return err(new ValidationError({ field: 'updateColumns', reason: 'invalid_type' }));
+  }
+
+  if (s.updateColumns.includes(s.tenantColumn)) {
+    return err(new ValidationError({ field: 'updateColumns', reason: 'tenant_column_immutable' }));
+  }
+
+  if (s.returning !== undefined && Array.isArray(s.returning) && s.returning.length === 0) {
+    return err(new ValidationError({ field: 'returning', reason: 'empty_returning' }));
+  }
+
+  const allColumns: readonly string[] = [
+    s.tenantColumn as string,
+    ...(s.columns as readonly string[]),
+  ];
+
+  const upsertResult = buildUpsertQuery({
+    table: s.table as string,
+    columns: allColumns,
+    conflictColumns: s.conflictColumns as readonly string[],
+    updateColumns: s.updateColumns as readonly string[],
+    allowedColumns: s.allowedColumns as readonly string[],
+    ...(s.returning !== undefined && { returning: s.returning as readonly string[] }),
+  });
+
+  if (!upsertResult.ok) {
+    return upsertResult;
+  }
+
+  const scopedWrite: ScopedWrite = Object.freeze({
+    sql: upsertResult.value.sql,
+    parameterOrder: Object.freeze([...upsertResult.value.parameterOrder]),
+  });
+
+  return ok(scopedWrite);
+}
 
