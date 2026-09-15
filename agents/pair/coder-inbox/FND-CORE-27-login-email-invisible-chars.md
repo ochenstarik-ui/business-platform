@@ -1,8 +1,5 @@
 # FND-CORE-27 — почта-логин не должна принимать невидимые и управляющие символы
 
-> **В очереди.** Выдаётся полосе pair-1 после приёмки FND-API-41;
-> при переносе в `agents/pair/coder-inbox/` эту шапку снять.
->
 > Полоса `pair` (это pair-1; каталог `agents/pair/`, без цифры).
 > Пакет `packages/core`. Ветка: `pair/login-email-invisible`.
 > Кодер — только `packages/core/src/**`, тестировщик — только `packages/core/tests/**`.
