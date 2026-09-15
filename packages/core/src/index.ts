@@ -473,4 +473,11 @@ export {
   buildTotpUri,
 } from './totp.js';
 
+export {
+  MFA_GRACE_PERIOD_MS,
+  type MfaRequirement,
+  resolveMfaRequirement,
+} from './mfa-requirement.js';
+
+
 
