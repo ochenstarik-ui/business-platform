@@ -121,3 +121,58 @@ export function buildTotpUri(input: {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/totp`
+- **Что сделано:**
+  1. Создан модуль [packages/core/src/totp.ts](../../../packages/core/src/totp.ts):
+     - Экспортированы константы:
+       - `TOTP_SECRET_BYTES = 20`
+       - `TOTP_DIGITS = 6`
+       - `TOTP_PERIOD_SECONDS = 30`
+     - Экспортирован тип `RandomBytes` из `./one-time-secret.js`.
+     - Реализована функция `generateTotpSecret(randomBytes: RandomBytes): string`:
+       - Вызывает `randomBytes` ровно один раз с аргументом `20`.
+       - Валидирует возвращённое значение: если не `Uint8Array` или длина не равна 20 байтам — выбрасывает `Error('randomBytes must return exactly 20 bytes')`.
+       - Кодирует байты в Base32 по RFC 4648 (алфавит `A–Z` и `2–7`, заглавные, без `=`), результат ровно 32 символа.
+       - JSDoc содержит строку о необходимости передачи `crypto.randomBytes` в рабочем коде и непригодности `Math.random`.
+     - Реализована функция `decodeTotpSecret(secret: unknown): Result<Uint8Array, ValidationError>`:
+       - Отказ 1: входное значение не строка — возвращает `ValidationError({ field: 'secret', reason: 'invalid_type' })`.
+       - Отказ 2: не ровно 32 символа алфавита Base32 заглавными (`/^[A-Z2-7]{32}$/`) — возвращает `ValidationError({ field: 'secret', reason: 'invalid_format' })` (строчные, с `=`, 31 и 33 знака отвергаются без попыток исправления).
+       - Успех: декодирует 32 символа в ровно 20 байт и возвращает `ok(bytes)`.
+     - Реализована функция `computeHotp(key: Uint8Array, counter: number): string`:
+       - Вычисляет HMAC-SHA1 от 8 байт счётчика big-endian по RFC 4226.
+       - Динамическое усечение по смещению из младших 4 бит последнего байта хеша.
+       - Извлечение 31-битного числа по модулю 10^6.
+       - Возврат строки с ведущими нулями ровно до 6 знаков (`padStart(TOTP_DIGITS, '0')`).
+     - Реализована функция `totpStep(now: Date): number`:
+       - Вычисляет `Math.floor(now.getTime() / 1000 / TOTP_PERIOD_SECONDS)`.
+     - Реализована функция `verifyTotp(input: { readonly code: unknown; readonly secret: string; readonly now: Date; readonly lastUsedStep: number | null; }): Result<{ readonly step: number }, ValidationError>` со строгим порядком проверок:
+       1) `code` не строка -> `invalid_type`; не ровно 6 цифр ASCII `0–9` -> `invalid_format` (пробелы не обрезаются).
+       2) `secret` не проходит `decodeTotpSecret` -> её отказ возвращается как есть.
+       3) Проверка кодов шагов `текущий − 1`, `текущий`, `текущий + 1` за постоянное время (`timingSafeEqual`), вычисляются и сравниваются все 3 шага без досрочного выхода.
+       4) Если ни один шаг не совпал -> отказ `ValidationError({ field: 'code', reason: 'invalid' })`.
+       5) Если совпал шаг, который `<= lastUsedStep` -> отказ `ValidationError({ field: 'code', reason: 'replayed' })`. При неверном коде всегда возвращается `invalid`, а не `replayed`.
+       6) При успехе возвращается `ok({ step: matchedStep })`.
+       - JSDoc содержит строку о том, что вызывающий сохраняет полученный `step` как новый `lastUsedStep` в той же транзакции.
+     - Реализована функция `buildTotpUri(input: { readonly issuer: string; readonly account: string; readonly secret: string; }): string`:
+       - Формирует URI `otpauth://totp/<issuer>:<account>?secret=<secret>&issuer=<issuer>&algorithm=SHA1&digits=6&period=30`.
+       - Параметры `issuer` и `account` экранированы через `encodeURIComponent`.
+  2. В [packages/core/src/index.ts](../../../packages/core/src/index.ts) добавлены публичные экспорты: `TOTP_SECRET_BYTES`, `TOTP_DIGITS`, `TOTP_PERIOD_SECONDS`, `generateTotpSecret`, `decodeTotpSecret`, `computeHotp`, `totpStep`, `verifyTotp`, `buildTotpUri`.
+  3. Оркестрация двумя моделями:
+     - Черновик реализации: Flash (high).
+     - Доработка и проверка краевых случаев: Gemini Pro (high) — аудит константного времени сравнения, инвариантов шагов, безопасности работы с BigInt-буферами счетчика в HOTP и полного отсутствия скрытых источников псевдослучайности.
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения производились строго в `packages/core/src/**`.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (170 test files, 6412 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации FND-CORE-28 выполнены.
+
