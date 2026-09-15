@@ -1,8 +1,5 @@
 # FND-CORE-26 — одноразовый секрет: выдать, захешировать, проверить
 
-> **В очереди.** Выдаётся полосе pair-1 после приёмки FND-CORE-25;
-> при переносе в `agents/pair/coder-inbox/` эту шапку снять.
->
 > Полоса `pair` (это pair-1; каталог `agents/pair/`, без цифры).
 > Пакет `packages/core`. Ветка: `pair/one-time-secret`.
 > Кодер — только `packages/core/src/**`, тестировщик — только `packages/core/tests/**`.
