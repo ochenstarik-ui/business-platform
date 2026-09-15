@@ -1,11 +1,6 @@
 # FND-API-42 — миграция: домены арендатора и поиск арендатора по домену
 
-> **В очереди.** Выдаётся полосе pair-1 после приёмки FND-CORE-27;
-> при переносе в `agents/pair/coder-inbox/` эту шапку снять.
->
-> Полоса `pair` (это pair-1; каталог `agents/pair/`, без цифры).
-> Пакет `apps/api` — чужой для полосы, но pair-3 стоит до сброса лимита подписки.
-> Ветка: `pair/tenant-domains-migration`.
+> Полоса `pair3`, пакет `apps/api` — свой для полосы. Ветка: `pair3/tenant-domains-migration`.
 > Кодер — `apps/api/migrations/**` и `apps/api/src/db/isolation-test.ts` (см. ниже, почему он);
 > тестировщик — только `apps/api/tests/**`.
 
