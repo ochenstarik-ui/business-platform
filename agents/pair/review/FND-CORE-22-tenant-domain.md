@@ -99,3 +99,37 @@ export function normalizeTenantDomain(input: unknown): Result<string, Validation
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/tenant-domain`
+- **Что сделано:**
+  1. В [packages/core/src/tenant-domain.ts](../../../packages/core/src/tenant-domain.ts) и [packages/core/src/index.ts](../../../packages/core/src/index.ts):
+     - Экспортированы константы `TENANT_DOMAIN_MIN_LENGTH = 3`, `TENANT_DOMAIN_MAX_LENGTH = 63`.
+     - Экспортирован замороженный список зарезервированных доменов `RESERVED_TENANT_DOMAINS` (`Object.freeze`) из 25 элементов (`www`, `api`, `app`, `admin`, `auth`, `login`, `mail`, `smtp`, `ftp`, `cdn`, `static`, `assets`, `status`, `help`, `support`, `docs`, `blog`, `dev`, `test`, `stage`, `staging`, `demo`, `root`, `system`, `krona`).
+     - Реализована функция `normalizeTenantDomain(input: unknown): Result<string, ValidationError>` со строгим порядком проверок (ровно один отказ, первый сработавший, все отказы имеют структуру `{ field: 'domain', reason }`):
+       1. Не строка — `{ field: 'domain', reason: 'invalid_type' }`.
+       2. Обрезка пробельных символов по краям и приведение к нижнему регистру для латиницы без учета локали хоста (`input.trim().toLowerCase()`).
+       3. Пустая строка после обрезки — `{ field: 'domain', reason: 'too_short' }`.
+       4. Разрешены только символы `a-z`, `0-9` и дефис (`/^[a-z0-9-]+$/`) — любой другой знак (включая точку и кириллицу) возвращает `{ field: 'domain', reason: 'invalid_character' }`.
+       5. Проверка границ длины: короче `TENANT_DOMAIN_MIN_LENGTH` — `too_short`, длиннее `TENANT_DOMAIN_MAX_LENGTH` — `too_long`.
+       6. Дефис в начале, в конце или два дефиса подряд (`--`) — `{ field: 'domain', reason: 'invalid_hyphen' }`.
+       7. Совпадение со списком зарезервированных — `{ field: 'domain', reason: 'reserved' }`.
+       8. При успешном прохождении проверок возвращается `ok(normalized)`.
+     - Все заглушки полностью заменены рабочей логикой, код проверен.
+  2. Оркестрация двумя моделями:
+     - Черновик реализации выполнен на Flash (high).
+     - Доработка и проверка краевых случаев (очередность проверок, независимость от локали хоста, `too_short` vs `invalid_hyphen`, O(1) проверка зарезервированных через Set, чистота кода) — Gemini Pro (high).
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения внесены исключительно в `packages/core/src/**`.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (163 test files passed, 1 skipped; 5959 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно, TURBO).
+  - Ветка `origin/main` актуальна и синхронизирована.
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности по порядку применения.
