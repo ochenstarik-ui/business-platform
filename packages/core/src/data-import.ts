@@ -450,13 +450,7 @@ export function parseTabularData(
   if (hasHeader) {
     if (rawRows.length > 0 && rawRows[0]) {
       headers = rawRows[0].cells.map((h, idx) => {
-        let base = h;
-        if (trim) {
-          base = base.trim();
-        }
-        if (!base) {
-          base = `col_${idx + 1}`;
-        }
+        const base = h ? h.trim() : `col_${idx + 1}`;
         return undoExportSafetyPrefix ? stripExportSafetyPrefix(base) : base;
       });
       dataRows = rawRows.slice(1);
