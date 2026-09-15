@@ -5,13 +5,15 @@ import {
   buildScopedUpdateQuery,
   buildScopedDeleteQuery,
   buildScopedInsertQuery,
+  buildScopedUpsertQuery,
   type ScopedUpdateSpec,
   type ScopedDeleteSpec,
   type ScopedInsertSpec,
+  type ScopedUpsertSpec,
   type ScopedWrite,
 } from '../src/index.js';
 
-describe('FND-DB-10 & FND-DB-18 — Scoped Write Queries (buildScopedUpdateQuery, buildScopedDeleteQuery, buildScopedInsertQuery)', () => {
+describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
   function getFieldAndReason(error: ValidationError): { field?: unknown; reason?: unknown } {
     const details = error.details;
     const record = error as unknown as Record<string, unknown>;
@@ -83,6 +85,9 @@ describe('FND-DB-10 & FND-DB-18 — Scoped Write Queries (buildScopedUpdateQuery
 
   const untypedInsert = (spec: unknown): Result<ScopedWrite, ValidationError> =>
     buildScopedInsertQuery(spec);
+
+  const untypedUpsert = (spec: unknown): Result<ScopedWrite, ValidationError> =>
+    buildScopedUpsertQuery(spec);
 
   // =========================================================================
   // Spec Object Validation (Requirement 8 & general validation)
@@ -1471,5 +1476,683 @@ describe('FND-DB-10 & FND-DB-18 — Scoped Write Queries (buildScopedUpdateQuery
       });
     });
   });
+
+  // =========================================================================
+  // FND-DB-19: buildScopedUpsertQuery
+  // =========================================================================
+  describe('FND-DB-19: buildScopedUpsertQuery', () => {
+    const validBaseSpec: ScopedUpsertSpec = {
+      table: 'users',
+      columns: ['name', 'email'],
+      conflictColumns: ['tenant_id', 'email'],
+      updateColumns: ['name'],
+      allowedColumns: ['tenant_id', 'name', 'email', 'id', 'created_at'],
+      tenantColumn: 'tenant_id',
+    };
+
+    // -----------------------------------------------------------------------
+    // Spec object validation
+    // -----------------------------------------------------------------------
+    describe('Spec object validation', () => {
+      const badSpecs = [null, undefined, 123, 'INSERT INTO users', true, false, [], [1, 2], Symbol('spec')];
+
+      it('rejects non-object spec with invalid_type', () => {
+        for (const bad of badSpecs) {
+          assertValidationError(untypedUpsert(bad), {
+            field: 'spec',
+            reason: 'invalid_type',
+          });
+        }
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 3: conflictColumns MUST contain tenantColumn (Heart of FND-DB-19)
+    // -----------------------------------------------------------------------
+    describe('Heart of task: conflictColumns MUST contain tenantColumn', () => {
+      it('rejects when conflictColumns does not include tenantColumn with literal field and reason', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'email'],
+          conflictColumns: ['email'], // missing tenant_id!
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name', 'email'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertValidationError(res, {
+          field: 'conflictColumns',
+          reason: 'tenant_column_required',
+        });
+      });
+
+      it('rejects when conflictColumns has other columns but lacks tenantColumn', () => {
+        const testCases = [
+          ['external_id'],
+          ['id'],
+          ['email', 'name'],
+        ];
+
+        for (const conflictCols of testCases) {
+          const spec: ScopedUpsertSpec = {
+            table: 'accounts',
+            columns: ['name'],
+            conflictColumns: conflictCols,
+            updateColumns: ['name'],
+            allowedColumns: ['org_id', 'name', 'external_id', 'id', 'email'],
+            tenantColumn: 'org_id',
+          };
+          assertValidationError(buildScopedUpsertQuery(spec), {
+            field: 'conflictColumns',
+            reason: 'tenant_column_required',
+          });
+        }
+      });
+
+      it('accepts when conflictColumns contains tenantColumn anywhere in the list', () => {
+        const spec1: ScopedUpsertSpec = {
+          ...validBaseSpec,
+          conflictColumns: ['tenant_id', 'email'],
+        };
+        expect(isOk(buildScopedUpsertQuery(spec1))).toBe(true);
+
+        const spec2: ScopedUpsertSpec = {
+          ...validBaseSpec,
+          conflictColumns: ['email', 'tenant_id'],
+        };
+        expect(isOk(buildScopedUpsertQuery(spec2))).toBe(true);
+
+        const spec3: ScopedUpsertSpec = {
+          ...validBaseSpec,
+          conflictColumns: ['tenant_id'],
+        };
+        expect(isOk(buildScopedUpsertQuery(spec3))).toBe(true);
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 1: parameterOrder and column order in SQL
+    // -----------------------------------------------------------------------
+    describe('Rule 1: parameterOrder has tenantColumn first and matches SQL column order', () => {
+      it('places tenantColumn first in parameterOrder and in INSERT columns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'email'],
+          conflictColumns: ['tenant_id', 'email'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name', 'email'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "users" ("tenant_id", "name", "email") VALUES ($1, $2, $3) ON CONFLICT ("tenant_id", "email") DO UPDATE SET "name" = EXCLUDED."name"',
+          ['tenant_id', 'name', 'email'],
+        );
+      });
+
+      it('preserves order of remaining columns after tenantColumn', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'metrics',
+          columns: ['val_c', 'val_a', 'val_b'],
+          conflictColumns: ['tenant_id', 'metric_name'],
+          updateColumns: ['val_c', 'val_a', 'val_b'],
+          allowedColumns: ['tenant_id', 'metric_name', 'val_c', 'val_a', 'val_b'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "metrics" ("tenant_id", "val_c", "val_a", "val_b") VALUES ($1, $2, $3, $4) ON CONFLICT ("tenant_id", "metric_name") DO UPDATE SET "val_c" = EXCLUDED."val_c", "val_a" = EXCLUDED."val_a", "val_b" = EXCLUDED."val_b"',
+          ['tenant_id', 'val_c', 'val_a', 'val_b'],
+        );
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // DO NOTHING vs DO UPDATE
+    // -----------------------------------------------------------------------
+    describe('DO NOTHING when updateColumns is empty vs DO UPDATE when non-empty', () => {
+      it('generates DO NOTHING when updateColumns is empty array []', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'email'],
+          conflictColumns: ['tenant_id', 'email'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id', 'name', 'email'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "users" ("tenant_id", "name", "email") VALUES ($1, $2, $3) ON CONFLICT ("tenant_id", "email") DO NOTHING',
+          ['tenant_id', 'name', 'email'],
+        );
+      });
+
+      it('generates DO UPDATE SET when updateColumns is non-empty', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'email'],
+          conflictColumns: ['tenant_id', 'email'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name', 'email'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "users" ("tenant_id", "name", "email") VALUES ($1, $2, $3) ON CONFLICT ("tenant_id", "email") DO UPDATE SET "name" = EXCLUDED."name"',
+          ['tenant_id', 'name', 'email'],
+        );
+      });
+
+      it('verifies DO NOTHING and DO UPDATE produce two strictly different queries', () => {
+        const doNothingSpec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'email'],
+          conflictColumns: ['tenant_id', 'email'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id', 'name', 'email'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const doUpdateSpec: ScopedUpsertSpec = {
+          ...doNothingSpec,
+          updateColumns: ['name'],
+        };
+
+        const nothingRes = buildScopedUpsertQuery(doNothingSpec);
+        const updateRes = buildScopedUpsertQuery(doUpdateSpec);
+
+        expect(isOk(nothingRes)).toBe(true);
+        expect(isOk(updateRes)).toBe(true);
+        if (isOk(nothingRes) && isOk(updateRes)) {
+          expect(nothingRes.value.sql).not.toBe(updateRes.value.sql);
+          expect(nothingRes.value.sql).toContain('DO NOTHING');
+          expect(updateRes.value.sql).toContain('DO UPDATE SET');
+        }
+      });
+
+      it('preserves order of updateColumns in DO UPDATE SET clause', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'email', 'status'],
+          conflictColumns: ['tenant_id', 'email'],
+          updateColumns: ['status', 'name'],
+          allowedColumns: ['tenant_id', 'name', 'email', 'status'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "users" ("tenant_id", "name", "email", "status") VALUES ($1, $2, $3, $4) ON CONFLICT ("tenant_id", "email") DO UPDATE SET "status" = EXCLUDED."status", "name" = EXCLUDED."name"',
+          ['tenant_id', 'name', 'email', 'status'],
+        );
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 4: updateColumns containing tenantColumn is rejected
+    // -----------------------------------------------------------------------
+    describe('Rule 4: updateColumns cannot mutate tenantColumn', () => {
+      it('rejects updateColumns containing tenantColumn with tenant_column_immutable', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'name'],
+          updateColumns: ['tenant_id'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertValidationError(res, {
+          field: 'updateColumns',
+          reason: 'tenant_column_immutable',
+        });
+      });
+
+      it('rejects updateColumns containing tenantColumn alongside other columns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'name'],
+          updateColumns: ['name', 'tenant_id'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertValidationError(res, {
+          field: 'updateColumns',
+          reason: 'tenant_column_immutable',
+        });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 2: tenantColumn in columns is rejected
+    // -----------------------------------------------------------------------
+    describe('Rule 2: tenantColumn duplicated in columns', () => {
+      it('rejects when columns contains tenantColumn with tenant_column_duplicated', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['tenant_id', 'name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertValidationError(res, {
+          field: 'columns',
+          reason: 'tenant_column_duplicated',
+        });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 5: tenantColumn validation
+    // -----------------------------------------------------------------------
+    describe('Rule 5: tenantColumn validation', () => {
+      it('rejects missing or non-string tenantColumn with required', () => {
+        const badTenants = [undefined, null, 123, '', '   ', ' tenant_id', 'tenant_id ', '  tenant_id  '];
+        for (const tenant of badTenants) {
+          const spec = {
+            ...validBaseSpec,
+            tenantColumn: tenant,
+          };
+          assertValidationError(untypedUpsert(spec), {
+            field: 'tenantColumn',
+            reason: 'required',
+          });
+        }
+      });
+
+      it('rejects tenantColumn not in allowedColumns with column_not_allowed', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['name'], // tenant_id is NOT allowed
+          tenantColumn: 'tenant_id',
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertValidationError(res, {
+          field: 'tenantColumn',
+          reason: 'column_not_allowed',
+        });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 6: Itemized empty checks
+    // -----------------------------------------------------------------------
+    describe('Rule 6: itemized empty checks', () => {
+      it('rejects empty columns with { field: "columns", reason: "empty_columns" }', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: [],
+          conflictColumns: ['tenant_id'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'columns',
+          reason: 'empty_columns',
+        });
+      });
+
+      it('rejects empty conflictColumns with { field: "conflictColumns", reason: "empty_columns" }', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: [],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'conflictColumns',
+          reason: 'empty_columns',
+        });
+      });
+
+      it('rejects empty returning with { field: "returning", reason: "empty_returning" }', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          returning: [],
+        };
+
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'returning',
+          reason: 'empty_returning',
+        });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Returning clause & Schema qualification
+    // -----------------------------------------------------------------------
+    describe('Returning clause and schema qualification', () => {
+      it('supports single column returning', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'name'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id', 'name', 'id'],
+          tenantColumn: 'tenant_id',
+          returning: ['id'],
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "users" ("tenant_id", "name") VALUES ($1, $2) ON CONFLICT ("tenant_id", "name") DO NOTHING RETURNING "id"',
+          ['tenant_id', 'name'],
+        );
+      });
+
+      it('supports multiple columns returning', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'name'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name', 'id', 'updated_at'],
+          tenantColumn: 'tenant_id',
+          returning: ['id', 'updated_at'],
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "users" ("tenant_id", "name") VALUES ($1, $2) ON CONFLICT ("tenant_id", "name") DO UPDATE SET "name" = EXCLUDED."name" RETURNING "id", "updated_at"',
+          ['tenant_id', 'name'],
+        );
+      });
+
+      it('supports schema-qualified table name', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'billing.subscriptions',
+          columns: ['plan_id', 'status'],
+          conflictColumns: ['tenant_id', 'plan_id'],
+          updateColumns: ['status'],
+          allowedColumns: ['tenant_id', 'plan_id', 'status', 'id'],
+          tenantColumn: 'tenant_id',
+          returning: ['id'],
+        };
+
+        const res = buildScopedUpsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "billing"."subscriptions" ("tenant_id", "plan_id", "status") VALUES ($1, $2, $3) ON CONFLICT ("tenant_id", "plan_id") DO UPDATE SET "status" = EXCLUDED."status" RETURNING "id"',
+          ['tenant_id', 'plan_id', 'status'],
+        );
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // AllowedColumns and Duplicates Rejections (Rule 7 delegation to buildUpsertQuery)
+    // -----------------------------------------------------------------------
+    describe('AllowedColumns and duplicate column validations', () => {
+      it('rejects column in columns not in allowedColumns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['forbidden'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: ['column_not_allowed', 'field_not_allowed'],
+        });
+      });
+
+      it('rejects column in conflictColumns not in allowedColumns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'forbidden'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: ['column_not_allowed', 'field_not_allowed'],
+        });
+      });
+
+      it('rejects column in updateColumns not in columns with unknown_column', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['not_in_columns'],
+          allowedColumns: ['tenant_id', 'name', 'not_in_columns'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'updateColumns',
+          reason: 'unknown_column',
+        });
+      });
+
+      it('rejects column in returning not in allowedColumns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          returning: ['forbidden'],
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: ['column_not_allowed', 'field_not_allowed'],
+        });
+      });
+
+      it('rejects duplicate column in columns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name', 'name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('rejects duplicate column in conflictColumns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('rejects duplicate column in updateColumns', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name', 'name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('rejects duplicate column in returning', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          returning: ['name', 'name'],
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('rejects empty or invalid table names', () => {
+        const emptyTable = {
+          ...validBaseSpec,
+          table: '',
+        };
+        assertValidationError(untypedUpsert(emptyTable), {
+          reason: 'empty_part',
+        });
+
+        const nullByteTable = {
+          ...validBaseSpec,
+          table: 'users\0',
+        };
+        assertValidationError(untypedUpsert(nullByteTable), {
+          reason: 'invalid_char',
+        });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Rule 8: Result freezing, immutability, error purity
+    // -----------------------------------------------------------------------
+    describe('Rule 8: Freezing, immutability and error purity', () => {
+      it('freezes the returned ScopedWrite object and parameterOrder', () => {
+        const res = buildScopedUpsertQuery(validBaseSpec);
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(Object.isFrozen(res.value)).toBe(true);
+          expect(Object.isFrozen(res.value.parameterOrder)).toBe(true);
+        }
+      });
+
+      it('does not mutate input spec or arrays', () => {
+        const columns = ['name', 'email'];
+        const conflictColumns = ['tenant_id', 'email'];
+        const updateColumns = ['name'];
+        const allowedColumns = ['tenant_id', 'name', 'email', 'id'];
+        const returning = ['id'];
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns,
+          conflictColumns,
+          updateColumns,
+          allowedColumns,
+          tenantColumn: 'tenant_id',
+          returning,
+        };
+
+        const columnsSnapshot = [...columns];
+        const conflictSnapshot = [...conflictColumns];
+        const updateSnapshot = [...updateColumns];
+        const allowedSnapshot = [...allowedColumns];
+        const returningSnapshot = [...returning];
+
+        const res = buildScopedUpsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+
+        expect(columns).toEqual(columnsSnapshot);
+        expect(conflictColumns).toEqual(conflictSnapshot);
+        expect(updateColumns).toEqual(updateSnapshot);
+        expect(allowedColumns).toEqual(allowedSnapshot);
+        expect(returning).toEqual(returningSnapshot);
+      });
+
+      it('does not throw on invalid objects or throwing getters', () => {
+        const throwingSpec = {
+          get table(): string {
+            throw new Error('boom');
+          },
+        };
+        expect(() => untypedUpsert(throwingSpec)).not.toThrow();
+      });
+
+      it('contains strictly field and reason in error details', () => {
+        const res = buildScopedUpsertQuery({
+          ...validBaseSpec,
+          conflictColumns: ['email'], // missing tenant_id
+        });
+        expect(isErr(res)).toBe(true);
+        if (isErr(res) && res.error.details) {
+          expect(Object.keys(res.error.details).sort()).toEqual(['field', 'reason']);
+        }
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Gate Invariant
+    // -----------------------------------------------------------------------
+    describe('Gate Invariant: buildScopedUpsertQuery ALWAYS includes tenantColumn first in columns and parameterOrder', () => {
+      const testCases: ScopedUpsertSpec[] = [
+        {
+          table: 'accounts',
+          columns: ['balance'],
+          conflictColumns: ['org_id', 'account_num'],
+          updateColumns: ['balance'],
+          allowedColumns: ['balance', 'org_id', 'account_num'],
+          tenantColumn: 'org_id',
+        },
+        {
+          table: 'billing.payments',
+          columns: ['amount', 'currency'],
+          conflictColumns: ['tenant_uuid', 'payment_ref'],
+          updateColumns: [],
+          allowedColumns: ['amount', 'currency', 'tenant_uuid', 'payment_ref', 'id'],
+          tenantColumn: 'tenant_uuid',
+          returning: ['id'],
+        },
+      ];
+
+      it('verifies tenantColumn is first column in INSERT and first parameter', () => {
+        for (const spec of testCases) {
+          const res = buildScopedUpsertQuery(spec);
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value.parameterOrder[0]).toBe(spec.tenantColumn);
+            const tableName = spec.table.split('.').pop();
+            const expectedStartRegex = new RegExp(`INSERT INTO (?:".+"\\.)?"${tableName}" \\("${spec.tenantColumn}"`);
+            expect(res.value.sql).toMatch(expectedStartRegex);
+          }
+        }
+      });
+    });
+  });
 });
+
 

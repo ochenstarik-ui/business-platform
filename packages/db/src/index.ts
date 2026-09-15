@@ -66,9 +66,11 @@ export {
   buildScopedInsertQuery,
   buildScopedUpdateQuery,
   buildScopedDeleteQuery,
+  buildScopedUpsertQuery,
   type ScopedInsertSpec,
   type ScopedUpdateSpec,
   type ScopedDeleteSpec,
+  type ScopedUpsertSpec,
   type ScopedWrite,
 } from './scoped-write.js';
 
