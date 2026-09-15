@@ -100,6 +100,14 @@ export {
   type BootstrapPlan,
   type BootstrapStatement,
 } from './db/bootstrap-plan.js';
+export {
+  TenantDomainLookupService,
+  TenantNotFoundError,
+  type TenantDomainLookupDeps,
+  type TenantDomainLookupOptions,
+  type TenantDomainLookupResult,
+  tenantDomainLookupOptionsFromEnvironment,
+} from './tenant-domain-lookup.js';
 
 export const API_APP_NAME = 'krona-api';
 

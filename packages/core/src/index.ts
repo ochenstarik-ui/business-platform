@@ -444,3 +444,33 @@ export {
   CYRILLIC_TO_LATIN,
   slugifyTenantDomain,
 } from './tenant-domain-slug.js';
+
+export {
+  TENANT_DOMAIN_ADJECTIVES,
+  TENANT_DOMAIN_NOUNS,
+  type RandomInt,
+  generateTenantDomain,
+} from './tenant-domain-generator.js';
+
+export {
+  ONE_TIME_SECRET_BYTES,
+  type RandomBytes,
+  type IssuedOneTimeSecret,
+  issueOneTimeSecret,
+  hashOneTimeSecret,
+  verifyOneTimeSecret,
+} from './one-time-secret.js';
+
+export {
+  TOTP_SECRET_BYTES,
+  TOTP_DIGITS,
+  TOTP_PERIOD_SECONDS,
+  generateTotpSecret,
+  decodeTotpSecret,
+  computeHotp,
+  totpStep,
+  verifyTotp,
+  buildTotpUri,
+} from './totp.js';
+
+
