@@ -126,3 +126,67 @@ export function readPasswordResetConfig(
 - **Что спорно:**
   - Спорных моментов нет, все требования и контракты постановки соблюдены в точности.
 
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/password-reset-config`
+- **Что проверено в [`../../../packages/config/tests/password-reset-config.test.ts`](../../../packages/config/tests/password-reset-config.test.ts):**
+  1. **Полнота покрытия требований спецификации FND-CFG-14 (117 проверок):**
+     - **Экспорты и константы:**
+       - `PASSWORD_RESET_ENV` экспортирован с точным маппингом:
+         `linkTtlMinutes: 'PASSWORD_RESET_LINK_TTL_MINUTES'`,
+         `resendCooldownSeconds: 'PASSWORD_RESET_RESEND_COOLDOWN_SECONDS'`,
+         `maxActiveLinks: 'PASSWORD_RESET_MAX_ACTIVE_LINKS'`.
+       - `PASSWORD_RESET_ENV` заморожен (`Object.isFrozen`).
+       - Функция `readPasswordResetConfig` экспортирована.
+     - **Значения по умолчанию (Happy Path при пустом окружении):**
+       - Пустой объект `{}` возвращает точные значения по умолчанию:
+         `linkTtlMs: 3_600_000` (60 минут),
+         `resendCooldownMs: 60_000` (60 секунд),
+         `maxActiveLinks: 3`.
+       - `undefined` для любого или всех параметров берёт дефолтные значения.
+       - Пустые строки и строки только из пробелов (`''`, `' '`, `'\t'`, `'\n'`, `'\r\n'`, `' \t \r\n '`) корректно трактуются как отсутствующие значения и замещаются дефолтами.
+       - Результат функции `readPasswordResetConfig` заморожен (`Object.isFrozen`).
+     - **Валидные явные значения и парсинг:**
+       - Корректная конвертация минут и секунд в миллисекунды (`120` мин -> `7_200_000` мс, `180` сек -> `180_000` мс, `5` ссылок).
+       - Обрезка краевых пробелов вокруг значений (`'  90  '`, `'\t90\n'`, `'  4 '`).
+       - Поддержка ведущего знака `+` (`'+60'`, `'+30'`, `'+1'`), в том числе с обрамляющими пробелами (`'  +120  '`).
+     - **Граничные значения по каждому полю:**
+       - `PASSWORD_RESET_LINK_TTL_MINUTES` [5..1440]:
+         - Границы `5` (300 000 мс) и `1440` (86 400 000 мс) проходят успешно.
+         - Значения `4`, `0`, `1441` отклоняются с `{ field: 'PASSWORD_RESET_LINK_TTL_MINUTES', reason: 'invalid_value' }`.
+       - `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS` [30..3600]:
+         - Границы `30` (30 000 мс) и `3600` (3 600 000 мс) проходят успешно.
+         - Значения `29`, `0`, `3601` отклоняются с `{ field: 'PASSWORD_RESET_RESEND_COOLDOWN_SECONDS', reason: 'invalid_value' }`.
+       - `PASSWORD_RESET_MAX_ACTIVE_LINKS` [1..10]:
+         - Границы `1` и `10` проходят успешно.
+         - Значения `0` и `11` отклоняются с `{ field: 'PASSWORD_RESET_MAX_ACTIVE_LINKS', reason: 'invalid_value' }`.
+     - **Строгий парсинг целых чисел:**
+       - Запрет вещественных чисел (`'60.0'`, `'60.5'`, `'5.0'`, `'1.0'`).
+       - Запрет научной нотации (`'6e1'`, `'1e2'`, `'5e0'`).
+       - Запрет шестнадцатеричных, двоичных, восьмеричных систем (`'0x3c'`, `'0x10'`, `'0b111100'`, `'0o74'`).
+       - Запрет хвостового мусора (`'60abc'`, `'60_000'`, `' 60 60'`, `'60 60'`) — защита от погрешности `Number.parseInt`.
+       - Запрет отрицательных чисел (`'-60'`, `'-1'`, `'-0'`).
+       - Запрет множественных знаков (`'++60'`, `'+-60'`, `'+ 60'`).
+       - Запрет строковых литералов (`'NaN'`, `'Infinity'`, `'-Infinity'`, `'null'`, `'undefined'`, `'sixty'`).
+       - Проверено для всех трёх параметров по отдельности.
+     - **Кросс-полевая валидация (инвариант `resendCooldownMs <= linkTtlMs`):**
+       - При `resendCooldownMs > linkTtlMs` возвращается отказ `{ field: 'PASSWORD_RESET_RESEND_COOLDOWN_SECONDS', reason: 'invalid_value' }` (проверено на примере из ТЗ: 5 мин TTL vs 600 с cooldown, а также 300 с TTL vs 301 с cooldown).
+       - При равенстве `resendCooldownMs === linkTtlMs` (300 с TTL и 300 с cooldown; 3600 с TTL и 3600 с cooldown) — валидация успешно проходит.
+       - При `resendCooldownMs < linkTtlMs` — валидация успешно проходит.
+     - **Порядок возврата отказов:**
+       - Строгий порядок: `PASSWORD_RESET_LINK_TTL_MINUTES` -> `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS` -> `PASSWORD_RESET_MAX_ACTIVE_LINKS`. Возвращается первый найденный отказ.
+       - Детали отказа содержат исключительно поля `field` и `reason`.
+     - **Изоляция от `process.env`:**
+       - Подмена значений в `process.env` не влияет на результат работы модуля при передаче чистого `env`.
+  2. **Дисциплина ролей (PAIRED-TESTING):**
+     - Все тесты написаны в `packages/config/tests/password-reset-config.test.ts`.
+     - Файлы реализации в `packages/config/src/**` не читались и не изменялись.
+- **Гейт (полный прогон на ветке `pair2/password-reset-config`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (170 тестовых файлов успешно, 1 пропущен; 6614 проверок успешно пройдено, 0 падений; 117/117 проверок в `password-reset-config.test.ts`).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов монорепозитория успешно собраны через Turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Спецификация FND-CFG-14 полностью реализована, покрыта тестами и верифицирована гейтом.
+- Задача перенесена в `agents/pair2/done/`.
