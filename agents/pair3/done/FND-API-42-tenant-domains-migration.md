@@ -163,3 +163,59 @@
   - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно, TURBO).
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации выполнены в точности.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что покрыто тестами (`apps/api/tests/tenant-domains-migration.test.ts`)
+- **Проверка транзакционности и версионирования миграций:**
+  - `apps/api/migrations/202609160010_tenant_domains.up.sql` открывается `BEGIN;` и закрывается `COMMIT;`.
+  - `apps/api/migrations/202609160010_tenant_domains.down.sql` открывается `BEGIN;` и закрывается `COMMIT;`.
+  - `up.sql` фиксирует версию `202609160010` в `schema_migrations`.
+  - `down.sql` удаляет версию `202609160010` из `schema_migrations`.
+- **Критический инвариант безопасности:**
+  - Ни в `up.sql`, ни в `down.sql` НЕТ вызова `DROP FUNCTION find_login_principals` — старая функция входа сохранена в неприкосновенности.
+- **Таблица `tenant_domains`:**
+  - Наличие таблицы `tenant_domains` с первичным ключом `domain VARCHAR(63) PRIMARY KEY`.
+  - Колонка `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`.
+  - Колонка `kind VARCHAR(16) NOT NULL CHECK (kind IN ('primary', 'custom'))`.
+  - Колонка `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`.
+  - Ограничения формата домена по правилам ядра (`^[a-z0-9][a-z0-9-]*[a-z0-9]$`, длина 3–63, запрет двойных дефисов `NOT LIKE '%--%'`).
+  - Перечень зарезервированных имён не дублируется в таблице базы.
+  - Частичный уникальный индекс на `tenant_id` для `kind = 'primary'`.
+- **Изоляция и RLS:**
+  - Включен `ROW LEVEL SECURITY` и принудительный `FORCE ROW LEVEL SECURITY` для таблицы `tenant_domains`.
+  - Политика `tenant_isolation` использует `current_tenant_id()` и в `USING`, и в `WITH CHECK`.
+  - Права `SELECT, INSERT, UPDATE, DELETE` на `tenant_domains` выданы роли `krona_app`.
+- **Функция `resolve_tenant_by_domain`:**
+  - Принимает `candidate TEXT`, объявлена как `SECURITY DEFINER`, `STABLE`.
+  - Заданы безопасные параметры среды: `SET search_path = pg_catalog, public` и `SET row_security = off`.
+  - Возвращает только `tenant_id`, `tenant_name` и `default_locale` (без `email`, `password_hash` или `users`).
+  - Точное совпадение по домену без `lower()` или `LIKE`.
+  - Права отозваны у `PUBLIC` и выданы `krona_app`.
+- **Флаг обязательной 2FA в `tenants`:**
+  - Добавлены колонки `mfa_required BOOLEAN NOT NULL DEFAULT false` и `mfa_required_since TIMESTAMPTZ NULL`.
+- **Защита от перебора в `auth_login_attempts`:**
+  - Безымянное ограничение найдено через `pg_constraint` и удалено.
+  - Добавлено именованное ограничение `auth_login_attempts_scope_check` с поддержкой `domain`.
+- **Откат `down.sql`:**
+  - Возврат `scope` к `('account', 'source')`.
+  - Удаление колонок `mfa_required_since` и `mfa_required`.
+  - Удаление функции `resolve_tenant_by_domain` и таблицы `tenant_domains`.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+- Тестировщик работал исключительно в `apps/api/tests/**` ([tenant-domains-migration.test.ts](../../../apps/api/tests/tenant-domains-migration.test.ts)).
+- Файлы реализации (`src/**` и `migrations/**`) тестировщиком не изменялись.
+
+### 3. Статус гейта
+- `npm run lint` — **ОК** (0 ошибок)
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок)
+- `npm test` (`vitest run`) — **ОК** (166 файлов успешно, 1 пропущен, 6136 тестов пройдено, 0 ошибок)
+- `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно)
+
+### 4. Вердикт
+Все требования спецификации FND-API-42 соблюдены в точности.
+Гейт полностью зелёный (0 ошибок, 0 фейлов).
+Задача перенесена в `agents/pair3/done/`.
+
