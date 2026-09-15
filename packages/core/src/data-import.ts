@@ -25,6 +25,8 @@ export type TabularParseOptions = {
   readonly trim?: boolean | undefined;
   /** Skip completely empty lines. Default: true */
   readonly skipEmptyLines?: boolean | undefined;
+  /** Undo spreadsheet formula-injection safety prefix (strip leading apostrophe). Default: false */
+  readonly undoExportSafetyPrefix?: boolean | undefined;
 };
 
 export type ImportLimits = {
@@ -213,6 +215,10 @@ export function parseTabularData(
   options?: TabularParseOptions,
   limits?: ImportLimits,
 ): Result<TabularDataset, ValidationError> {
+  if (options?.undoExportSafetyPrefix) {
+    throw new Error('не реализовано: undoExportSafetyPrefix');
+  }
+
   const mergedLimits: ResolvedImportLimits = {
     maxRows: limits?.maxRows ?? DEFAULT_IMPORT_LIMITS.maxRows,
     maxBytes: limits?.maxBytes ?? DEFAULT_IMPORT_LIMITS.maxBytes,
