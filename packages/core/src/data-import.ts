@@ -4,6 +4,7 @@
  * preview generation without DB / network / file I/O.
  */
 
+import { stripExportSafetyPrefix } from './data-export.js';
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import type { Schema, ValidationIssue } from './validation.js';
@@ -215,10 +216,6 @@ export function parseTabularData(
   options?: TabularParseOptions,
   limits?: ImportLimits,
 ): Result<TabularDataset, ValidationError> {
-  if (options?.undoExportSafetyPrefix) {
-    throw new Error('не реализовано: undoExportSafetyPrefix');
-  }
-
   const mergedLimits: ResolvedImportLimits = {
     maxRows: limits?.maxRows ?? DEFAULT_IMPORT_LIMITS.maxRows,
     maxBytes: limits?.maxBytes ?? DEFAULT_IMPORT_LIMITS.maxBytes,
@@ -229,6 +226,7 @@ export function parseTabularData(
   const trim = options?.trim ?? true;
   const skipEmptyLines = options?.skipEmptyLines ?? true;
   const hasHeader = options?.hasHeader ?? true;
+  const undoExportSafetyPrefix = options?.undoExportSafetyPrefix ?? false;
 
   // Normalize input into a single string
   let text: string;
@@ -451,7 +449,16 @@ export function parseTabularData(
 
   if (hasHeader) {
     if (rawRows.length > 0 && rawRows[0]) {
-      headers = rawRows[0].cells.map((h, idx) => (h ? h.trim() : `col_${idx + 1}`));
+      headers = rawRows[0].cells.map((h, idx) => {
+        let base = h;
+        if (trim) {
+          base = base.trim();
+        }
+        if (!base) {
+          base = `col_${idx + 1}`;
+        }
+        return undoExportSafetyPrefix ? stripExportSafetyPrefix(base) : base;
+      });
       dataRows = rawRows.slice(1);
     } else {
       headers = options?.headers ? [...options.headers] : [];
@@ -471,16 +478,19 @@ export function parseTabularData(
 
   // Build TabularRow objects
   const rows: TabularRow[] = dataRows.map((raw) => {
+    const cells = undoExportSafetyPrefix
+      ? raw.cells.map((c) => stripExportSafetyPrefix(c))
+      : raw.cells;
     const values: Record<string, string> = {};
     for (let i = 0; i < headers.length; i += 1) {
       const header = headers[i];
       if (header !== undefined) {
-        values[header] = i < raw.cells.length && raw.cells[i] !== undefined ? raw.cells[i]! : '';
+        values[header] = i < cells.length && cells[i] !== undefined ? cells[i]! : '';
       }
     }
     return {
       rowNumber: raw.rowNumber,
-      cells: raw.cells,
+      cells,
       values,
     };
   });
