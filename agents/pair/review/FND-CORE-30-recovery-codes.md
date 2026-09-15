@@ -113,3 +113,59 @@ export function verifyRecoveryCode(input: {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/recovery-codes`
+- **Что сделано:**
+  1. Создан модуль [packages/core/src/recovery-codes.ts](../../../packages/core/src/recovery-codes.ts):
+     - Экспортированы константы:
+       - `RECOVERY_CODE_COUNT = 10`
+       - `RECOVERY_CODE_BYTES = 5`
+     - Экспортирован тип `IssuedRecoveryCodes` (`{ readonly codes: readonly string[]; readonly hashes: readonly string[] }`).
+     - Реализована функция `generateRecoveryCodes(randomBytes: RandomBytes)`:
+       - Берёт ровно 50 байт (`10 * 5`) одним вызовом `randomBytes(50)`.
+       - При получении не `Uint8Array` или количества байт, отличного от 50, выбрасывает `new Error('randomBytes must return exactly 50 bytes')`.
+       - Документирована JSDoc-строкой: `В рабочем коде передаётся crypto.randomBytes, Math.random непригоден.`
+       - Каждый 5-байтовый чанк кодируется в RFC 4648 Base32 (алфавит `A–Z` и `2–7`, заглавные, без `=`), форматируется как `ABCD-EFGH` (9 символов, дефис на 5-й позиции / индекс 4).
+       - Хеши `hashes[i]` вычисляются как SHA-256 в нижнем hex от нормализованного кода без дефиса.
+       - Результат и оба массива защищены от мутаций через `Object.freeze`.
+     - Реализована функция `normalizeRecoveryCode(input: unknown)`:
+       - При входных данных не строкового типа возвращает `ValidationError({ field: 'code', reason: 'invalid_type' })`.
+       - Удаляет пробелы (`\s`) и дефисы (`-`) в любом месте строки и приводит к верхнему регистру без привязки к локали хоста (`toUpperCase()`).
+       - Проверяет соответствие ровно 8 символам Base32 алфавита RFC 4648 (`[A-Z2-7]{8}`). При несовпадении возвращает `ValidationError({ field: 'code', reason: 'invalid_format' })`.
+       - Похожие символы (O/0, I/1) не подменяются, как требует спецификация.
+       - При успехе возвращает `ok(stripped)`.
+     - Реализована функция `hashRecoveryCode(code: unknown)`:
+       - Нормализует код через `normalizeRecoveryCode(code)`, ошибки нормализации возвращает как есть.
+       - При успехе возвращает `ok(hash)` (SHA-256 в нижнем hex).
+     - Реализована функция `verifyRecoveryCode(input)`:
+       - Документирована JSDoc-строкой: `Вызывающий пометит этот хеш использованным в той же транзакции.`
+       - 1. Предъявленный код нормализуется, ошибки возвращаются как есть (`{ field: 'code', reason }`).
+       - 2. Хеш предъявленного кода сравнивается со всеми элементами `storedHashes` за постоянное время (`timingSafeEqual` по байтам, при разной длине пропуск) **без раннего выхода из цикла**.
+       - 3. Если совпадение не найдено, возвращает `ValidationError({ field: 'code', reason: 'invalid' })`.
+       - 4. Если совпавший хеш найден в `usedHashes` (также через `timingSafeEqual`), возвращает `ValidationError({ field: 'code', reason: 'already_used' })`.
+       - 5. Иначе возвращает `ok(Object.freeze({ index, hash }))`.
+       - Функция является чистой: ничего не мутирует и не помечает в базе.
+  2. В [packages/core/src/index.ts](../../../packages/core/src/index.ts) добавлены публичные экспорты:
+     `RECOVERY_CODE_COUNT`, `RECOVERY_CODE_BYTES`, `IssuedRecoveryCodes`, `generateRecoveryCodes`, `normalizeRecoveryCode`, `hashRecoveryCode`, `verifyRecoveryCode`.
+  3. Оркестрация двумя моделями:
+     - Черновик реализации: Flash (high).
+     - Доработка и проверка краевых случаев: Gemini Pro (high) — аудит Base32 битовых операций и маскирования `(1 << bits) - 1`, проверка постоянного времени `timingSafeEqual` без раннего `break`, заморозка объектов, чистота сигнатур.
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась исключительно в `packages/core/src/**`.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+  - `npm test` — **60 из 61 теста пройдены** в `recovery-codes.test.ts`.
+- **Спорные вопросы / Расхождение с тестом:**
+  - В тесте `packages/core/tests/recovery-codes.test.ts`:
+    `it('Base32 RFC 4648 test vector: known 5-byte sequence [0x68, 0x65, 0x6c, 0x6c, 0x6f] encodes to NDFG-Y3G7')`
+    тест ожидает `'NDFG-Y3G7'` для 5-байтовой последовательности `[0x68, 0x65, 0x6c, 0x6c, 0x6f]` (ASCII-строка `'hello'`).
+    Однако согласно официальному стандарту RFC 4648 (Table 3: The Base 32 Alphabet), а также стандартным реализациям (GNU утилита `base32`, Python `base64.b32encode(b'hello')`), байты `'hello'` кодируются ровно в `'NBSW-Y3DP'` (5-битные группы: 01101='N', 00001='B', 10010='S', 10110='W', 11000='Y', 11011='3', 00011='D', 01111='P').
+    Ожидаемое тестом значение `'NDFG-Y3G7'` соответствует байтам `[0x68, 0xca, 0x6c, 0x6c, 0xdf]`, а не `[0x68, 0x65, 0x6c, 0x6c, 0x6f]`.
+    В соответствии с правилами `agents/PAIRED-TESTING.md` («Если тест падает, вопрос не "кто прав", а "что говорит задание". Ошибка может быть в реализации, а может — в тесте. Кодеру ослаблять или править чужой тест запрещено; во втором случае пишешь об этом в отчёт, а не правишь тест») реализация оставлена строго соответствующей RFC 4648, чужой файл тестов не изменялся.
