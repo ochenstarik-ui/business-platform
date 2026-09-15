@@ -98,3 +98,31 @@ export function readPasswordResetConfig(
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/config/...`).
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/password-reset-config`
+- **Что сделано в [`../../../packages/config/src/password-reset-config.ts`](../../../packages/config/src/password-reset-config.ts) и [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+  1. Экспортирована константа `PASSWORD_RESET_ENV` (`linkTtlMinutes: 'PASSWORD_RESET_LINK_TTL_MINUTES'`, `resendCooldownSeconds: 'PASSWORD_RESET_RESEND_COOLDOWN_SECONDS'`, `maxActiveLinks: 'PASSWORD_RESET_MAX_ACTIVE_LINKS'`), замороженная через `Object.freeze`.
+  2. Экспортирован тип `PasswordResetConfig` (`Readonly<{ linkTtlMs: number; resendCooldownMs: number; maxActiveLinks: number; }>`).
+  3. Реализована функция `readPasswordResetConfig(env)`:
+     - Окружение читается исключительно из аргумента `env` (без обращений к `process.env`).
+     - Пустые и состоящие только из пробелов строки, а также `undefined`/`null` считаются отсутствующими, для них берутся значения по умолчанию (`60` минут, `60` секунд, `3` ссылки).
+     - Строгий разбор целых чисел через `/^\+?\d+$/` с триммингом пробелов по краям: запрещены числа с плавающей точкой (`'60.0'`), экспонентой (`'6e1'`), шестнадцатеричные (`'0x3c'`), отрицательные (`'-60'`), с внутренними пробелами (`' 60 60'`), с буквенно-мусорными суффиксами (`'60abc'`). Допустим ведущий знак `+` (`'+60'`).
+     - Строгая проверка допустимых диапазонов целых чисел:
+       - `PASSWORD_RESET_LINK_TTL_MINUTES`: 5..1440 включительно -> переводится в миллисекунды (`linkTtlMs = minutes * 60 * 1000`). Иначе — отказ `{ field: 'PASSWORD_RESET_LINK_TTL_MINUTES', reason: 'invalid_value' }`.
+       - `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS`: 30..3600 включительно -> переводится в миллисекунды (`resendCooldownMs = seconds * 1000`). Иначе — отказ `{ field: 'PASSWORD_RESET_RESEND_COOLDOWN_SECONDS', reason: 'invalid_value' }`.
+       - `PASSWORD_RESET_MAX_ACTIVE_LINKS`: 1..10 включительно -> число ссылок (`maxActiveLinks`). Иначе — отказ `{ field: 'PASSWORD_RESET_MAX_ACTIVE_LINKS', reason: 'invalid_value' }`.
+     - Проверка порядка полей: строго `PASSWORD_RESET_LINK_TTL_MINUTES` -> `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS` -> `PASSWORD_RESET_MAX_ACTIVE_LINKS`, возвращается первый найденный отказ.
+     - Инвариант срока жизни ссылки и времени повторной отправки: если `resendCooldownMs > linkTtlMs`, возвращается отказ `{ field: 'PASSWORD_RESET_RESEND_COOLDOWN_SECONDS', reason: 'invalid_value' }`.
+     - Результат заморожен через `Object.freeze`.
+  4. В [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен реэкспорт `export * from './password-reset-config.js'`.
+  5. Соблюдены границы ролей (PAIRED-TESTING): файлы `tests/**` кодером не читались и не изменялись.
+- **Гейт:**
+  - `npm run lint`: ✅ 0 ошибок
+  - `npm run typecheck`: ✅ 0 ошибок
+  - `npm test`: ✅ 170 файлов тестов (6614 проверок) пройдены, 0 ошибок
+  - `npm run build`: ✅ 15 пакетов собрано успешно
+- **Что спорно:**
+  - Спорных моментов нет, все требования и контракты постановки соблюдены в точности.
+
