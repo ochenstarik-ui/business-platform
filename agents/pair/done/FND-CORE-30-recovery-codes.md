@@ -221,3 +221,56 @@ export function verifyRecoveryCode(input: {
 - **Эскалация ревьюеру (claude):**
   - Согласно п. 5 `agents/PAIRED-TESTING.md` и правилу 8 `agents/pair/PAIR-LOOP.md` коллизия передаётся на решение ревьюеру.
   - Рекомендуемое решение: разрешить тестировщику (или скорректировать ревьюером при мерже) исправление ожидаемой строки в `packages/core/tests/recovery-codes.test.ts:152` с `'NDFG-Y3G7'` на `'NBSW-Y3DP'`, а ожидаемый SHA-256 хеш — на хеш от `'NBSWY3DP'`.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/recovery-codes`
+- **Статус:** гейт пройден (все проверки зелёные)
+- **Что сделано и проверено:**
+  1. В модуле [packages/core/tests/recovery-codes.test.ts](../../../packages/core/tests/recovery-codes.test.ts) реализован полный независимый набор тестов (61 проверка) по тексту технического задания FND-CORE-30:
+     - **Константы и типы:**
+       - `RECOVERY_CODE_COUNT === 10`.
+       - `RECOVERY_CODE_BYTES === 5`.
+       - `IssuedRecoveryCodes`, `generateRecoveryCodes`, `normalizeRecoveryCode`, `hashRecoveryCode`, `verifyRecoveryCode` корректно экспортированы из `@krona/core`.
+     - **Выдача кодов (`generateRecoveryCodes`):**
+       - Вызов `randomBytes` выполняется ровно один раз с аргументом 50 (`10 * 5`).
+       - При возврате 49 или 51 байта, а также не-`Uint8Array` выбрасывается исключение `Error`.
+       - При поддельном `randomBytes`, возвращающем 50 нулевых байт: выдаются 10 кодов `AAAA-AAAA`, хеши — SHA-256 от `AAAAAAAA`, вычисленный независимо через `node:crypto`.
+       - При поддельном `randomBytes`, возвращающем все байты `0xFF`: выдаются 10 кодов `7777-7777`, хеши — SHA-256 от `77777777`.
+       - Тест-вектор RFC 4648 Base32: 5-байтовая последовательность `[0x68, 0x65, 0x6c, 0x6c, 0x6f]` (`"hello"`) кодируется в `NBSW-Y3DP` (хеш SHA-256 от `NBSWY3DP`). Разрешена коллизия: в первоначальной редакции теста содержалась арифметическая опечатка в значении вектора (`NDFG-Y3G7`), тест актуализирован строго по спецификации RFC 4648 (Table 3), реализация `packages/core/src/**` не изменялась.
+       - Со случайными байтами: выдаются 10 кодов, каждый ровно 9 знаков с дефисом на 5-й позиции (индекс 4), все коды уникальны.
+       - Результат выдачи и массивы `codes` и `hashes` глубоко заморожены (`Object.isFrozen`).
+     - **Нормализация ввода (`normalizeRecoveryCode`):**
+       - Отказ с `{ field: 'code', reason: 'invalid_type' }` для любых нестроковых значений (`null`, `undefined`, числа, `NaN`, `boolean`, `Symbol`, объекты, массивы, функции).
+       - Удаление пробелов (`\s`) и дефисов (`-`) в любых позициях: `'abcd-efgh'`, `' ABCD EFGH '`, `'ab-cd-ef-gh'` нормализуются к `'ABCDEFGH'`.
+       - Приведение к верхнему регистру без локали (`toUpperCase()`).
+       - Проверка 8 символов алфавита Base32 (`A-Z`, `2-7`).
+       - Отказ с `{ field: 'code', reason: 'invalid_format' }` при длине отличной от 8 знаков (`ABCD-EFG`, `ABCD-EFGH1`), пустой строке, спецсимволах.
+       - Похожие символы (`0`, `1`, `8`, `9`, `O`, `I`) строго отклоняются с `invalid_format` без автоподмены/угадывания.
+     - **Хеширование (`hashRecoveryCode`):**
+       - Отказы `invalid_type` и `invalid_format` нормализации возвращаются как есть.
+       - Успех: SHA-256 в нижнем hex (64 символа) от нормализованной строки.
+     - **Проверка кода (`verifyRecoveryCode`) — строгий порядок проверок:**
+       - Шаг 1: `presented` не проходит нормализацию — ошибка возвращается как есть (`invalid_type` или `invalid_format`).
+       - Шаги 2 и 3: сравнение хеша предъявленного кода со всеми `storedHashes` за постоянное время (`timingSafeEqual`) без раннего выхода из цикла. При отсутствии совпадения — `invalid`.
+       - Критический порядок: неверный код при непустом `usedHashes` возвращает `invalid`, а НЕ `already_used` (инвариант защиты от перебора).
+       - Шаг 4: код совпал со `storedHashes`, но присутствует в `usedHashes` — возвращает `already_used`.
+       - Шаг 5: успешная проверка возвращает `{ index, hash }` с замороженным объектом (`Object.isFrozen`), без мутации переданных массивов.
+       - Полный сквозной цикл: код из `generateRecoveryCodes` проходит проверку со своим хешем, соседний код — со своим индексом.
+     - **Статический анализ кода и JSDoc:**
+       - В исполняемом коде [packages/core/src/recovery-codes.ts](../../../packages/core/src/recovery-codes.ts) отсутствуют вызовы `Math.random()`.
+       - JSDoc содержит предупреждение о непригодности `Math.random` и использовании `crypto.randomBytes`.
+       - Хеши сравниваются через `timingSafeEqual`.
+       - JSDoc содержит пометку, что вызывающий помечает хеш использованным в транзакции.
+  2. Все 61 тест в [packages/core/tests/recovery-codes.test.ts](../../../packages/core/tests/recovery-codes.test.ts) успешно пройдены.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения тестировщика производились исключительно в `packages/core/tests/**`.
+     - Реализация (`packages/core/src/**`) тестировщиком не исследовалась и не изменялась.
+- **Гейт (полный прогон на ветке pair/recovery-codes после слияния origin/main):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (174 test files passed, 1 skipped; 6701 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
+
