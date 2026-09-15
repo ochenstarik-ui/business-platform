@@ -122,3 +122,34 @@
      - Файлы тестов не читались и не редактировались.
 - **Спорные моменты и замечания для тестировщика:**
   - Тест `packages/db/tests/scoped-write.test.ts` (`rejects column in updateColumns not in columns with unknown_column`) в ветке `main` ожидал старый код отказа `unknown_column` из FND-DB-19. В рамках текущей задачи FND-DB-20 этот код целенаправленно унифицирован в `column_not_allowed`. Согласно разделу «Тестировщику» в постановке FND-DB-20, тестировщик обновит ожидания в `scoped-write.test.ts` на точную пару (`field: 'updateColumns'`, `reason: 'column_not_allowed'`).
+
+### Отчёт по доработке (rework)
+
+- **Ветка:** `pair2/scoped-error-vocabulary`
+- **Что сделано в рамках rework:**
+  1. **Устранение аварийных завершений на бросающих геттерах (Requirement 8 / No throws):**
+     - В [`../../../packages/db/src/scoped-write.ts`](../../../packages/db/src/scoped-write.ts) добавлена вспомогательная функция `safeExtract`, которая перехватывает выброс исключений при обращении к свойствам объекта спецификации (например, бросающий геттер `table` или любое другое поле) и безопасно возвращает `Result.err(new ValidationError({ field: key, reason: 'invalid_type' }))`.
+     - Из всех четырёх функций-построителей (`buildScopedInsertQuery`, `buildScopedUpdateQuery`, `buildScopedDeleteQuery`, `buildScopedUpsertQuery`) в функцию `mapScopedError` теперь передаётся чистый, уже извлечённый объект `ext`, а не исходный объект `spec` (`s`), что гарантирует отсутствие повторного чтения геттеров со side-effects или выбросами исключений.
+     - Тесты на отсутствие выбросов (`does not throw on invalid objects or throwing getters`) во всех операциях (INSERT, UPDATE, DELETE, UPSERT) проходят успешно.
+  2. **Корректная атрибуция ошибок экранирования идентификаторов колонок (Требование 1 FND-DB-20):**
+     - Реализована функция `resolveIdentifierField`, которая при получении от делегата ошибки цитирования `{ field: 'identifier', reason: ... }` сопоставляет источник нарушения со спецификацией вызываемой функции:
+       - Сначала проверяется `table` через `quoteQualifiedIdentifier`.
+       - Затем проверяется `tenantColumn` через `quoteIdentifier`.
+       - Затем проверяются специфичные для операции списки колонок в строгом порядке их валидации делегатом:
+         - для `insert`: `columns`, `returning`;
+         - для `update`: `setColumns`, `returning`, `whereEquals` (в `buildUpdateQuery` валидация `returning` предшествует `buildWhereEquals`);
+         - для `delete`: `whereEquals`, `returning`;
+         - для `upsert`: `columns`, `conflictColumns`, `updateColumns`, `returning`.
+     - Благодаря этому недопустимые символы (`invalid_char`, нулевые байты) в `columns`, `setColumns`, `updateColumns`, `conflictColumns`, `whereEquals` атрибутируются соответствующим полям собственной спецификации, а не подменяются на `'table'`.
+  3. **Двухмодельная оркестрация (Flash high + Gemini Pro high):**
+     - Черновик исправления подготовлен моделью Flash (high).
+     - Глубокий аудит краевых случаев, порядка проверок в делегатах, чистоты типов, иммутабельности и отсутствия повторных вызовов геттеров проведён моделью Gemini Pro (high).
+  4. **Гейт:**
+     - Влита актуальная ветка `origin/main`.
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm run build` — зелёный (все 15 пакетов собраны успешно через turborepo).
+     - `npx vitest run packages/db` — зелёный (все 19 файлов тестов, 1233 теста пройдено, 0 фейлов по задаче FND-DB-20).
+  5. **Соблюдение границ ролей:**
+     - Правки вносились исключительно в `packages/db/src/scoped-write.ts`.
+     - Файлы тестов не читались и не редактировались.
