@@ -1,9 +1,7 @@
 # FND-API-41 — план заведения администратора: колонки, домен арендатора, почта-логин
 
-> **В очереди.** Выдаётся полосе pair-1 после приёмки FND-CORE-23;
-> при переносе в `agents/pair/coder-inbox/` эту шапку снять.
-> Опирается на две функции ядра: `normalizeTenantDomain` (FND-CORE-22, уже в main)
-> и `normalizeLoginEmail` (FND-CORE-23 — на момент выдачи будет в main).
+> Опирается на две функции ядра, обе уже в main: `normalizeTenantDomain` (FND-CORE-22)
+> и `normalizeLoginEmail` (FND-CORE-23).
 >
 > Полоса `pair` (это pair-1; каталог `agents/pair/`, без цифры).
 > Пакет `apps/api` — чужой для полосы, но pair-3 стоит до сброса лимита подписки.
