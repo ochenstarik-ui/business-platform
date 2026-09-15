@@ -786,4 +786,147 @@ describe('negotiateLocale unit tests (FND-API-38)', () => {
       }
     });
   });
+
+  describe('FND-API-39: Accept-Language single parse and fallback casing', () => {
+    describe('Fallback casing normalization', () => {
+      it('returns supported spelling when fallback has different casing (header undefined)', () => {
+        const result = negotiateLocale(undefined, {
+          supported: ['ru-RU', 'en-US'],
+          fallback: 'ru-ru',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('ru-RU');
+        }
+      });
+
+      it('returns supported spelling when fallback has different casing (header unmatchable)', () => {
+        const result = negotiateLocale('fr', {
+          supported: ['en-US', 'de-DE'],
+          fallback: 'EN-us',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('en-US');
+        }
+      });
+
+      it('returns supported spelling when fallback has different casing for simple tag', () => {
+        const result = negotiateLocale('ja', {
+          supported: ['ru', 'en'],
+          fallback: 'RU',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('ru');
+        }
+      });
+
+      it('returns supported spelling when fallback has complex tag with mixed casing', () => {
+        const result = negotiateLocale('de', {
+          supported: ['zh-Hant-CN', 'en'],
+          fallback: 'ZH-hant-cn',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('zh-Hant-CN');
+        }
+      });
+    });
+
+    describe('Same language appearing multiple times with different weights', () => {
+      it('selects language based on its highest weight when it appears multiple times', () => {
+        // en appears with q=0.3 and q=0.9; de has q=0.7. en should win because 0.9 > 0.7.
+        const result = negotiateLocale('en;q=0.3, de;q=0.7, en;q=0.9', {
+          supported: ['en', 'de'],
+          fallback: 'de',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('en');
+        }
+      });
+
+      it('selects competing language when duplicate language weights are both lower', () => {
+        // en appears with q=0.2 and q=0.5; de has q=0.8. de should win.
+        const result = negotiateLocale('en;q=0.2, de;q=0.8, en;q=0.5', {
+          supported: ['en', 'de'],
+          fallback: 'en',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('de');
+        }
+      });
+
+      it('handles duplicate tags when one has default q=1 and another has explicit lower q', () => {
+        const result = negotiateLocale('fr;q=0.5, fr', {
+          supported: ['fr', 'en'],
+          fallback: 'en',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('fr');
+        }
+      });
+
+      it('handles duplicate language with earlier lower q and later higher q in direct competition', () => {
+        const result = negotiateLocale('en;q=0.6, ru;q=0.8, en;q=0.9', {
+          supported: ['en', 'ru'],
+          fallback: 'ru',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('en');
+        }
+      });
+    });
+
+    describe('Header containing only entries with q=0 returns fallback', () => {
+      it('returns fallback when single language is rejected with q=0', () => {
+        const result = negotiateLocale('en;q=0', {
+          supported: ['en', 'ru'],
+          fallback: 'ru',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('ru');
+        }
+      });
+
+      it('returns fallback when multiple languages are all rejected with q=0', () => {
+        const result = negotiateLocale('en;q=0, ru;q=0, de;q=0.0', {
+          supported: ['en', 'ru', 'de'],
+          fallback: 'de',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('de');
+        }
+      });
+
+      it('returns fallback in supported casing when all entries have q=0 and fallback casing differs', () => {
+        const result = negotiateLocale('en;q=0, ru;q=0.000', {
+          supported: ['EN-US', 'RU-RU'],
+          fallback: 'en-us',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('EN-US');
+        }
+      });
+
+      it('returns fallback when wildcard and specific language both have q=0', () => {
+        const result = negotiateLocale('en;q=0, *;q=0', {
+          supported: ['en', 'ru'],
+          fallback: 'ru',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe('ru');
+        }
+      });
+    });
+  });
 });
+
