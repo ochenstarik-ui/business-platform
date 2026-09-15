@@ -156,3 +156,51 @@ export class MfaSecretStore {
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации выполнены в точности.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что покрыто тестами (`apps/api/tests/mfa-secret-store.test.ts`)
+- **Проверки миграции `202609160030_user_mfa`:**
+  - Наличие файлов миграции `up` и `down`, обрамление в транзакционные блоки `BEGIN; ... COMMIT;`.
+  - Создание таблицы `user_mfa`: типы колонок `tenant_id VARCHAR(26) NOT NULL`, `user_id VARCHAR(26) NOT NULL`, `PRIMARY KEY (tenant_id, user_id)`, `FOREIGN KEY (tenant_id, user_id) REFERENCES users (tenant_id, id)`, `secret_ciphertext TEXT NOT NULL`, `confirmed_at TIMESTAMPTZ NULL`, `last_used_step BIGINT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`.
+  - Изоляция арендаторов: `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `current_tenant_id()` в `USING` и `WITH CHECK`.
+  - Выдача прав: `GRANT SELECT, INSERT, UPDATE, DELETE ON user_mfa TO krona_app`.
+  - Фиксация версии `202609160030` в `schema_migrations` в `up` и удаление в `down`.
+  - Неприкосновенность существующих функций `find_login_principals` и `find_tenant_login_principal` (не удаляются и не изменяются).
+- **Конфигурация окружения и валидация ключа шифрования:**
+  - Наличие переменной `MFA_SECRET_ENCRYPTION_KEY` в `apps/api/.env.example`.
+  - Валидация длины ключа шифрования в конструкторе `MfaSecretStore`: отклонение ключей короче 32 байт с точным сообщением `MFA_SECRET_ENCRYPTION_KEY must be at least 32 bytes` (в т.ч. проверка мультибайтовых UTF-8 строк).
+  - Успешная инициализация с ключами ровно 32 байта и длиннее (в т.ч. UTF-8).
+  - Защита старта API (`startApi`): отказ при отсутствии или пустом `MFA_SECRET_ENCRYPTION_KEY`.
+- **Шифрование и изоляция секретов (`startEnrollment`, `get`):**
+  - **Главный инвариант безопасности**: секрет никогда не попадает в параметры SQL-запросов в открытом виде.
+  - Полный цикл (roundtrip): `get` после `startEnrollment` корректно расшифровывает и возвращает исходный секрет с `confirmedAt: null`, `lastUsedStep: null`.
+  - Случайный вектор инициализации (IV): повторная запись одного и того же секрета дает разный шифртекст в базе.
+  - Целостность шифртекста: при повреждении хотя бы одного байта шифртекста `get` выбрасывает исключение алгоритма GCM наружу, исключая возвращение мусора.
+  - Поведение при отсутствии записи: `get` возвращает `null`.
+- **Подтверждение подключения (`confirmEnrollment`):**
+  - Успешное подтверждение при `confirmed_at IS NULL` с установкой текущего времени и переданного шага `step`.
+  - Проверка SQL-условия: запрос строго содержит `confirmed_at IS NULL`.
+  - Невозможность повторного подтверждения: повторный вызов `confirmEnrollment` на уже подтвержденном секрете не изменяет `confirmed_at` и `last_used_step`.
+- **Продвижение шага (`markUsed`):**
+  - Перестановка `last_used_step` только вперед: шаг меньше или равный текущему не обновляет строку.
+  - Проверка SQL-условия: запрос строго содержит сравнение `(last_used_step IS NULL OR last_used_step < $step)`.
+- **Сброс и повторное подключение:**
+  - `startEnrollment` поверх подтвержденного секрета обнуляет `confirmed_at` и `last_used_step`.
+  - `reset` удаляет строку из таблицы `user_mfa` (`DELETE FROM user_mfa WHERE user_id = $1`), последующий `get` возвращает `null`.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+- Тестировщик работал исключительно в `apps/api/tests/**` ([mfa-secret-store.test.ts](../../../apps/api/tests/mfa-secret-store.test.ts)).
+- Реализация (`apps/api/src/**`, `apps/api/migrations/**`, `apps/api/.env.example`) тестировщиком не исследовалась и не изменялась.
+
+### 3. Статус гейта
+- `npm run lint` — **ПРОЙДЕН** (0 ошибок)
+- `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+- `npm test` (`vitest run`) — **ПРОЙДЕН** (173 test files passed, 1 skipped, 6336 passed, 0 failures; в т.ч. 19/19 в `mfa-secret-store.test.ts`)
+- `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно)
+
+### 4. Вердикт
+Все требования спецификации FND-API-46 выполнены в точности.
+Гейт полностью зелёный (0 ошибок, 0 фейлов).
+Задача перенесена в `agents/pair3/done/`.
