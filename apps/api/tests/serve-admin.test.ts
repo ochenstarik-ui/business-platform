@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { isBuiltinRoute } from '../src/server.js';
+
 const apiDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rootDirectory = resolve(apiDirectory, '../..');
 const caddyfilePath = resolve(apiDirectory, 'Caddyfile');
@@ -361,5 +363,90 @@ describe('FND-API-27: Serve Admin SPA & API reverse proxy configuration', () => 
       });
       expect(lsAdmin.trim().length).toBeGreaterThan(0);
     }, 150000);
+  });
+});
+
+
+describe('FND-API-36: Caddy @api and isBuiltinRoute stay in sync', () => {
+  const MODULE_API_ROOT = '/api/v1';
+
+  /** Candidate roots to probe through isBuiltinRoute (known builtins + negatives). */
+  const CANDIDATE_ROOTS = [
+    '/health',
+    '/ready',
+    '/dashboard',
+    '/context',
+    '/sessions',
+    '/contacts',
+    '/companies',
+    '/orders',
+    '/history',
+    '/export',
+    '/admin',
+    '/login',
+    '/api',
+    '/api/v1',
+    '/users',
+    '/settings',
+  ] as const;
+
+  function rootFromPattern(pattern: string): string {
+    return pattern.endsWith('/*') ? pattern.slice(0, -2) : pattern;
+  }
+
+  function isKnownByBuiltin(root: string): boolean {
+    return isBuiltinRoute(root) || isBuiltinRoute(`${root}/x`);
+  }
+
+  function collectProbeRoots(apiPaths: string[]): string[] {
+    const roots = new Set<string>(CANDIDATE_ROOTS);
+    for (const pattern of apiPaths) {
+      const root = rootFromPattern(pattern);
+      if (root !== MODULE_API_ROOT) {
+        roots.add(root);
+      }
+    }
+    return [...roots].sort();
+  }
+
+  function collectBuiltinRoots(apiPaths: string[]): string[] {
+    return collectProbeRoots(apiPaths).filter((root) => isKnownByBuiltin(root));
+  }
+
+  it('every root accepted by isBuiltinRoute is covered by Caddy as exact path and path/*', async () => {
+    const caddyContent = await readFile(caddyfilePath, 'utf8');
+    const apiPaths = parseCaddyApiPaths(caddyContent);
+    const builtinRoots = collectBuiltinRoots(apiPaths);
+
+    expect(builtinRoots.length, 'expected at least one builtin root from probing').toBeGreaterThan(0);
+
+    for (const root of builtinRoots) {
+      expect(
+        apiPaths.includes(root),
+        `Caddy @api is missing exact path '${root}' which isBuiltinRoute accepts`,
+      ).toBe(true);
+      expect(
+        apiPaths.includes(`${root}/*`),
+        `Caddy @api is missing path '${root}/*' which isBuiltinRoute accepts`,
+      ).toBe(true);
+    }
+  });
+
+  it('every Caddy @api path except /api/v1 corresponds to something isBuiltinRoute knows', async () => {
+    const caddyContent = await readFile(caddyfilePath, 'utf8');
+    const apiPaths = parseCaddyApiPaths(caddyContent);
+
+    expect(apiPaths.length, 'Caddy @api path list must not be empty').toBeGreaterThan(0);
+
+    for (const pattern of apiPaths) {
+      const root = rootFromPattern(pattern);
+      if (root === MODULE_API_ROOT) {
+        continue;
+      }
+      expect(
+        isKnownByBuiltin(root),
+        `Caddy @api lists '${pattern}' but isBuiltinRoute does not know '${root}' (missing on isBuiltinRoute side)`,
+      ).toBe(true);
+    }
   });
 });
