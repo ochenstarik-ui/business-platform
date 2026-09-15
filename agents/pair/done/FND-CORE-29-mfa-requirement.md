@@ -141,3 +141,55 @@ export function resolveMfaRequirement(input: {
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации FND-CORE-29 выполнены.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/mfa-requirement`
+- **Что сделано и проверено:**
+  1. В модуле [packages/core/tests/mfa-requirement.test.ts](../../../packages/core/tests/mfa-requirement.test.ts) реализован полный набор тестов (102 проверки), составленный строго по тексту спецификации FND-CORE-29 без обращения к коду реализации:
+     - **Константы и экспорты:**
+       - `MFA_GRACE_PERIOD_MS === 7 * 24 * 60 * 60 * 1000` (`604800000`).
+       - `resolveMfaRequirement` экспортирована как функция.
+     - **Валидация входных данных и строгий порядок проверок:**
+       - Проверка 1: `input` не объект (`null`, `undefined`, строки, числа, `NaN`, `boolean`, `Symbol`, функции) -> отказ `{ field: "input", reason: "invalid_type" }`.
+       - Проверка 2: `tenantMfaRequired` не `boolean` (`null`, `undefined`, строки 'true'/'false', числа, объекты, массивы) -> отказ `{ field: "tenantMfaRequired", reason: "invalid_type" }`. Приоритет над невалидными `userMfaEnabled` и `now`.
+       - Проверка 3: `userMfaEnabled` не `boolean` -> отказ `{ field: "userMfaEnabled", reason: "invalid_type" }`. Приоритет над невалидными `now` и `tenantMfaRequiredSince`.
+       - Проверка 4: `now` не `Date` или `Date(NaN)` -> отказ `{ field: "now", reason: "invalid_type" }`. Приоритет над невалидным `tenantMfaRequiredSince`.
+       - Проверка 5: `tenantMfaRequiredSince` не `null` и не валидная `Date` (`Date(NaN)`, строки, числа, объекты) -> отказ `{ field: "tenantMfaRequiredSince", reason: "invalid_type" }` (как при `tenantMfaRequired: true`, так и при `tenantMfaRequired: false`). Значение `null` и валидные даты принимаются без ошибок.
+       - Проверка 6: `tenantMfaRequired === true` и `tenantMfaRequiredSince === null` -> отказ `{ field: "tenantMfaRequiredSince", reason: "required" }`. Проверяется даже при `userMfaEnabled: true` (валидация предшествует логике вычисления). Ошибка `invalid_type` проверки 5 предшествует ошибке `required` проверки 6.
+     - **Логика вычисления и порядок правил:**
+       - Правило 1: `userMfaEnabled: true` -> всегда статус 'enabled' независимо от требований организации и истечения сроков.
+       - Правило 2: `tenantMfaRequired: false` -> всегда статус 'optional' независимо от наличия даты требования в базе.
+       - Правило 3: требование организации включено (`tenantMfaRequired: true`), у пользователя MFA не включён:
+         - Срок `deadline = since + MFA_GRACE_PERIOD_MS` (ровно 7×24 ч в миллисекундах, без календарей и поясов).
+         - `now` строго раньше `deadline`: статус 'grace' с точным `remainingMs = deadline - now`.
+         - Граничный случай: `now` на 1 мс раньше дедлайна -> статус 'grace', `remainingMs === 1`.
+         - Граничный случай: `now` на 2 мс раньше дедлайна -> статус 'grace', `remainingMs === 2`.
+         - Случай: `since` в будущем относительно `now` -> статус 'grace', `remainingMs > MFA_GRACE_PERIOD_MS`.
+         - Граничный случай: `now === deadline` (ровно момент наступления дедлайна) -> статус 'enrollment_required', поле `remainingMs` отсутствует.
+         - Граничный случай: `now` на 1 мс позже дедлайна -> статус 'enrollment_required'.
+         - Просрочка: `now` намного позже дедлайна -> статус 'enrollment_required'.
+     - **Иммутабельность, чистота и безопасность объектов:**
+       - Возвращаемое значение заморожено (`Object.isFrozen`) для всех четырёх исходов.
+       - `deadline` возвращается как новый экземпляр `Date`, а не ссылка на входной объект.
+       - Входные объекты `Date` (`now` и `since`) не мутируются.
+       - Изменение входного объекта `Date` после вызова не влияет на возвращённый результат.
+       - Изменение возвращённого объекта `deadline` не влияет на повторные вызовы.
+       - Повторные вызовы с одинаковыми входными данными возвращают независимые экземпляры `Date`.
+     - **Статический анализ кода и JSDoc:**
+       - В исполняемом коде [packages/core/src/mfa-requirement.ts](../../../packages/core/src/mfa-requirement.ts) отсутствуют вызовы `Date.now()` и `Math.random()`.
+       - JSDoc содержит пояснение назначения `enrollment_required` (требование подключить при входе, а не запрет входа) и сброса администратором (`userMfaEnabled: false`).
+  2. Все 102 теста в [packages/core/tests/mfa-requirement.test.ts](../../../packages/core/tests/mfa-requirement.test.ts) успешно пройдены.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения тестировщика производились исключительно в `packages/core/tests/**`.
+     - Исходный код реализации (`packages/core/src/**`) не исследовался и не модифицировался.
+- **Гейт (полный локальный прогон на ветке pair/mfa-requirement):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (171 test files passed, 1 skipped; 6514 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Задание FND-CORE-29 реализовано в точном соответствии со спецификацией.
+
