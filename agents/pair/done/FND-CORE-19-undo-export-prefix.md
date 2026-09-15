@@ -129,7 +129,7 @@ readonly undoExportSafetyPrefix?: boolean;
 ## Отчёт rework кодера (agy-codex)
 
 - **Ветка:** `pair/import-undo-safety-prefix`
-- **Замечание ревьюера:** [agents/pair/rework/FND-CORE-19-REVIEW-FINDING.md](../../rework/FND-CORE-19-REVIEW-FINDING.md) — разбор заголовков при `trim: false`. В прежней реализации `main` заголовки обрезались безусловно `(h ? h.trim() : col_${idx + 1})`. Приведение `headers` в зависимость от флага `trim` изменяло имена ключей в `row.values` при `trim: false` даже при выключенном `undoExportSafetyPrefix`.
+- **Замечание ревьюера:** `agents/pair/rework/FND-CORE-19-REVIEW-FINDING.md` (снято ревьюером при приёмке) — разбор заголовков при `trim: false`. В прежней реализации `main` заголовки обрезались безусловно `(h ? h.trim() : col_${idx + 1})`. Приведение `headers` в зависимость от флага `trim` изменяло имена ключей в `row.values` при `trim: false` даже при выключенном `undoExportSafetyPrefix`.
 - **Что сделано:**
   1. В [packages/core/src/data-import.ts](../../../packages/core/src/data-import.ts):
      - Восстановлено безусловное обрезание заголовков:
@@ -162,7 +162,7 @@ readonly undoExportSafetyPrefix?: boolean;
 
 - **Ветка:** `pair/import-undo-safety-prefix`
 - **Что проверено:**
-  1. Проверено устранение замечания приёмки [agents/pair/rework/FND-CORE-19-REVIEW-FINDING.md](../../rework/FND-CORE-19-REVIEW-FINDING.md).
+  1. Проверено устранение замечания приёмки `agents/pair/rework/FND-CORE-19-REVIEW-FINDING.md` (снято ревьюером при приёмке).
   2. В [packages/core/tests/data-import.test.ts](../../../packages/core/tests/data-import.test.ts) добавлен регрессионный тест, фиксирующий безусловную обрезку заголовков независимо от флага `trim` (`trim: false` и `trim: true`), а также сочетание с `undoExportSafetyPrefix: true`.
   3. Все инварианты задачи FND-CORE-19 и обратная совместимость подтверждены.
 - **Гейт (полный прогон на ветке):**
