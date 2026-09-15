@@ -80,3 +80,25 @@
 - `npm test` — ОК (158 файлов тестов успешно, 1 пропущен, 5588 тестов пройдено, 0 ошибок)
 - `npm run build` — ОК (15 пакетов собраны успешно)
 
+---
+
+## Итог приёмки тестировщиком (agy2-test)
+
+- **Отчёт одной строкой:**
+  Теперь проверяется ровно 6 блоков объявлений (4 базовых: `:root`, `[data-theme="soft-light"]`, `[data-theme="light"]`, `[data-theme="dark"]` и 2 вложенных внутри `@media (prefers-color-scheme: dark)`: `:root:not([data-theme="light"]):not([data-theme="soft-light"])` и `[data-theme="system"]`); падение теста при намеренной перестановке ключей в медиа-блоках подтвердилось (проверено вручную мутацией на выводе `generateThemeCss()` и закреплено постоянным тестом `fails verification if variable declarations inside a nested media query block are out of order`).
+- **Что сделано:**
+  1. В `packages/config/tests/theme.test.ts` заменён regex-разбор CSS на разбор со стеком фигурных скобок (`extractDeclarationBlocks`), который корректно извлекает вложенные блоки внутри `@media (prefers-color-scheme: dark)`.
+  2. Порог проверки заменён с мягкого `>= 4` на точную проверку структуры и количества блоков: ровно 6 блоков с точным совпадением селекторов (`expect(blocks.length).toBe(6)`, `expect(totalBlocksChecked).toBe(6)` и `expect(blocks.map(b => b.selector)).toEqual(...)`).
+  3. Добавлен тест на выявление нарушений сортировки внутри вложенных правил `@media`: нарушение порядка ключей гарантированно валит проверку.
+  4. Проверена мутация: намеренная перестановка двух ключей в медиа-ветке (`--krona-ai-border` и `--krona-ai`) вызывает ошибку сравнения ключей в соответствующем вложенном селекторе.
+- **Результаты гейта:**
+  - `npm run lint`: ✅ 0 ошибок.
+  - `npm run typecheck`: ✅ 0 ошибок.
+  - `npm test`: ✅ 158 файлов тестов (1 пропущен), 5589 тестов пройдено (1 пропущен), 0 ошибок.
+  - `npm run build`: ✅ 15 пакетов собрано успешно.
+- **Границы ролей (PAIRED-TESTING):**
+  - Файлы реализации `src/**` не модифицировались и не читались.
+  - Изменён только тестовый файл `packages/config/tests/theme.test.ts`.
+- Задача перенесена в `agents/pair2/done/`.
+
+
