@@ -228,6 +228,20 @@ describe('CFG-3: Typed env getters (readEnvInt, readEnvBool, readEnvList)', () =
         const res = readEnvInt(KEY, { default: 3000 });
         expectError(res);
       });
+
+      it('returns default value when variable is empty string or whitespace-only (FND-CFG-12)', () => {
+        setEnv(KEY, '');
+        const resEmpty = readEnvInt(KEY, { default: 3000 });
+        expect(expectOk(resEmpty)).toBe(3000);
+
+        setEnv(KEY, '   ');
+        const resWs = readEnvInt(KEY, { default: 3000 });
+        expect(expectOk(resWs)).toBe(3000);
+
+        setEnv(KEY, String.fromCharCode(9));
+        const resTab = readEnvInt(KEY, { default: 3000 });
+        expect(expectOk(resTab)).toBe(3000);
+      });
     });
 
     describe('safety', () => {
