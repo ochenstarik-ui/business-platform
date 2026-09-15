@@ -87,6 +87,7 @@ export {
   InvalidCredentialsError,
   PasswordAuthenticationService,
   passwordAuthenticationOptionsFromEnvironment,
+  passwordHashOptionsFromEnvironment,
   type LoginResult,
   type LoginUser,
   type PasswordAuthenticationOptions,

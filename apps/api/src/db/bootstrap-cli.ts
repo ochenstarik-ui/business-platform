@@ -7,7 +7,7 @@ import { generateTenantDomain, generateUlid } from '@krona/core';
 import { createDatabasePool } from '../database-pool.js';
 import {
   hashPassword,
-  passwordAuthenticationOptionsFromEnvironment,
+  passwordHashOptionsFromEnvironment,
 } from '../password-auth.js';
 import { runBootstrap } from './bootstrap-run.js';
 
@@ -43,11 +43,7 @@ export async function runBootstrapCli(
   const defaultLocale = env.BOOTSTRAP_DEFAULT_LOCALE;
   const password = await readPasswordFromStdin(stdin);
 
-  const authEnv = {
-    ...env,
-    AUTH_RATE_LIMIT_SECRET: env.AUTH_RATE_LIMIT_SECRET || '0'.repeat(32),
-  };
-  const authOptions = passwordAuthenticationOptionsFromEnvironment(authEnv);
+  const hashOptions = passwordHashOptionsFromEnvironment(env);
 
   const pool = createDatabasePool(migrationDatabaseUrl);
   try {
@@ -60,12 +56,7 @@ export async function runBootstrapCli(
       },
       {
         connect: async () => pool.connect(),
-        hashPassword: async (pwd: string) => {
-          if (pwd.length === 0) {
-            return '$scrypt$empty';
-          }
-          return hashPassword(pwd, authOptions.passwordHash);
-        },
+        hashPassword: async (pwd: string) => hashPassword(pwd, hashOptions),
         generateIds: () =>
           Object.freeze({
             tenantId: generateUlid(),
