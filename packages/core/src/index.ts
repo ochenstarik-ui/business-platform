@@ -434,3 +434,8 @@ export {
   RESERVED_TENANT_DOMAINS,
   normalizeTenantDomain,
 } from './tenant-domain.js';
+
+export {
+  LOGIN_EMAIL_MAX_LENGTH,
+  normalizeLoginEmail,
+} from './login-email.js';
