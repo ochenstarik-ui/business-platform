@@ -4,12 +4,14 @@ import type { Result } from '@krona/core';
 import {
   buildScopedUpdateQuery,
   buildScopedDeleteQuery,
+  buildScopedInsertQuery,
   type ScopedUpdateSpec,
   type ScopedDeleteSpec,
+  type ScopedInsertSpec,
   type ScopedWrite,
 } from '../src/index.js';
 
-describe('FND-DB-10 — Scoped Write Queries (buildScopedUpdateQuery & buildScopedDeleteQuery)', () => {
+describe('FND-DB-10 & FND-DB-18 — Scoped Write Queries (buildScopedUpdateQuery, buildScopedDeleteQuery, buildScopedInsertQuery)', () => {
   function getFieldAndReason(error: ValidationError): { field?: unknown; reason?: unknown } {
     const details = error.details;
     const record = error as unknown as Record<string, unknown>;
@@ -78,6 +80,9 @@ describe('FND-DB-10 — Scoped Write Queries (buildScopedUpdateQuery & buildScop
 
   const untypedDelete = (spec: unknown): Result<ScopedWrite, ValidationError> =>
     buildScopedDeleteQuery(spec);
+
+  const untypedInsert = (spec: unknown): Result<ScopedWrite, ValidationError> =>
+    buildScopedInsertQuery(spec);
 
   // =========================================================================
   // Spec Object Validation (Requirement 8 & general validation)
@@ -1032,4 +1037,439 @@ describe('FND-DB-10 — Scoped Write Queries (buildScopedUpdateQuery & buildScop
       }
     });
   });
+
+  // =========================================================================
+  // FND-DB-18 — buildScopedInsertQuery
+  // =========================================================================
+  describe('FND-DB-18 — Scoped Insert Query (buildScopedInsertQuery)', () => {
+    describe('Spec object validation', () => {
+      const badSpecs = [null, undefined, 123, 'INSERT users', true, false, [], [1, 2], Symbol('spec')];
+
+      it('buildScopedInsertQuery rejects non-object spec with invalid_type', () => {
+        for (const bad of badSpecs) {
+          assertValidationError(untypedInsert(bad), {
+            field: 'spec',
+            reason: 'invalid_type',
+          });
+        }
+      });
+    });
+
+    describe('Requirement 1: SQL generation and parameter ordering (tenantColumn first)', () => {
+      it('builds minimal INSERT with tenantColumn and 1 payload column (tenantColumn first)', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertOk(
+          buildScopedInsertQuery(spec),
+          'INSERT INTO "users" ("tenant_id", "name") VALUES ($1, $2)',
+          ['tenant_id', 'name'],
+        );
+      });
+
+      it('builds INSERT with multiple payload columns preserving order (tenantColumn first)', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name', 'email', 'status'],
+          allowedColumns: ['id', 'name', 'email', 'status', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertOk(
+          buildScopedInsertQuery(spec),
+          'INSERT INTO "users" ("tenant_id", "name", "email", "status") VALUES ($1, $2, $3, $4)',
+          ['tenant_id', 'name', 'email', 'status'],
+        );
+      });
+
+      it('builds INSERT with RETURNING clause', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'orders',
+          columns: ['amount', 'currency'],
+          allowedColumns: ['id', 'amount', 'currency', 'tenant_id', 'created_at'],
+          tenantColumn: 'tenant_id',
+          returning: ['id', 'created_at'],
+        };
+        assertOk(
+          buildScopedInsertQuery(spec),
+          'INSERT INTO "orders" ("tenant_id", "amount", "currency") VALUES ($1, $2, $3) RETURNING "id", "created_at"',
+          ['tenant_id', 'amount', 'currency'],
+        );
+      });
+
+      it('builds INSERT without returning clause when returning is undefined', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'items',
+          columns: ['title'],
+          allowedColumns: ['title', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        const res = buildScopedInsertQuery(spec);
+        assertOk(
+          res,
+          'INSERT INTO "items" ("tenant_id", "title") VALUES ($1, $2)',
+          ['tenant_id', 'title'],
+        );
+        if (isOk(res)) {
+          expect(res.value.sql).not.toContain('RETURNING');
+        }
+      });
+
+      it('supports schema-qualified table in INSERT', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'public.accounts',
+          columns: ['account_number'],
+          allowedColumns: ['account_number', 'org_id'],
+          tenantColumn: 'org_id',
+        };
+        assertOk(
+          buildScopedInsertQuery(spec),
+          'INSERT INTO "public"."accounts" ("org_id", "account_number") VALUES ($1, $2)',
+          ['org_id', 'account_number'],
+        );
+      });
+    });
+
+    describe('Requirement 2: tenantColumn in columns rejection (tenant_column_duplicated)', () => {
+      it('rejects when tenantColumn is the only column in columns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['tenant_id'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'columns',
+          reason: 'tenant_column_duplicated',
+        });
+      });
+
+      it('rejects when tenantColumn is among other columns in columns (at start)', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['tenant_id', 'name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'columns',
+          reason: 'tenant_column_duplicated',
+        });
+      });
+
+      it('rejects when tenantColumn is among other columns in columns (in middle or end)', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name', 'tenant_id', 'email'],
+          allowedColumns: ['name', 'tenant_id', 'email'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'columns',
+          reason: 'tenant_column_duplicated',
+        });
+      });
+    });
+
+    describe('Requirement 3: tenantColumn absent from allowedColumns (column_not_allowed)', () => {
+      it('rejects when tenantColumn is not present in allowedColumns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: ['tenantColumn', 'column'],
+          reason: 'column_not_allowed',
+        });
+      });
+
+      it('is case-sensitive when checking tenantColumn in allowedColumns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name', 'TENANT_ID'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: ['tenantColumn', 'column'],
+          reason: 'column_not_allowed',
+        });
+      });
+    });
+
+    describe('Requirement 4: tenantColumn required / string validation', () => {
+      const invalidTenantColumns = [
+        undefined,
+        null,
+        123,
+        true,
+        false,
+        '',
+        '   ',
+        ' tenant_id',
+        'tenant_id ',
+        ' tenant_id ',
+        ['tenant_id'],
+        { name: 'tenant_id' },
+      ];
+
+      it('rejects invalid or blank tenantColumn with required', () => {
+        for (const bad of invalidTenantColumns) {
+          const spec = {
+            table: 'users',
+            columns: ['name'],
+            allowedColumns: ['id', 'name', 'tenant_id'],
+            tenantColumn: bad,
+          };
+          assertValidationError(untypedInsert(spec), {
+            field: 'tenantColumn',
+            reason: 'required',
+          });
+        }
+      });
+
+      it('rejects spec object missing tenantColumn property with required', () => {
+        const spec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['id', 'name', 'tenant_id'],
+        };
+        assertValidationError(untypedInsert(spec), {
+          field: 'tenantColumn',
+          reason: 'required',
+        });
+      });
+    });
+
+    describe('Requirement 5: empty columns and empty returning validation', () => {
+      it('rejects empty columns array with empty_columns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: [],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'columns',
+          reason: ['empty_columns', 'required'],
+        });
+      });
+
+      it('rejects missing or non-array columns with empty_columns or required/invalid_type', () => {
+        const badColumns = [undefined, null, 123, 'name', true, false, {}];
+        for (const bad of badColumns) {
+          const spec = {
+            table: 'users',
+            columns: bad,
+            allowedColumns: ['name', 'tenant_id'],
+            tenantColumn: 'tenant_id',
+          };
+          assertValidationError(untypedInsert(spec), {
+            field: 'columns',
+            reason: ['empty_columns', 'required', 'invalid_type'],
+          });
+        }
+      });
+
+      it('rejects empty returning array with empty_returning', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+          returning: [],
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'returning',
+          reason: ['empty_returning', 'empty_columns'],
+        });
+      });
+    });
+
+    describe('Requirement 6: Delegated validations from buildInsertQuery', () => {
+      it('rejects column in columns not in allowedColumns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['secret'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          reason: ['column_not_allowed', 'field_not_allowed'],
+        });
+      });
+
+      it('rejects duplicate column in columns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name', 'name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('rejects returning column not in allowedColumns', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+          returning: ['unknown_col'],
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          reason: ['column_not_allowed', 'field_not_allowed'],
+        });
+      });
+
+      it('rejects duplicate column in returning', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+          returning: ['name', 'name'],
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          reason: 'duplicate_column',
+        });
+      });
+
+      it('rejects empty table name', () => {
+        const spec = {
+          table: '',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(untypedInsert(spec), {
+          reason: 'empty_part',
+        });
+      });
+
+      it('rejects null byte in table name', () => {
+        const spec = {
+          table: 'users\0',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(untypedInsert(spec), {
+          reason: 'invalid_char',
+        });
+      });
+
+      it('rejects invalid characters in column names', () => {
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns: ['name\0'],
+          allowedColumns: ['name\0', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedInsertQuery(spec), {
+          reason: 'invalid_char',
+        });
+      });
+    });
+
+    describe('Requirement 7: Freezing, immutability, and error purity', () => {
+      it('freezes the returned ScopedWrite object and parameterOrder', () => {
+        const res = buildScopedInsertQuery({
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['name', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        });
+        expect(isOk(res)).toBe(true);
+        if (isOk(res)) {
+          expect(Object.isFrozen(res.value)).toBe(true);
+          expect(Object.isFrozen(res.value.parameterOrder)).toBe(true);
+        }
+      });
+
+      it('does not mutate input spec or arrays', () => {
+        const columns = ['name', 'email'];
+        const allowedColumns = ['name', 'email', 'tenant_id', 'id'];
+        const returning = ['id'];
+        const spec: ScopedInsertSpec = {
+          table: 'users',
+          columns,
+          allowedColumns,
+          tenantColumn: 'tenant_id',
+          returning,
+        };
+
+        const columnsSnapshot = [...columns];
+        const allowedSnapshot = [...allowedColumns];
+        const returningSnapshot = [...returning];
+
+        const res = buildScopedInsertQuery(spec);
+        expect(isOk(res)).toBe(true);
+
+        expect(columns).toEqual(columnsSnapshot);
+        expect(allowedColumns).toEqual(allowedSnapshot);
+        expect(returning).toEqual(returningSnapshot);
+      });
+
+      it('does not throw on invalid objects or throwing getters', () => {
+        const throwingSpec = {
+          get table(): string {
+            throw new Error('boom');
+          },
+        };
+        expect(() => untypedInsert(throwingSpec)).not.toThrow();
+      });
+
+      it('contains strictly field and reason in error details', () => {
+        const res = buildScopedInsertQuery({
+          table: 'users',
+          columns: ['tenant_id'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        });
+        expect(isErr(res)).toBe(true);
+        if (isErr(res) && res.error.details) {
+          expect(Object.keys(res.error.details).sort()).toEqual(['field', 'reason']);
+        }
+      });
+    });
+
+    describe('Gate Invariant: buildScopedInsertQuery ALWAYS includes tenantColumn first in columns and parameterOrder', () => {
+      const testCases: ScopedInsertSpec[] = [
+        {
+          table: 'accounts',
+          columns: ['balance'],
+          allowedColumns: ['balance', 'org_id'],
+          tenantColumn: 'org_id',
+        },
+        {
+          table: 'billing.payments',
+          columns: ['amount', 'currency'],
+          allowedColumns: ['amount', 'currency', 'tenant_uuid', 'id'],
+          tenantColumn: 'tenant_uuid',
+          returning: ['id'],
+        },
+      ];
+
+      it('verifies tenantColumn is first column in INSERT and first parameter', () => {
+        for (const spec of testCases) {
+          const res = buildScopedInsertQuery(spec);
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value.parameterOrder[0]).toBe(spec.tenantColumn);
+            const tableName = spec.table.split('.').pop();
+            const expectedStartRegex = new RegExp(`INSERT INTO (?:".+"\\.)?"${tableName}" \\("${spec.tenantColumn}"`);
+            expect(res.value.sql).toMatch(expectedStartRegex);
+          }
+        }
+      });
+    });
+  });
 });
+

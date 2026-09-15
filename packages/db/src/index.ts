@@ -63,8 +63,10 @@ export {
 } from './scoped-count.js';
 
 export {
+  buildScopedInsertQuery,
   buildScopedUpdateQuery,
   buildScopedDeleteQuery,
+  type ScopedInsertSpec,
   type ScopedUpdateSpec,
   type ScopedDeleteSpec,
   type ScopedWrite,
