@@ -452,3 +452,12 @@ export {
   generateTenantDomain,
 } from './tenant-domain-generator.js';
 
+export {
+  ONE_TIME_SECRET_BYTES,
+  type RandomBytes,
+  type IssuedOneTimeSecret,
+  issueOneTimeSecret,
+  hashOneTimeSecret,
+  verifyOneTimeSecret,
+} from './one-time-secret.js';
+
