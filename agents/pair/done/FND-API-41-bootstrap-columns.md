@@ -179,3 +179,24 @@
   - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
   - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
   - Ожидается обновление 3 проверок домена тестировщиком в `apps/api/tests/bootstrap-plan.test.ts` на причины ядра (`too_short`, `invalid_hyphen`) согласно инструкции в `FND-API-41-REVIEW-FINDING.md`.
+
+---
+
+## Отчёт доработки тестировщика (rework, agy-test)
+
+- **Ветка:** `pair/bootstrap-columns`
+- **Что сделано по замечанию приёмки ([FND-API-41-REVIEW-FINDING.md](../rework/FND-API-41-REVIEW-FINDING.md)):**
+  1. В [apps/api/tests/bootstrap-plan.test.ts](../../../apps/api/tests/bootstrap-plan.test.ts) обновлены 3 проверки валидации домена под причины ядра `@krona/core` (FND-CORE-22):
+     - Пустая строка и одни пробелы (`'', '   ', '\t\n'`) ожидают причину `'too_short'`.
+     - Дефис в начале или в конце (`'-acme', 'acme-', '-acme-'`) ожидает причину `'invalid_hyphen'`.
+     - Два дефиса подряд (`'acme--shop'`) ожидают причину `'invalid_hyphen'`.
+  2. Все остальные проверки оставлены без изменений.
+  3. Исходный код реализации (`apps/api/src/**`) не исследовался и не модифицировался.
+- **Гейт (полный локальный прогон на ветке):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (165 passed, 1 skipped; 6100 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно, TURBO).
+- **Спорные вопросы:**
+  - Отсутствуют. Все тесты плана (70 из 70) и репозитория зелёные, гейт чист.
+

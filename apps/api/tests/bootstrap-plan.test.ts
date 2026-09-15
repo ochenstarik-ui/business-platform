@@ -681,7 +681,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       }
     });
 
-    it('rejects empty or whitespace-only domain with verbatim reason "required"', () => {
+    it('rejects empty or whitespace-only domain with verbatim reason "too_short"', () => {
       for (const domain of ['', '   ', '\t\n']) {
         const input = {
           ...validRawInput,
@@ -697,7 +697,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
         if (!result.ok) {
           expect(result.error.details).toEqual({
             field: 'domain',
-            reason: 'required',
+            reason: 'too_short',
           });
         }
       }
@@ -745,7 +745,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       }
     });
 
-    it('rejects domain starting or ending with hyphen with verbatim reason "hyphen_edge"', () => {
+    it('rejects domain starting or ending with hyphen with verbatim reason "invalid_hyphen"', () => {
       for (const domain of ['-acme', 'acme-', '-acme-']) {
         const input = {
           ...validRawInput,
@@ -761,13 +761,13 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
         if (!result.ok) {
           expect(result.error.details).toEqual({
             field: 'domain',
-            reason: 'hyphen_edge',
+            reason: 'invalid_hyphen',
           });
         }
       }
     });
 
-    it('rejects domain with consecutive hyphens with verbatim reason "consecutive_hyphens"', () => {
+    it('rejects domain with consecutive hyphens with verbatim reason "invalid_hyphen"', () => {
       const input = {
         ...validRawInput,
         domain: 'acme--shop',
@@ -782,7 +782,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       if (!result.ok) {
         expect(result.error.details).toEqual({
           field: 'domain',
-          reason: 'consecutive_hyphens',
+          reason: 'invalid_hyphen',
         });
       }
     });
