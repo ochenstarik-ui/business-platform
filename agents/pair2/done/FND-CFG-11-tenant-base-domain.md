@@ -140,3 +140,54 @@ export function parseTenantHost(host: unknown, baseDomain: string): Result<strin
      - Файлы тестов не читались и не редактировались кодером.
 - **Спорные моменты и замечания для тестировщика:**
   - Спорных моментов нет, реализация и все 103 проверки тестировщика полностью сходятся на спецификации FND-CFG-11.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/tenant-base-domain`
+- **Что сделано и проверено:**
+  1. В модуле [packages/config/tests/tenant-base-domain.test.ts](../../../packages/config/tests/tenant-base-domain.test.ts) реализован исчерпывающий набор тестов (103 проверки), написанный строго по тексту спецификации FND-CFG-11 без обращения к исходному коду реализации:
+     - **Константы:**
+       - `TENANT_BASE_DOMAIN_ENV` равна `'TENANT_BASE_DOMAIN'`.
+       - `TENANT_BASE_DOMAIN_MAX_LENGTH` равна `189`.
+     - **`parseTenantBaseDomain` (все 8 шагов спецификации):**
+       - Не-строковые значения (`null`, `undefined`, числа, булевы значения, объекты, массивы, функции, символы, `bigint`) возвращают `{ field: 'baseDomain', reason: 'invalid_type' }`.
+       - Пустые строки и строки только из пробелов/переводов строк возвращают `{ field: 'baseDomain', reason: 'required' }`.
+       - Нормализация регистра без локали (`toLowerCase()`), удаление пробелов по краям.
+       - Отклонение запрещённых символов URL (`://`, `/`, `:`, `@`, `?`, `#`) с `{ field: 'baseDomain', reason: 'invalid_value' }` (проверены `https://krona.example`, `krona.example:443`, `user@krona.example`, `krona.example?query=1` и др.).
+       - Лимит длины `TENANT_BASE_DOMAIN_MAX_LENGTH` (189): ровно 189 символов принимается, 190 символов возвращает `too_long`.
+       - Точка в начале, в конце или две точки подряд (`.krona.example`, `krona.example.`, `krona..example`) возвращают `invalid_value`.
+       - Меньше двух частей через точку (`localhost`, `example`) возвращают `invalid_value`.
+       - Требования к меткам (1–63 знака, только `a-z`, `0-9`, дефис не по краям; отсутствие двойных дефисов кроме `xn--`).
+       - Разрешены Punycode-метки `xn--` (`xn--80ak6aa92e.xn--p1ai` принимается).
+     - **`readTenantBaseDomain(env)`:**
+       - Извлечение значения по ключу `TENANT_BASE_DOMAIN_ENV`.
+       - Отсутствие ключа или пустое значение даёт отказ `required`.
+       - Передача значения в `parseTenantBaseDomain` и прозрачный проброс ошибок.
+       - Полная изоляция от `process.env`: подмена глобального `process.env.TENANT_BASE_DOMAIN` не влияет на результат работы функции.
+     - **`buildTenantHost(label, baseDomain)`:**
+       - Валидация метки организации через ядро (`normalizeTenantDomain` из `@krona/core`) и окончания через `parseTenantBaseDomain`.
+       - Ошибки валидации метки (слишком короткое, зарезервированное имя `admin`/`api`/`krona`, запрещённые символы) и ошибки окончания возвращаются как есть.
+       - Успешная сборка хоста: `buildTenantHost('Sushi-I-Gedza', 'krona.example')` → `'sushi-i-gedza.krona.example'`.
+     - **`parseTenantHost(host, baseDomain)` (адрес запроса → имя организации):**
+       - Проверка `baseDomain` через `parseTenantBaseDomain` (проброс ошибок).
+       - Проверка типа `host` (`invalid_type` на не-строках).
+       - Обрезка пробелов, приведение к нижнему регистру, отсечение порта (`:8443`, `:80`, `:443` и т.д.).
+       - Совпадение с окончанием возвращает `{ field: 'host', reason: 'no_tenant' }` (главная страница платформы).
+       - **Главная защита**: суффикс `.<baseDomain>` должен отделяться точкой (`evilkrona.example` при окончании `krona.example` даёт `foreign_host`, а не организацию `evil`). Полностью чужие домены также дают `foreign_host`.
+       - Вложенные поддомены (`a.b.krona.example`) возвращают `{ field: 'host', reason: 'invalid_value' }`.
+       - Оставшееся имя передаётся в `normalizeTenantDomain` ядра, ошибки транслируются напрямую (например, зарезервированные имена, недопустимые символы `x_y`), валидное имя возвращается в нижнем регистре.
+  2. Все 103 теста в [packages/config/tests/tenant-base-domain.test.ts](../../../packages/config/tests/tenant-base-domain.test.ts) успешно пройдены.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения тестировщика производились строго в `packages/config/tests/**`.
+     - Файлы реализации `packages/config/src/**` не исследовались и не модифицировались.
+- **Гейт (полный локальный прогон на ветке):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (168 test files passed, 1 skipped; 6322 passed, 0 failed; 103/103 в tenant-base-domain.test.ts).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через Turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Задание FND-CFG-11 реализовано полностью и в точном соответствии со спецификацией.
+- Задача перенесена в `agents/pair2/done/`.
+
