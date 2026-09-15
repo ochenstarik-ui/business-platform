@@ -13,6 +13,7 @@ const caddyfilePath = resolve(apiDirectory, 'Caddyfile');
 const dockerfilePath = resolve(apiDirectory, 'Dockerfile');
 const composePath = resolve(apiDirectory, 'docker-compose.yml');
 const dockerignorePath = resolve(rootDirectory, '.dockerignore');
+const adminViteConfigPath = resolve(rootDirectory, 'apps/admin/vite.config.ts');
 
 function runCaddyValidate(filePath: string): { success: boolean; output: string } {
   try {
@@ -363,3 +364,101 @@ describe('FND-API-27: Serve Admin SPA & API reverse proxy configuration', () => 
     }, 150000);
   });
 });
+
+describe('FND-API-34: Stale static and sourcemaps leakage prevention', () => {
+  describe('Admin client build and sourcemaps configuration', () => {
+    it('disables sourcemaps in apps/admin/vite.config.ts so TypeScript source maps are not exposed', async () => {
+      const viteConfig = await readFile(adminViteConfigPath, 'utf8');
+      expect(viteConfig).toMatch(/sourcemap\s*:\s*false/);
+      expect(viteConfig).not.toMatch(/sourcemap\s*:\s*true/);
+    });
+  });
+
+  describe('docker-compose stack without stale static volume override', () => {
+    it('eliminates the admin-static volume and does not mount a volume over Caddy web root', async () => {
+      const composeContent = await readFile(composePath, 'utf8');
+
+      // Top-level volumes section must not declare admin-static
+      expect(composeContent).not.toMatch(/^\s*admin-static\s*:/m);
+      expect(composeContent).not.toContain('admin-static:');
+
+      // Neither caddy nor api service mounts an admin-static volume or mounts over /srv
+      expect(composeContent).not.toMatch(/:\s*\/srv(?::[a-z]+)?$/m);
+      expect(composeContent).not.toContain('/workspace/apps/admin/dist');
+    });
+
+    it('configures Caddy service to take static assets directly from image build rather than volume seeding', async () => {
+      const composeContent = await readFile(composePath, 'utf8');
+
+      // Caddy service should use image build targeting caddy stage
+      expect(composeContent).toMatch(/caddy:\s*[\s\S]*?build:\s*[\s\S]*?dockerfile:\s*apps\/api\/Dockerfile/);
+      expect(composeContent).toMatch(/target:\s*caddy/);
+    });
+  });
+
+  describe('Dockerfile multi-stage target for Caddy with bundled static', () => {
+    it('defines a dedicated caddy stage copying built admin dist into /srv', async () => {
+      const dockerfileContent = await readFile(dockerfilePath, 'utf8');
+
+      // Dockerfile must define a caddy stage
+      expect(dockerfileContent).toMatch(/FROM\s+caddy:\S+\s+AS\s+caddy/i);
+      // It must copy admin dist to /srv
+      expect(dockerfileContent).toMatch(/COPY\s+--from=build\s+\S*apps\/admin\/dist\s+\/srv/);
+      // It must copy Caddyfile
+      expect(dockerfileContent).toMatch(/COPY\s+apps\/api\/Caddyfile\s+\/etc\/caddy\/Caddyfile/);
+    });
+  });
+
+  describe.skipIf(!dockerAvailable)('Docker image verification for Caddy and sourcemaps', () => {
+    it('builds Caddy target and verifies /srv contains index.html and no .map files are present', () => {
+      const tmpDir = mkdtempSync(join(tmpdir(), 'krona-docker-caddy-'));
+      try {
+        execSync(`git archive HEAD | tar -x -C "${tmpDir}"`, {
+          cwd: rootDirectory,
+          stdio: 'pipe',
+        });
+
+        try {
+          const diff = execSync('git diff HEAD', {
+            cwd: rootDirectory,
+            encoding: 'buffer',
+          });
+          if (diff && diff.length > 0) {
+            execSync(`git -C "${tmpDir}" apply`, {
+              input: diff,
+              stdio: ['pipe', 'pipe', 'pipe'],
+            });
+          }
+        } catch {
+          // Ignore diff apply errors
+        }
+
+        execSync('docker build -f apps/api/Dockerfile --target caddy -t krona-caddy:test .', {
+          cwd: tmpDir,
+          encoding: 'utf8',
+          stdio: 'pipe',
+          timeout: 120000,
+        });
+      } catch (err: unknown) {
+        const error = err as { stdout?: string; stderr?: string; message?: string };
+        const details = error.stderr || error.stdout || error.message || '';
+        expect.fail(`Docker caddy target build failed with error:\n${details}`);
+      } finally {
+        rmSync(tmpDir, { recursive: true, force: true });
+      }
+
+      const lsSrv = execSync('docker run --rm krona-caddy:test ls /srv', {
+        encoding: 'utf8',
+      });
+      expect(lsSrv).toContain('index.html');
+      expect(lsSrv).toContain('assets');
+
+      // Verify no sourcemap (.map) files exist anywhere in /srv of the Caddy image
+      const findMaps = execSync('docker run --rm krona-caddy:test find /srv -name "*.map"', {
+        encoding: 'utf8',
+      });
+      expect(findMaps.trim(), 'Found sourcemap (*.map) files in Caddy image /srv').toBe('');
+    }, 150000);
+  });
+});
+
