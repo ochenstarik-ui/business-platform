@@ -58,9 +58,57 @@ function extractIdentityCandidates(parts: readonly string[]): string[] {
 }
 
 export function resolvePasswordPolicy(
-  _policy?: Partial<PasswordPolicy>,
+  policy?: Partial<PasswordPolicy>,
 ): PasswordPolicy {
-  throw new Error('не реализовано: resolvePasswordPolicy');
+  let minLength =
+    typeof policy?.minLength === 'number' &&
+    Number.isSafeInteger(policy.minLength) &&
+    policy.minLength >= 0
+      ? policy.minLength === 0
+        ? 0
+        : policy.minLength
+      : DEFAULT_PASSWORD_POLICY.minLength;
+
+  let maxLength =
+    typeof policy?.maxLength === 'number' &&
+    Number.isSafeInteger(policy.maxLength) &&
+    policy.maxLength > 0
+      ? policy.maxLength
+      : DEFAULT_PASSWORD_POLICY.maxLength;
+
+  if (minLength > maxLength) {
+    minLength = DEFAULT_PASSWORD_POLICY.minLength;
+    maxLength = DEFAULT_PASSWORD_POLICY.maxLength;
+  }
+
+  const requireLowercase =
+    typeof policy?.requireLowercase === 'boolean'
+      ? policy.requireLowercase
+      : DEFAULT_PASSWORD_POLICY.requireLowercase;
+
+  const requireUppercase =
+    typeof policy?.requireUppercase === 'boolean'
+      ? policy.requireUppercase
+      : DEFAULT_PASSWORD_POLICY.requireUppercase;
+
+  const requireDigit =
+    typeof policy?.requireDigit === 'boolean'
+      ? policy.requireDigit
+      : DEFAULT_PASSWORD_POLICY.requireDigit;
+
+  const requireSymbol =
+    typeof policy?.requireSymbol === 'boolean'
+      ? policy.requireSymbol
+      : DEFAULT_PASSWORD_POLICY.requireSymbol;
+
+  return Object.freeze({
+    minLength,
+    maxLength,
+    requireLowercase,
+    requireUppercase,
+    requireDigit,
+    requireSymbol,
+  });
 }
 
 export function checkPasswordPolicy(
