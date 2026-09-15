@@ -68,3 +68,34 @@ Docker наполняет **пустой** именованный том сод�
 
 Отдельной строкой: как теперь статика попадает к Caddy и что произойдёт после
 пересборки образа без удаления томов.
+
+---
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/stale-static`
+- **Что сделано:**
+  1. **Исключены карты исходников (sourcemaps) из сборки:**
+     В `apps/admin/vite.config.ts` параметр `build.sourcemap` переключён в `false`. При сборке клиентского бандла `.js.map` файлы больше не генерируются, в раздаваемое дерево статики не попадают и наружу не утекают (проверено листингом `/srv/assets` собранного образа — только `.js` и `.css`).
+  2. **Устранён именованный том `admin-static` и зависание статики:**
+     - В `apps/api/Dockerfile` добавлен отдельный multi-stage таргет `FROM caddy:2.10-alpine AS caddy`, который копирует готовую сборку кабинета напрямую из этапа сборки (`COPY --from=build /workspace/apps/admin/dist /srv`) и конфигурацию Caddy (`COPY apps/api/Caddyfile /etc/caddy/Caddyfile`).
+     - В `apps/api/docker-compose.yml` служба `caddy` переведена на сборку из `apps/api/Dockerfile` с таргетом `caddy` (`build: context: ../.., dockerfile: apps/api/Dockerfile, target: caddy`).
+     - Из службы `api` полностью убран том `admin-static:/workspace/apps/admin/dist`, из службы `caddy` убран том `admin-static:/srv:ro`, а сам том `admin-static` удалён из корневой секции `volumes`.
+  3. **Сохранение совместимости и проверок FND-API-27:**
+     - Таргет `caddy` расположен перед финальным образом API, благодаря чему `docker build -f apps/api/Dockerfile .` без явного указания `--target` по умолчанию собирает финальный образ API со всеми артефактами (`apps/api/dist` и `apps/admin/dist`).
+     - Конфигурация Caddy (`apps/api/Caddyfile`), маршрутизация API (`/api/v1`, явный allowlist), SPA fallback (`index.html`) и `.dockerignore` сохранены без регрессий.
+  4. **Оркестрация двумя моделями:**
+     - Черновик реализации и локализация проблемы выполнены на модели Flash (high).
+     - Доработка, аудит краевых случаев, валидация отсутствия карт в образе и инвариантов — на модели Gemini Pro (high).
+- **Как теперь статика попадает к Caddy и что произойдёт после пересборки образа без удаления томов:**
+  Статика кабинета теперь вшивается напрямую в файловую систему Docker-образа Caddy в каталог `/srv` на этапе multi-stage сборки (`apps/api/Dockerfile`, target `caddy`). В описании стека `docker-compose.yml` нет никаких томов, перекрывающих `/srv` или директорию статики в `api`.
+  После пересборки образа (`docker compose build` или `docker build`) поднятый стек (`docker compose up`) будет сразу отдавать новую статику из обновлённого образа без необходимости вручную удалять тома (`docker volume rm`).
+- **Гейт (локальный прогон):**
+  - `npm run lint` — пройден (0 ошибок).
+  - `npm run typecheck` — пройден (0 ошибок).
+  - `npm test` — пройден (160 test files: 159 passed, 1 skipped; 5622 passed, 0 failed; в том числе все 12 тестов `apps/api/tests/serve-admin.test.ts`).
+  - `npm run build` — пройден (все 15 пакетов собраны).
+  - `docker compose build` — пройден (собраны `api`, `migrate`, `caddy`).
+- **Что спорно / открыто:**
+  Спорных моментов нет. Правило разделения ролей соблюдено: файлы тестов `tests/**` не читались и не изменялись; денежные типы не затрагивались.
+
