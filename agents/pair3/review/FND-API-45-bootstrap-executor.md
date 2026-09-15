@@ -111,3 +111,51 @@ export async function runBootstrap(
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../apps/api/...`).
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/bootstrap-executor`
+- **Что сделано:**
+  1. Логика выполнения плана создания организации в [bootstrap-run.ts](../../../apps/api/src/db/bootstrap-run.ts):
+     - Экспортированы типы `BootstrapRunInput`, `BootstrapRunDeps`, `BootstrapRunResult`, константа `BOOTSTRAP_MAX_ATTEMPTS = 5` и функция `runBootstrap`.
+     - Хеширование пароля через `deps.hashPassword(input.password)` выполняется ровно один раз до начала цикла попыток.
+     - Проверка поддерживаемости локали: если `defaultLocale` передан, проверяется его валидность и поддержка через `Intl.DateTimeFormat.supportedLocalesOf`; неподдерживаемая или некорректная локаль сразу возвращает `ValidationError` с `{ field: 'defaultLocale', reason: 'invalid_value' }` без вызова `deps.connect()`.
+     - Цикл не более `BOOTSTRAP_MAX_ATTEMPTS` (5) попыток:
+       - На каждой попытке генерируются новые идентификаторы через `deps.generateIds()` и новый адрес организации через `deps.generateDomain()`.
+       - Вызывается `buildBootstrapPlan(...)`. При любом отказе плана (название организации, домен, почта, политика пароля, локаль) отказ немедленно возвращается без подключения к базе данных.
+       - Открывается соединение `const client = await deps.connect()`.
+       - Выполняется транзакция: `BEGIN`, затем `SELECT set_config('app.tenant_id', $1, true)` с `tenantId` из плана текущей попытки для прохождения политик `FORCE ROW LEVEL SECURITY` без прав суперпользователя.
+       - Последовательно и строго по порядку выполняются 5 вставок плана с их параметрами (`tenants`, `tenant_domains`, `roles`, `users`, `user_roles`).
+       - Выполняется `COMMIT`, возвращается `ok({ tenantId, domain })`.
+       - При ошибке базы данных выполняется `ROLLBACK`, соединение гарантированно освобождается через `client.release()` в блоке `finally`.
+       - Если ошибка PostgreSQL `23505` по ограничению `tenant_domains_pkey` (домен уже занят) — транзакция откатана, соединение освобождено, начинается новая попытка со свежими идентификаторами и адресом. При исчерпании 5 попыток возвращается `err(new ValidationError({ field: 'domain', reason: 'exhausted' }))`.
+       - Любая иная ошибка базы данных (включая `23505` по другим ограничениям, напр. `users_email_key`) — пробрасывается с отменой транзакции без повторов.
+  2. Команда CLI [bootstrap-cli.ts](../../../apps/api/src/db/bootstrap-cli.ts):
+     - Чтение `MIGRATION_DATABASE_URL` из окружения; при отсутствии ключа — вывод сообщения об ошибке и выход с кодом 1.
+     - Параметры `BOOTSTRAP_TENANT_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, необязательный `BOOTSTRAP_DEFAULT_LOCALE` считываются из окружения.
+     - **Пароль считывается строго из стандартного ввода (stdin)** (функция `readPasswordFromStdin` считывает первую строку через `node:readline` со снятием завершающих переводов строки), не попадая в аргументы командной строки или окружение.
+     - `hashPassword` использует параметры `passwordAuthenticationOptionsFromEnvironment()`.
+     - `generateIds` генерирует три независимых канонических ULID через `generateUlid()` из `@krona/core`.
+     - `generateDomain` использует `generateTenantDomain((max) => randomInt(max))` из `@krona/core` с криптографическим генератором `node:crypto.randomInt`.
+     - Пул соединений `createDatabasePool(migrationDatabaseUrl)` создаётся к `MIGRATION_DATABASE_URL` и закрывается в блоке `finally`.
+     - При успехе в `stdout` выводится одна строка JSON `{"level":"info","message":"tenant_bootstrapped","tenantId":…,"domain":…}`, код 0.
+     - При отказе плана выводится одна строка JSON `{"level":"error","message":"bootstrap_rejected","field":…,"reason":…}`, код 1.
+     - **Строгий инвариант конфиденциальности:** пароль, хеш пароля и почта никогда не выводятся в терминал/логи.
+  3. Экспорты в [apps/api/src/index.ts](../../../apps/api/src/index.ts):
+     - Экспортированы `BOOTSTRAP_MAX_ATTEMPTS`, `runBootstrap` и связанные типы.
+  4. Скрипт в [apps/api/package.json](../../../apps/api/package.json):
+     - Добавлен скрипт `"db:bootstrap": "node dist/db/bootstrap-cli.js"`.
+  5. Дисциплина ролей (PAIRED-TESTING):
+     - Кодер работал исключительно в `apps/api/src/**` и строке `scripts` в `apps/api/package.json`.
+     - Файлы тестов не исследовались и не изменялись.
+  6. Оркестрация двумя моделями:
+     - Первый коммит поверхности (сигнатуры с throw 'не реализовано') опубликован и запушен в ветку `pair3/bootstrap-executor` как сигнал тестеру.
+     - Черновик полной реализации подготовлен Flash (high), затем проведён аудит краевых случаев, инвариантов и чистоты кода с моделью Gemini Pro (high).
+- **Статус гейта:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок)
+  - `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+  - `npm test` (`vitest run`) — **ПРОЙДЕН** (в т.ч. 22/22 в `bootstrap-run.test.ts` и 70/70 в `bootstrap-plan.test.ts`)
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4 из 4)
+  - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно)
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности.
