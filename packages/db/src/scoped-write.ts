@@ -1,6 +1,6 @@
 import { type Result, ok, err, ValidationError } from '@krona/core';
 import { buildTenantScope } from './tenant-scope.js';
-import { buildUpdateQuery } from './write-query.js';
+import { buildInsertQuery, buildUpdateQuery } from './write-query.js';
 import { buildDeleteQuery } from './delete-query.js';
 
 export interface ScopedInsertSpec {
@@ -191,7 +191,59 @@ export function buildScopedDeleteQuery(spec: unknown): Result<ScopedWrite, Valid
   return ok(scopedWrite);
 }
 
-export function buildScopedInsertQuery(_spec: unknown): Result<ScopedWrite, ValidationError> {
-  throw new Error('не реализовано');
+export function buildScopedInsertQuery(spec: unknown): Result<ScopedWrite, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  if (
+    typeof s.tenantColumn !== 'string' ||
+    s.tenantColumn.length === 0 ||
+    s.tenantColumn !== s.tenantColumn.trim()
+  ) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
+  }
+
+  if (!Array.isArray(s.allowedColumns) || !s.allowedColumns.includes(s.tenantColumn)) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'column_not_allowed' }));
+  }
+
+  if (!s.columns || !Array.isArray(s.columns) || s.columns.length === 0) {
+    return err(new ValidationError({ field: 'columns', reason: 'empty_columns' }));
+  }
+
+  if (s.columns.includes(s.tenantColumn)) {
+    return err(new ValidationError({ field: 'columns', reason: 'tenant_column_duplicated' }));
+  }
+
+  if (s.returning !== undefined && Array.isArray(s.returning) && s.returning.length === 0) {
+    return err(new ValidationError({ field: 'returning', reason: 'empty_returning' }));
+  }
+
+  const allColumns: readonly string[] = [
+    s.tenantColumn as string,
+    ...(s.columns as readonly string[]),
+  ];
+
+  const insertResult = buildInsertQuery({
+    table: s.table as string,
+    columns: allColumns,
+    allowedColumns: s.allowedColumns as readonly string[],
+    ...(s.returning !== undefined && { returning: s.returning as readonly string[] }),
+  });
+
+  if (!insertResult.ok) {
+    return insertResult;
+  }
+
+  const scopedWrite: ScopedWrite = Object.freeze({
+    sql: insertResult.value.sql,
+    parameterOrder: Object.freeze([...insertResult.value.parameterOrder]),
+  });
+
+  return ok(scopedWrite);
 }
+
 
