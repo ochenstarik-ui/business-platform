@@ -1,0 +1,15 @@
+{
+  "extends": "../../packages/contracts/tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": true,
+    "declarationMap": false,
+    "outDir": "./.docker/contracts/dist",
+    "rootDir": "../../packages/contracts/src",
+    "paths": {
+      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"]
+    },
+    "typeRoots": ["./runtime/node_modules/@types"]
+  },
+  "references": []
+}
