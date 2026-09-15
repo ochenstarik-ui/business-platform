@@ -84,3 +84,38 @@ export function normalizeLoginEmail(input: unknown): Result<string, ValidationEr
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/login-email`
+- **Что сделано:**
+  1. В [packages/core/src/login-email.ts](../../../packages/core/src/login-email.ts) и [packages/core/src/index.ts](../../../packages/core/src/index.ts):
+     - Экспортирована константа `LOGIN_EMAIL_MAX_LENGTH = 254`.
+     - Реализована и экспортирована функция `normalizeLoginEmail(input: unknown): Result<string, ValidationError>`.
+     - JSDoc функции содержит явное пояснение отличия от `normalizeEmail` в `identity.ts` (идентификатор аккаунта с сохранением точек и `+tag` против поиска дублей в CRM).
+     - Реализована строгая последовательность проверок по списку (ровно один отказ, первый сработавший, структура `{ field: 'email', reason }`):
+       1. Не строка — `{ field: 'email', reason: 'invalid_type' }`.
+       2. Обрезка пробельных знаков по краям (`input.trim()`).
+       3. Пустая строка после обрезки — `{ field: 'email', reason: 'required' }`.
+       4. Длина после обрезки больше `LOGIN_EMAIL_MAX_LENGTH` (254) — `{ field: 'email', reason: 'too_long' }`.
+       5. Любой пробельный знак внутри (`/\s/`) — `{ field: 'email', reason: 'invalid_value' }`.
+       6. Ровно один `@`, непустая часть до него и непустая после (`parts.length !== 2 || parts[0].length === 0 || parts[1].length === 0`) — иначе `{ field: 'email', reason: 'invalid_value' }`.
+       7. Приведение всего адреса к нижнему регистру через `toLowerCase()` без зависимости от локали хоста (не `toLocaleLowerCase()`).
+       8. Никаких правил провайдеров (точки и `+tag` сохраняются для всех доменов, включая gmail).
+     - Все заглушки полностью заменены рабочей логикой, код проверен.
+  2. Оркестрация двумя моделями:
+     - Черновик реализации выполнен на Flash (high).
+     - Доработка и аудит краевых случаев (порядок отказов, обработка пробелов внутри regex, граничные условия `@`, независимость от локали хоста для турецкой `İ`, соблюдение `noUncheckedIndexedAccess`) — Gemini Pro (high).
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения внесены исключительно в `packages/core/src/**`.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (164 passed, 1 skipped; 6032 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно, TURBO).
+  - Ветка `origin/main` актуальна и синхронизирована.
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности по порядку применения.
