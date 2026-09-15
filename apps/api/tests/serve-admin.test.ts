@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { isBuiltinRoute } from '../src/server.js';
+import { BUILTIN_ROUTE_ROOTS, isBuiltinRoute } from '../src/server.js';
 
 const apiDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rootDirectory = resolve(apiDirectory, '../..');
@@ -370,26 +370,6 @@ describe('FND-API-27: Serve Admin SPA & API reverse proxy configuration', () => 
 describe('FND-API-36: Caddy @api and isBuiltinRoute stay in sync', () => {
   const MODULE_API_ROOT = '/api/v1';
 
-  /** Candidate roots to probe through isBuiltinRoute (known builtins + negatives). */
-  const CANDIDATE_ROOTS = [
-    '/health',
-    '/ready',
-    '/dashboard',
-    '/context',
-    '/sessions',
-    '/contacts',
-    '/companies',
-    '/orders',
-    '/history',
-    '/export',
-    '/admin',
-    '/login',
-    '/api',
-    '/api/v1',
-    '/users',
-    '/settings',
-  ] as const;
-
   function rootFromPattern(pattern: string): string {
     return pattern.endsWith('/*') ? pattern.slice(0, -2) : pattern;
   }
@@ -398,29 +378,13 @@ describe('FND-API-36: Caddy @api and isBuiltinRoute stay in sync', () => {
     return isBuiltinRoute(root) || isBuiltinRoute(`${root}/x`);
   }
 
-  function collectProbeRoots(apiPaths: string[]): string[] {
-    const roots = new Set<string>(CANDIDATE_ROOTS);
-    for (const pattern of apiPaths) {
-      const root = rootFromPattern(pattern);
-      if (root !== MODULE_API_ROOT) {
-        roots.add(root);
-      }
-    }
-    return [...roots].sort();
-  }
-
-  function collectBuiltinRoots(apiPaths: string[]): string[] {
-    return collectProbeRoots(apiPaths).filter((root) => isKnownByBuiltin(root));
-  }
-
-  it('every root accepted by isBuiltinRoute is covered by Caddy as exact path and path/*', async () => {
+  it('every exported builtin root is covered by Caddy as exact path and path/*', async () => {
     const caddyContent = await readFile(caddyfilePath, 'utf8');
     const apiPaths = parseCaddyApiPaths(caddyContent);
-    const builtinRoots = collectBuiltinRoots(apiPaths);
 
-    expect(builtinRoots.length, 'expected at least one builtin root from probing').toBeGreaterThan(0);
+    expect(BUILTIN_ROUTE_ROOTS.length, 'expected at least one builtin root').toBeGreaterThan(0);
 
-    for (const root of builtinRoots) {
+    for (const root of BUILTIN_ROUTE_ROOTS) {
       expect(
         apiPaths.includes(root),
         `Caddy @api is missing exact path '${root}' which isBuiltinRoute accepts`,
@@ -448,5 +412,11 @@ describe('FND-API-36: Caddy @api and isBuiltinRoute stay in sync', () => {
         `Caddy @api lists '${pattern}' but isBuiltinRoute does not know '${root}' (missing on isBuiltinRoute side)`,
       ).toBe(true);
     }
+  });
+
+  it('isBuiltinRoute still rejects /healthz (prefix of /health only with slash)', () => {
+    expect(isBuiltinRoute('/healthz')).toBe(false);
+    expect(isBuiltinRoute('/health')).toBe(true);
+    expect(isBuiltinRoute('/health/live')).toBe(true);
   });
 });

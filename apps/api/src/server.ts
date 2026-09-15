@@ -322,28 +322,24 @@ function commandBody(value: unknown, event: 'confirm' | 'cancel'): Record<string
   return { ...(value as Record<string, unknown>), event };
 }
 
+/** Exact roots of built-in HTTP routes (single source for Caddy sync). */
+export const BUILTIN_ROUTE_ROOTS = [
+  '/health',
+  '/ready',
+  '/dashboard',
+  '/context',
+  '/sessions',
+  '/contacts',
+  '/companies',
+  '/orders',
+  '/history',
+] as const;
+
 export function isBuiltinRoute(pathname: string): boolean {
-  if (
-    pathname === '/health' ||
-    pathname.startsWith('/health/') ||
-    pathname === '/ready' ||
-    pathname.startsWith('/ready/') ||
-    pathname === '/dashboard' ||
-    pathname.startsWith('/dashboard/') ||
-    pathname === '/context' ||
-    pathname.startsWith('/context/') ||
-    pathname === '/sessions' ||
-    pathname.startsWith('/sessions/') ||
-    pathname === '/contacts' ||
-    pathname.startsWith('/contacts/') ||
-    pathname === '/companies' ||
-    pathname.startsWith('/companies/') ||
-    pathname === '/orders' ||
-    pathname.startsWith('/orders/') ||
-    pathname === '/history' ||
-    pathname.startsWith('/history/')
-  ) {
-    return true;
+  for (const root of BUILTIN_ROUTE_ROOTS) {
+    if (pathname === root || pathname.startsWith(`${root}/`)) {
+      return true;
+    }
   }
   return false;
 }
