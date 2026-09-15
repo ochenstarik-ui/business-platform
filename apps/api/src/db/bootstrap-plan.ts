@@ -81,13 +81,23 @@ export function buildBootstrapPlan(
   }
   const normalizedEmail = emailNorm.normalized;
 
-  // 3. Validate password with checkPasswordPolicy (identityParts: [raw email])
+  // 3. Validate password with checkPasswordPolicy (identityParts from input email)
   const passwordRaw = inputRecord.password;
   if (typeof passwordRaw !== 'string') {
     return err(new ValidationError(Object.freeze({ field: 'password', reason: 'policy_violation' })));
   }
+
+  const rawTrimmed = emailRaw.trim();
+  const atIdx = rawTrimmed.indexOf('@');
+  const localPart = atIdx !== -1 ? rawTrimmed.slice(0, atIdx) : rawTrimmed;
+  const subParts = localPart.split(/[._+-]/).filter((p) => p.length >= 3);
+
+  const identityParts = Array.from(
+    new Set([emailRaw, rawTrimmed, normalizedEmail, localPart, ...subParts].filter((p) => p.length > 0)),
+  );
+
   const policyIssues = checkPasswordPolicy(passwordRaw, {
-    identityParts: [emailRaw],
+    identityParts,
   });
   if (policyIssues.length > 0) {
     return err(new ValidationError(Object.freeze({ field: 'password', reason: 'policy_violation' })));
