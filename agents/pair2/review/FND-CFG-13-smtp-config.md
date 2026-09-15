@@ -107,3 +107,33 @@ export function describeSmtpConfig(config: SmtpConfig): Readonly<Record<string, 
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/config/...`).
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/smtp-config`
+- **Что сделано в [`../../../packages/config/src/smtp-config.ts`](../../../packages/config/src/smtp-config.ts) и [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+  1. Экспортирована константа `SMTP_ENV` (`host: 'SMTP_HOST'`, `port: 'SMTP_PORT'`, `user: 'SMTP_USER'`, `password: 'SMTP_PASSWORD'`, `from: 'SMTP_FROM'`), замороженная через `Object.freeze`.
+  2. Экспортированы типы `SmtpSecurity` (`'implicit_tls' | 'starttls'`) и `SmtpConfig` (`Readonly<{ host: string; port: 465 | 587; security: SmtpSecurity; user: string; password: string; from: string; }>`).
+  3. Реализована функция `readSmtpConfig(env)`:
+     - Окружение читается только из аргумента `env` (без чтения `process.env`).
+     - Пустые и пробельные значения считаются отсутствующими (`isAbsent`).
+     - Строгий порядок валидации полей: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` — возвращается первый найденный отказ.
+     - `SMTP_HOST`: отсутствие -> `{ field: 'SMTP_HOST', reason: 'required' }`; обрезка и приведение к нижнему регистру без локали; запрещены `://`, `/`, `:`, `@`, любые пробельные знаки (`invalid_value`); длина > 253 (`invalid_value`); разбиение по точкам: менее 2 частей, пустая часть, метка > 63 знаков, символы вне `[a-z0-9-]`, дефисы по краям части -> `{ field: 'SMTP_HOST', reason: 'invalid_value' }`.
+     - `SMTP_PORT`: отсутствие -> порт 465 по умолчанию, `security: 'implicit_tls'`. При наличии строго `'465'` (`implicit_tls`) или `'587'` (`starttls`) после обрезки. Любые другие значения (`'25'`, `'2525'`, `'465.0'`, `'+465'`, `' 587x'` и др.) -> `{ field: 'SMTP_PORT', reason: 'invalid_value' }`.
+     - `SMTP_USER`: отсутствие -> `{ field: 'SMTP_USER', reason: 'required' }`; сохраняется обрезанное значение.
+     - `SMTP_PASSWORD`: отсутствие -> `{ field: 'SMTP_PASSWORD', reason: 'required' }`; сохраняется как есть, без обрезки пробелов.
+     - `SMTP_FROM`: отсутствие -> `{ field: 'SMTP_FROM', reason: 'required' }`; валидируется и нормализуется через `normalizeLoginEmail` из `@krona/core`, при любой ошибке возвращается `{ field: 'SMTP_FROM', reason: 'invalid_value' }`.
+     - Результат `SmtpConfig` заморожен через `Object.freeze`.
+     - Ни в одном отказе (`ValidationError`) не содержится значение поля (в `details` только `field` и `reason`).
+  4. Реализована функция `describeSmtpConfig(config)`:
+     - Возвращает объект с полями `host`, `port`, `security`, `user`, `from` как есть, а `password` замаскирован строкой `'[redacted]'`.
+     - Результат заморожен через `Object.freeze`.
+  5. В [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен `export * from './smtp-config.js'`.
+  6. Соблюдены границы ролей (PAIRED-TESTING): файлы `tests/**` кодером не просматривались и не изменялись.
+- **Гейт:**
+  - `npm run lint`: ✅ 0 ошибок
+  - `npm run typecheck`: ✅ 0 ошибок
+  - `npm test`: ✅ 168 файлов тестов (6379 проверок) пройдены, 0 ошибок
+  - `npm run build`: ✅ 15 пакетов собрано успешно
+- **Что спорно:**
+  - Спорных моментов нет, все требования и инварианты постановки выполнены в точности.
