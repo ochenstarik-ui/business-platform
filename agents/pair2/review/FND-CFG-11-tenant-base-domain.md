@@ -113,3 +113,30 @@ export function parseTenantHost(host: unknown, baseDomain: string): Result<strin
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/config/...`).
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/tenant-base-domain`
+- **Что сделано:**
+  1. **Поверхность (первый коммит `560bdf1`):**
+     - В [`../../../packages/config/src/tenant-base-domain.ts`](../../../packages/config/src/tenant-base-domain.ts) объявлены константы `TENANT_BASE_DOMAIN_ENV`, `TENANT_BASE_DOMAIN_MAX_LENGTH` и экспортированы сигнатуры функций `parseTenantBaseDomain`, `readTenantBaseDomain`, `buildTenantHost`, `parseTenantHost`.
+     - Добавлен экспорт `export * from './tenant-base-domain.js';` в [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts).
+     - Ветка `pair2/tenant-base-domain` опубликована в origin как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro, коммит `122f2ac`):**
+     - Черновик реализации подготовлен моделью Flash (high), последующий глубокий аудит краевых случаев, чистоты инвариантов и устойчивости к мутациям проведён моделью Gemini Pro (high).
+     - В [`../../../packages/config/src/tenant-base-domain.ts`](../../../packages/config/src/tenant-base-domain.ts) реализована вся функциональность строго по спецификации FND-CFG-11:
+       - `parseTenantBaseDomain`: порядок проверок (не строка -> `invalid_type`; пустая строка после trim -> `required`; `toLowerCase()` без локали; запрет `://`, `/`, `:`, `@`, `?`, `#` -> `invalid_value`; длина > 189 -> `too_long`; точка в начале/конце или двойная точка -> `invalid_value`; меньше 2 частей -> `invalid_value`; длина метки 1-63, допустимые символы `a-z0-9-`, без дефиса по краям -> `invalid_value`; метки `xn--` разрешены).
+       - `readTenantBaseDomain`: чтение из переданного `env[TENANT_BASE_DOMAIN_ENV]`, отсутствие ключа или `undefined` даёт `required`. `process.env` напрямую не читается.
+       - `buildTenantHost`: проверка имени через `normalizeTenantDomain`, окончания через `parseTenantBaseDomain`, возврат ошибок как есть, при успехе `${name}.${baseDomain}`.
+       - `parseTenantHost`: валидация `baseDomain` через `parseTenantBaseDomain` (ошибка как есть); проверка типа `host` (`invalid_type`); trim, `toLowerCase()`, отсечение порта `:\d+` (включая скобки для IPv6-литералов); совпадение с окончанием -> `no_tenant`; отсутствие суффикса `.<baseDomain>` -> `foreign_host` (включая защиту от склейки имён типа `evilkrona.example`); больше одной части перед суффиксом -> `invalid_value`; оставшееся имя передаётся в `normalizeTenantDomain` ядра, результат возвращается напрямую.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm run build` — зелёный (все 15 пакетов turborepo собраны успешно).
+     - `npm test packages/config` — зелёный (26 тестовых файлов, 989 тестов, в том числе 103/103 в `tenant-base-domain.test.ts`).
+     - `main` синхронизирован и влит в ветку.
+  4. **Соблюдение границ ролей:**
+     - Изменения производились строго в `packages/config/src/**`.
+     - Файлы тестов не читались и не редактировались кодером.
+- **Спорные моменты и замечания для тестировщика:**
+  - Спорных моментов нет, реализация и все 103 проверки тестировщика полностью сходятся на спецификации FND-CFG-11.
