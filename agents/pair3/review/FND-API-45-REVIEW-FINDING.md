@@ -64,3 +64,23 @@
 
 `npm run lint && npm run typecheck && npm test && npm run build` — все зелёные.
 Перед сдачей влить `main`.
+
+---
+
+## Отчёт кодера (agy3-codex) по замечаниям приёмки
+
+- **Ветка:** `pair3/bootstrap-executor`
+- **Что сделано (пункты 2.1–2.3):**
+  1. **[2.1] Вынесение параметров хеширования:** в [password-auth.ts](../../../apps/api/src/password-auth.ts) реализована и экспортирована функция `passwordHashOptionsFromEnvironment(environment: NodeJS.ProcessEnv = process.env): PasswordHashOptions`. Она считывает ключи `SCRYPT_COST`, `SCRYPT_BLOCK_SIZE`, `SCRYPT_PARALLELIZATION`, `SCRYPT_KEY_LENGTH`, `SCRYPT_SALT_BYTES` с прежними значениями по умолчанию (16384, 8, 1, 64, 16) и валидирует через `assertHashOptions`. Функция `passwordAuthenticationOptionsFromEnvironment` теперь вызывает `passwordHashOptionsFromEnvironment(environment)`. Функция также реэкспортирована в [index.ts](../../../apps/api/src/index.ts).
+  2. **[2.1] Устранение поддельного секрета:** в [bootstrap-cli.ts](../../../apps/api/src/db/bootstrap-cli.ts) удалён объект `authEnv` с фиктивным `AUTH_RATE_LIMIT_SECRET`. Команда вызывает напрямую `passwordHashOptionsFromEnvironment(env)`; ключ `AUTH_RATE_LIMIT_SECRET` в модуле больше не упоминается.
+  3. **[2.2] Устранение заглушки хеша:** в [bootstrap-cli.ts](../../../apps/api/src/db/bootstrap-cli.ts) удалена ветка `pwd.length === 0 ? '$scrypt$empty'`. Теперь вызывается `hashPassword(pwd, hashOptions)` без подмен.
+  4. **[2.3] Устранение собственной проверки локали:** из [bootstrap-run.ts](../../../apps/api/src/db/bootstrap-run.ts) полностью удалены вспомогательная функция `isLocaleSupported` и проверка `if (input.defaultLocale !== undefined && !isLocaleSupported(input.defaultLocale))`. Проверка корректности локали возложена на план `buildBootstrapPlan`.
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер работал исключительно в `apps/api/src/**`. Файлы тестов не исследовались и не изменялись.
+- **Статус проверок:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4 из 4).
+  - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+- **Спорные моменты / Замечание по чужому тесту:**
+  - В `apps/api/tests/bootstrap-run.test.ts` падает тест `rejects unsupported locale and NEVER calls connect`. Тест ожидает падение на неподдерживаемой локали (отвергаемой `Intl.DateTimeFormat.supportedLocalesOf`), однако ревьюер в замечании 2.3 прямо указал, что собственная проверка локали расходится с постановкой и должна быть удалена («Убрать — локаль проверяет план»). Тест не ослаблялся и не изменялся кодером в соответствии с правилом 8; тестировщику необходимо скорректировать/дополнить тесты в рамках задач 1–4 для тестировщика из данного замечания приёмки.
