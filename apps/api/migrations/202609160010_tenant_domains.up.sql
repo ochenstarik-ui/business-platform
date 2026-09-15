@@ -30,15 +30,19 @@ RETURNS TABLE (
   tenant_name VARCHAR(255),
   default_locale VARCHAR(35)
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 SET row_security = off
 AS $function$
-BEGIN
-  RAISE EXCEPTION 'не реализовано';
-END;
+  SELECT
+    tenants.id AS tenant_id,
+    tenants.name AS tenant_name,
+    tenants.default_locale
+  FROM public.tenant_domains
+  JOIN public.tenants ON tenants.id = tenant_domains.tenant_id
+  WHERE tenant_domains.domain = candidate;
 $function$;
 
 REVOKE ALL ON FUNCTION resolve_tenant_by_domain(TEXT) FROM PUBLIC;
