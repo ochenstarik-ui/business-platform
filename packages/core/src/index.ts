@@ -424,5 +424,6 @@ export {
 export {
   DEFAULT_PASSWORD_POLICY,
   checkPasswordPolicy,
+  resolvePasswordPolicy,
   type PasswordPolicy,
 } from './password-policy.js';

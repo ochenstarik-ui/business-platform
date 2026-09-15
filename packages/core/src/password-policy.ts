@@ -57,6 +57,12 @@ function extractIdentityCandidates(parts: readonly string[]): string[] {
   return candidates;
 }
 
+export function resolvePasswordPolicy(
+  _policy?: Partial<PasswordPolicy>,
+): PasswordPolicy {
+  throw new Error('не реализовано: resolvePasswordPolicy');
+}
+
 export function checkPasswordPolicy(
   password: unknown,
   options?: {
@@ -69,32 +75,7 @@ export function checkPasswordPolicy(
     return Object.freeze([Object.freeze({ path: 'password', reason: 'not_a_string' })]);
   }
 
-  const resolvedPolicy: PasswordPolicy = {
-    minLength:
-      typeof options?.policy?.minLength === 'number'
-        ? options.policy.minLength
-        : DEFAULT_PASSWORD_POLICY.minLength,
-    maxLength:
-      typeof options?.policy?.maxLength === 'number'
-        ? options.policy.maxLength
-        : DEFAULT_PASSWORD_POLICY.maxLength,
-    requireLowercase:
-      typeof options?.policy?.requireLowercase === 'boolean'
-        ? options.policy.requireLowercase
-        : DEFAULT_PASSWORD_POLICY.requireLowercase,
-    requireUppercase:
-      typeof options?.policy?.requireUppercase === 'boolean'
-        ? options.policy.requireUppercase
-        : DEFAULT_PASSWORD_POLICY.requireUppercase,
-    requireDigit:
-      typeof options?.policy?.requireDigit === 'boolean'
-        ? options.policy.requireDigit
-        : DEFAULT_PASSWORD_POLICY.requireDigit,
-    requireSymbol:
-      typeof options?.policy?.requireSymbol === 'boolean'
-        ? options.policy.requireSymbol
-        : DEFAULT_PASSWORD_POLICY.requireSymbol,
-  };
+  const resolvedPolicy = resolvePasswordPolicy(options?.policy);
 
   let length = 0;
   let hasLowercase = false;
