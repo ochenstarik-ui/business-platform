@@ -33,6 +33,6 @@
     "db:migrate": "node dist/db/migrate.js up",
     "db:rollback": "node dist/db/migrate.js down",
     "test": "vitest run tests",
-    "test:isolation": "npm run runtime:install && node dist/db/isolation-test.js"
+    "test:isolation": "bash ./scripts/test-isolation.sh"
   }
 }

@@ -1,11 +1,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /workspace
 COPY . .
-RUN npm ci --prefix apps/api/runtime \
-  && apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.core-docker.json \
-  && apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.docker.json \
-  && npm prune --omit=dev --prefix apps/api/runtime \
-  && cp apps/api/core-runtime-package.json apps/api/.docker/core/package.json
+RUN bash apps/api/scripts/prepare-runtime.sh
 
 FROM node:22-bookworm-slim
 RUN apt-get update \
