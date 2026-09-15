@@ -9,6 +9,9 @@ reports/**/*.csv
 **/.turbo
 dist
 **/dist
+
+# API Docker/local runtime prepare artifacts (compiled @krona/core overlay)
+apps/api/.docker/
 coverage
 *.tsbuildinfo
 **/*.tsbuildinfo

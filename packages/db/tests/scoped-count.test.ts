@@ -360,6 +360,7 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
         orderBy: [{ field: 'c1', direction: 'ASC' }, { field: 'id', direction: 'ASC' }],
         after: true,
         uniqueKey: 'id',
+        nonNullColumns: ['c1', 'id'],
       };
       // For count, after is stripped / forbidden
       const countSpec: ScopedSelectSpec = {
@@ -1276,6 +1277,51 @@ describe('FND-DB-16 — buildScopedCountQuery: count query from the same spec as
         }),
         { field: 'whereEquals', reason: 'duplicate_column' },
       );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // FND-DB-17 AMEND: Совпадение формы отказа whereEquals с buildScopedSelectQuery
+  // -------------------------------------------------------------------------
+  describe('Gate & Requirement: whereEquals validation error shape equivalence with buildScopedSelectQuery (FND-DB-17 AMEND)', () => {
+    it('buildScopedSelectQuery and buildScopedCountQuery return identical ValidationError (field and reason) for invalid whereEquals', () => {
+      const invalidWhereEqualsCases = [
+        { name: 'column not in allowedColumns', whereEquals: ['disallowed_col'] },
+        { name: 'duplicate column in whereEquals', whereEquals: ['status', 'status'] },
+        { name: 'duplicate column across allowed list', whereEquals: ['active', 'status', 'active'] },
+        { name: 'non-string number element in whereEquals', whereEquals: [123] },
+        { name: 'non-string null element in whereEquals', whereEquals: [null] },
+        { name: 'non-string object element in whereEquals', whereEquals: [{}] },
+        { name: 'case sensitivity mismatch for column in whereEquals', whereEquals: ['Status'] },
+      ];
+
+      for (const tc of invalidWhereEqualsCases) {
+        const spec: ScopedSelectSpec = {
+          table: 'users',
+          columns: ['id'],
+          allowedColumns: ['id', 'status', 'active', 'tenant_id', 'deleted_at'],
+          tenantColumn: 'tenant_id',
+          deletedAtColumn: 'deleted_at',
+          whereEquals: tc.whereEquals as unknown as readonly string[],
+        };
+
+        const selectRes = buildScopedSelectQuery(spec);
+        const countRes = buildScopedCountQuery(spec);
+
+        expect(isErr(selectRes), `select should fail for ${tc.name}`).toBe(true);
+        expect(isErr(countRes), `count should fail for ${tc.name}`).toBe(true);
+
+        if (isErr(selectRes) && isErr(countRes)) {
+          expect(selectRes.error).toBeInstanceOf(ValidationError);
+          expect(countRes.error).toBeInstanceOf(ValidationError);
+          expect(countRes.error.code).toBe(selectRes.error.code);
+
+          const selectDetails = getFieldAndReason(selectRes.error);
+          const countDetails = getFieldAndReason(countRes.error);
+
+          expect(selectDetails, `field and reason should match for ${tc.name}`).toEqual(countDetails);
+        }
+      }
     });
   });
 

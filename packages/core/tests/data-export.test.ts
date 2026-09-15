@@ -458,3 +458,197 @@ describe('FND-CORE-16 formula after leading whitespace', () => {
     expect(cells[2]).toEqual(['\n=1']);
   });
 });
+
+describe('FND-CORE-17 expanded leading whitespace set', () => {
+  /** Characters added beyond FND-CORE-16: FF, VT, U+2000–U+200A, U+2028, U+2029, BOM. */
+  const ADDED_LEADING = [
+    '\f',
+    '\v',
+    '\u2000',
+    '\u2001',
+    '\u2002',
+    '\u2003',
+    '\u2004',
+    '\u2005',
+    '\u2006',
+    '\u2007',
+    '\u2008',
+    '\u2009',
+    '\u200A',
+    '\u2028',
+    '\u2029',
+    '\uFEFF',
+  ] as const;
+
+  /** Full explicit skippable set after FND-CORE-17 (mirror of production intent). */
+  const FULL_LEADING = [
+    ' ',
+    '\t',
+    '\n',
+    '\r',
+    '\u00A0',
+    ...ADDED_LEADING,
+  ] as const;
+
+  it('prefixes when each added character is followed by = (formula starter)', () => {
+    for (const ch of ADDED_LEADING) {
+      const v = `${ch}=`;
+      expect(neutralizeFormulaInjection(v), `char U+${ch.codePointAt(0)!.toString(16).toUpperCase()}`).toBe(
+        `'${v}`,
+      );
+    }
+  });
+
+  it('does not prefix a value that is ONLY the added character (no formula starter)', () => {
+    for (const ch of ADDED_LEADING) {
+      expect(
+        neutralizeFormulaInjection(ch),
+        `alone U+${ch.codePointAt(0)!.toString(16).toUpperCase()}`,
+      ).toBe(ch);
+    }
+  });
+
+  it('strip ∘ neutralize is reversible on expanded set and FND-CORE-16 cases', () => {
+    const values: string[] = [];
+    for (const ch of FULL_LEADING) {
+      values.push(`${ch}=`);
+      values.push(ch);
+    }
+    // FND-CORE-16 accepted cases still hold
+    values.push(
+      ' =1+1',
+      '  @SUM(A1)',
+      '\n=1',
+      '\u00A0=1',
+      ' ',
+      '',
+      'a =1',
+      '=1+1',
+      "'=1",
+      "'hello",
+      '\t=1',
+      '\r=1',
+    );
+    for (const v of values) {
+      expect(stripExportSafetyPrefix(neutralizeFormulaInjection(v))).toBe(v);
+    }
+  });
+
+  it('full export→parse→strip roundtrip for new char before =', () => {
+    const cols: readonly TabularExportColumn[] = [{ key: 'note', header: 'Note' }];
+    // One representative from each new class (FF, VT, typographic, LS, PS, BOM)
+    const samples = ['\f=', '\v=', '\u2003=', '\u2028=', '\u2029=', '\uFEFF='] as const;
+    const records = samples.map((note) => ({ note }));
+    const cells = roundTripCells(records, cols);
+    expect(cells).toHaveLength(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      expect(cells[i], `roundtrip ${JSON.stringify(samples[i])}`).toEqual([samples[i]]);
+    }
+  });
+
+  it('FND-CORE-16 accepted behavior unchanged', () => {
+    expect(neutralizeFormulaInjection(' =1+1')).toBe("' =1+1");
+    expect(neutralizeFormulaInjection('  @SUM(A1)')).toBe("'  @SUM(A1)");
+    expect(neutralizeFormulaInjection('\n=1')).toBe("'\n=1");
+    expect(neutralizeFormulaInjection('\u00A0=1+1')).toBe("'\u00A0=1+1");
+    expect(neutralizeFormulaInjection(' ')).toBe(' ');
+    expect(neutralizeFormulaInjection('\n')).toBe('\n');
+    expect(neutralizeFormulaInjection('\u00A0')).toBe('\u00A0');
+    expect(neutralizeFormulaInjection('a =1')).toBe('a =1');
+  });
+});
+
+describe('FND-CORE-18 whitespace by Unicode category', () => {
+  /** Audit follow-ups that enumeration never closed: ZWSP, ideographic, NNBSP, MMSP. */
+  const AUDIT_LEADING = ['\u200B', '\u3000', '\u202F', '\u205F'] as const;
+
+  /** Representatives across White_Space and Cf used in prior tasks + audit. */
+  const CATEGORY_SAMPLES = [
+    ' ', // space
+    '\t', // tab (also FORMULA_START)
+    '\n', // LF
+    '\u00A0', // NBSP
+    '\f', // FF
+    '\u2003', // EM SPACE
+    '\u2028', // LINE SEPARATOR
+    '\uFEFF', // BOM (Cf)
+    '\u200B', // ZWSP (Cf)
+    '\u3000', // IDEOGRAPHIC SPACE
+    '\u202F', // NARROW NO-BREAK SPACE
+    '\u205F', // MEDIUM MATHEMATICAL SPACE
+  ] as const;
+
+  it('prefixes when audit chars are followed by = (formula starter)', () => {
+    for (const ch of AUDIT_LEADING) {
+      const v = `${ch}=`;
+      expect(
+        neutralizeFormulaInjection(v),
+        `char U+${ch.codePointAt(0)!.toString(16).toUpperCase()}`,
+      ).toBe(`'${v}`);
+    }
+  });
+
+  it('does not prefix values made only of invisible / whitespace chars', () => {
+    for (const ch of AUDIT_LEADING) {
+      expect(
+        neutralizeFormulaInjection(ch),
+        `alone U+${ch.codePointAt(0)!.toString(16).toUpperCase()}`,
+      ).toBe(ch);
+    }
+    expect(neutralizeFormulaInjection('\u200B\uFEFF\u3000')).toBe('\u200B\uFEFF\u3000');
+  });
+
+  it('ordinary letter before = is still not dangerous (rule not too broad)', () => {
+    expect(neutralizeFormulaInjection('a=1')).toBe('a=1');
+  });
+
+  it('strip ∘ neutralize is reversible on audit + prior sets', () => {
+    const values: string[] = [];
+    for (const ch of AUDIT_LEADING) {
+      values.push(`${ch}=`);
+      values.push(ch);
+    }
+    values.push(
+      ' =1+1',
+      '\f=',
+      '\u2003=',
+      '\uFEFF=',
+      '\u200B=',
+      '\u3000=',
+      '\u202F=',
+      '\u205F=',
+      'a=1',
+      '=1+1',
+      "'=1",
+      '',
+      ' ',
+      '\u200B\uFEFF',
+    );
+    for (const v of values) {
+      expect(stripExportSafetyPrefix(neutralizeFormulaInjection(v))).toBe(v);
+    }
+  });
+
+  it('full export→parse→strip roundtrip for one sample per category class', () => {
+    const cols: readonly TabularExportColumn[] = [{ key: 'note', header: 'Note' }];
+    const samples = CATEGORY_SAMPLES.map((ch) => `${ch}=`);
+    const records = samples.map((note) => ({ note }));
+    const cells = roundTripCells(records, cols);
+    expect(cells).toHaveLength(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      expect(cells[i], `roundtrip ${JSON.stringify(samples[i])}`).toEqual([samples[i]]);
+    }
+  });
+
+  it('FND-CORE-16 and FND-CORE-17 accepted behavior unchanged', () => {
+    expect(neutralizeFormulaInjection(' =1+1')).toBe("' =1+1");
+    expect(neutralizeFormulaInjection('\n=1')).toBe("'\n=1");
+    expect(neutralizeFormulaInjection('\u00A0=1+1')).toBe("'\u00A0=1+1");
+    expect(neutralizeFormulaInjection('\f=')).toBe("'\f=");
+    expect(neutralizeFormulaInjection('\u2003=')).toBe("'\u2003=");
+    expect(neutralizeFormulaInjection('\uFEFF=')).toBe("'\uFEFF=");
+    expect(neutralizeFormulaInjection(' ')).toBe(' ');
+    expect(neutralizeFormulaInjection('\uFEFF')).toBe('\uFEFF');
+    expect(neutralizeFormulaInjection('a =1')).toBe('a =1');
+  });
+});

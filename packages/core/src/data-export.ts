@@ -34,12 +34,15 @@ export type TabularExportOptions = {
 const FORMULA_START = new Set(['=', '+', '-', '@', '\t', '\r']);
 
 /**
- * Explicit leading characters skipped when scanning for a formula starter.
- * Not Unicode `\s` (too broad). Tab and CR stay in FORMULA_START: they are
- * dangerous starters on their own; space / LF / NBSP are only skippable noise
- * before a real starter (or apostrophe).
+ * Leading junk skipped when scanning for a formula starter: Unicode White_Space
+ * or Format (Cf). Not JS `\s` (different set). Tab/CR are also White_Space but
+ * stay in FORMULA_START — danger checks must run before this predicate.
  */
-const LEADING_WHITESPACE = new Set([' ', '\t', '\n', '\r', '\u00A0']);
+const SKIPPABLE_LEADING = /^[\p{White_Space}\p{Cf}]$/u;
+
+function isSkippableLeadingChar(ch: string): boolean {
+  return SKIPPABLE_LEADING.test(ch);
+}
 
 // ============================================================================
 // Value → machine string (no locale)
@@ -86,23 +89,19 @@ function needsFormulaNeutralization(value: string): boolean {
   if (value.length === 0) {
     return false;
   }
-  // Scan past LEADING_WHITESPACE; first significant char decides.
-  // Tab/CR are in both sets: FORMULA_START wins when they appear (dangerous
-  // starters). All-spaces / LF / NBSP alone are not formulas.
-  for (let i = 0; i < value.length; i++) {
-    const ch = value[i];
-    if (ch === undefined) {
-      return false;
-    }
+  // Danger first (FORMULA_START / apostrophe), then skip Unicode White_Space|Cf.
+  // Tab/CR are White_Space and FORMULA_START: checking danger first keeps them.
+  // All-skippable junk alone is not a formula.
+  for (const ch of value) {
     if (ch === "'") {
-      // Leading apostrophe (after optional skippable whitespace) is prefixed
+      // Leading apostrophe (after optional skippable leading) is prefixed
       // so strip() can peel exactly one layer without corrupting `'=...`.
       return true;
     }
     if (FORMULA_START.has(ch)) {
       return true;
     }
-    if (LEADING_WHITESPACE.has(ch)) {
+    if (isSkippableLeadingChar(ch)) {
       continue;
     }
     return false;
@@ -114,12 +113,12 @@ function needsFormulaNeutralization(value: string): boolean {
  * Neutralize spreadsheet formula injection.
  *
  * Technique: prefix a single ASCII apostrophe (`'`) when the first
- * non-skippable-whitespace character is `=`, `+`, `-`, `@`, TAB, CR, or `'`.
- * Skippable leading whitespace is the explicit set space / TAB / LF / CR /
- * NBSP (not Unicode `\s`). Spreadsheet apps treat the cell as text. The
- * prefix survives W-40's default `trim: true` (unlike a bare TAB). Reverse
- * with {@link stripExportSafetyPrefix} after `parseTabularData` so logical
- * data round-trips.
+ * non-skippable character is `=`, `+`, `-`, `@`, TAB, CR, or `'`.
+ * Skippable leading junk is Unicode White_Space or Format (Cf), not JS `\s`.
+ * Danger checks run before skippable so TAB/CR still neutralize.
+ * Spreadsheet apps treat the cell as text. The prefix survives W-40's default
+ * `trim: true` (unlike a bare TAB). Reverse with {@link stripExportSafetyPrefix}
+ * after `parseTabularData` so logical data round-trips.
  */
 export function neutralizeFormulaInjection(value: string): string {
   if (!needsFormulaNeutralization(value)) {
@@ -130,25 +129,21 @@ export function neutralizeFormulaInjection(value: string): string {
 
 /**
  * Remove one safety prefix added by {@link neutralizeFormulaInjection}.
- * Strips a leading `'` when the next non-skippable-whitespace character is a
- * formula starter or another `'`. Matches neutralize after leading spaces /
- * LF / NBSP (and keeps TAB/CR as starters). Safe on every cell from an export
- * produced by this module.
+ * Strips a leading `'` when the next non-skippable character is a formula
+ * starter or another `'`. Uses the same White_Space|Cf skippable rule as
+ * neutralize (danger before skippable; TAB/CR remain starters). Safe on every
+ * cell from an export produced by this module.
  */
 export function stripExportSafetyPrefix(value: string): string {
   if (value.length < 2 || value[0] !== "'") {
     return value;
   }
   const rest = value.slice(1);
-  for (let i = 0; i < rest.length; i++) {
-    const ch = rest[i];
-    if (ch === undefined) {
-      return value;
-    }
+  for (const ch of rest) {
     if (ch === "'" || FORMULA_START.has(ch)) {
       return value.slice(1);
     }
-    if (LEADING_WHITESPACE.has(ch)) {
+    if (isSkippableLeadingChar(ch)) {
       continue;
     }
     return value;

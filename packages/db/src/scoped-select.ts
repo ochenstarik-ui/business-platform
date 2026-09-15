@@ -35,6 +35,9 @@ export interface ScopedSelectSpec {
    * - Последний ключ orderBy не объявлен уникальным -> { field: 'orderBy', reason: 'last_key_not_unique' }
    * - Смешанные направления сортировки в составном ключе -> { field: 'orderBy', reason: 'mixed_order_directions' }
    * - Колонка orderBy вне allowedColumns -> { field: 'orderBy', reason: 'column_not_allowed' }
+   * - Колонка orderBy не объявлена непустой в nonNullColumns -> { field: 'orderBy', reason: 'column_nullable' }
+   * - nonNullColumns не является массивом строк -> { field: 'nonNullColumns', reason: 'invalid_type' }
+   * - nonNullColumns содержит колонку вне allowedColumns -> { field: 'nonNullColumns', reason: 'column_not_allowed' }
    */
   readonly after?: boolean;
 
@@ -43,6 +46,16 @@ export interface ScopedSelectSpec {
    * последним ключом сортировки в orderBy при использовании after.
    */
   readonly uniqueKey?: string;
+
+  /**
+   * Список колонок, гарантированно не содержащих NULL (NOT NULL).
+   * Обязателен для всех колонок курсора (orderBy) при after === true (Способ А).
+   * Каждая колонка из orderBy обязана присутствовать в nonNullColumns.
+   * Если колонка курсора не входит в nonNullColumns — отказ { field: 'orderBy', reason: 'column_nullable' }.
+   * Если nonNullColumns не является массивом строк — отказ { field: 'nonNullColumns', reason: 'invalid_type' }.
+   * Если nonNullColumns содержит колонку вне allowedColumns — отказ { field: 'nonNullColumns', reason: 'column_not_allowed' }.
+   */
+  readonly nonNullColumns?: readonly string[];
 }
 
 export interface ScopedSelect {
@@ -255,43 +268,12 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
   const allowedColumns = hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
   const tenantColumn = hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
   const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? s.deletedAtColumn : undefined;
-  const includeDeleted = hasOwn(s, 'includeDeleted') ? s.includeDeleted : undefined;
-  const whereEquals = hasOwn(s, 'whereEquals') ? s.whereEquals : undefined;
   const orderBy = hasOwn(s, 'orderBy') ? s.orderBy : undefined;
   const limit = hasOwn(s, 'limit') ? s.limit : undefined;
   const offset = hasOwn(s, 'offset') ? s.offset : undefined;
   const after = hasOwn(s, 'after') ? s.after : undefined;
   const uniqueKey = hasOwn(s, 'uniqueKey') ? s.uniqueKey : undefined;
-
-  if (
-    typeof tenantColumn !== 'string' ||
-    tenantColumn.length === 0 ||
-    tenantColumn !== tenantColumn.trim()
-  ) {
-    return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
-  }
-
-  if (!Array.isArray(allowedColumns) || !allowedColumns.includes(tenantColumn)) {
-    return err(new ValidationError({ field: 'tenantColumn', reason: 'column_not_allowed' }));
-  }
-
-  if (
-    typeof deletedAtColumn !== 'string' ||
-    deletedAtColumn.length === 0 ||
-    deletedAtColumn !== deletedAtColumn.trim()
-  ) {
-    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'required' }));
-  }
-
-  const allowedSet = new Set(allowedColumns as readonly string[]);
-
-  if (!allowedSet.has(deletedAtColumn)) {
-    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'column_not_allowed' }));
-  }
-
-  if (includeDeleted !== undefined && typeof includeDeleted !== 'boolean') {
-    return err(new ValidationError({ field: 'includeDeleted', reason: 'invalid_type' }));
-  }
+  const nonNullColumns = hasOwn(s, 'nonNullColumns') ? s.nonNullColumns : undefined;
 
   if (after !== undefined && typeof after !== 'boolean') {
     return err(new ValidationError({ field: 'after', reason: 'invalid_type' }));
@@ -303,36 +285,33 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     return err(new ValidationError({ field: 'after', reason: 'conflicts_with_offset' }));
   }
 
-  if (whereEquals !== undefined) {
-    if (!Array.isArray(whereEquals)) {
-      return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
-    }
-    if (whereEquals.includes(tenantColumn)) {
-      return err(new ValidationError({ field: 'whereEquals', reason: 'tenant_column_duplicated' }));
-    }
-    if (whereEquals.includes(deletedAtColumn)) {
-      return err(new ValidationError({ field: 'whereEquals', reason: 'deleted_at_in_where' }));
-    }
+  if (
+    typeof tenantColumn !== 'string' ||
+    tenantColumn.length === 0 ||
+    tenantColumn !== tenantColumn.trim()
+  ) {
+    return err(new ValidationError({ field: 'tenantColumn', reason: 'required' }));
   }
 
-  const tenantScopeResult = buildTenantScope({
-    column: tenantColumn,
-    allowedColumns: allowedColumns as readonly string[],
-    placeholderStart: 1,
-  });
-  if (!tenantScopeResult.ok) {
-    return tenantScopeResult;
-  }
-
-  const deletedAtQuote = quoteIdentifier(deletedAtColumn);
-  if (!deletedAtQuote.ok) {
-    return deletedAtQuote;
+  if (
+    typeof deletedAtColumn !== 'string' ||
+    deletedAtColumn.length === 0 ||
+    deletedAtColumn !== deletedAtColumn.trim()
+  ) {
+    return err(new ValidationError({ field: 'deletedAtColumn', reason: 'required' }));
   }
 
   const tableResult = buildScopedTable(spec);
   if (!tableResult.ok) {
     return tableResult;
   }
+
+  const baseWhereResult = buildScopedWhere(spec);
+  if (!baseWhereResult.ok) {
+    return baseWhereResult;
+  }
+
+  const allowedSet = new Set(allowedColumns as readonly string[]);
 
   if (!columns || !Array.isArray(columns) || columns.length === 0) {
     return err(new ValidationError({ field: 'columns', reason: 'empty_columns' }));
@@ -359,15 +338,14 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     quotedColumns.push(quoteResult.value);
   }
 
-  const whereEqualsCount = Array.isArray(whereEquals) ? whereEquals.length : 0;
-  if (whereEquals !== undefined && whereEquals.length > 0) {
-    const whereResult = buildWhereEquals(
-      whereEquals as readonly string[],
-      allowedColumns as readonly string[],
-      2,
-    );
-    if (!whereResult.ok) {
-      return whereResult;
+  if (nonNullColumns !== undefined) {
+    if (!Array.isArray(nonNullColumns) || nonNullColumns.some((col) => typeof col !== 'string')) {
+      return err(new ValidationError({ field: 'nonNullColumns', reason: 'invalid_type' }));
+    }
+    for (const col of nonNullColumns) {
+      if (!allowedSet.has(col)) {
+        return err(new ValidationError({ field: 'nonNullColumns', reason: 'column_not_allowed' }));
+      }
     }
   }
 
@@ -383,11 +361,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     cursorColumns = [];
 
     for (const specItem of orderBy) {
-      if (
-        !specItem ||
-        typeof specItem !== 'object' ||
-        Array.isArray(specItem)
-      ) {
+      if (!specItem || typeof specItem !== 'object' || Array.isArray(specItem)) {
         return err(new ValidationError({ field: 'orderBy', reason: 'required' }));
       }
 
@@ -434,8 +408,15 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
       return err(new ValidationError({ field: 'orderBy', reason: 'mixed_order_directions' }));
     }
 
+    const nonNullSet = new Set(Array.isArray(nonNullColumns) ? nonNullColumns : []);
+    for (const col of cursorColumns) {
+      if (!nonNullSet.has(col)) {
+        return err(new ValidationError({ field: 'orderBy', reason: 'column_nullable' }));
+      }
+    }
+
     const sortDir = firstDir;
-    const placeholderStart = 2 + whereEqualsCount;
+    const placeholderStart = baseWhereResult.value.parameterOrder.length + 1;
 
     if (cursorColumns.length === 1) {
       const singleCol = cursorColumns[0]!;
@@ -504,16 +485,14 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
     limitOffsetClause = limitResult.value;
   }
 
-  const scopedWhereResult = buildScopedWhere(spec, {
-    clause: cursorClause,
-    columns: cursorColumns,
-  });
-  if (!scopedWhereResult.ok) {
-    return scopedWhereResult;
-  }
-  const scopedWhere = scopedWhereResult.value;
+  const scopedWhereClause = isCursor
+    ? `${baseWhereResult.value.whereClause} AND ${cursorClause}`
+    : baseWhereResult.value.whereClause;
+  const scopedParameterOrder: readonly string[] = isCursor
+    ? Object.freeze([...baseWhereResult.value.parameterOrder, ...cursorColumns])
+    : baseWhereResult.value.parameterOrder;
 
-  const parts = [`SELECT ${quotedColumns.join(', ')} FROM ${tableResult.value}`, scopedWhere.whereClause];
+  const parts = [`SELECT ${quotedColumns.join(', ')} FROM ${tableResult.value}`, scopedWhereClause];
   if (orderByClause.length > 0) {
     parts.push(orderByClause);
   }
@@ -525,7 +504,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 
   const scopedSelect: ScopedSelect = Object.freeze({
     sql,
-    parameterOrder: scopedWhere.parameterOrder,
+    parameterOrder: scopedParameterOrder,
   });
 
   return ok(scopedSelect);

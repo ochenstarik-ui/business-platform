@@ -6,13 +6,7 @@ COPY packages ./packages
 COPY apps/api ./apps/api
 COPY apps/admin ./apps/admin
 
-RUN npm ci --prefix apps/api/runtime \
-  && apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.core-docker.json \
-  && apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.contracts-docker.json \
-  && apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.docker.json \
-  && npm prune --omit=dev --prefix apps/api/runtime \
-  && cp apps/api/core-runtime-package.json apps/api/.docker/core/package.json \
-  && cp apps/api/contracts-runtime-package.json apps/api/.docker/contracts/package.json \
+RUN bash apps/api/scripts/prepare-runtime.sh \
   && npm ci --workspace=@krona/admin --include-workspace-root --prefer-offline --no-audit \
   && (cd apps/admin && npm exec -- vite build)
 

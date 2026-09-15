@@ -31,9 +31,54 @@ const orderA = '01J0000000000000000000008A';
 const orderB = '01J0000000000000000000008B';
 const orderLineA = '01J0000000000000000000009A';
 const orderLineB = '01J0000000000000000000009B';
+const crossTenantOrderLineId = '01J0000000000000000000009C';
+const rolledBackAuditId = '01J0000000000000000000004A';
 await psql(migrationUrl, [
   '--command',
-  `INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
+  `-- FND-API-28 Method A: wipe only this test's known IDs / tenant scope, then re-seed.
+   DELETE FROM audit_log
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}')
+        OR id IN ('${auditA}', '${auditB}', '${rolledBackAuditId}')
+        OR target_id IN (
+             '${contactA}', '${contactB}',
+             '${companyA}', '${companyB}',
+             '${warehouseA}', '${warehouseB}',
+             '${orderA}', '${orderB}',
+             '${orderLineA}', '${orderLineB}',
+             '${userA}', '${userB}'
+           );
+   DELETE FROM order_state_transitions
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}')
+        OR order_id IN ('${orderA}', '${orderB}');
+   DELETE FROM order_lines
+     WHERE id IN ('${orderLineA}', '${orderLineB}', '${crossTenantOrderLineId}')
+        OR tenant_id IN ('${tenantA}', '${tenantB}');
+   DELETE FROM orders
+     WHERE id IN ('${orderA}', '${orderB}')
+        OR tenant_id IN ('${tenantA}', '${tenantB}');
+   DELETE FROM contacts
+     WHERE id IN ('${contactA}', '${contactB}')
+        OR tenant_id IN ('${tenantA}', '${tenantB}');
+   DELETE FROM companies
+     WHERE id IN ('${companyA}', '${companyB}')
+        OR tenant_id IN ('${tenantA}', '${tenantB}');
+   DELETE FROM warehouses
+     WHERE id IN ('${warehouseA}', '${warehouseB}')
+        OR tenant_id IN ('${tenantA}', '${tenantB}');
+   DELETE FROM consumed_refresh_tokens
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}')
+        OR user_id IN ('${userA}', '${userB}');
+   DELETE FROM sessions
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}')
+        OR user_id IN ('${userA}', '${userB}');
+   DELETE FROM user_roles
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}')
+        OR user_id IN ('${userA}', '${userB}');
+   DELETE FROM roles
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}');
+   DELETE FROM users WHERE id IN ('${userA}', '${userB}');
+   DELETE FROM tenants WHERE id IN ('${tenantA}', '${tenantB}');
+   INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
      ON CONFLICT (id) DO NOTHING;
    INSERT INTO users (id, tenant_id, email) VALUES
      ('${userA}', '${tenantA}', 'a@example.test'),
@@ -61,7 +106,13 @@ await psql(migrationUrl, [
      ('${contactA}', '${tenantA}', '${companyA}', 'Tenant', 'A', 'contact-a@example.test'),
      ('${contactB}', '${tenantB}', '${companyB}', 'Tenant', 'B', 'contact-b@example.test')
    ON CONFLICT (id) DO UPDATE
-     SET company_id = EXCLUDED.company_id, deleted_at = NULL;
+     SET company_id = EXCLUDED.company_id,
+         first_name = EXCLUDED.first_name,
+         last_name = EXCLUDED.last_name,
+         email = EXCLUDED.email,
+         phone = NULL,
+         custom_fields = '{}'::jsonb,
+         deleted_at = NULL;
    INSERT INTO warehouses (id, tenant_id, name)
    VALUES
      ('${warehouseA}', '${tenantA}', 'Tenant A Warehouse'),
@@ -308,7 +359,7 @@ try {
               quantity, unit_price, gross_amount, discount_amount, base_amount,
               tax_amount, total_amount, currency_code)
            VALUES ($1, $2, $3, $4, 'Cross tenant', 'CROSS', 1, 1, 1, 0, 1, 0, 1, 'RUB')`,
-          ['01J0000000000000000000009C', tenantA, orderB, '01J000000000000000000000VC'],
+          [crossTenantOrderLineId, tenantA, orderB, '01J000000000000000000000VC'],
         );
       }),
     );
@@ -351,7 +402,6 @@ try {
     if (!(error instanceof ConflictError)) throw error;
   }
 
-  const rolledBackAuditId = '01J0000000000000000000004A';
   try {
     await runWithRequestContext(context, () =>
       transaction.execute(async (client) => {
