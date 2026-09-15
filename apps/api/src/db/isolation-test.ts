@@ -33,6 +33,8 @@ const orderLineA = '01J0000000000000000000009A';
 const orderLineB = '01J0000000000000000000009B';
 const crossTenantOrderLineId = '01J0000000000000000000009C';
 const rolledBackAuditId = '01J0000000000000000000004A';
+const domainA = 'tenant-a-primary';
+const domainB = 'tenant-b-primary';
 await psql(migrationUrl, [
   '--command',
   `-- FND-API-28 Method A: wipe only this test's known IDs / tenant scope, then re-seed.
@@ -77,9 +79,17 @@ await psql(migrationUrl, [
    DELETE FROM roles
      WHERE tenant_id IN ('${tenantA}', '${tenantB}');
    DELETE FROM users WHERE id IN ('${userA}', '${userB}');
+   DELETE FROM tenant_domains
+     WHERE tenant_id IN ('${tenantA}', '${tenantB}')
+        OR domain IN ('${domainA}', '${domainB}', 'second-primary-a', 'cross-tenant-domain');
    DELETE FROM tenants WHERE id IN ('${tenantA}', '${tenantB}');
    INSERT INTO tenants (id, name) VALUES ('${tenantA}', 'A'), ('${tenantB}', 'B')
      ON CONFLICT (id) DO NOTHING;
+   INSERT INTO tenant_domains (domain, tenant_id, kind) VALUES
+     ('${domainA}', '${tenantA}', 'primary'),
+     ('${domainB}', '${tenantB}', 'primary')
+   ON CONFLICT (domain) DO UPDATE
+     SET tenant_id = EXCLUDED.tenant_id, kind = EXCLUDED.kind;
    INSERT INTO users (id, tenant_id, email) VALUES
      ('${userA}', '${tenantA}', 'a@example.test'),
      ('${userB}', '${tenantB}', 'b@example.test')
@@ -181,6 +191,115 @@ try {
   const missingContext = await pool.query<{ count: string }>('SELECT count(*) FROM users');
   if (missingContext.rows[0]?.count !== '0') {
     throw new Error('A query without tenant context returned rows');
+  }
+
+  const visibleDomains = await runWithRequestContext(context, () =>
+    transaction.execute(
+      async (client) =>
+        (await client.query('SELECT domain FROM tenant_domains ORDER BY domain')) as QueryResult<{
+          domain: string;
+        }>,
+    ),
+  );
+  const domains = visibleDomains.rows.map((row) => row.domain);
+  if (!domains.includes(domainA) || domains.includes(domainB)) {
+    throw new Error(`Domain RLS tenant isolation failed: ${domains.join(', ')}`);
+  }
+
+  const domainsWithoutContext = await pool.query<{ count: string }>(
+    'SELECT count(*) FROM tenant_domains',
+  );
+  if (domainsWithoutContext.rows[0]?.count !== '0') {
+    throw new Error('A tenant_domains query without tenant context returned rows');
+  }
+
+  let crossTenantDomainRejected = false;
+  try {
+    await runWithRequestContext(context, () =>
+      transaction.execute(async (client) => {
+        await client.query(
+          'INSERT INTO tenant_domains (domain, tenant_id, kind) VALUES ($1, $2, $3)',
+          ['cross-tenant-domain', tenantB, 'custom'],
+        );
+      }),
+    );
+  } catch (error: unknown) {
+    crossTenantDomainRejected =
+      typeof error === 'object' &&
+      error !== null &&
+      ((error as { code?: unknown }).code === '44000' ||
+        Boolean((error as { message?: string }).message?.includes('row-level security')));
+    if (!crossTenantDomainRejected) throw error;
+  }
+  if (!crossTenantDomainRejected) {
+    throw new Error('RLS allowed inserting domain for a foreign tenant under tenant A context');
+  }
+
+  const resolvedB = await pool.query<{
+    tenant_id: string;
+    tenant_name: string;
+    default_locale: string;
+  }>('SELECT * FROM resolve_tenant_by_domain($1)', [domainB]);
+  if (
+    resolvedB.rows.length !== 1 ||
+    resolvedB.rows[0]?.tenant_id !== tenantB ||
+    resolvedB.rows[0]?.tenant_name !== 'B'
+  ) {
+    throw new Error(
+      `resolve_tenant_by_domain for tenant B failed: ${JSON.stringify(resolvedB.rows)}`,
+    );
+  }
+
+  const resolvedNonExistent = await pool.query(
+    'SELECT * FROM resolve_tenant_by_domain($1)',
+    ['non-existent-domain'],
+  );
+  if (resolvedNonExistent.rows.length !== 0) {
+    throw new Error('resolve_tenant_by_domain returned rows for a non-existent domain');
+  }
+
+  let secondPrimaryRejected = false;
+  try {
+    await runWithRequestContext(context, () =>
+      transaction.execute(async (client) => {
+        await client.query(
+          'INSERT INTO tenant_domains (domain, tenant_id, kind) VALUES ($1, $2, $3)',
+          ['second-primary-a', tenantA, 'primary'],
+        );
+      }),
+    );
+  } catch (error: unknown) {
+    secondPrimaryRejected =
+      typeof error === 'object' &&
+      error !== null &&
+      ((error as { code?: unknown }).code === '23505' ||
+        Boolean((error as { message?: string }).message?.includes('duplicate key')));
+    if (!secondPrimaryRejected) throw error;
+  }
+  if (!secondPrimaryRejected) {
+    throw new Error('Database accepted second primary domain for same tenant');
+  }
+
+  let duplicateDomainRejected = false;
+  try {
+    await runWithRequestContext(context, () =>
+      transaction.execute(async (client) => {
+        await client.query(
+          'INSERT INTO tenant_domains (domain, tenant_id, kind) VALUES ($1, $2, $3)',
+          [domainA, tenantA, 'custom'],
+        );
+      }),
+    );
+  } catch (error: unknown) {
+    duplicateDomainRejected =
+      typeof error === 'object' &&
+      error !== null &&
+      ((error as { code?: unknown }).code === '23505' ||
+        Boolean((error as { message?: string }).message?.includes('duplicate key')));
+    if (!duplicateDomainRejected) throw error;
+  }
+  if (!duplicateDomainRejected) {
+    throw new Error('Database accepted duplicate domain');
   }
 
   const visibleAudit = await runWithRequestContext(context, () =>
@@ -450,7 +569,7 @@ const rlsState = await psql(migrationUrl, [
   '--no-align',
   '--command',
   `SELECT bool_and(relrowsecurity AND relforcerowsecurity)
-   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies', 'warehouses', 'orders', 'order_lines', 'order_state_transitions');
+   FROM pg_class WHERE relname IN ('tenants', 'users', 'roles', 'user_roles', 'sessions', 'audit_log', 'contacts', 'companies', 'warehouses', 'orders', 'order_lines', 'order_state_transitions', 'tenant_domains');
    SELECT rolbypassrls FROM pg_roles WHERE rolname = 'krona_app';`,
 ]);
 const stateLines = rlsState
@@ -462,5 +581,5 @@ if (stateLines.filter((line) => line === 't').length !== 1 || !stateLines.includ
 }
 
 console.log(
-  'User, contact, company, history, dashboard, order, order-line, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
+  'User, contact, company, tenant domain, history, dashboard, order, order-line, composite-link, delete-conflict, and append-only audit isolation verified under krona_app',
 );
