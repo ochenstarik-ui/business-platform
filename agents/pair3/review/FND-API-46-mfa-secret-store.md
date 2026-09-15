@@ -114,3 +114,45 @@ export class MfaSecretStore {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../apps/api/...`).
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/mfa-secret-store`
+- **Что сделано:**
+  1. Миграция базы данных `202609160030_user_mfa`:
+     - Создана таблица `user_mfa` в [202609160030_user_mfa.up.sql](../../../apps/api/migrations/202609160030_user_mfa.up.sql): первичный составной ключ `(tenant_id, user_id)`, внешний ключ `(tenant_id, user_id) REFERENCES users (tenant_id, id)`, шифрованный секрет `secret_ciphertext TEXT NOT NULL`, `confirmed_at TIMESTAMPTZ NULL`, `last_used_step BIGINT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`.
+     - Настроена изоляция: `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `current_tenant_id()` в `USING` и `WITH CHECK`.
+     - Выданы права `GRANT SELECT, INSERT, UPDATE, DELETE ON user_mfa TO krona_app`.
+     - Фиксация версии `202609160030` в `schema_migrations`.
+     - В [202609160030_user_mfa.down.sql](../../../apps/api/migrations/202609160030_user_mfa.down.sql): удаление таблицы `user_mfa` и удаление записи из `schema_migrations`. Обе части обрамлены в транзакционные блоки `BEGIN; ... COMMIT;`. Существующие функции не затрагивались.
+  2. Хранилище секрета второго фактора `MfaSecretStore` в [mfa-secret-store.ts](../../../apps/api/src/mfa-secret-store.ts):
+     - Экспортирован тип `MfaSecretRecord` и класс `MfaSecretStore`.
+     - Проверка длины секрета шифрования в конструкторе: если меньше 32 байт, выбрасывается `Error('MFA_SECRET_ENCRYPTION_KEY must be at least 32 bytes')`. 32 байта и более — принимаются без ошибок.
+     - Симметричное шифрование `aes-256-gcm`: ключ вычисляется как sha256-хеш от секрета (`createHash('sha256').update(secretBytes).digest()`), для каждой записи генерируется случайный 12-байтовый вектор инициализации (`randomBytes(12)`). Формат хранения — `вектор + тег аутентификации + шифртекст` в `base64url`.
+     - Метод `startEnrollment(tenantId, userId, secret)`: шифрует секрет с новым случайным вектором и выполняет upsert `INSERT INTO user_mfa ... ON CONFLICT (tenant_id, user_id) DO UPDATE SET secret_ciphertext = EXCLUDED.secret_ciphertext, confirmed_at = NULL, last_used_step = NULL`. Повторный вызов обнуляет `confirmed_at` и `last_used_step`. Исходный секрет в открытом виде в базу и SQL-параметры не попадает.
+     - Метод `confirmEnrollment(tenantId, userId, step)`: обновляет `confirmed_at = CURRENT_TIMESTAMP` и `last_used_step = step` с условием `WHERE user_id = $1 AND confirmed_at IS NULL`. Не подтверждает повторно уже подтверждённый секрет.
+     - Метод `get(tenantId, userId)`: считывает запись по `user_id`. Если строки нет — возвращает `null`. При наличии — валидирует и расшифровывает шифртекст. Если шифртекст повреждён (изменён байт), алгоритм GCM выбрасывает ошибку наружу, предотвращая возвращение мусора. Возвращает объект `MfaSecretRecord` с `secret`, `confirmedAt: Date | null`, `lastUsedStep: number | null`.
+     - Метод `markUsed(tenantId, userId, step)`: продвигает `last_used_step` только вперёд с условием `WHERE user_id = $1 AND (last_used_step IS NULL OR last_used_step < $2)`.
+     - Метод `reset(tenantId, userId)`: удаляет запись через `DELETE FROM user_mfa WHERE user_id = $1`.
+     - Все запросы выполняются через `ApplicationTransaction` с контекстом арендатора (`runWithRequestContext`); фильтрация строк по `tenant_id` обеспечивается политикой изоляции PostgreSQL RLS, а не дополнительным условием в тексте запроса.
+  3. Конфигурация окружения и запуск API:
+     - В [apps/api/.env.example](../../../apps/api/.env.example) добавлен ключ `MFA_SECRET_ENCRYPTION_KEY=`.
+     - В [apps/api/src/server.ts](../../../apps/api/src/server.ts) в `startApi`: считывание и проверка обязательности `MFA_SECRET_ENCRYPTION_KEY` (выбрасывает `MFA_SECRET_ENCRYPTION_KEY is required` при отсутствии или пустом значении), инстанцирование `MfaSecretStore`, передача в опции `createApiServer`.
+  4. Экспорты:
+     - В [apps/api/src/index.ts](../../../apps/api/src/index.ts) добавлены экспорты `MfaSecretStore` и `MfaSecretRecord`.
+  5. Проверки изоляции:
+     - В [apps/api/src/db/isolation-test.ts](../../../apps/api/src/db/isolation-test.ts) добавлена таблица `user_mfa` в проверку RLS (`relrowsecurity AND relforcerowsecurity`).
+  6. Дисциплина ролей (PAIRED-TESTING):
+     - Кодер работал исключительно в `apps/api/src/**`, `apps/api/migrations/**`, `apps/api/.env.example`.
+     - Файлы тестов `apps/api/tests/**` не исследовались и не изменялись.
+  7. Оркестрация:
+     - Поверхность опубликована первым коммитом и запушена в ветку `pair3/mfa-secret-store` как сигнал тестеру.
+     - После публикации тестов тестировщиком ветка синхронизирована, реализация доведена до полного соответствия спецификации и чистоты кода.
+- **Статус гейта:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок)
+  - `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+  - `npm test` (`vitest run`) — **ПРОЙДЕН** (включая 19/19 тестов в `mfa-secret-store.test.ts`, 47/47 в `module-host-env.test.ts`, 20/20 в `serve-admin.test.ts`, суммарно 6336 тестов во всей кодовой базе)
+  - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (все 15 пакетов собраны успешно)
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности.
+
