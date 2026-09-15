@@ -78,3 +78,35 @@ buildScopedInsertQuery(spec: unknown): Result<ScopedWrite, ValidationError>
 Ссылки на файлы в отчёте пиши относительно каталога самого отчёта
 (`../../../packages/db/...`) — проверка комплекта документов считает их от него,
 и абсолютные от корня репозитория ломают её. Это уже третий случай.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/scoped-insert`
+- **Что сделано:**
+  1. **Поверхность (первый коммит):**
+     - Объявлен интерфейс `ScopedInsertSpec` в [`packages/db/src/scoped-write.ts`](../../../packages/db/src/scoped-write.ts) с полями `table`, `columns`, `allowedColumns`, `tenantColumn`, `returning?`.
+     - Объявлена сигнатура `buildScopedInsertQuery(spec: unknown): Result<ScopedWrite, ValidationError>` с заглушкой.
+     - Экспортированы интерфейс `ScopedInsertSpec` и функция `buildScopedInsertQuery` из [`packages/db/src/index.ts`](../../../packages/db/src/index.ts).
+     - Коммит опубликован в ветку `pair2/scoped-insert` и отправлен в remote `origin` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro):**
+     - Черновик реализации функции `buildScopedInsertQuery` подготовлен моделью Flash (high), последующий аудит краевых случаев, инвариантов и чистоты реализации выполнен Gemini Pro (high).
+     - Построение SQL делегировано существующей функции `buildInsertQuery` из [`packages/db/src/write-query.ts`](../../../packages/db/src/write-query.ts) без дублирования логики валидации имён и квотирования.
+     - Валидация `spec`: при передаче не-объекта или массива возвращается `err(new ValidationError({ field: 'spec', reason: 'invalid_type' }))`.
+     - Валидация `tenantColumn`: обязательна, отсутствие, не-строка, пустая строка или краевые пробелы возвращают `{ field: 'tenantColumn', reason: 'required' }`. Отсутствие в `allowedColumns` возвращает `{ field: 'tenantColumn', reason: 'column_not_allowed' }`.
+     - Валидация `columns`: пустой массив или не-массив возвращает `{ field: 'columns', reason: 'empty_columns' }`. Наличие `tenantColumn` в `columns` возвращает `{ field: 'columns', reason: 'tenant_column_duplicated' }`.
+     - Валидация `returning`: при передаче пустого массива возвращается `{ field: 'returning', reason: 'empty_returning' }`.
+     - Порядок параметров и колонок: `parameterOrder = [tenantColumn, ...columns]`, колонка арендатора добавляется первой и строго совпадает с порядком перечисления в SQL-запросе `INSERT INTO ...`.
+     - Иммутабельность: результирующий объект `ScopedWrite` и массив `parameterOrder` заморожены через `Object.freeze`.
+     - Деньги/числа не затрагиваются, привязки к локали или таймзоне хоста нет.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (160 passed, 0 failed, 1 skipped).
+     - `npm run build` — зелёный (все 15 пакетов собраны через turbo).
+     - Ветка синхронизирована с `origin/main` (fast-forward, актуально).
+  4. **Границы ролей:**
+     - Изменения вносились строго в `packages/db/src/**` (`scoped-write.ts`, `index.ts`).
+     - Файлы тестов не читались и не редактировались.
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-DB-18 реализованы в точности.
+
