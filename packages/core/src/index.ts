@@ -420,3 +420,22 @@ export {
   type RecordMigrationLoss,
   type RecordMigration,
 } from './entity-record-migrate.js';
+
+export {
+  DEFAULT_PASSWORD_POLICY,
+  checkPasswordPolicy,
+  resolvePasswordPolicy,
+  type PasswordPolicy,
+} from './password-policy.js';
+
+export {
+  TENANT_DOMAIN_MIN_LENGTH,
+  TENANT_DOMAIN_MAX_LENGTH,
+  RESERVED_TENANT_DOMAINS,
+  normalizeTenantDomain,
+} from './tenant-domain.js';
+
+export {
+  LOGIN_EMAIL_MAX_LENGTH,
+  normalizeLoginEmail,
+} from './login-email.js';
