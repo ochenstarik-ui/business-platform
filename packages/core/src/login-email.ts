@@ -10,7 +10,8 @@ import { err, ok, type Result } from './result.js';
 
 export const LOGIN_EMAIL_MAX_LENGTH = 254;
 
-const WHITESPACE_REGEX = /\s/;
+/** Matches whitespace or Unicode category C characters (control, formatting, unassigned, surrogate, private-use). */
+const DISALLOWED_CHAR_REGEX = /[\s\p{C}]/u;
 
 /**
  * Normalizes and validates an email address for user login and account identity.
@@ -23,7 +24,7 @@ const WHITESPACE_REGEX = /\s/;
  * 2. Trim leading and trailing whitespace
  * 3. Empty string after trimming -> required
  * 4. Length > LOGIN_EMAIL_MAX_LENGTH -> too_long
- * 5. Any whitespace inside -> invalid_value
+ * 5. Any whitespace or Unicode category C character inside -> invalid_value (\s alone misses invisible formatting and control characters)
  * 6. Exactly one '@' with non-empty local and domain parts -> invalid_value if not met
  * 7. Entire address converted to lowercase via toLowerCase() (locale-independent)
  * 8. No provider-specific transformations (dots and +tags are preserved)
@@ -47,8 +48,8 @@ export function normalizeLoginEmail(input: unknown): Result<string, ValidationEr
     return err(new ValidationError({ field: 'email', reason: 'too_long' }));
   }
 
-  // 5. Any whitespace inside
-  if (WHITESPACE_REGEX.test(trimmed)) {
+  // 5. Any whitespace or Unicode category C character inside
+  if (DISALLOWED_CHAR_REGEX.test(trimmed)) {
     return err(new ValidationError({ field: 'email', reason: 'invalid_value' }));
   }
 
@@ -62,3 +63,4 @@ export function normalizeLoginEmail(input: unknown): Result<string, ValidationEr
   // 8. No provider rules: dots and +tags are preserved
   return ok(trimmed.toLowerCase());
 }
+
