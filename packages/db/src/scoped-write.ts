@@ -32,6 +32,17 @@ export interface ScopedDeleteSpec {
   readonly returning?: readonly string[];
 }
 
+export interface ScopedUpsertSpec {
+  readonly table: string;
+  readonly columns: readonly string[];
+  readonly conflictColumns: readonly string[];
+  readonly updateColumns: readonly string[];
+  readonly allowedColumns: readonly string[];
+  /** ОБЯЗАТЕЛЬНО. */
+  readonly tenantColumn: string;
+  readonly returning?: readonly string[];
+}
+
 export interface ScopedWrite {
   readonly sql: string;
   readonly parameterOrder: readonly string[];
@@ -246,4 +257,6 @@ export function buildScopedInsertQuery(spec: unknown): Result<ScopedWrite, Valid
   return ok(scopedWrite);
 }
 
-
+export function buildScopedUpsertQuery(_spec: unknown): Result<ScopedWrite, ValidationError> {
+  throw new Error('не реализовано');
+}
