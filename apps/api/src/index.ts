@@ -101,6 +101,13 @@ export {
   type BootstrapStatement,
 } from './db/bootstrap-plan.js';
 export {
+  BOOTSTRAP_MAX_ATTEMPTS,
+  runBootstrap,
+  type BootstrapRunDeps,
+  type BootstrapRunInput,
+  type BootstrapRunResult,
+} from './db/bootstrap-run.js';
+export {
   TenantDomainLookupService,
   TenantNotFoundError,
   type TenantDomainLookupDeps,
