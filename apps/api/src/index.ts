@@ -11,6 +11,7 @@ export {
   resolveModuleHostFromEnvironment,
   ModuleHostStartupError,
   MODULES_CONFIG_ENV,
+  MODULES_FILE_ENV,
   type ResolveModuleHostOptions,
 } from './module-host-env.js';
 export { requireJsonAccept } from './json-accept.js';
