@@ -1,7 +1,12 @@
 import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
-import { assertUlid, permission } from '@krona/core';
+import {
+  assertUlid,
+  normalizeLoginEmail,
+  normalizeTenantDomain,
+  permission,
+} from '@krona/core';
 
 import type { SessionService, SessionTokens } from './session.js';
 import type { SqlClient, SqlPool } from './transaction.js';
@@ -297,12 +302,184 @@ export class PasswordAuthenticationService {
     sourceAddress: string,
     requestId: string,
   ): Promise<LoginResult> {
-    void domain;
-    void email;
-    void password;
-    void sourceAddress;
-    void requestId;
-    throw new Error('не реализовано');
+    const startedAt = this.elapsedNow();
+    try {
+      const domainResult = normalizeTenantDomain(domain);
+      const emailResult = normalizeLoginEmail(email);
+      if (!domainResult.ok || !emailResult.ok || typeof password !== 'string' || password === '') {
+        await verifyPassword(typeof password === 'string' ? password : '', null, this.options.passwordHash);
+        throw new InvalidCredentialsError();
+      }
+      const normalizedDomain = domainResult.value;
+      const normalizedEmail = emailResult.value;
+      const outcome = await this.verifyTenantAttempt(
+        normalizedDomain,
+        normalizedEmail,
+        password,
+        sourceAddress,
+      );
+      if (outcome.retryAfterMs > 0) await this.delay(outcome.retryAfterMs);
+      if (outcome.principal === undefined) throw new InvalidCredentialsError();
+      const principal = outcome.principal;
+      const tokens = await this.sessions.issue(
+        {
+          tenantId: assertUlid(principal.tenant_id),
+          userId: assertUlid(principal.user_id),
+          roles: principal.roles,
+          permissions: principal.permissions.map(permission),
+          locale: principal.locale,
+        },
+        requestId,
+      );
+      return {
+        user: {
+          id: principal.user_id,
+          email: principal.email,
+          name: principal.email.split('@')[0] ?? principal.email,
+          role: principal.roles[0] ?? 'user',
+          tenantId: principal.tenant_id,
+          permissions: principal.permissions,
+        },
+        tokens,
+      };
+    } finally {
+      const remaining = this.options.minimumResponseMs - (this.elapsedNow() - startedAt);
+      if (remaining > 0) await this.delay(remaining);
+    }
+  }
+
+  private tenantAccountSubjectHash(domain: string, email: string): string {
+    return createHmac('sha256', this.options.rateLimitSecret)
+      .update(`account\0${domain}\0${email}`)
+      .digest('hex');
+  }
+
+  private async verifyTenantAttempt(
+    domain: string,
+    email: string,
+    password: string,
+    sourceAddress: string,
+  ): Promise<{ principal: LoginPrincipalRow | undefined; retryAfterMs: number }> {
+    const subjects = [
+      { scope: 'account' as const, hash: this.tenantAccountSubjectHash(domain, email) },
+      { scope: 'source' as const, hash: this.subjectHash('source', sourceAddress) },
+    ];
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const outcome = await this.verifyTenantInsideTransaction(
+        client,
+        domain,
+        email,
+        password,
+        subjects,
+      );
+      await client.query('COMMIT');
+      return outcome;
+    } catch (error: unknown) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async verifyTenantInsideTransaction(
+    client: SqlClient,
+    domain: string,
+    email: string,
+    password: string,
+    subjects: readonly { scope: RateLimitScope; hash: string }[],
+  ): Promise<{ principal: LoginPrincipalRow | undefined; retryAfterMs: number }> {
+    for (const subject of subjects) {
+      await client.query(
+        `INSERT INTO auth_login_attempts (scope, subject_hash)
+         VALUES ($1, $2)
+         ON CONFLICT (scope, subject_hash) DO NOTHING`,
+        [subject.scope, subject.hash],
+      );
+    }
+    const attempts = rowsFrom<AttemptRow>(
+      await client.query(
+        `SELECT scope, subject_hash, failure_count, blocked_until, last_failure_at
+         FROM auth_login_attempts
+         WHERE (scope, subject_hash) IN (($1, $2), ($3, $4))
+         ORDER BY scope
+         FOR UPDATE`,
+        [subjects[0]?.scope, subjects[0]?.hash, subjects[1]?.scope, subjects[1]?.hash],
+      ),
+    );
+    const now = this.now();
+    const blockedFor = Math.max(
+      0,
+      ...attempts.map((attempt) => {
+        const ms =
+          attempt.blocked_until instanceof Date
+            ? attempt.blocked_until.getTime()
+            : new Date(attempt.blocked_until).getTime();
+        return ms - now;
+      }),
+    );
+    if (blockedFor > 0) return { principal: undefined, retryAfterMs: blockedFor };
+
+    const principals = rowsFrom<LoginPrincipalRow>(
+      await client.query(
+        'SELECT * FROM find_tenant_login_principal($1, $2)',
+        [domain, email],
+      ),
+    );
+    const matches: LoginPrincipalRow[] = [];
+    if (principals.length === 0) {
+      await verifyPassword(password, null, this.options.passwordHash);
+    } else {
+      for (const principal of principals) {
+        if (await verifyPassword(password, principal.password_hash, this.options.passwordHash)) {
+          matches.push(principal);
+        }
+      }
+    }
+
+    if (matches.length === 1) {
+      await client.query(
+        `DELETE FROM auth_login_attempts
+         WHERE scope = $1 AND subject_hash = $2`,
+        [subjects[0]?.scope, subjects[0]?.hash],
+      );
+      return { principal: matches[0], retryAfterMs: 0 };
+    }
+
+    let retryAfterMs = 0;
+    for (const attempt of attempts) {
+      const lastFailureTime =
+        attempt.last_failure_at === null
+          ? null
+          : attempt.last_failure_at instanceof Date
+            ? attempt.last_failure_at.getTime()
+            : new Date(attempt.last_failure_at).getTime();
+      const insideWindow =
+        lastFailureTime !== null &&
+        now - lastFailureTime <= this.options.attemptWindowMs;
+      const failureCount = (insideWindow ? attempt.failure_count : 0) + 1;
+      const delayExponent = Math.max(0, failureCount - this.options.attemptThreshold);
+      const nextDelay =
+        failureCount < this.options.attemptThreshold
+          ? 0
+          : Math.min(this.options.maximumDelayMs, this.options.baseDelayMs * 2 ** delayExponent);
+      retryAfterMs = Math.max(retryAfterMs, nextDelay);
+      await client.query(
+        `UPDATE auth_login_attempts
+         SET failure_count = $3, last_failure_at = $4, blocked_until = $5
+         WHERE scope = $1 AND subject_hash = $2`,
+        [
+          attempt.scope,
+          attempt.subject_hash,
+          failureCount,
+          new Date(now),
+          new Date(now + nextDelay),
+        ],
+      );
+    }
+    return { principal: undefined, retryAfterMs };
   }
 
   private subjectHash(scope: RateLimitScope, value: string): string {

@@ -414,13 +414,41 @@ export function createApiServer(options: ApiServerOptions): Server {
         sendUnsupportedMediaTypeError(response);
         return;
       }
-      const login = options.loginService;
-      if (login === undefined) {
-        sendJson(response, 503, { status: 'authentication_unavailable' });
-        return;
-      }
       void readJsonBody(request)
-        .then((body) => {
+        .then(async (body) => {
+          const hasDomain = typeof body === 'object' && body !== null && 'domain' in body;
+          if (hasDomain) {
+            const tenantLogin = options.tenantLoginService;
+            if (tenantLogin === undefined) {
+              sendJson(response, 503, { status: 'authentication_unavailable' });
+              return;
+            }
+            const domain = (body as { domain?: unknown }).domain;
+            const email = (body as { email?: unknown }).email;
+            const password = (body as { password?: unknown }).password;
+            if (
+              typeof domain !== 'string' ||
+              typeof email !== 'string' ||
+              typeof password !== 'string'
+            ) {
+              throw new InvalidCredentialsError();
+            }
+            const result = await tenantLogin.loginToTenant(
+              domain,
+              email,
+              password,
+              sourceAddress(request),
+              requestId,
+            );
+            sendJson(response, 200, serializeLogin(result));
+            return;
+          }
+
+          const login = options.loginService;
+          if (login === undefined) {
+            sendJson(response, 503, { status: 'authentication_unavailable' });
+            return;
+          }
           const email =
             typeof body === 'object' && body !== null && 'email' in body
               ? (body as { email?: unknown }).email
@@ -433,14 +461,15 @@ export function createApiServer(options: ApiServerOptions): Server {
             throw new InvalidCredentialsError();
           }
           if (login.login.length <= 2) {
-            return (login.login as unknown as (e: string, p: string) => Promise<LoginResult>)(
-              email,
-              password,
-            );
+            const result = await (
+              login.login as unknown as (e: string, p: string) => Promise<LoginResult>
+            )(email, password);
+            sendJson(response, 200, serializeLogin(result));
+            return;
           }
-          return login.login(email, password, sourceAddress(request), requestId);
+          const result = await login.login(email, password, sourceAddress(request), requestId);
+          sendJson(response, 200, serializeLogin(result));
         })
-        .then((result) => sendJson(response, 200, serializeLogin(result)))
         .catch((error: unknown) => {
           if (
             error instanceof UnsupportedMediaTypeError ||
@@ -1024,6 +1053,7 @@ export async function startApi(): Promise<void> {
     readinessCheck,
     sessionService,
     loginService,
+    tenantLoginService: loginService,
     tenantDomainLookupService,
     contactsService,
     companiesService,
