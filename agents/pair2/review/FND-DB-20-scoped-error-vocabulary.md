@@ -79,3 +79,40 @@
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/db/...`).
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/scoped-error-vocabulary`
+- **Что сделано:**
+  1. **Поверхность (первый коммит `fa6c934`):**
+     - В [`../../../packages/db/src/scoped-write.ts`](../../../packages/db/src/scoped-write.ts) объявлен тип `ScopedWriteField` со всеми 10 допустимыми полями собственной спецификации построителей со scope (`table`, `columns`, `conflictColumns`, `updateColumns`, `setColumns`, `whereEquals`, `returning`, `tenantColumn`, `allowedColumns`, `spec`).
+     - Сохранены интерфейсы спецификаций `ScopedInsertSpec`, `ScopedUpdateSpec`, `ScopedDeleteSpec`, `ScopedUpsertSpec`, `ScopedWrite` и сигнатуры функций.
+     - Опубликована ветка `origin/pair2/scoped-error-vocabulary` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro, коммит `14b3d8a`):**
+     - Черновик реализации подготовлен моделью Flash (high), последующий глубокий аудит краевых случаев, чистоты инвариантов и устойчивости проведён моделью Gemini Pro (high).
+     - В [`../../../packages/db/src/scoped-write.ts`](../../../packages/db/src/scoped-write.ts) реализована единая функция маппинга ошибок делегатов `mapScopedError(error: ValidationError, op: ScopedOperation): ValidationError`:
+       - `field` в отказе всегда приводится к имени поля собственной спецификации вызываемой функции со scope:
+         - `identifier` (из `quoteQualifiedIdentifier` при валидации таблицы) транслируется в `table`;
+         - `columns` в операции `update` транслируется в `setColumns`, в остальных операциях сохраняется как `columns`;
+         - `where` и `whereEquals` транслируются в `whereEquals`;
+         - `column` (из `buildTenantScope`) транслируется в `tenantColumn`;
+         - технические поля делегатов `options`, `placeholderStart`, `startIndex` транслируются в `spec`;
+         - `set` (из `buildSetClause`) транслируется в `setColumns`;
+         - собственные поля спецификаций (`table`, `conflictColumns`, `updateColumns`, `setColumns`, `returning`, `tenantColumn`, `allowedColumns`, `spec`) сохраняются без изменений;
+         - имена полей делегата наружу не протекают (требование 1).
+       - `reason` для «колонки нет в белом списке»: коды `field_not_allowed` и `unknown_column` всегда транслируются в единый код `column_not_allowed`, независимо от того, каким кодом её назвал делегат и через какое поле она передана (`columns`, `conflictColumns`, `updateColumns`, `setColumns`, `whereEquals`, `returning`) (требование 2).
+       - Остальные коды делегатов (`duplicate_column`, `empty_columns`, `empty_where`, `invalid_type`, `empty_part`, `too_many_parts` и др.) сохраняются без изменений (требование 3).
+       - Собственные коды из FND-DB-18 и FND-DB-19 (`tenant_column_duplicated`, `tenant_column_required`, `tenant_column_immutable`, `required`, `empty_returning`) сохранены без изменений (требование 4).
+       - Все четыре функции построителей (`buildScopedInsertQuery`, `buildScopedUpsertQuery`, `buildScopedUpdateQuery`, `buildScopedDeleteQuery`) маршрутизируют ошибки делегатов строго через единую функцию `mapScopedError` (требование 5).
+     - Нижний слой (`write-query.ts`, `delete-query.ts`) не изменялся.
+     - Деньги/количества не затрагиваются, зависимости от таймзоны/локали хоста нет.
+  3. **Локальный гейт:**
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm run build` — зелёный (все 15 пакетов собраны успешно через turborepo).
+     - `origin/main` влит в ветку задачи.
+  4. **Соблюдение границ ролей:**
+     - Изменения производились строго в `packages/db/src/scoped-write.ts`.
+     - Файлы тестов не читались и не редактировались.
+- **Спорные моменты и замечания для тестировщика:**
+  - Тест `packages/db/tests/scoped-write.test.ts` (`rejects column in updateColumns not in columns with unknown_column`) в ветке `main` ожидал старый код отказа `unknown_column` из FND-DB-19. В рамках текущей задачи FND-DB-20 этот код целенаправленно унифицирован в `column_not_allowed`. Согласно разделу «Тестировщику» в постановке FND-DB-20, тестировщик обновит ожидания в `scoped-write.test.ts` на точную пару (`field: 'updateColumns'`, `reason: 'column_not_allowed'`).
