@@ -468,20 +468,58 @@ describe('KRONA Design Tokens and Themes (KRONA-DEV-03)', () => {
     });
 
     describe('generateThemeCss and themeCss Deterministic Key Sorting', () => {
+      function extractDeclarationBlocks(cssText: string): Array<{ selector: string; varLines: string[] }> {
+        const blocks: Array<{ selector: string; varLines: string[] }> = [];
+        const stack: Array<{ selector: string }> = [];
+        let textBuffer = '';
+
+        for (let i = 0; i < cssText.length; i++) {
+          const char = cssText[i];
+          if (char === '{') {
+            stack.push({ selector: textBuffer.trim() });
+            textBuffer = '';
+          } else if (char === '}') {
+            const top = stack.pop();
+            if (top) {
+              const varLines = [...textBuffer.matchAll(/^\s+(--krona-[a-z0-9-]+):/gm)].map((m) => m[1]);
+              if (varLines.length > 0) {
+                blocks.push({
+                  selector: top.selector,
+                  varLines,
+                });
+              }
+            }
+            textBuffer = '';
+          } else {
+            textBuffer += char;
+          }
+        }
+
+        return blocks;
+      }
+
       it('ensures all CSS variable declarations across all blocks in generateThemeCss() are strictly sorted by code units', () => {
         const css = generateThemeCss();
 
-        // Extract all individual selector blocks
-        const blockRegex = /([^{]+)\{([^}]+)\}/g;
-        let match: RegExpExecArray | null;
+        const blocks = extractDeclarationBlocks(css);
+
+        // Exactly 6 blocks must be generated: 4 top-level themes + 2 nested within @media (prefers-color-scheme: dark)
+        const expectedSelectors = [
+          ':root',
+          '[data-theme="soft-light"]',
+          '[data-theme="light"]',
+          '[data-theme="dark"]',
+          ':root:not([data-theme="light"]):not([data-theme="soft-light"])',
+          '[data-theme="system"]',
+        ];
+
+        expect(blocks.map((b) => b.selector)).toEqual(expectedSelectors);
+        expect(blocks.length).toBe(6);
+
         let totalBlocksChecked = 0;
 
-        while ((match = blockRegex.exec(css)) !== null) {
-          const _selector = match[1].trim();
-          const body = match[2];
-
-          // Extract variable declarations within this block
-          const varLines = [...body.matchAll(/^\s+(--krona-[a-z0-9-]+):/gm)].map((m) => m[1]);
+        for (const block of blocks) {
+          const { varLines } = block;
 
           if (varLines.length > 1) {
             totalBlocksChecked++;
@@ -496,8 +534,31 @@ describe('KRONA Design Tokens and Themes (KRONA-DEV-03)', () => {
           }
         }
 
-        // Must have checked :root, [data-theme="soft-light"], [data-theme="light"], [data-theme="dark"], and media query rules
-        expect(totalBlocksChecked).toBeGreaterThanOrEqual(4);
+        // Must have checked exactly 6 declaration blocks
+        expect(totalBlocksChecked).toBe(6);
+      });
+
+      it('fails verification if variable declarations inside a nested media query block are out of order', () => {
+        const malformedMediaCss = `
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="soft-light"]) {
+    --krona-warning: #D49742;
+    --krona-ai: #C99A4D;
+  }
+}
+`;
+        const blocks = extractDeclarationBlocks(malformedMediaCss);
+        expect(blocks.length).toBe(1);
+        expect(blocks[0].selector).toBe(':root:not([data-theme="light"]):not([data-theme="soft-light"])');
+
+        expect(() => {
+          for (let i = 0; i < blocks[0].varLines.length - 1; i++) {
+            const current = blocks[0].varLines[i];
+            const next = blocks[0].varLines[i + 1];
+            expect(current < next).toBe(true);
+            expect(compareTokenKeys(current, next)).toBe(-1);
+          }
+        }).toThrow();
       });
 
       it('ensures themeCss matches generateThemeCss() byte-for-byte and has strictly sorted declarations', () => {
