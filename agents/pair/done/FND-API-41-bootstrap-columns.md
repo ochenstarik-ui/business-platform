@@ -170,7 +170,7 @@
 ## Отчёт доработки кодера (rework, agy-codex)
 
 - **Ветка:** `pair/bootstrap-columns`
-- **Что сделано по замечанию приёмки ([FND-API-41-REVIEW-FINDING.md](../rework/FND-API-41-REVIEW-FINDING.md)):**
+- **Что сделано по замечанию приёмки (`FND-API-41-REVIEW-FINDING.md` (снято ревьюером при приёмке)):**
   1. В [apps/api/src/db/bootstrap-plan.ts](../../../apps/api/src/db/bootstrap-plan.ts) полностью удалён слой трансляции причин отказа `normalizeTenantDomain`.
   2. Причина отказа `normalizeTenantDomain` теперь возвращается дословно из `error.details.reason` ядра `@krona/core` (`{ field: 'domain', reason }`).
   3. Больше никаких изменений в `apps/api/src/db/bootstrap-plan.ts` не вносилось.
@@ -185,7 +185,7 @@
 ## Отчёт доработки тестировщика (rework, agy-test)
 
 - **Ветка:** `pair/bootstrap-columns`
-- **Что сделано по замечанию приёмки ([FND-API-41-REVIEW-FINDING.md](../rework/FND-API-41-REVIEW-FINDING.md)):**
+- **Что сделано по замечанию приёмки (`FND-API-41-REVIEW-FINDING.md` (снято ревьюером при приёмке)):**
   1. В [apps/api/tests/bootstrap-plan.test.ts](../../../apps/api/tests/bootstrap-plan.test.ts) обновлены 3 проверки валидации домена под причины ядра `@krona/core` (FND-CORE-22):
      - Пустая строка и одни пробелы (`'', '   ', '\t\n'`) ожидают причину `'too_short'`.
      - Дефис в начале или в конце (`'-acme', 'acme-', '-acme-'`) ожидает причину `'invalid_hyphen'`.
