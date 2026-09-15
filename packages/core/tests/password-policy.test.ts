@@ -565,4 +565,220 @@ describe('packages/core password policy (FND-CORE-20)', () => {
       expect(DEFAULT_PASSWORD_POLICY).toEqual(original);
     });
   });
+
+  describe('numeric override guards (FND-CORE-21)', () => {
+    describe('minLength guard: only safe integer >= 0, else default', () => {
+      const invalidMinLengths: unknown[] = [
+        NaN,
+        -1,
+        -10,
+        1.5,
+        3.14,
+        Infinity,
+        -Infinity,
+        Number.MAX_SAFE_INTEGER + 1,
+        null,
+        '12',
+        {},
+        [],
+        true,
+        false,
+      ];
+
+      it.each(invalidMinLengths)('falls back to default minLength (12) when minLength is %s', (invalidVal) => {
+        // Short password (3 chars): 'Ab1'
+        const shortIssues = checkPasswordPolicy('Ab1', {
+          policy: { minLength: invalidVal as number },
+        });
+        expect(shortIssues).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_short' },
+        ]);
+
+        // Password with 12 chars: 'Abcdefghijk1'
+        const validIssues = checkPasswordPolicy('Abcdefghijk1', {
+          policy: { minLength: invalidVal as number },
+        });
+        expect(validIssues).toEqual([]);
+      });
+
+      it('accepts minLength: 0 so short valid passwords do not get too_short', () => {
+        // Aa1 is 3 characters, has uppercase, lowercase, digit
+        const issues = checkPasswordPolicy('Aa1', {
+          policy: { minLength: 0, maxLength: 200 },
+        });
+        expect(issues).toEqual([]);
+
+        const issuesDefaultMax = checkPasswordPolicy('Aa1', {
+          policy: { minLength: 0 },
+        });
+        expect(issuesDefaultMax).toEqual([]);
+      });
+
+      it('accepts valid safe non-negative integer minLength overrides', () => {
+        const issuesShort = checkPasswordPolicy('Abc1', {
+          policy: { minLength: 5 },
+        });
+        expect(issuesShort).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_short' },
+        ]);
+
+        const issuesExact = checkPasswordPolicy('Abcd1', {
+          policy: { minLength: 5 },
+        });
+        expect(issuesExact).toEqual([]);
+      });
+    });
+
+    describe('maxLength guard: only safe integer > 0, else default', () => {
+      const invalidMaxLengths: unknown[] = [
+        NaN,
+        0,
+        -1,
+        -5,
+        1.5,
+        3.14,
+        Infinity,
+        -Infinity,
+        Number.MAX_SAFE_INTEGER + 1,
+        null,
+        '200',
+        {},
+        [],
+        true,
+        false,
+      ];
+
+      it.each(invalidMaxLengths)('falls back to default maxLength (200) when maxLength is %s', (invalidVal) => {
+        // 201 chars meeting other rules: 'A' + 'b'.repeat(199) + '1'
+        const longPwd = 'A' + 'b'.repeat(199) + '1';
+        expect(Array.from(longPwd).length).toBe(201);
+        const longIssues = checkPasswordPolicy(longPwd, {
+          policy: { maxLength: invalidVal as number },
+        });
+        expect(longIssues).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_long' },
+        ]);
+
+        // 200 chars meeting other rules: 'A' + 'b'.repeat(198) + '1'
+        const validPwd = 'A' + 'b'.repeat(198) + '1';
+        expect(Array.from(validPwd).length).toBe(200);
+        const validIssues = checkPasswordPolicy(validPwd, {
+          policy: { maxLength: invalidVal as number },
+        });
+        expect(validIssues).toEqual([]);
+      });
+
+      it('accepts valid safe positive integer maxLength overrides', () => {
+        const issuesLong = checkPasswordPolicy('ValidPassword123', {
+          policy: { maxLength: 15 },
+        });
+        expect(issuesLong).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_long' },
+        ]);
+
+        const issuesExact = checkPasswordPolicy('ValidPassword12', {
+          policy: { maxLength: 15 },
+        });
+        expect(issuesExact).toEqual([]);
+      });
+    });
+
+    describe('contradictory policy: minLength > maxLength falls back to both defaults', () => {
+      it('falls back both to default when minLength > maxLength in override ({ minLength: 50, maxLength: 10 })', () => {
+        // Defaults are minLength = 12, maxLength = 200
+        const policy = { minLength: 50, maxLength: 10 };
+
+        // 11 chars (fails minLength 12)
+        const issuesShort = checkPasswordPolicy('Abcdefghij1', { policy });
+        expect(issuesShort).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_short' },
+        ]);
+
+        // 15 chars (passes 12 <= 15 <= 200; would fail if either 50 or 10 remained)
+        const issuesValid = checkPasswordPolicy('Abcdefghijklm12', { policy });
+        expect(issuesValid).toEqual([]);
+
+        // 201 chars (fails maxLength 200)
+        const longPwd = 'A' + 'b'.repeat(199) + '1';
+        const issuesLong = checkPasswordPolicy(longPwd, { policy });
+        expect(issuesLong).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_long' },
+        ]);
+      });
+
+      it('falls back both to default when custom minLength exceeds default maxLength ({ minLength: 201 })', () => {
+        // minLength: 201 > default maxLength (200) -> contradiction, both fall back
+        const policy = { minLength: 201 };
+
+        const issues15 = checkPasswordPolicy('Abcdefghijklm12', { policy });
+        expect(issues15).toEqual([]);
+
+        const issuesShort = checkPasswordPolicy('Abcdefghij1', { policy });
+        expect(issuesShort).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_short' },
+        ]);
+
+        const issuesLong = checkPasswordPolicy('A' + 'b'.repeat(199) + '1', { policy });
+        expect(issuesLong).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_long' },
+        ]);
+      });
+
+      it('falls back both to default when custom maxLength is less than default minLength ({ maxLength: 11 })', () => {
+        // default minLength (12) > maxLength (11) -> contradiction, both fall back
+        const policy = { maxLength: 11 };
+
+        const issues15 = checkPasswordPolicy('Abcdefghijklm12', { policy });
+        expect(issues15).toEqual([]);
+
+        const issuesShort = checkPasswordPolicy('Abcdefghij1', { policy });
+        expect(issuesShort).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_short' },
+        ]);
+      });
+
+      it('accepts equal minLength and maxLength ({ minLength: 15, maxLength: 15 }) as valid exact length', () => {
+        const policy = { minLength: 15, maxLength: 15 };
+
+        // 14 chars -> too_short
+        const issues14 = checkPasswordPolicy('Abcdefghijkl12', { policy });
+        expect(issues14).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_short' },
+        ]);
+
+        // 15 chars -> valid
+        const issues15 = checkPasswordPolicy('Abcdefghijklm12', { policy });
+        expect(issues15).toEqual([]);
+
+        // 16 chars -> too_long
+        const issues16 = checkPasswordPolicy('Abcdefghijklmn12', { policy });
+        expect(issues16).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'too_long' },
+        ]);
+      });
+    });
+
+    describe('preservation of existing rules and behavior with overrides', () => {
+      it('checks all rules on the full password even if it is too long (no early truncation)', () => {
+        // 205 all-lowercase characters: exceeds maxLength 200, missing uppercase and digit
+        const pwd = 'a'.repeat(205);
+        const issues = checkPasswordPolicy(pwd);
+        expect(issues.map((i) => i.reason)).toEqual([
+          'too_long',
+          'missing_uppercase',
+          'missing_digit',
+        ]);
+      });
+
+      it('evaluates non-string inputs with invalid numeric policy identically', () => {
+        const issues = checkPasswordPolicy(12345, {
+          policy: { minLength: NaN, maxLength: -10 },
+        });
+        expect(issues).toEqual<ValidationIssue[]>([
+          { path: 'password', reason: 'not_a_string' },
+        ]);
+      });
+    });
+  });
 });
+

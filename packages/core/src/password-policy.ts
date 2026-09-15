@@ -57,6 +57,60 @@ function extractIdentityCandidates(parts: readonly string[]): string[] {
   return candidates;
 }
 
+export function resolvePasswordPolicy(
+  policy?: Partial<PasswordPolicy>,
+): PasswordPolicy {
+  let minLength =
+    typeof policy?.minLength === 'number' &&
+    Number.isSafeInteger(policy.minLength) &&
+    policy.minLength >= 0
+      ? policy.minLength === 0
+        ? 0
+        : policy.minLength
+      : DEFAULT_PASSWORD_POLICY.minLength;
+
+  let maxLength =
+    typeof policy?.maxLength === 'number' &&
+    Number.isSafeInteger(policy.maxLength) &&
+    policy.maxLength > 0
+      ? policy.maxLength
+      : DEFAULT_PASSWORD_POLICY.maxLength;
+
+  if (minLength > maxLength) {
+    minLength = DEFAULT_PASSWORD_POLICY.minLength;
+    maxLength = DEFAULT_PASSWORD_POLICY.maxLength;
+  }
+
+  const requireLowercase =
+    typeof policy?.requireLowercase === 'boolean'
+      ? policy.requireLowercase
+      : DEFAULT_PASSWORD_POLICY.requireLowercase;
+
+  const requireUppercase =
+    typeof policy?.requireUppercase === 'boolean'
+      ? policy.requireUppercase
+      : DEFAULT_PASSWORD_POLICY.requireUppercase;
+
+  const requireDigit =
+    typeof policy?.requireDigit === 'boolean'
+      ? policy.requireDigit
+      : DEFAULT_PASSWORD_POLICY.requireDigit;
+
+  const requireSymbol =
+    typeof policy?.requireSymbol === 'boolean'
+      ? policy.requireSymbol
+      : DEFAULT_PASSWORD_POLICY.requireSymbol;
+
+  return Object.freeze({
+    minLength,
+    maxLength,
+    requireLowercase,
+    requireUppercase,
+    requireDigit,
+    requireSymbol,
+  });
+}
+
 export function checkPasswordPolicy(
   password: unknown,
   options?: {
@@ -69,32 +123,7 @@ export function checkPasswordPolicy(
     return Object.freeze([Object.freeze({ path: 'password', reason: 'not_a_string' })]);
   }
 
-  const resolvedPolicy: PasswordPolicy = {
-    minLength:
-      typeof options?.policy?.minLength === 'number'
-        ? options.policy.minLength
-        : DEFAULT_PASSWORD_POLICY.minLength,
-    maxLength:
-      typeof options?.policy?.maxLength === 'number'
-        ? options.policy.maxLength
-        : DEFAULT_PASSWORD_POLICY.maxLength,
-    requireLowercase:
-      typeof options?.policy?.requireLowercase === 'boolean'
-        ? options.policy.requireLowercase
-        : DEFAULT_PASSWORD_POLICY.requireLowercase,
-    requireUppercase:
-      typeof options?.policy?.requireUppercase === 'boolean'
-        ? options.policy.requireUppercase
-        : DEFAULT_PASSWORD_POLICY.requireUppercase,
-    requireDigit:
-      typeof options?.policy?.requireDigit === 'boolean'
-        ? options.policy.requireDigit
-        : DEFAULT_PASSWORD_POLICY.requireDigit,
-    requireSymbol:
-      typeof options?.policy?.requireSymbol === 'boolean'
-        ? options.policy.requireSymbol
-        : DEFAULT_PASSWORD_POLICY.requireSymbol,
-  };
+  const resolvedPolicy = resolvePasswordPolicy(options?.policy);
 
   let length = 0;
   let hasLowercase = false;
