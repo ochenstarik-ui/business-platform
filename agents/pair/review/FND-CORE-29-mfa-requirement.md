@@ -102,3 +102,42 @@ export function resolveMfaRequirement(input: {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/mfa-requirement`
+- **Что сделано:**
+  1. Создан модуль [packages/core/src/mfa-requirement.ts](../../../packages/core/src/mfa-requirement.ts):
+     - Экспортирована константа `MFA_GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000` (604 800 000 мс).
+     - Экспортирован тип `MfaRequirement` (статусы `'enabled'`, `'optional'`, `'grace'`, `'enrollment_required'`).
+     - Реализована чистая функция `resolveMfaRequirement(input)` со строгой валидацией входных данных:
+       1) `input` не объект (включая `null` и массивы) -> `ValidationError({ field: 'input', reason: 'invalid_type' })`.
+       2) `tenantMfaRequired` не `boolean` -> `ValidationError({ field: 'tenantMfaRequired', reason: 'invalid_type' })`.
+       3) `userMfaEnabled` не `boolean` -> `ValidationError({ field: 'userMfaEnabled', reason: 'invalid_type' })`.
+       4) `now` не `Date` или `Date(NaN)` -> `ValidationError({ field: 'now', reason: 'invalid_type' })`.
+       5) `tenantMfaRequiredSince` не `null` и не корректная `Date` -> `ValidationError({ field: 'tenantMfaRequiredSince', reason: 'invalid_type' })`.
+       6) `tenantMfaRequired === true` и `tenantMfaRequiredSince === null` -> `ValidationError({ field: 'tenantMfaRequiredSince', reason: 'required' })`.
+     - Реализована логика принятия решений в строгом порядке:
+       1) `userMfaEnabled === true` -> `{ status: 'enabled' }`.
+       2) `tenantMfaRequired === false` -> `{ status: 'optional' }`.
+       3) Вычисление `deadline = sinceMs + MFA_GRACE_PERIOD_MS`:
+          - если `nowMs < deadlineMs` -> `{ status: 'grace', deadline, remainingMs: deadlineMs - nowMs }`.
+          - если `nowMs >= deadlineMs` -> `{ status: 'enrollment_required', deadline }`.
+     - Защита от мутаций: возвращаемый объект результата и `deadline` заморожены (`Object.freeze`), возвращается новый экземпляр `Date`, входные объекты `Date` не мутируются.
+     - JSDoc содержит пояснение, что `enrollment_required` означает немедленное подключение при входе, а не запрет входа, а сброс администратором — это `userMfaEnabled: false` у вызывающего.
+  2. В [packages/core/src/index.ts](../../../packages/core/src/index.ts) добавлены публичные экспорты: `MFA_GRACE_PERIOD_MS`, `MfaRequirement`, `resolveMfaRequirement`.
+  3. Оркестрация двумя моделями:
+     - Черновик реализации: Flash (high).
+     - Доработка и проверка краевых случаев: Gemini Pro (high) — аудит инвариантов времени, строгой последовательности валидаций, защиты от мутаций и отсутствия скрытых источников времени (`Date.now()`).
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась исключительно в `packages/core/src/**`.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (170 test files, 6412 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации FND-CORE-29 выполнены.
