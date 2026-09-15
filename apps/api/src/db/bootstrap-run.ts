@@ -28,6 +28,15 @@ export type BootstrapRunResult = Readonly<{ tenantId: string; domain: string }>;
 
 export const BOOTSTRAP_MAX_ATTEMPTS = 5;
 
+function isLocaleSupported(locale: string): boolean {
+  try {
+    const supported = Intl.DateTimeFormat.supportedLocalesOf(locale);
+    return supported.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function isTenantDomainConflict(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false;
@@ -37,11 +46,11 @@ function isTenantDomainConflict(error: unknown): boolean {
   if (code !== '23505') {
     return false;
   }
-  if (rec.constraint === 'tenant_domains_pkey') {
-    return true;
+  if (typeof rec.constraint === 'string') {
+    return rec.constraint === 'tenant_domains_pkey';
   }
-  if (typeof rec.message === 'string' && rec.message.includes('tenant_domains_pkey')) {
-    return true;
+  if (typeof rec.message === 'string') {
+    return rec.message.includes('tenant_domains_pkey');
   }
   return false;
 }
@@ -50,6 +59,10 @@ export async function runBootstrap(
   input: BootstrapRunInput,
   deps: BootstrapRunDeps,
 ): Promise<Result<BootstrapRunResult, ValidationError>> {
+  if (input.defaultLocale !== undefined && !isLocaleSupported(input.defaultLocale)) {
+    return err(new ValidationError(Object.freeze({ field: 'defaultLocale', reason: 'invalid_value' })));
+  }
+
   const passwordHash = await deps.hashPassword(input.password);
 
   for (let attempt = 0; attempt < BOOTSTRAP_MAX_ATTEMPTS; attempt++) {
