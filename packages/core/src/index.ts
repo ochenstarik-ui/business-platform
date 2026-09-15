@@ -427,3 +427,10 @@ export {
   resolvePasswordPolicy,
   type PasswordPolicy,
 } from './password-policy.js';
+
+export {
+  TENANT_DOMAIN_MIN_LENGTH,
+  TENANT_DOMAIN_MAX_LENGTH,
+  RESERVED_TENANT_DOMAINS,
+  normalizeTenantDomain,
+} from './tenant-domain.js';
