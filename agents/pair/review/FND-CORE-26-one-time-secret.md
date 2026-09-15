@@ -124,3 +124,44 @@ export function verifyOneTimeSecret(input: {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/one-time-secret`
+- **Что сделано:**
+  1. Создан модуль [packages/core/src/one-time-secret.ts](../../../packages/core/src/one-time-secret.ts):
+     - Экспортирована константа `ONE_TIME_SECRET_BYTES = 32`.
+     - Экспортированы типы `RandomBytes = (size: number) => Uint8Array` и `IssuedOneTimeSecret = { readonly secret: string; readonly secretHash: string; }`.
+     - Реализована функция `issueOneTimeSecret(randomBytes: RandomBytes): IssuedOneTimeSecret`:
+       - Вызывает `randomBytes` ровно один раз с аргументом `32`.
+       - Строго валидирует результат: если возвращён не `Uint8Array` или его длина не равна 32 байтам, выбрасывает `Error('randomBytes must return exactly 32 bytes')`.
+       - Кодирует байты в `base64url` без символов выравнивания `=` (ровно 43 символа).
+       - Вычисляет SHA-256 хеш от UTF-8 строки секрета в нижнем hex-регистре (64 символа).
+       - В JSDoc зафиксировано требование: вызывающий в рабочем коде передаёт `crypto.randomBytes` (`Math.random` непригоден).
+     - Реализована функция `hashOneTimeSecret(secret: unknown): Result<string, ValidationError>`:
+       - Отказ 1: если входное значение не строка — возвращает `ValidationError({ field: 'secret', reason: 'invalid_type' })`.
+       - Отказ 2: если строка не состоит ровно из 43 символов алфавита `base64url` (`^[A-Za-z0-9_-]{43}$`) — возвращает `ValidationError({ field: 'secret', reason: 'invalid_format' })`. Пробелы по краям не обрезаются.
+       - Успех: возвращает SHA-256 в нижнем hex (64 символа) в `ok(secretHash)`.
+     - Реализована функция `verifyOneTimeSecret(input: { presented: unknown; storedHash: string; expiresAt: Date; consumedAt: Date | null; now: Date; }): Result<void, ValidationError>` с соблюдением строгого порядка проверок:
+       1) Валидация `presented` через `hashOneTimeSecret`: при ошибке возвращается её отказ как есть (`invalid_type` или `invalid_format`).
+       2) Сравнение хеша с `storedHash`: если `storedHash` не строка или длины буферов в байтах не равны, сразу возвращается `ValidationError({ field: 'secret', reason: 'invalid' })` без вызова `timingSafeEqual`. При совпадении длины выполняется сравнение за постоянное время через `timingSafeEqual(computedBuf, storedBuf)`. При несовпадении — отказ `invalid`.
+       3) Проверка одноразовости: если `consumedAt !== null`, возвращается `ValidationError({ field: 'secret', reason: 'already_used' })`.
+       4) Проверка срока: если `now.getTime() >= expiresAt.getTime()`, возвращается `ValidationError({ field: 'secret', reason: 'expired' })`.
+       5) При успехе возвращается `ok(undefined)`.
+       - В JSDoc зафиксировано: функция ничего не пишет и не помечает секрет использованным, это обязанность вызывающего в той же транзакции.
+  2. В [packages/core/src/index.ts](../../../packages/core/src/index.ts) добавлены публичные экспорты: `ONE_TIME_SECRET_BYTES`, `RandomBytes`, `IssuedOneTimeSecret`, `issueOneTimeSecret`, `hashOneTimeSecret`, `verifyOneTimeSecret`.
+  3. Оркестрация двумя моделями:
+     - Черновик реализации: Flash (high).
+     - Доработка и верификация краевых случаев: Gemini Pro (high) — проверены константное время сравнения, безопасная обработка несовпадения длин до вызова `timingSafeEqual`, строгое соблюдение порядка отказов (неверный секрет всегда даёт `invalid`, даже если просрочен или уже использован), отсутствие пробельного тримминга в base64url, JSDoc-требования.
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения производились строго в `packages/core/src/**`.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (169 test files, 6242 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации FND-CORE-26 выполнены в точности.
