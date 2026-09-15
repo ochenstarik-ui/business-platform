@@ -7,6 +7,12 @@ export {
   startApi,
   UnsupportedMediaTypeError,
 } from './server.js';
+export {
+  resolveModuleHostFromEnvironment,
+  ModuleHostStartupError,
+  MODULES_CONFIG_ENV,
+  type ResolveModuleHostOptions,
+} from './module-host-env.js';
 export { requireJsonAccept } from './json-accept.js';
 export { requireJsonContentType } from './content-type.js';
 export { requirePermission } from './authorization.js';
