@@ -137,7 +137,7 @@ describe('packages/core recovery codes (FND-CORE-30)', () => {
       }
     });
 
-    it('Base32 RFC 4648 test vector: known 5-byte sequence [0x68, 0x65, 0x6c, 0x6c, 0x6f] encodes to NDFG-Y3G7', () => {
+    it('Base32 RFC 4648 test vector: known 5-byte sequence [0x68, 0x65, 0x6c, 0x6c, 0x6f] encodes to NBSW-Y3DP', () => {
       const knownBytes = [0x68, 0x65, 0x6c, 0x6c, 0x6f]; // "hello" in ASCII
       const mockVector: RandomBytes = (size: number) => {
         const arr = new Uint8Array(size);
@@ -149,8 +149,8 @@ describe('packages/core recovery codes (FND-CORE-30)', () => {
       const res = generateRecoveryCodes(mockVector);
 
       for (let i = 0; i < 10; i++) {
-        expect(res.codes[i]).toBe('NDFG-Y3G7');
-        const expectedHash = createHash('sha256').update('NDFGY3G7', 'utf8').digest('hex');
+        expect(res.codes[i]).toBe('NBSW-Y3DP');
+        const expectedHash = createHash('sha256').update('NBSWY3DP', 'utf8').digest('hex');
         expect(res.hashes[i]).toBe(expectedHash);
       }
     });
