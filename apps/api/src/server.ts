@@ -39,6 +39,7 @@ import {
   TenantNotFoundError,
   tenantDomainLookupOptionsFromEnvironment,
 } from './tenant-domain-lookup.js';
+import { MfaSecretStore } from './mfa-secret-store.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -60,6 +61,7 @@ export type ApiServerOptions = Readonly<{
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
+  mfaSecretStore?: MfaSecretStore;
   securityHeaderOptions?: SecurityHeaderOptions;
   /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
   moduleHost?: ModuleHost;
@@ -1014,6 +1016,10 @@ export async function startApi(): Promise<void> {
   if (historyCursorSecret === undefined || historyCursorSecret === '') {
     throw new Error('HISTORY_CURSOR_SECRET is required');
   }
+  const mfaSecretEncryptionKey = process.env.MFA_SECRET_ENCRYPTION_KEY;
+  if (mfaSecretEncryptionKey === undefined || mfaSecretEncryptionKey === '') {
+    throw new Error('MFA_SECRET_ENCRYPTION_KEY is required');
+  }
 
   const moduleHost = resolveModuleHostFromEnvironment();
 
@@ -1033,6 +1039,10 @@ export async function startApi(): Promise<void> {
   const tenantDomainLookupService = new TenantDomainLookupService(
     pool,
     tenantDomainLookupOptionsFromEnvironment(),
+  );
+  const mfaSecretStore = new MfaSecretStore(
+    new ApplicationTransaction(pool),
+    mfaSecretEncryptionKey,
   );
   const contactsService = new ContactsService(
     new ApplicationTransaction(pool),
@@ -1055,6 +1065,7 @@ export async function startApi(): Promise<void> {
     loginService,
     tenantLoginService: loginService,
     tenantDomainLookupService,
+    mfaSecretStore,
     contactsService,
     companiesService,
     dashboardService,
