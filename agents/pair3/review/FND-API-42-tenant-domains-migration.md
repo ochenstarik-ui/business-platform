@@ -120,3 +120,46 @@
 Перед сдачей влить `main`.
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта (`../../../apps/api/...`).
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/tenant-domains-migration`
+- **Что сделано:**
+  1. Создана миграция `apps/api/migrations/202609160010_tenant_domains.up.sql` ([202609160010_tenant_domains.up.sql](../../../apps/api/migrations/202609160010_tenant_domains.up.sql)):
+     - Таблица `tenant_domains`: `domain VARCHAR(63) PRIMARY KEY`, `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`, `kind VARCHAR(16) NOT NULL CHECK (kind IN ('primary', 'custom'))`, `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`.
+     - Форматные ограничения на `domain` по правилам ядра `normalizeTenantDomain`: `domain ~ '^[a-z0-9][a-z0-9-]*[a-z0-9]$'`, `char_length(domain) BETWEEN 3 AND 63`, `domain NOT LIKE '%--%'`.
+     - Частичный уникальный индекс `tenant_domains_primary_idx` на `tenant_id` с условием `kind = 'primary'` (не больше одного primary-домена на арендатора).
+     - RLS: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `current_tenant_id()` в `USING` и `WITH CHECK`. Права `SELECT, INSERT, UPDATE, DELETE` выданы роли `krona_app`.
+     - Функция `resolve_tenant_by_domain(candidate TEXT)`: `SECURITY DEFINER`, `SET search_path = pg_catalog, public`, `SET row_security = off`, `STABLE`, точное сопоставление `tenant_domains.domain = candidate`. Возвращает только `tenant_id`, `tenant_name` (из `tenants.name`), `default_locale`. В теле отсутствуют слова `email`, `password_hash`, `users`. Права отозваны у `PUBLIC`, выдано `EXECUTE` для `krona_app`.
+     - Колонки в `tenants`: `mfa_required BOOLEAN NOT NULL DEFAULT false`, `mfa_required_since TIMESTAMPTZ NULL`.
+     - Ограничение `scope` в `auth_login_attempts`: динамически найдено в `pg_constraint` и удалено, создано явное именованное ограничение `auth_login_attempts_scope_check` с `scope IN ('account', 'source', 'domain')`.
+     - Версия `202609160010` зафиксирована в `schema_migrations`.
+     - Обернуто в транзакцию `BEGIN;` ... `COMMIT;`.
+  2. Создана миграция отката `apps/api/migrations/202609160010_tenant_domains.down.sql` ([202609160010_tenant_domains.down.sql](../../../apps/api/migrations/202609160010_tenant_domains.down.sql)):
+     - Возвращено ограничение `scope` к `('account', 'source')`.
+     - Удалены колонки `mfa_required_since` и `mfa_required` из `tenants`.
+     - Отозваны права и удалена функция `resolve_tenant_by_domain(TEXT)`.
+     - Удалена таблица `tenant_domains`.
+     - Версия `202609160010` удалена из `schema_migrations`.
+     - Функция `find_login_principals` не затронута ни в `up`, ни в `down`.
+     - Обернуто в `BEGIN;` ... `COMMIT;`.
+  3. Расширен скрипт изоляции базы данных `apps/api/src/db/isolation-test.ts` ([isolation-test.ts](../../../apps/api/src/db/isolation-test.ts)):
+     - Добавлена очистка и посев первичных доменов для арендаторов A и B (`kind = 'primary'`).
+     - Проверена изоляция строк доменов под `krona_app` в контексте арендатора A (виден только домен A).
+     - Проверено отклонение попытки вставки домена с `tenant_id` чужого арендатора B под контекстом арендатора A (RLS WITH CHECK).
+     - Проверен вызов `resolve_tenant_by_domain` без контекста арендатора для домена B (возвращает арендатора B) и для несуществующего домена (возвращает 0 строк).
+     - Проверено отклонение базой второго `primary`-домена для того же арендатора и повтора уже занятого домена.
+     - Добавлена таблица `tenant_domains` в проверку принудительного RLS (`relrowsecurity AND relforcerowsecurity`).
+     - Итоговый лог дополнен подтверждением изоляции доменов (`tenant domain`).
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Работа велась строго в `apps/api/migrations/**` и `apps/api/src/db/isolation-test.ts`.
+     - Файлы тестов (`apps/api/tests/**`) не исследовались и не изменялись.
+- **Статус гейта (локальный прогон на ветке `pair3/tenant-domains-migration`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (165 passed, 1 skipped; 6100 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно, TURBO).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности.
