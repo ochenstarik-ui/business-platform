@@ -129,6 +129,23 @@ describe('packages/core login email normalization (FND-CORE-23)', () => {
         }
       }
     });
+
+    it('accepts Cyrillic email addresses and lowercases them (FND-CORE-27)', () => {
+      const cyrillicCases = [
+        ['иван@пример.рф', 'иван@пример.рф'],
+        ['ИВАН@ПРИМЕР.РФ', 'иван@пример.рф'],
+        ['Пользователь@Домен.РФ', 'пользователь@домен.рф'],
+        ['юзер.тест+тег@пример.рф', 'юзер.тест+тег@пример.рф'],
+        ['héloïse@example.com', 'héloïse@example.com'],
+      ];
+      for (const [input, expected] of cyrillicCases) {
+        const res = normalizeLoginEmail(input);
+        expect(isOk(res), `Expected Cyrillic/non-ASCII "${input}" to be valid`).toBe(true);
+        if (res.ok) {
+          expect(res.value).toBe(expected);
+        }
+      }
+    });
   });
 
   describe('Rule 1: invalid_type (non-string inputs)', () => {
@@ -247,6 +264,149 @@ describe('packages/core login email normalization (FND-CORE-23)', () => {
         expect(res.error).toBeInstanceOf(ValidationError);
         expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
       }
+    });
+  });
+
+  describe('Rule 5 (FND-CORE-27): rejection of invisible and Unicode category C characters', () => {
+    describe('five confirmed vulnerability cases (FND-CORE-27 audit)', () => {
+      const confirmedCases = [
+        { name: 'U+200B zero-width space in local part', input: 'admin\u200b@corp.example' },
+        { name: 'U+200B zero-width space in domain part', input: 'admin@corp\u200b.example' },
+        { name: 'U+200D zero-width joiner in local part', input: 'admin\u200d@corp.example' },
+        { name: 'U+200D zero-width joiner in domain part', input: 'admin@corp\u200d.example' },
+        { name: 'U+00AD soft hyphen in local part', input: 'admin\u00ad@corp.example' },
+        { name: 'U+00AD soft hyphen in domain part', input: 'admin@corp\u00ad.example' },
+        { name: 'U+0000 NUL control char in local part', input: 'admin\u0000@corp.example' },
+        { name: 'U+0000 NUL control char in domain part', input: 'admin@corp\u0000.example' },
+        { name: 'U+0001 SOH control char in local part', input: 'admin\u0001@corp.example' },
+        { name: 'U+0001 SOH control char in domain part', input: 'admin@corp\u0001.example' },
+      ];
+
+      it.each(confirmedCases)('rejects $name with invalid_value', ({ input }) => {
+        const res = normalizeLoginEmail(input);
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+    });
+
+    describe('direction marks and lone surrogates', () => {
+      const dangerousUnicode = [
+        { name: 'U+202E right-to-left override in local part', input: 'admin\u202e@corp.example' },
+        { name: 'U+202E right-to-left override in domain part', input: 'admin@corp\u202e.example' },
+        { name: 'lone high surrogate \\ud800 in local part', input: 'admin\ud800@corp.example' },
+        { name: 'lone high surrogate \\ud800 in domain part', input: 'admin@corp\ud800.example' },
+        { name: 'lone low surrogate \\udfff in local part', input: 'admin\udfff@corp.example' },
+        { name: 'lone low surrogate \\udfff in domain part', input: 'admin@corp\udfff.example' },
+      ];
+
+      it.each(dangerousUnicode)('rejects $name with invalid_value', ({ input }) => {
+        const res = normalizeLoginEmail(input);
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+    });
+
+    describe('BOM (U+FEFF) and non-breaking space (U+00A0)', () => {
+      const bomAndNbspCases = [
+        { name: 'U+FEFF BOM inside local part', input: 'admin\ufeff@corp.example' },
+        { name: 'U+FEFF BOM inside domain part', input: 'admin@corp\ufeff.example' },
+        { name: 'U+00A0 non-breaking space inside local part', input: 'admin\u00a0@corp.example' },
+        { name: 'U+00A0 non-breaking space inside domain part', input: 'admin@corp\u00a0.example' },
+      ];
+
+      it.each(bomAndNbspCases)('rejects $name with invalid_value', ({ input }) => {
+        const res = normalizeLoginEmail(input);
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+    });
+
+    describe('other Unicode category C characters (Cc, Cf, Co)', () => {
+      const categoryCCases = [
+        { name: 'U+200C zero-width non-joiner (Cf)', input: 'admin\u200c@corp.example' },
+        { name: 'U+E000 private use character (Co)', input: 'admin\ue000@corp.example' },
+        { name: 'U+0007 BEL control char (Cc)', input: 'admin\u0007@corp.example' },
+        { name: 'U+001F unit separator (Cc)', input: 'admin\u001f@corp.example' },
+        { name: 'U+007F DEL (Cc)', input: 'admin\u007f@corp.example' },
+        { name: 'U+009F control char (Cc)', input: 'admin\u009f@corp.example' },
+      ];
+
+      it.each(categoryCCases)('rejects $name with invalid_value', ({ input }) => {
+        const res = normalizeLoginEmail(input);
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+    });
+
+    describe('rule order: strings consisting only of invisible characters', () => {
+      it('rejects invisible-only string "\\u200b\\u200b" with invalid_value, not required', () => {
+        // Trimming only removes whitespace, so "\u200b\u200b" is not empty and passes Rule 3.
+        // It fails Rule 5 (category C) with invalid_value.
+        const res = normalizeLoginEmail('\u200b\u200b');
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+
+      it('rejects padded invisible string "  \\u200b\\u200b  " with invalid_value, not required', () => {
+        const res = normalizeLoginEmail('  \u200b\u200b  ');
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+
+      it('rejects "\\u200d\\u200d" with invalid_value', () => {
+        const res = normalizeLoginEmail('\u200d\u200d');
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+
+      it('rejects "\\u00ad\\u00ad" with invalid_value', () => {
+        const res = normalizeLoginEmail('\u00ad\u00ad');
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+
+      it('rejects "\\u0000" with invalid_value', () => {
+        const res = normalizeLoginEmail('\u0000');
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
+        }
+      });
+
+      it('strictly follows rule evaluation order: too_long before category C check', () => {
+        const overlongWithInvisible = 'a'.repeat(255) + '\u200b';
+        const res = normalizeLoginEmail(overlongWithInvisible);
+        expect(isErr(res)).toBe(true);
+        if (!res.ok) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'email', reason: 'too_long' });
+        }
+      });
     });
   });
 
