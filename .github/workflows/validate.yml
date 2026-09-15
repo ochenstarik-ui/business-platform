@@ -82,6 +82,10 @@ jobs:
         if: steps.filter.outputs.skip != 'true'
         run: npm ci --no-audit --no-fund
 
+      - name: Production dependency audit
+        if: steps.filter.outputs.skip != 'true'
+        run: npm audit --omit=dev --audit-level=low
+
       - name: Turborepo cache
         if: steps.filter.outputs.skip != 'true'
         uses: actions/cache@v4
