@@ -349,10 +349,10 @@ describe('FND-API-45: runBootstrap and Bootstrap Executor', () => {
       expect(harness.getCreatedClients()).toHaveLength(0);
     });
 
-    it('rejects unsupported locale and NEVER calls connect', async () => {
+    it('rejects invalid locale and NEVER calls connect', async () => {
       const input = {
         ...validBootstrapInput,
-        defaultLocale: 'xx-invalid-locale',
+        defaultLocale: 'not-a-locale!!',
       };
 
       const harness = createTestDeps();
