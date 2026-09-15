@@ -3,7 +3,7 @@
 - **Задание:** `../inbox/FND-API-36-route-lists-in-sync.md` (перенесён в done)
 - **Агент:** grok
 - **Дата:** 2026-09-15
-- **Ветка / коммиты:** `grok/route-lists-in-sync` / (см. HEAD после push)
+- **Ветка / коммиты:** `grok/route-lists-in-sync` / c3520f53a5d0f4480466835d06e66b5f60822df6
 - **PR:** не открывался (по протоколу)
 
 ## Что сделано
