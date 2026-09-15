@@ -191,3 +191,56 @@ loginToTenant(domain: string, email: string, password: string,
   - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно)
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации выполнены в точности.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что покрыто тестами (`apps/api/tests/tenant-scoped-login.test.ts`)
+- **Текстовые проверки миграции `202609160020_tenant_login_principal`:**
+  - Наличие миграций `up.sql` и `down.sql`, корректные транзакционные блоки `BEGIN;` ... `COMMIT;`.
+  - Сигнатура функции: `find_tenant_login_principal(candidate_domain TEXT, candidate_email TEXT)`.
+  - Параметры безопасности: `SECURITY DEFINER`, `row_security = off`, `search_path = pg_catalog, public`.
+  - Привилегии: `REVOKE ALL ... FROM PUBLIC`, `GRANT EXECUTE ... TO krona_app`.
+  - Соединение и фильтрация: `users.deleted_at IS NULL`, `lower(users.email) = candidate_email`, строгое соединение через `tenant_domains.domain = candidate_domain`.
+  - Неприкосновенность существующей функции: `find_login_principals` не удаляется и не изменяется ни в `up.sql`, ни в `down.sql`.
+- **Валидация длины секрета rate limit (Требование 4):**
+  - Конструктор `TenantDomainLookupService` отклоняет секрет < 32 байт и успешно принимает 32 байта.
+  - `tenantDomainLookupOptionsFromEnvironment` отклоняет секрет < 32 байт и успешно принимает 32 байта.
+- **Изоляция ключей rate limit и HMAC:**
+  - Независимый расчёт HMAC-SHA256 через `node:crypto`.
+  - Формула ключа `account`: `account\0` + `domain` + `\0` + `email`.
+  - Подтверждена строгая изоляция блокировок: один и тот же адрес почты в разных организациях даёт разные `subject_hash`.
+  - Ключ источника формируется независимо как `source\0` + `sourceAddress`.
+- **Поведение службы `PasswordAuthenticationService.loginToTenant`:**
+  - Успешный вход возвращает пользователя и сессионные токены (`tokens.issue`).
+  - В `find_tenant_login_principal` передаются очищенные и нормализованные значения домена и email (`normalizeTenantDomain` и `normalizeLoginEmail`).
+  - **Критический инвариант при успехе:** успешная аутентификация удаляет (`DELETE`) ТОЛЬКО запись счётчика `account` (`scope = 'account' AND subject_hash = $2`), запись счётчика источника (`source`) остаётся нетронутой.
+  - Некорректный формат адреса организации, некорректный формат email или пустой пароль выбрасывают `InvalidCredentialsError` без запросов к базе данных (`find_tenant_login_principal` не вызывается).
+  - Заблокированный счётчик `account` не делает запрос к базе данных и сразу выбрасывает `InvalidCredentialsError`.
+  - Заблокированный счётчик `source` не делает запрос к базе данных и сразу выбрасывает `InvalidCredentialsError`.
+  - Неверный пароль или отсутствие пользователя фиксируют неудачи для обоих счётчиков (`account` и `source`) и выбрасывают `InvalidCredentialsError`.
+  - Минимальное время ответа `minimumResponseMs` гарантируется для всех исходов (успех, неверный ввод, блокировки, неверные учётные данные).
+- **Интеграция маршрута `POST /sessions/login` (и `POST /sessions`):**
+  - Запросы с полем `domain` направляются в `tenantLoginService.loginToTenant`.
+  - Запросы без поля `domain` направляются в прежний `loginService.login`.
+  - Запрос с полем `domain` при отсутствии опции `tenantLoginService` возвращает `503 { "status": "authentication_unavailable" }`.
+  - Проверка `Content-Type: application/json` возвращает `415`.
+  - Нестроковый тип любого из полей `domain`, `email`, `password` возвращает `401 { "status": "invalid_credentials" }`.
+  - **Критический инвариант:** Несуществующий домен, неверная почта и неверный пароль возвращают побайтно идентичный `401 { "status": "invalid_credentials" }` без утечки введённых данных в тело ответа.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+- Тестировщик работал исключительно в `apps/api/tests/**` ([tenant-scoped-login.test.ts](../../../apps/api/tests/tenant-scoped-login.test.ts)).
+- Файлы реализации (`apps/api/src/**`) и миграций (`apps/api/migrations/**`) тестировщиком не исследовались и не изменялись.
+
+### 3. Статус гейта
+- `npm run lint` — **ОК** (0 ошибок)
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок)
+- `npm test` (`vitest run`) — **ОК** (169 test files passed, 1 skipped, 6254 passed, 0 failures; в т.ч. 22/22 в `tenant-scoped-login.test.ts`)
+- `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны успешно)
+
+### 4. Вердикт
+Все требования спецификации FND-API-44 выполнены в точности.
+Гейт полностью зелёный (0 ошибок, 0 фейлов).
+Задача перенесена в `agents/pair3/done/`.
+
