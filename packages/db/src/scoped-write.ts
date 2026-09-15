@@ -3,6 +3,15 @@ import { buildTenantScope } from './tenant-scope.js';
 import { buildUpdateQuery } from './write-query.js';
 import { buildDeleteQuery } from './delete-query.js';
 
+export interface ScopedInsertSpec {
+  readonly table: string;
+  readonly columns: readonly string[];
+  readonly allowedColumns: readonly string[];
+  /** ОБЯЗАТЕЛЬНО. */
+  readonly tenantColumn: string;
+  readonly returning?: readonly string[];
+}
+
 export interface ScopedUpdateSpec {
   readonly table: string;
   readonly setColumns: readonly string[];
@@ -181,3 +190,8 @@ export function buildScopedDeleteQuery(spec: unknown): Result<ScopedWrite, Valid
 
   return ok(scopedWrite);
 }
+
+export function buildScopedInsertQuery(_spec: unknown): Result<ScopedWrite, ValidationError> {
+  throw new Error('не реализовано');
+}
+
