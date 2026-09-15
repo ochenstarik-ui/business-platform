@@ -116,3 +116,41 @@ export class TenantDomainLookupService {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../apps/api/...`).
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/tenant-domain-lookup`
+- **Что сделано:**
+  1. Реализована служба поиска организации по адресу в [tenant-domain-lookup.ts](../../../apps/api/src/tenant-domain-lookup.ts):
+     - Экспортированы типы `TenantDomainLookupOptions`, `TenantDomainLookupResult`, `TenantDomainLookupDeps` и класс ошибки `TenantNotFoundError`.
+     - Реализован класс `TenantDomainLookupService` с методом `lookup(candidate: unknown, sourceAddress: string)`:
+       - Гарантия минимального времени ответа через `minimumResponseMs` в блоке `finally` для любого исхода (успех, неверный формат, организация не найдена, блокировка).
+       - Учёт попыток перебора по адресу источника в `auth_login_attempts`: `scope = 'domain'`, `subject_hash = HMAC-SHA256(rateLimitSecret, "domain\0" + sourceAddress)`.
+       - При наличии активной блокировки (`blocked_until` в будущем): ожидание остатка времени блокировки и возврат `TenantNotFoundError` без обращения к функции `resolve_tenant_by_domain` и без изменения счётчика.
+       - Валидация и нормализация адреса через `normalizeTenantDomain(candidate)` из `@krona/core`. При отказе — фиксация неудачи по формуле задержки и возврат `TenantNotFoundError` без вызова `resolve_tenant_by_domain`.
+       - Вызов `SELECT * FROM resolve_tenant_by_domain($1)` с нормализованным адресом. Ноль строк — фиксация неудачи и возврат `TenantNotFoundError`.
+       - Успешный поиск возвращает ровно `{ domain, tenantName, defaultLocale }` (без `tenant_id`). Успех не сбрасывает и не удаляет счётчик из `auth_login_attempts`.
+       - Транзакционная изоляция: `INSERT ... ON CONFLICT DO NOTHING` и `SELECT ... FOR UPDATE` строки счётчика внутри единой транзакции с `COMMIT`/`ROLLBACK` и гарантированным `client.release()`.
+     - Реализована вспомогательная функция конфигурации `tenantDomainLookupOptionsFromEnvironment`.
+  2. Добавлен маршрут в [server.ts](../../../apps/api/src/server.ts):
+     - `POST /sessions/domain`: проверка заголовка `Content-Type` через `requireJsonContentType` (415) и чтение тела через `readJsonBody` (413 при превышении лимита).
+     - При отсутствии `tenantDomainLookupService` в опциях сервера — `503 { "status": "authentication_unavailable" }`.
+     - Тело без строкового поля `domain` или `TenantNotFoundError` — `404 { "status": "tenant_not_found" }` (побайтно идентичный ответ, введённое значение в ошибку не возвращается).
+     - Успешный ответ `200 { "domain": "...", "tenantName": "...", "defaultLocale": "..." }`.
+     - Инициализация `tenantDomainLookupService` в `startApi()`.
+  3. Экспорты в [index.ts](../../../apps/api/src/index.ts):
+     - Экспортированы `TenantDomainLookupService`, `TenantNotFoundError`, `TenantDomainLookupOptions`, `TenantDomainLookupResult`, `TenantDomainLookupDeps`, `tenantDomainLookupOptionsFromEnvironment`.
+  4. Дисциплина ролей (PAIRED-TESTING):
+     - Кодер работал строго в `apps/api/src/**`.
+     - Файлы тестов (`tests/**`, `apps/api/tests/**`) не исследовались и не изменялись.
+  5. Оркестрация двумя моделями:
+     - Черновик реализации подготовлен Flash (high), затем проведён углублённый аудит архитектуры, инвариантов и краевых случаев с участием Gemini Pro (high).
+- **Статус гейта:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (167 test files passed, 6214 tests passed, 0 failures).
+  - `npm run build` — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности.
