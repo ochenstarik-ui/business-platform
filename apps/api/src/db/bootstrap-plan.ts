@@ -115,21 +115,9 @@ export function buildBootstrapPlan(
   const domainRaw = inputRecord.domain;
   const domainRes = normalizeTenantDomain(domainRaw);
   if (!domainRes.ok) {
-    let reason = typeof domainRes.error.details?.reason === 'string'
+    const reason = typeof domainRes.error.details?.reason === 'string'
       ? domainRes.error.details.reason
       : 'invalid_value';
-    if (typeof domainRaw === 'string') {
-      const trimmed = domainRaw.trim().toLowerCase();
-      if (reason === 'too_short' && trimmed.length === 0) {
-        reason = 'required';
-      } else if (reason === 'invalid_hyphen') {
-        if (trimmed.startsWith('-') || trimmed.endsWith('-')) {
-          reason = 'hyphen_edge';
-        } else if (trimmed.includes('--')) {
-          reason = 'consecutive_hyphens';
-        }
-      }
-    }
     return err(new ValidationError(Object.freeze({ field: 'domain', reason })));
   }
   const normalizedDomain = domainRes.value;
