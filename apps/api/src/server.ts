@@ -990,6 +990,8 @@ export function createApiServer(options: ApiServerOptions): Server {
 }
 
 export async function startApi(): Promise<void> {
+  const moduleHost = resolveModuleHostFromEnvironment();
+
   const databaseUrl = process.env.DATABASE_URL;
   const signingSecret = process.env.SESSION_SIGNING_SECRET;
   const contactCursorSecret = process.env.CONTACT_CURSOR_SECRET;
@@ -1020,8 +1022,6 @@ export async function startApi(): Promise<void> {
   if (mfaSecretEncryptionKey === undefined || mfaSecretEncryptionKey === '') {
     throw new Error('MFA_SECRET_ENCRYPTION_KEY is required');
   }
-
-  const moduleHost = resolveModuleHostFromEnvironment();
 
   const pool = createDatabasePool(databaseUrl);
   const readinessCheck = createReadinessChecker({
