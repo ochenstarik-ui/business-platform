@@ -34,7 +34,11 @@ import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import { type ModuleHost, normalizeApiPath } from './module-host.js';
 import { resolveModuleHostFromEnvironment } from './module-host-env.js';
-import type { TenantDomainLookupService } from './tenant-domain-lookup.js';
+import {
+  TenantDomainLookupService,
+  TenantNotFoundError,
+  tenantDomainLookupOptionsFromEnvironment,
+} from './tenant-domain-lookup.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -468,7 +472,64 @@ export function createApiServer(options: ApiServerOptions): Server {
     }
 
     if (request.method === 'POST' && pathname === '/sessions/domain') {
-      throw new Error('не реализовано');
+      const contentTypeResult = requireJsonContentType(request.headers['content-type']);
+      if (!contentTypeResult.ok) {
+        request.resume();
+        sendUnsupportedMediaTypeError(response);
+        return;
+      }
+      const lookupService = options.tenantDomainLookupService;
+      if (lookupService === undefined) {
+        sendJson(response, 503, { status: 'authentication_unavailable' });
+        return;
+      }
+      void readJsonBody(request)
+        .then(async (body) => {
+          const domain =
+            typeof body === 'object' && body !== null && 'domain' in body
+              ? (body as { domain?: unknown }).domain
+              : undefined;
+          if (typeof domain !== 'string') {
+            throw new TenantNotFoundError();
+          }
+          return lookupService.lookup(domain, sourceAddress(request));
+        })
+        .then((result) =>
+          sendJson(response, 200, {
+            domain: result.domain,
+            tenantName: result.tenantName,
+            defaultLocale: result.defaultLocale,
+          }),
+        )
+        .catch((error: unknown) => {
+          if (
+            error instanceof UnsupportedMediaTypeError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason ===
+                'unsupported_media_type')
+          ) {
+            sendUnsupportedMediaTypeError(response);
+            return;
+          }
+          if (
+            error instanceof NotAcceptableError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+          ) {
+            sendNotAcceptableError(response);
+            return;
+          }
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
+          if (error instanceof TenantNotFoundError) {
+            sendJson(response, 404, { status: 'tenant_not_found' });
+            return;
+          }
+          sendJson(response, 500, { status: 'internal_error' });
+        });
+      return;
     }
 
     const sessions = options.sessionService;
@@ -932,11 +993,16 @@ export async function startApi(): Promise<void> {
     redisHost: process.env.REDIS_HOST ?? 'redis',
     redisPort: Number.parseInt(process.env.REDIS_PORT ?? '6379', 10),
   });
+  const authOptions = passwordAuthenticationOptionsFromEnvironment();
   const sessionService = new SessionService(new ApplicationTransaction(pool), signingSecret);
   const loginService = new PasswordAuthenticationService(
     pool,
     sessionService,
-    passwordAuthenticationOptionsFromEnvironment(),
+    authOptions,
+  );
+  const tenantDomainLookupService = new TenantDomainLookupService(
+    pool,
+    tenantDomainLookupOptionsFromEnvironment(),
   );
   const contactsService = new ContactsService(
     new ApplicationTransaction(pool),
@@ -957,6 +1023,7 @@ export async function startApi(): Promise<void> {
     readinessCheck,
     sessionService,
     loginService,
+    tenantDomainLookupService,
     contactsService,
     companiesService,
     dashboardService,
