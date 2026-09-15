@@ -66,3 +66,39 @@
 
 Одной строкой: сколько определений `startApi` и `createApiServer` осталось в `apps/api/src`
 и каким поиском это проверено.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### 1. Ответ на вопрос ревьюера
+Осталось ровно по **одному** определению `startApi` (`apps/api/src/server.ts:897`) и `createApiServer` (`apps/api/src/server.ts:367`), проверено поиском: `git grep -nE "function (startApi|createApiServer)" apps/api/src`.
+
+### 2. Что сделано
+- `apps/api/src/server.ts`:
+  - Добавлен импорт `resolveModuleHostFromEnvironment` из `./module-host-env.js`.
+  - В существующей функции `startApi` хост модулей инициализируется вызовом `resolveModuleHostFromEnvironment()` перед созданием пула БД и передаётся в параметры `createApiServer({ ... (moduleHost !== undefined ? { moduleHost } : {}) })`.
+  - Никаких других изменений в `server.ts` не вносилось.
+- `apps/api/src/module-host-env.ts`:
+  - Полностью удалены функции-дубликаты `createApiServer` и `startApi`.
+  - Удалены все неиспользуемые импорты сервисов, БД и HTTP.
+  - Сохранены только функции разбора окружения и построения хоста: `resolveModuleHostFromEnvironment`, `ModuleHostStartupError`, `MODULES_CONFIG_ENV`, `type ResolveModuleHostOptions`.
+- `apps/api/src/index.ts`:
+  - `createApiServer` и `startApi` реэкспортируются из `./server.js`.
+  - `resolveModuleHostFromEnvironment`, `ModuleHostStartupError`, `MODULES_CONFIG_ENV`, `type ResolveModuleHostOptions` реэкспортируются из `./module-host-env.js`.
+  - Входная точка запуска импортирует `startApi` из `./server.js`.
+
+### 3. Ветка и коммиты
+- Ветка: `pair3/construct-host`
+- Коммиты:
+  - `2bbb39a` (`chore(pair3): merge origin/main into pair3/construct-host`)
+  - `31f90f4` (`refactor(api): устранить дублирование startApi и createApiServer (FND-API-31)`)
+
+### 4. Что осталось спорным / статус тестов
+- В `apps/api/tests/module-host-env.test.ts` 24 теста проходят (включая проверку отказа `startApi` при невалидном описании).
+- Остаются 3 теста (`creates server with host when MODULES_CONFIG provides a valid inline manifest`, `serves route without /api/v1 prefix normalized when host is configured from env`, `refuses to create server and throws ModuleHostStartupError when MODULES_CONFIG is invalid`), которые тестировали удалённую обёртку `createApiServer`. Согласно указанию в секции `## Тесты` замечания приёмки, данные тесты подлежат актуализации тестировщиком (тестирование хоста в поднятом приложении `startApi`). Кодер файлы тестов не модифицировал в соответствии с правилом роли.
+
+### 5. Статус гейта реализации
+- `npm run lint` — 0 ошибок (зелёный)
+- `npm run typecheck` — 0 ошибок (зелёный)
+- `npm run build` — 15 из 15 пакетов собраны успешно (зелёный)
