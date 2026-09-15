@@ -439,3 +439,8 @@ export {
   LOGIN_EMAIL_MAX_LENGTH,
   normalizeLoginEmail,
 } from './login-email.js';
+
+export {
+  CYRILLIC_TO_LATIN,
+  slugifyTenantDomain,
+} from './tenant-domain-slug.js';
