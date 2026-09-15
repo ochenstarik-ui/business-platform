@@ -92,6 +92,14 @@ export {
   type PasswordAuthenticationOptions,
   type PasswordHashOptions,
 } from './password-auth.js';
+export {
+  BOOTSTRAP_ADMIN_PERMISSIONS,
+  buildBootstrapPlan,
+  type BootstrapAdminInput,
+  type BootstrapIds,
+  type BootstrapPlan,
+  type BootstrapStatement,
+} from './db/bootstrap-plan.js';
 
 export const API_APP_NAME = 'krona-api';
 
