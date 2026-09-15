@@ -141,3 +141,53 @@ loginToTenant(domain: string, email: string, password: string,
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../apps/api/...`).
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/tenant-scoped-login`
+- **Что сделано:**
+  1. Миграция базы данных `202609160020_tenant_login_principal`:
+     - Создана функция `find_tenant_login_principal(candidate_domain TEXT, candidate_email TEXT)` в [202609160020_tenant_login_principal.up.sql](../../../apps/api/migrations/202609160020_tenant_login_principal.up.sql):
+       - Возвращает те же колонки, что и `find_login_principals`: `user_id`, `tenant_id`, `email`, `password_hash`, `locale`, `roles`, `permissions`.
+       - Выполняет точное соединение по адресу организации через `tenant_domains.domain = candidate_domain`.
+       - Фильтрует пользователя по `users.tenant_id = tenant_domains.tenant_id`, `lower(users.email) = candidate_email`, `users.deleted_at IS NULL`.
+       - `LANGUAGE sql STABLE SECURITY DEFINER`, `SET search_path = pg_catalog, public`, `SET row_security = off`.
+       - `REVOKE ALL … FROM PUBLIC`, `GRANT EXECUTE … TO krona_app`.
+       - `find_login_principals` не удалялась и не менялась.
+     - Создан откат миграции в [202609160020_tenant_login_principal.down.sql](../../../apps/api/migrations/202609160020_tenant_login_principal.down.sql).
+  2. Служба аутентификации [password-auth.ts](../../../apps/api/src/password-auth.ts):
+     - Добавлен метод `loginToTenant(domain, email, password, sourceAddress, requestId)`:
+       - Измерение времени выполнения и гарантированная выдержка `minimumResponseMs` в блоке `finally` для всех исходов.
+       - Нормализация входных данных через `normalizeTenantDomain(domain)` и `normalizeLoginEmail(email)` из `@krona/core`. При любом отказе валидации или пустом пароле выполняется константная задержка `verifyPassword(password, null, ...)` и выбрасывается `InvalidCredentialsError` без обращения к базе данных и без фиксации неудач в счётчике.
+       - Счётчики попыток: для `scope = 'account'` ключ формируется как `HMAC-SHA256(rateLimitSecret, "account\0" + domain + "\0" + email)` (адрес организации входит в ключ); для `scope = 'source'` — `HMAC-SHA256(rateLimitSecret, "source\0" + sourceAddress)`.
+       - При наличии активной блокировки хотя бы одного из двух счётчиков выдерживается остаток блокировки и выбрасывается `InvalidCredentialsError` без вызова `find_tenant_login_principal`.
+       - Вызов `find_tenant_login_principal` с нормализованными адресом организации и почтой. При отсутствии пользователя или несовпадении пароля фиксируется неудача для обоих счётчиков (`account` и `source`) и выбрасывается `InvalidCredentialsError`.
+       - **Главный инвариант при успехе:** удаляется только запись счётчика учётной записи (`DELETE FROM auth_login_attempts WHERE scope = 'account' AND subject_hash = $2`); запись источника остаётся нетронутой.
+       - Транзакционная изоляция со `SELECT ... FOR UPDATE` внутри `BEGIN ... COMMIT` с `ROLLBACK` при ошибках.
+       - Выпуск токенов сессии через `sessions.issue` и возврат `LoginResult`.
+       - Метод `login`, функция `find_login_principals` и их логика сохранены без изменений.
+  3. Маршрут в [server.ts](../../../apps/api/src/server.ts):
+     - В `ApiServerOptions` добавлена опция `tenantLoginService?: Pick<PasswordAuthenticationService, 'loginToTenant'>;`.
+     - В обработчике `POST /sessions/login` (и `POST /sessions`): при наличии поля `domain` в теле запроса выполняется вход внутри организации через `tenantLoginService`.
+     - При отсутствии `tenantLoginService` возвращается `503 { "status": "authentication_unavailable" }`.
+     - При нестроковом типе любого из полей `domain`, `email`, `password` выбрасывается `InvalidCredentialsError` -> `401 { "status": "invalid_credentials" }`.
+     - Неверный адрес организации, неверная почта и неверный пароль дают побайтно одинаковый `401 { "status": "invalid_credentials" }` без утечки введённых данных в ответ.
+     - При отсутствии поля `domain` запрос передаётся в прежний `loginService` без каких-либо изменений.
+     - Функция `startApi()` передаёт `loginService` также в опцию `tenantLoginService`.
+  4. Валидация секрета rate limit в [tenant-domain-lookup.ts](../../../apps/api/src/tenant-domain-lookup.ts):
+     - В `tenantDomainLookupOptionsFromEnvironment` и в конструкторе `TenantDomainLookupService` добавлена проверка длины секрета в кодировке UTF-8: при длине менее 32 байт выбрасывается ошибка `AUTH_RATE_LIMIT_SECRET must be at least 32 bytes`.
+  5. Проверки изоляции БД в [isolation-test.ts](../../../apps/api/src/db/isolation-test.ts):
+     - Добавлены проверки `find_tenant_login_principal`: адрес организации A с почтой пользователя A возвращает ровно 1 строку, адрес организации B с почтой пользователя A — 0 строк, несуществующий адрес организации — 0 строк.
+  6. Дисциплина ролей (PAIRED-TESTING):
+     - Кодер работал исключительно в `apps/api/src/**` и `apps/api/migrations/**`.
+     - Файлы тестов (`tests/**`, `apps/api/tests/**`) не исследовались и не изменялись.
+  7. Оркестрация двумя моделями:
+     - Первый коммит поверхности (сигнатуры с throw 'не реализовано') опубликован и запушен в ветку `pair3/tenant-scoped-login`.
+     - Черновик полной реализации подготовлен Flash (high), затем проведён аудит краевых случаев, инвариантов и чистоты кода с моделью Gemini Pro (high).
+- **Статус гейта:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок)
+  - `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+  - `npm test` (`vitest run`) — **ПРОЙДЕН** (169 test files passed, 1 skipped, 6254 passed, 0 errors, 0 failures)
+  - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно)
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности.
