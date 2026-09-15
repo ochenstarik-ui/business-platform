@@ -452,3 +452,32 @@ export {
   generateTenantDomain,
 } from './tenant-domain-generator.js';
 
+export {
+  ONE_TIME_SECRET_BYTES,
+  type RandomBytes,
+  type IssuedOneTimeSecret,
+  issueOneTimeSecret,
+  hashOneTimeSecret,
+  verifyOneTimeSecret,
+} from './one-time-secret.js';
+
+export {
+  TOTP_SECRET_BYTES,
+  TOTP_DIGITS,
+  TOTP_PERIOD_SECONDS,
+  generateTotpSecret,
+  decodeTotpSecret,
+  computeHotp,
+  totpStep,
+  verifyTotp,
+  buildTotpUri,
+} from './totp.js';
+
+export {
+  MFA_GRACE_PERIOD_MS,
+  type MfaRequirement,
+  resolveMfaRequirement,
+} from './mfa-requirement.js';
+
+
+
