@@ -1012,4 +1012,38 @@ describe('FND-CORE-19 undoExportSafetyPrefix', () => {
     expect(parsedRes.value.rows[0]?.cells[1]).toBe("'");
     expect(parsedRes.value.rows[0]?.cells[2]).toBe("'");
   });
+
+  it('unconditionally trims headers regardless of trim option (FND-CORE-19 regression guard)', () => {
+    const csv = '  Name  ,   ,B\n1,2,3\n';
+
+    // 1. With trim: false and no undoExportSafetyPrefix
+    const resUntrimmed = parseTabularData(csv, { trim: false });
+    expect(isOk(resUntrimmed)).toBe(true);
+    if (resUntrimmed.ok) {
+      expect(resUntrimmed.value.headers).toEqual(['Name', '', 'B']);
+      expect(resUntrimmed.value.rows[0]?.values['Name']).toBe('1');
+      expect(resUntrimmed.value.rows[0]?.values['']).toBe('2');
+      expect(resUntrimmed.value.rows[0]?.values['B']).toBe('3');
+    }
+
+    // 2. With trim: true
+    const resTrimmed = parseTabularData(csv, { trim: true });
+    expect(isOk(resTrimmed)).toBe(true);
+    if (resTrimmed.ok) {
+      expect(resTrimmed.value.headers).toEqual(['Name', 'col_2', 'B']);
+      expect(resTrimmed.value.rows[0]?.values['Name']).toBe('1');
+      expect(resTrimmed.value.rows[0]?.values['col_2']).toBe('2');
+      expect(resTrimmed.value.rows[0]?.values['B']).toBe('3');
+    }
+
+    // 3. With trim: false and undoExportSafetyPrefix: true
+    const csvProtected = "  '=Name  ,   ,B\n1,2,3\n";
+    const resProtected = parseTabularData(csvProtected, { trim: false, undoExportSafetyPrefix: true });
+    expect(isOk(resProtected)).toBe(true);
+    if (resProtected.ok) {
+      expect(resProtected.value.headers).toEqual(['=Name', '', 'B']);
+      expect(resProtected.value.rows[0]?.values['=Name']).toBe('1');
+    }
+  });
 });
+

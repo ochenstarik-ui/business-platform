@@ -155,3 +155,21 @@ readonly undoExportSafetyPrefix?: boolean;
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
 - **Спорные вопросы:**
   - Отсутствуют. Замечание полностью устранено, контракт сохранён в точности.
+
+---
+
+## Отчёт тестировщика по rework (agy-test)
+
+- **Ветка:** `pair/import-undo-safety-prefix`
+- **Что проверено:**
+  1. Проверено устранение замечания приёмки [agents/pair/rework/FND-CORE-19-REVIEW-FINDING.md](../../rework/FND-CORE-19-REVIEW-FINDING.md).
+  2. В [packages/core/tests/data-import.test.ts](../../../packages/core/tests/data-import.test.ts) добавлен регрессионный тест, фиксирующий безусловную обрезку заголовков независимо от флага `trim` (`trim: false` и `trim: true`), а также сочетание с `undoExportSafetyPrefix: true`.
+  3. Все инварианты задачи FND-CORE-19 и обратная совместимость подтверждены.
+- **Гейт (полный прогон на ветке):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (160 test files passed, 1 skipped; 5694 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно).
+- **Спорные вопросы:**
+  - Отсутствуют. Замечание устранено, все тесты зелёные.
+
