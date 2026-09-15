@@ -1,6 +1,8 @@
 # FND-DB-18 — вставка со scope арендатора
 
-> Полоса `pair4`, пакет `packages/db`. Ветка: `pair4/scoped-insert`.
+> Полоса `pair2`, пакет `packages/db`. Ветка: `pair2/scoped-insert`.
+> Задача изначально выписывалась на pair-4; полоса передана в другой проект,
+> и `packages/db` остался без хозяина — берёт pair-2.
 > Роли как обычно: кодер — только `packages/db/src/**`, тестировщик — только `packages/db/tests/**`.
 
 ## Зачем
