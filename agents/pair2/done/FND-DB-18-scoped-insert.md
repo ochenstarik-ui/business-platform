@@ -110,3 +110,30 @@ buildScopedInsertQuery(spec: unknown): Result<ScopedWrite, ValidationError>
 - **Спорные моменты:**
   - Отсутствуют. Все требования спецификации FND-DB-18 реализованы в точности.
 
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/scoped-insert`
+- **Что сделано:**
+  1. **Разработка тестов по тексту спецификации:**
+     - В [`../../../packages/db/tests/scoped-write.test.ts`](../../../packages/db/tests/scoped-write.test.ts) добавлен полный набор тестов для `buildScopedInsertQuery` и `ScopedInsertSpec` строго по тексту задачи FND-DB-18.
+     - **Порядок колонок и параметров:** закреплено, что колонка арендатора добавляется первой (`parameterOrder = [tenantColumn, ...columns]`) и порядок колонок в SQL `INSERT INTO <table> (...) VALUES (...)` строго совпадает с `parameterOrder`.
+     - **Все 5 отказов по паре field/reason дословно:**
+       1. `tenantColumn` в `columns` -> `{ field: 'columns', reason: 'tenant_column_duplicated' }`.
+       2. `tenantColumn` отсутствует в `allowedColumns` -> `{ field: 'tenantColumn', reason: 'column_not_allowed' }` (включая проверку чувствительности к регистру).
+       3. `tenantColumn` не строка, пустая строка или строка с краевыми пробелами -> `{ field: 'tenantColumn', reason: 'required' }`.
+       4. Пустой `columns` -> `{ field: 'columns', reason: 'empty_columns' }`.
+       5. Пустой массив `returning` -> `{ field: 'returning', reason: 'empty_returning' }`.
+     - **Возврат RETURNING:** проверено формирование предложения `RETURNING` при передаче массива и корректная сборка запроса без `RETURNING` при его отсутствии.
+     - **Иммутабельность и заморозка:** проверена заморозка возвращаемого объекта `ScopedWrite` и массива `parameterOrder` (`Object.isFrozen`), а также отсутствие мутаций входного объекта спецификации и переданных массивов.
+     - **Делегированные проверки `buildInsertQuery`:** проверены отказы при неизвестных колонках, дубликатах колонок, пустом имени таблицы и недопустимых символах.
+     - **Инвариант гейта:** проверено, что при любых допустимых входных данных колонка арендатора гарантированно присутствует первой в `parameterOrder` и в списке колонок SQL.
+  2. **Результаты полного гейта:**
+     - `npm run lint`: ✅ 0 ошибок.
+     - `npm run typecheck`: ✅ 0 ошибок.
+     - `npm test`: ✅ 160 файлов тестов пройдено (1 пропущен), 5683 теста пройдено (1 пропущен), 0 ошибок.
+     - `npm run build`: ✅ все 15 пакетов собраны успешно через turborepo.
+  3. **Соблюдение границ ролей (PAIRED-TESTING):**
+     - Файлы реализации `packages/db/src/**` не читались и не редактировались.
+     - Изменения производились исключительно в `packages/db/tests/scoped-write.test.ts`.
+- Задача перенесена в `agents/pair2/done/`.
+
