@@ -165,3 +165,48 @@ export function verifyOneTimeSecret(input: {
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации FND-CORE-26 выполнены в точности.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/one-time-secret`
+- **Что сделано и проверено:**
+  1. В модуле [packages/core/tests/one-time-secret.test.ts](../../../packages/core/tests/one-time-secret.test.ts) реализован исчерпывающий набор тестов (59 проверок), написанный строго по тексту спецификации FND-CORE-26 без подглядывания в код реализации:
+     - **Константы и экспорты:**
+       - Константа `ONE_TIME_SECRET_BYTES === 32`.
+       - Экспортированы функции `issueOneTimeSecret`, `hashOneTimeSecret`, `verifyOneTimeSecret`.
+     - **Функция `issueOneTimeSecret`:**
+       - Вызывает переданную функцию `randomBytes` ровно один раз с аргументом `32` (`ONE_TIME_SECRET_BYTES`).
+       - Выбрасывает `Error` (ошибка программиста), если `randomBytes` возвращает не 32 байта (проверено на 0, 31, 33 байтах).
+       - Выдает детерминированный вектор для 32 нулевых байтов: `secret` ровно `'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'` (43 символа), `secretHash` равен SHA-256 от этой строки в UTF-8 в нижнем hex (64 символа), независимо вычисленному через `node:crypto`.
+       - Кодирует в `base64url` без символов выравнивания `=` (`/^[A-Za-z0-9_-]{43}$/`).
+       - Вычисляет `secretHash` строго от строки `secret`, а не от исходных сырых байтов.
+       - Не вызывает `Math.random` при генерации.
+     - **Функция `hashOneTimeSecret`:**
+       - Успешно вычисляет 64-символьный SHA-256 hex хеш для валидных 43-символьных строк `base64url` (включая символы `-` и `_`).
+       - Совпадает по значению с хешем, выдаваемым `issueOneTimeSecret`.
+       - Отказ 1 (`invalid_type`): отклоняет любые не-строковые типы (`null`, `undefined`, числа, `NaN`, `boolean`, объекты, массивы, `Uint8Array`, `Buffer`, `Symbol`, функции, `BigInt`).
+       - Отказ 2 (`invalid_format`): отклоняет строки длиной не 43 символа (пустая строка, 1, 42, 44, 64 символа); стандартные символы base64 `+`, `/`, `=`; пробелы по краям (не обрезаются) и внутри; спецсимволы, пунктуацию и не-ASCII/кириллицу.
+     - **Функция `verifyOneTimeSecret` (строгий порядок проверок):**
+       - Успех: при совпадении с `storedHash`, `consumedAt === null` и `now < expiresAt` возвращает `ok(undefined)`.
+       - Проверка 1 (валидация `presented`): отказ `hashOneTimeSecret` возвращается как есть (`invalid_type` или `invalid_format`), даже если секрет уже использован (`consumedAt !== null`), просрочен (`now >= expiresAt`) и хеш не совпадает.
+       - Проверка 2 (главная проверка порядка): неверный секрет при не-null `consumedAt` и просроченном сроке возвращает `invalid`, а не `already_used` и не `expired`.
+       - Проверка 2: при несовпадении длины `storedHash` с 64 символами возвращает `invalid` сразу и безопасно (без исключения `RangeError`). При несовпадающем значении хеша — `invalid`.
+       - Проверка 3 (одноразовость раньше срока): верный секрет при `consumedAt !== null` и `now >= expiresAt` возвращает `already_used`, а не `expired`.
+       - Проверка 4 (граница срока): `now` ровно в `expiresAt` возвращает `expired`; `now` на 1 мс позже `expiresAt` — `expired`; `now` на 1 мс раньше `expiresAt` — успех.
+       - Сквозной тест: секрет, сгенерированный `issueOneTimeSecret`, успешно валидируется `verifyOneTimeSecret` со своим `secretHash`.
+     - **Статический анализ файла реализации:**
+       - В исполняемом коде [packages/core/src/one-time-secret.ts](../../../packages/core/src/one-time-secret.ts) отсутствуют вызовы `Math.random(...)`.
+       - В JSDoc присутствуют обязательные предупреждения о непригодности `Math.random`.
+  2. Все 59 тестов в [packages/core/tests/one-time-secret.test.ts](../../../packages/core/tests/one-time-secret.test.ts) успешно пройдены.
+  3. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения тестировщика производились строго в `packages/core/tests/**`.
+     - Файлы реализации (`packages/core/src/**`) не исследовались и не модифицировались.
+- **Гейт (полный локальный прогон на ветке pair/one-time-secret):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (169 test files passed, 1 skipped; 6301 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Задание FND-CORE-26 реализовано в точном соответствии со спецификацией.
