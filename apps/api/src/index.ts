@@ -1,12 +1,18 @@
 export {
   assertJsonAccept,
   assertJsonContentType,
-  createApiServer,
   NotAcceptableError,
   sendNotAcceptableError,
-  startApi,
   UnsupportedMediaTypeError,
 } from './server.js';
+export {
+  createApiServer,
+  startApi,
+  resolveModuleHostFromEnvironment,
+  ModuleHostStartupError,
+  MODULES_CONFIG_ENV,
+  type ResolveModuleHostOptions,
+} from './module-host-env.js';
 export { requireJsonAccept } from './json-accept.js';
 export { requireJsonContentType } from './content-type.js';
 export { requirePermission } from './authorization.js';
@@ -83,5 +89,5 @@ export {
 export const API_APP_NAME = 'krona-api';
 
 if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.argv[1]}`) {
-  void import('./server.js').then(({ startApi }) => startApi());
+  void import('./module-host-env.js').then(({ startApi }) => startApi());
 }
