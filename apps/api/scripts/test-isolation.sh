@@ -7,6 +7,10 @@ set -euo pipefail
 api_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$api_root"
 
+# Leftover overlay from a previous kill -9 survives EXIT trap; clear before anything else.
+# Explicit relative path only — never rm -rf on a possibly-empty variable.
+rm -rf node_modules/@krona/core
+
 missing=()
 if [[ -z "${MIGRATION_DATABASE_URL:-}" ]]; then
   missing+=("MIGRATION_DATABASE_URL")
