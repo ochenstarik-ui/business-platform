@@ -122,3 +122,37 @@ export function buildBootstrapPlan(
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../apps/api/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/bootstrap-plan`
+- **Что сделано:**
+  1. Создан модуль [apps/api/src/db/bootstrap-plan.ts](../../../apps/api/src/db/bootstrap-plan.ts) и экспортирован через [apps/api/src/index.ts](../../../apps/api/src/index.ts).
+  2. Экспортированы типы `BootstrapAdminInput`, `BootstrapIds`, `BootstrapStatement`, `BootstrapPlan`, именованная константа `BOOTSTRAP_ADMIN_PERMISSIONS` и функция `buildBootstrapPlan`.
+  3. Реализованы все правила задачи:
+     - Пароль `input.password` ни при каких обстоятельствах не попадает в возвращаемый план (отсутствует во всех `sql`, `params` и полях `plan`) и не включается в сообщение об ошибке валидации при отклонении.
+     - Проверка пароля выполняется через `checkPasswordPolicy` из `@krona/core` с передачей `identityParts` (исходная почта, нормализованная почта, локальная часть и подкомпоненты). Нарушения возвращают `{ field: 'password', reason: 'policy_violation' }`.
+     - Почта нормализуется через `normalizeEmail` из `@krona/core`, нормализованное значение попадает в `users.email` и возвращается в свойстве `normalizedEmail`. Пустая строка или строка без `@` возвращает `{ field: 'email', reason: 'invalid_value' }`.
+     - `tenantName` валидируется (непустая строка после обрезки, до 255 символов) и передается в параметрах в обрезанном виде. Ошибка — `{ field: 'tenantName', reason: 'invalid_value' }`.
+     - `defaultLocale` по умолчанию `'ru-RU'`. Если задан — непустая строка до 35 символов, иначе `{ field: 'defaultLocale', reason: 'invalid_value' }`.
+     - Все три идентификатора в `deps.ids` (`tenantId`, `userId`, `roleId`) валидируются регулярным выражением канонического ULID `^[0-9A-HJKMNP-TV-Z]{26}$`. При несоответствии — отказ `{ field: 'ids', reason: 'invalid_value' }`.
+     - `deps.passwordHash` проверяется на непустую строку, начинающуюся с `$scrypt$`. Иначе отказ `{ field: 'passwordHash', reason: 'invalid_value' }`.
+     - План содержит ровно 4 предложения в строгом порядке: `tenants`, `roles`, `users`, `user_roles`.
+     - Все значения передаются через параметры `$1`, `$2`, ..., порядок `params` совпадает с нумерацией. В `roles` права администратора подставляются параметризованным массивом `ARRAY[$4, $5, ...]`.
+     - Проверка прав `BOOTSTRAP_ADMIN_PERMISSIONS`: проверены все вызовы `permission(...)` и `requirePermission(...)` в `apps/api/src/**`. В кодовой базе используются ровно 6 прав (`contacts:read`, `contacts:write`, `context:read`, `orders:read`, `orders:write`, `session:revoke`). Никаких дополнительных или пропущенных прав в `apps/api/src` не обнаружено.
+     - Функция является чистой: не производит обращений к базе данных, файловой системе или сети. Все возвращаемые объекты и массивы заморожены через `Object.freeze`.
+  4. Оркестрация:
+     - Черновик реализации подготовлен моделью Flash (high).
+     - Доработка краевых случаев, типизации, чистоты и инвариантов выполнена с моделью Gemini Pro (high).
+  5. Дисциплина ролей (PAIRED-TESTING):
+     - Изменения кодера производились строго в `apps/api/src/**`. Файлы тестов не просматривались и не модифицировались.
+- **Гейт (локальный прогон на ветке):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (163 test files passed, 1 skipped; 5920 passed, 0 failed, 0 errors; независимые тесты тестера `bootstrap-plan.test.ts` — 50 из 50 passed).
+  - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно, FULL TURBO).
+  - Ветка `main` синхронизирована и влита в `pair/bootstrap-plan`.
+- **Спорные вопросы:**
+  - Отсутствуют. Заглушек нет, все 50 независимых тестов тестера зелёные, полный гейт пройден.
