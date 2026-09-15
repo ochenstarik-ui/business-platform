@@ -290,6 +290,21 @@ export class PasswordAuthenticationService {
     }
   }
 
+  public async loginToTenant(
+    domain: string,
+    email: string,
+    password: string,
+    sourceAddress: string,
+    requestId: string,
+  ): Promise<LoginResult> {
+    void domain;
+    void email;
+    void password;
+    void sourceAddress;
+    void requestId;
+    throw new Error('не реализовано');
+  }
+
   private subjectHash(scope: RateLimitScope, value: string): string {
     return createHmac('sha256', this.options.rateLimitSecret)
       .update(`${scope}\0${value}`)

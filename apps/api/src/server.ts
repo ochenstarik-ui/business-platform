@@ -50,6 +50,7 @@ export type ApiServerOptions = Readonly<{
   readinessCheck: ReadinessCheck;
   sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
   loginService?: Pick<PasswordAuthenticationService, 'login'>;
+  tenantLoginService?: Pick<PasswordAuthenticationService, 'loginToTenant'>;
   tenantDomainLookupService?: Pick<TenantDomainLookupService, 'lookup'>;
   contactsService?: Pick<
     ContactsService,
