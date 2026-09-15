@@ -1,8 +1,5 @@
 # FND-CFG-11 — ключ адреса сайта платформы и разбор адреса организации
 
-> **В очереди.** Выдаётся полосе pair-2 после приёмки FND-DB-20;
-> при переносе в `agents/pair2/coder-inbox/` эту шапку снять.
->
 > Полоса `pair2`, пакет `packages/config` — свой для полосы.
 > Ветка: `pair2/tenant-base-domain`.
 > Кодер — только `packages/config/src/**`, тестировщик — только `packages/config/tests/**`.
