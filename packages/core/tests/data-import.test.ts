@@ -10,9 +10,12 @@ import {
   isOk,
   isErr,
   DEFAULT_IMPORT_LIMITS,
+  exportTabularToString,
   type ColumnMapping,
   type ValidationError,
   type ValidationIssue,
+  type TabularExportColumn,
+  type TabularParseOptions,
 } from '../src/index.js';
 
 describe('KRONA-DEV-40 Data Import & Matching (W-40)', () => {
@@ -731,5 +734,282 @@ describe('FND-CORE-12 DEFAULT_IMPORT_LIMITS freeze & boundaries', () => {
     expect(DEFAULT_IMPORT_LIMITS.maxBytes).toBe(snapshot.maxBytes);
     expect(DEFAULT_IMPORT_LIMITS.maxColumns).toBe(snapshot.maxColumns);
     expect(DEFAULT_IMPORT_LIMITS.maxCellLength).toBe(snapshot.maxCellLength);
+  });
+});
+
+// ==========================================================================
+// FND-CORE-19: Обратный ход защитной кавычки (undoExportSafetyPrefix)
+// ==========================================================================
+describe('FND-CORE-19 undoExportSafetyPrefix', () => {
+  const roundTripColumns: readonly TabularExportColumn[] = [
+    { key: 'formula', header: '=FormulaCol' },
+    { key: 'negative', header: '-NegativeCol' },
+    { key: 'mention', header: '@UserCol' },
+    { key: 'plus', header: '+ScoreCol' },
+    { key: 'plain', header: 'NormalCol' },
+    { key: 'tabVal', header: 'TabCol' },
+    { key: 'crVal', header: 'CrCol' },
+  ];
+
+  it('round-trip: export cells and headers with formula characters and parse back with undoExportSafetyPrefix: true', () => {
+    const records = [
+      {
+        formula: '=SUM(A1)',
+        negative: '-5',
+        mention: '@user',
+        plus: '+42',
+        plain: 'обычный текст',
+        tabVal: '\tvalue',
+        crVal: '\rvalue',
+      },
+      {
+        formula: '=IF(B1>0, 1, 0)',
+        negative: '-100',
+        mention: '@admin',
+        plus: '+79991234567',
+        plain: 'простой текст с запятой, вот так',
+        tabVal: '\tleading_tab',
+        crVal: '\rleading_cr',
+      },
+    ];
+
+    const csv = exportTabularToString(records, roundTripColumns);
+
+    const parsedRes = parseTabularData(csv, { undoExportSafetyPrefix: true });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    // Headers must be stripped back to original headers
+    expect(parsedRes.value.headers).toEqual([
+      '=FormulaCol',
+      '-NegativeCol',
+      '@UserCol',
+      '+ScoreCol',
+      'NormalCol',
+      'TabCol',
+      'CrCol',
+    ]);
+
+    expect(parsedRes.value.rows).toHaveLength(2);
+
+    // Row 0 cells & values
+    const r0 = parsedRes.value.rows[0];
+    expect(r0).toBeDefined();
+    expect(r0?.cells).toEqual([
+      '=SUM(A1)',
+      '-5',
+      '@user',
+      '+42',
+      'обычный текст',
+      '\tvalue',
+      '\rvalue',
+    ]);
+    expect(r0?.values['=FormulaCol']).toBe('=SUM(A1)');
+    expect(r0?.values['-NegativeCol']).toBe('-5');
+    expect(r0?.values['@UserCol']).toBe('@user');
+    expect(r0?.values['+ScoreCol']).toBe('+42');
+    expect(r0?.values['NormalCol']).toBe('обычный текст');
+    expect(r0?.values['TabCol']).toBe('\tvalue');
+    expect(r0?.values['CrCol']).toBe('\rvalue');
+
+    // Row 1 cells & values
+    const r1 = parsedRes.value.rows[1];
+    expect(r1).toBeDefined();
+    expect(r1?.cells).toEqual([
+      '=IF(B1>0, 1, 0)',
+      '-100',
+      '@admin',
+      '+79991234567',
+      'простой текст с запятой, вот так',
+      '\tleading_tab',
+      '\rleading_cr',
+    ]);
+    expect(r1?.values['=FormulaCol']).toBe('=IF(B1>0, 1, 0)');
+    expect(r1?.values['-NegativeCol']).toBe('-100');
+    expect(r1?.values['@UserCol']).toBe('@admin');
+    expect(r1?.values['+ScoreCol']).toBe('+79991234567');
+    expect(r1?.values['NormalCol']).toBe('простой текст с запятой, вот так');
+  });
+
+  it('without flag (default false) or explicit false: apostrophe stays in place (old behavior)', () => {
+    const records = [
+      {
+        formula: '=SUM(A1)',
+        negative: '-5',
+        mention: '@user',
+        plus: '+42',
+        plain: 'обычный текст',
+        tabVal: '\tvalue',
+        crVal: '\rvalue',
+      },
+    ];
+
+    const csv = exportTabularToString(records, roundTripColumns);
+
+    // 1. Default (omitted options)
+    const parsedDefault = parseTabularData(csv);
+    expect(isOk(parsedDefault)).toBe(true);
+    if (parsedDefault.ok) {
+      expect(parsedDefault.value.headers).toEqual([
+        "'=FormulaCol",
+        "'-NegativeCol",
+        "'@UserCol",
+        "'+ScoreCol",
+        'NormalCol',
+        'TabCol',
+        'CrCol',
+      ]);
+      const r0 = parsedDefault.value.rows[0];
+      expect(r0?.cells[0]).toBe("'=SUM(A1)");
+      expect(r0?.cells[1]).toBe("'-5");
+      expect(r0?.cells[2]).toBe("'@user");
+      expect(r0?.cells[3]).toBe("'+42");
+      expect(r0?.cells[4]).toBe('обычный текст');
+      expect(r0?.values["'=FormulaCol"]).toBe("'=SUM(A1)");
+      expect(r0?.values["'-NegativeCol"]).toBe("'-5");
+      expect(r0?.values["'@UserCol"]).toBe("'@user");
+      expect(r0?.values["'+ScoreCol"]).toBe("'+42");
+      expect(r0?.values['NormalCol']).toBe('обычный текст');
+    }
+
+    // 2. Explicit false
+    const parseOptions: TabularParseOptions = { undoExportSafetyPrefix: false };
+    const parsedFalse = parseTabularData(csv, parseOptions);
+    expect(isOk(parsedFalse)).toBe(true);
+    if (parsedFalse.ok) {
+      expect(parsedFalse.value.headers[0]).toBe("'=FormulaCol");
+      expect(parsedFalse.value.rows[0]?.cells[0]).toBe("'=SUM(A1)");
+      expect(parsedFalse.value.rows[0]?.values["'=FormulaCol"]).toBe("'=SUM(A1)");
+    }
+  });
+
+  it("single strip invariant: ''=1 in export after parse gives '=1, not =1", () => {
+    // In export, original '=1 was neutralized to ''=1.
+    // When parsed with undoExportSafetyPrefix: true, only 1 apostrophe is stripped:
+    // it must produce '=1 and NOT =1.
+    const csv = [
+      "Header,QuotedFormula,DoubleQuoted",
+      "r1,''=1,''=SUM(A1)",
+      "r2,''=text,''=42",
+    ].join('\n');
+
+    const parsedRes = parseTabularData(csv, { undoExportSafetyPrefix: true });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    const r0 = parsedRes.value.rows[0];
+    expect(r0?.values['QuotedFormula']).toBe("'=1");
+    expect(r0?.values['DoubleQuoted']).toBe("'=SUM(A1)");
+    expect(r0?.cells[1]).toBe("'=1");
+    expect(r0?.cells[2]).toBe("'=SUM(A1)");
+
+    const r1 = parsedRes.value.rows[1];
+    expect(r1?.values['QuotedFormula']).toBe("'=text");
+    expect(r1?.values['DoubleQuoted']).toBe("'=42");
+
+    // Also verify when undoExportSafetyPrefix is false: both quotes remain
+    const parsedFalse = parseTabularData(csv, { undoExportSafetyPrefix: false });
+    expect(isOk(parsedFalse)).toBe(true);
+    if (parsedFalse.ok) {
+      expect(parsedFalse.value.rows[0]?.values['QuotedFormula']).toBe("''=1");
+      expect(parsedFalse.value.rows[0]?.values['DoubleQuoted']).toBe("''=SUM(A1)");
+    }
+  });
+
+  it("escaped formula in header: ''=Header gives '=Header, not =Header", () => {
+    const csv = "''=Header,Normal\nval1,val2\n";
+    const parsedRes = parseTabularData(csv, { undoExportSafetyPrefix: true });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    expect(parsedRes.value.headers[0]).toBe("'=Header");
+    expect(parsedRes.value.rows[0]?.values["'=Header"]).toBe('val1');
+  });
+
+  it("cell starting with apostrophe before ordinary text ('привет) does not change even with flag enabled", () => {
+    const csv = [
+      "Greeting,Note",
+      "'привет,'hello",
+      "'мир,'ordinary text",
+    ].join('\n');
+
+    const parsedRes = parseTabularData(csv, { undoExportSafetyPrefix: true });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    // Leading apostrophe before Russian / English normal letters is NOT a safety prefix
+    expect(parsedRes.value.rows[0]?.values['Greeting']).toBe("'привет");
+    expect(parsedRes.value.rows[0]?.values['Note']).toBe("'hello");
+    expect(parsedRes.value.rows[0]?.cells[0]).toBe("'привет");
+    expect(parsedRes.value.rows[0]?.cells[1]).toBe("'hello");
+
+    expect(parsedRes.value.rows[1]?.values['Greeting']).toBe("'мир");
+    expect(parsedRes.value.rows[1]?.values['Note']).toBe("'ordinary text");
+  });
+
+  it("header starting with apostrophe before ordinary text ('Заголовок) does not change with flag enabled", () => {
+    const csv = "'Заголовок,'Title\nval1,val2\n";
+    const parsedRes = parseTabularData(csv, { undoExportSafetyPrefix: true });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    expect(parsedRes.value.headers).toEqual(["'Заголовок", "'Title"]);
+    expect(parsedRes.value.rows[0]?.values["'Заголовок"]).toBe('val1');
+    expect(parsedRes.value.rows[0]?.values["'Title"]).toBe('val2');
+  });
+
+  it('order of operations: unquoting and trim precede safety prefix stripping', () => {
+    // Padded unquoted cell: "  '=SUM(A1)  "
+    // With trim: true (default): space trimmed -> '=SUM(A1) -> safety stripped -> =SUM(A1)
+    const csvPadded = "Formula\n  '=SUM(A1)  \n";
+    const parsedTrimmed = parseTabularData(csvPadded, { undoExportSafetyPrefix: true, trim: true });
+    expect(isOk(parsedTrimmed)).toBe(true);
+    if (parsedTrimmed.ok) {
+      expect(parsedTrimmed.value.rows[0]?.values['Formula']).toBe('=SUM(A1)');
+    }
+
+    // With trim: false: whitespace preserved -> leading spaces mean not stripped
+    const parsedUntrimmed = parseTabularData(csvPadded, { undoExportSafetyPrefix: true, trim: false });
+    expect(isOk(parsedUntrimmed)).toBe(true);
+    if (parsedUntrimmed.ok) {
+      expect(parsedUntrimmed.value.rows[0]?.values['Formula']).toBe("  '=SUM(A1)  ");
+    }
+
+    // Escaped CSV quote around safety prefix: "''=1" -> CSV unquotes to ''=1 -> strip yields '=1
+    const csvEscaped = 'Formula\n"\'\'=1"\n';
+    const parsedEscaped = parseTabularData(csvEscaped, { undoExportSafetyPrefix: true });
+    expect(isOk(parsedEscaped)).toBe(true);
+    if (parsedEscaped.ok) {
+      expect(parsedEscaped.value.rows[0]?.values['Formula']).toBe("'=1");
+    }
+  });
+
+  it('supports hasHeader: false with undoExportSafetyPrefix: true', () => {
+    const csv = "'=SUM(A1),'-5,'@user,обычный текст\n";
+    const parsedRes = parseTabularData(csv, {
+      hasHeader: false,
+      undoExportSafetyPrefix: true,
+    });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    expect(parsedRes.value.rows[0]?.cells).toEqual([
+      '=SUM(A1)',
+      '-5',
+      '@user',
+      'обычный текст',
+    ]);
+  });
+
+  it('handles empty cells and non-dangerous single apostrophe safely', () => {
+    const csv = 'A,B,C\n"",\' ,\'\n';
+    const parsedRes = parseTabularData(csv, { undoExportSafetyPrefix: true, trim: true });
+    expect(isOk(parsedRes)).toBe(true);
+    if (!parsedRes.ok) return;
+
+    expect(parsedRes.value.rows[0]?.cells[0]).toBe('');
+    // Single apostrophe is not followed by formula prefix, so remains "'"
+    expect(parsedRes.value.rows[0]?.cells[1]).toBe("'");
+    expect(parsedRes.value.rows[0]?.cells[2]).toBe("'");
   });
 });
