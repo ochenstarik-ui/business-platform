@@ -99,3 +99,37 @@ buildScopedUpsertQuery(spec: unknown): Result<ScopedWrite, ValidationError>
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/db/...`).
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/scoped-upsert`
+- **Что сделано:**
+  1. **Поверхность (первый коммит `9a437f8`):**
+     - В [`../../../packages/db/src/scoped-write.ts`](../../../packages/db/src/scoped-write.ts) объявлен интерфейс `ScopedUpsertSpec` с полями `table`, `columns`, `conflictColumns`, `updateColumns`, `allowedColumns`, `tenantColumn`, `returning?`.
+     - Объявлена сигнатура функции `buildScopedUpsertQuery(spec: unknown): Result<ScopedWrite, ValidationError>` с заглушкой `throw new Error('не реализовано')`.
+     - Из [`../../../packages/db/src/index.ts`](../../../packages/db/src/index.ts) экспортированы `buildScopedUpsertQuery` и `type ScopedUpsertSpec`.
+     - Коммит опубликован в ветку `origin/pair2/scoped-upsert` как сигнал тестировщику.
+  2. **Реализация (оркестрация Flash + Gemini Pro, коммит `2c5f005`):**
+     - Черновик реализации функции `buildScopedUpsertQuery` подготовлен моделью Flash (high), последующий аудит краевых случаев, инвариантов и чистоты проведён моделью Gemini Pro (high).
+     - Построение запроса делегировано функции `buildUpsertQuery` из [`../../../packages/db/src/write-query.ts`](../../../packages/db/src/write-query.ts) без изменения существующих функций и без дублирования логики валидации имён колонок/таблицы.
+     - Проверка `spec`: при передаче не-объекта или массива возвращается `err(new ValidationError({ field: 'spec', reason: 'invalid_type' }))`.
+     - Валидация `tenantColumn`: обязательна, не-строка/пустая строка/краевые пробелы возвращают `{ field: 'tenantColumn', reason: 'required' }`. Отсутствие в `allowedColumns` возвращает `{ field: 'tenantColumn', reason: 'column_not_allowed' }`.
+     - Валидация `columns`: пустой массив или не-массив возвращает `{ field: 'columns', reason: 'empty_columns' }`. Наличие `tenantColumn` в `columns` возвращает `{ field: 'columns', reason: 'tenant_column_duplicated' }`.
+     - Валидация `conflictColumns`: не-массив (если передан) возвращает `{ field: 'conflictColumns', reason: 'invalid_type' }`. Пустой массив или отсутствие возвращает `{ field: 'conflictColumns', reason: 'empty_columns' }`. Если `conflictColumns` не содержит `tenantColumn`, возвращается отказ `{ field: 'conflictColumns', reason: 'tenant_column_required' }`.
+     - Валидация `updateColumns`: не-массив возвращает `{ field: 'updateColumns', reason: 'invalid_type' }`. Пустой массив `[]` допустим и формирует `ON CONFLICT (...) DO NOTHING`. Если `updateColumns` содержит `tenantColumn`, возвращается отказ `{ field: 'updateColumns', reason: 'tenant_column_immutable' }`.
+     - Валидация `returning`: при передаче пустого массива возвращается `{ field: 'returning', reason: 'empty_returning' }`.
+     - Порядок параметров и колонок: `parameterOrder = [tenantColumn, ...columns]`, колонка арендатора добавляется первой и строго совпадает с порядком перечисления колонок в SQL `INSERT INTO ...`.
+     - Заморозка: результирующий объект `ScopedWrite` и массив `parameterOrder` заморожены через `Object.freeze`.
+     - Деньги/числа не затрагиваются, зависимости от таймзоны/локали хоста нет.
+  3. **Слияние main и локальный гейт:**
+     - Влита свежая ветка `origin/main` (коммит `741ce20`).
+     - `npm run lint` — зелёный (0 ошибок).
+     - `npm run typecheck` — зелёный (0 ошибок).
+     - `npm test` — зелёный (160 passed, 0 failed, 1 skipped).
+     - `npm run build` — зелёный (все 15 пакетов собраны).
+  4. **Границы ролей:**
+     - Работа велась строго в `packages/db/src/**` (`scoped-write.ts`, `index.ts`).
+     - Файлы тестов не читались и не редактировались.
+- **Спорные моменты:**
+  - Отсутствуют. Все требования спецификации FND-DB-19 выполнены.
+
