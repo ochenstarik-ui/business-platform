@@ -42,7 +42,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
 
   function assertValidationError(
     result: Result<ScopedWrite, ValidationError>,
-    expected: { field?: string | string[]; reason: string | string[] },
+    expected: { field: string; reason: string },
   ): void {
     expect(isErr(result)).toBe(true);
     if (!isErr(result)) {
@@ -54,18 +54,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
     expect(result.error.code).toBe('VALIDATION_ERROR');
 
     const { field, reason } = getFieldAndReason(result.error);
-    if (expected.field !== undefined) {
-      if (Array.isArray(expected.field)) {
-        expect(expected.field).toContain(field);
-      } else {
-        expect(field).toBe(expected.field);
-      }
-    }
-    if (Array.isArray(expected.reason)) {
-      expect(expected.reason).toContain(reason);
-    } else {
-      expect(reason).toBe(expected.reason);
-    }
+    expect(field).toBe(expected.field);
+    expect(reason).toBe(expected.reason);
 
     if (result.error.details) {
       const keys = Object.keys(result.error.details);
@@ -400,7 +390,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpdateQuery(spec), {
-          field: ['tenantColumn', 'column'],
+          field: 'tenantColumn',
           reason: 'column_not_allowed',
         });
       });
@@ -413,7 +403,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           whereEquals: ['id'],
         };
         assertValidationError(buildScopedDeleteQuery(spec), {
-          field: ['tenantColumn', 'column'],
+          field: 'tenantColumn',
           reason: 'column_not_allowed',
         });
       });
@@ -426,7 +416,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpdateQuery(updateSpec), {
-          field: ['tenantColumn', 'column'],
+          field: 'tenantColumn',
           reason: 'column_not_allowed',
         });
 
@@ -437,7 +427,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           whereEquals: ['id'],
         };
         assertValidationError(buildScopedDeleteQuery(deleteSpec), {
-          field: ['tenantColumn', 'column'],
+          field: 'tenantColumn',
           reason: 'column_not_allowed',
         });
       });
@@ -619,7 +609,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
         field: 'setColumns',
-        reason: ['empty_columns', 'required'],
+        reason: 'empty_columns',
       });
     });
 
@@ -634,7 +624,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         };
         assertValidationError(untypedUpdate(spec), {
           field: 'setColumns',
-          reason: ['required', 'invalid_type', 'empty_columns'],
+          reason: 'empty_columns',
         });
       }
     });
@@ -647,8 +637,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         tenantColumn: 'tenant_id',
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
-        field: ['setColumns', 'column'],
-        reason: ['field_not_allowed', 'column_not_allowed'],
+        field: 'setColumns',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -660,8 +650,21 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         tenantColumn: 'tenant_id',
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
-        field: ['setColumns', 'column'],
+        field: 'setColumns',
         reason: 'duplicate_column',
+      });
+    });
+
+    it('rejects UPDATE when setColumns contains invalid characters', () => {
+      const spec: ScopedUpdateSpec = {
+        table: 'users',
+        setColumns: ['name\0'],
+        allowedColumns: ['name\0', 'tenant_id'],
+        tenantColumn: 'tenant_id',
+      };
+      assertValidationError(buildScopedUpdateQuery(spec), {
+        field: 'setColumns',
+        reason: 'invalid_char',
       });
     });
   });
@@ -679,7 +682,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['unknown_col'],
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
-        reason: ['field_not_allowed', 'column_not_allowed'],
+        field: 'whereEquals',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -692,6 +696,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['id', 'id'],
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
+        field: 'whereEquals',
         reason: 'duplicate_column',
       });
     });
@@ -704,7 +709,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['unknown_col'],
       };
       assertValidationError(buildScopedDeleteQuery(spec), {
-        reason: ['field_not_allowed', 'column_not_allowed'],
+        field: 'whereEquals',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -716,6 +722,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['id', 'id'],
       };
       assertValidationError(buildScopedDeleteQuery(spec), {
+        field: 'whereEquals',
         reason: 'duplicate_column',
       });
     });
@@ -729,7 +736,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         returning: ['secret'],
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
-        reason: ['field_not_allowed', 'column_not_allowed'],
+        field: 'returning',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -742,7 +750,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         returning: [],
       };
       assertValidationError(buildScopedUpdateQuery(spec), {
-        reason: ['empty_columns', 'empty_returning'],
+        field: 'returning',
+        reason: 'empty_returning',
       });
     });
 
@@ -755,7 +764,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         returning: ['secret'],
       };
       assertValidationError(buildScopedDeleteQuery(spec), {
-        reason: ['field_not_allowed', 'column_not_allowed'],
+        field: 'returning',
+        reason: 'column_not_allowed',
       });
     });
 
@@ -768,7 +778,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         returning: [],
       };
       assertValidationError(buildScopedDeleteQuery(spec), {
-        reason: ['empty_columns', 'empty_returning'],
+        field: 'returning',
+        reason: 'empty_returning',
       });
     });
 
@@ -780,6 +791,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         tenantColumn: 'tenant_id',
       };
       assertValidationError(untypedUpdate(updateSpec), {
+        field: 'table',
         reason: 'empty_part',
       });
 
@@ -790,6 +802,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['id'],
       };
       assertValidationError(untypedDelete(deleteSpec), {
+        field: 'table',
         reason: 'empty_part',
       });
     });
@@ -802,6 +815,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         tenantColumn: 'tenant_id',
       };
       assertValidationError(untypedUpdate(updateSpec), {
+        field: 'table',
         reason: 'invalid_char',
       });
 
@@ -812,6 +826,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['id'],
       };
       assertValidationError(untypedDelete(deleteSpec), {
+        field: 'table',
         reason: 'invalid_char',
       });
     });
@@ -948,14 +963,29 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
       expect(returning).toEqual(returningSnapshot);
     });
 
-    it('does not throw on invalid objects or getters throwing', () => {
-      const throwingSpec = {
+    it('does not throw on invalid objects or getters throwing in UPDATE', () => {
+      const throwingUpdateSpec = {
         get table(): string {
           throw new Error('boom');
         },
+        tenantColumn: 'tenant_id',
+        allowedColumns: ['id', 'name', 'tenant_id'],
+        setColumns: ['name'],
+        whereEquals: ['id'],
       };
-      expect(() => untypedUpdate(throwingSpec)).not.toThrow();
-      expect(() => untypedDelete(throwingSpec)).not.toThrow();
+      expect(() => untypedUpdate(throwingUpdateSpec)).not.toThrow();
+    });
+
+    it('does not throw on invalid objects or getters throwing in DELETE', () => {
+      const throwingDeleteSpec = {
+        get table(): string {
+          throw new Error('boom');
+        },
+        tenantColumn: 'tenant_id',
+        allowedColumns: ['id', 'tenant_id'],
+        whereEquals: ['id'],
+      };
+      expect(() => untypedDelete(throwingDeleteSpec)).not.toThrow();
     });
   });
 
@@ -1187,7 +1217,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedInsertQuery(spec), {
-          field: ['tenantColumn', 'column'],
+          field: 'tenantColumn',
           reason: 'column_not_allowed',
         });
       });
@@ -1200,7 +1230,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedInsertQuery(spec), {
-          field: ['tenantColumn', 'column'],
+          field: 'tenantColumn',
           reason: 'column_not_allowed',
         });
       });
@@ -1260,7 +1290,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         };
         assertValidationError(buildScopedInsertQuery(spec), {
           field: 'columns',
-          reason: ['empty_columns', 'required'],
+          reason: 'empty_columns',
         });
       });
 
@@ -1275,7 +1305,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           };
           assertValidationError(untypedInsert(spec), {
             field: 'columns',
-            reason: ['empty_columns', 'required', 'invalid_type'],
+            reason: 'empty_columns',
           });
         }
       });
@@ -1290,7 +1320,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         };
         assertValidationError(buildScopedInsertQuery(spec), {
           field: 'returning',
-          reason: ['empty_returning', 'empty_columns'],
+          reason: 'empty_returning',
         });
       });
     });
@@ -1304,7 +1334,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedInsertQuery(spec), {
-          reason: ['column_not_allowed', 'field_not_allowed'],
+          field: 'columns',
+          reason: 'column_not_allowed',
         });
       });
 
@@ -1316,6 +1347,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'columns',
           reason: 'duplicate_column',
         });
       });
@@ -1329,7 +1361,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           returning: ['unknown_col'],
         };
         assertValidationError(buildScopedInsertQuery(spec), {
-          reason: ['column_not_allowed', 'field_not_allowed'],
+          field: 'returning',
+          reason: 'column_not_allowed',
         });
       });
 
@@ -1342,6 +1375,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           returning: ['name', 'name'],
         };
         assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'returning',
           reason: 'duplicate_column',
         });
       });
@@ -1354,6 +1388,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(untypedInsert(spec), {
+          field: 'table',
           reason: 'empty_part',
         });
       });
@@ -1366,6 +1401,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(untypedInsert(spec), {
+          field: 'table',
           reason: 'invalid_char',
         });
       });
@@ -1378,6 +1414,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedInsertQuery(spec), {
+          field: 'columns',
           reason: 'invalid_char',
         });
       });
@@ -1427,6 +1464,9 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           get table(): string {
             throw new Error('boom');
           },
+          tenantColumn: 'tenant_id',
+          allowedColumns: ['tenant_id', 'name'],
+          columns: ['name'],
         };
         expect(() => untypedInsert(throwingSpec)).not.toThrow();
       });
@@ -1925,7 +1965,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
-          reason: ['column_not_allowed', 'field_not_allowed'],
+          field: 'columns',
+          reason: 'column_not_allowed',
         });
       });
 
@@ -1939,11 +1980,12 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
-          reason: ['column_not_allowed', 'field_not_allowed'],
+          field: 'conflictColumns',
+          reason: 'column_not_allowed',
         });
       });
 
-      it('rejects column in updateColumns not in columns with unknown_column', () => {
+      it('rejects column in updateColumns not in columns with column_not_allowed', () => {
         const spec: ScopedUpsertSpec = {
           table: 'users',
           columns: ['name'],
@@ -1954,7 +1996,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
           field: 'updateColumns',
-          reason: 'unknown_column',
+          reason: 'column_not_allowed',
         });
       });
 
@@ -1969,7 +2011,8 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           returning: ['forbidden'],
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
-          reason: ['column_not_allowed', 'field_not_allowed'],
+          field: 'returning',
+          reason: 'column_not_allowed',
         });
       });
 
@@ -1983,6 +2026,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'columns',
           reason: 'duplicate_column',
         });
       });
@@ -1997,6 +2041,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'conflictColumns',
           reason: 'duplicate_column',
         });
       });
@@ -2011,6 +2056,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           tenantColumn: 'tenant_id',
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'updateColumns',
           reason: 'duplicate_column',
         });
       });
@@ -2026,6 +2072,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           returning: ['name', 'name'],
         };
         assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'returning',
           reason: 'duplicate_column',
         });
       });
@@ -2036,6 +2083,7 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           table: '',
         };
         assertValidationError(untypedUpsert(emptyTable), {
+          field: 'table',
           reason: 'empty_part',
         });
 
@@ -2044,6 +2092,22 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           table: 'users\0',
         };
         assertValidationError(untypedUpsert(nullByteTable), {
+          field: 'table',
+          reason: 'invalid_char',
+        });
+      });
+
+      it('rejects invalid characters in column names', () => {
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name\0'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name\0'],
+          allowedColumns: ['name\0', 'tenant_id'],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'columns',
           reason: 'invalid_char',
         });
       });
@@ -2099,6 +2163,11 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           get table(): string {
             throw new Error('boom');
           },
+          tenantColumn: 'tenant_id',
+          allowedColumns: ['tenant_id', 'name'],
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['name'],
         };
         expect(() => untypedUpsert(throwingSpec)).not.toThrow();
       });
@@ -2151,6 +2220,150 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           }
         }
       });
+    });
+  });
+
+  // =========================================================================
+  // FND-DB-20: Unified error vocabulary across scoped write builders
+  // Requirement: Column not in allowedColumns via columns, conflictColumns,
+  // updateColumns, setColumns, whereEquals, returning yields reason: 'column_not_allowed'
+  // with respective distinct field.
+  // =========================================================================
+  describe('FND-DB-20: Unified error vocabulary across scoped write builders', () => {
+    it('gives same reason (column_not_allowed) and distinct fields across all builders', () => {
+      // 1. columns in INSERT
+      assertValidationError(
+        buildScopedInsertQuery({
+          table: 'users',
+          columns: ['forbidden'],
+          allowedColumns: ['tenant_id'],
+          tenantColumn: 'tenant_id',
+        }),
+        { field: 'columns', reason: 'column_not_allowed' },
+      );
+
+      // 2. columns in UPSERT
+      assertValidationError(
+        buildScopedUpsertQuery({
+          table: 'users',
+          columns: ['forbidden'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id'],
+          tenantColumn: 'tenant_id',
+        }),
+        { field: 'columns', reason: 'column_not_allowed' },
+      );
+
+      // 3. conflictColumns in UPSERT
+      assertValidationError(
+        buildScopedUpsertQuery({
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', 'forbidden'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        }),
+        { field: 'conflictColumns', reason: 'column_not_allowed' },
+      );
+
+      // 4. updateColumns in UPSERT
+      assertValidationError(
+        buildScopedUpsertQuery({
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: ['forbidden'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        }),
+        { field: 'updateColumns', reason: 'column_not_allowed' },
+      );
+
+      // 5. setColumns in UPDATE
+      assertValidationError(
+        buildScopedUpdateQuery({
+          table: 'users',
+          setColumns: ['forbidden'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+        }),
+        { field: 'setColumns', reason: 'column_not_allowed' },
+      );
+
+      // 6. whereEquals in UPDATE
+      assertValidationError(
+        buildScopedUpdateQuery({
+          table: 'users',
+          setColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          whereEquals: ['forbidden'],
+        }),
+        { field: 'whereEquals', reason: 'column_not_allowed' },
+      );
+
+      // 7. whereEquals in DELETE
+      assertValidationError(
+        buildScopedDeleteQuery({
+          table: 'users',
+          allowedColumns: ['tenant_id', 'id'],
+          tenantColumn: 'tenant_id',
+          whereEquals: ['forbidden'],
+        }),
+        { field: 'whereEquals', reason: 'column_not_allowed' },
+      );
+
+      // 8. returning in INSERT
+      assertValidationError(
+        buildScopedInsertQuery({
+          table: 'users',
+          columns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          returning: ['forbidden'],
+        }),
+        { field: 'returning', reason: 'column_not_allowed' },
+      );
+
+      // 9. returning in UPDATE
+      assertValidationError(
+        buildScopedUpdateQuery({
+          table: 'users',
+          setColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          returning: ['forbidden'],
+        }),
+        { field: 'returning', reason: 'column_not_allowed' },
+      );
+
+      // 10. returning in DELETE
+      assertValidationError(
+        buildScopedDeleteQuery({
+          table: 'users',
+          allowedColumns: ['tenant_id', 'id'],
+          tenantColumn: 'tenant_id',
+          whereEquals: ['id'],
+          returning: ['forbidden'],
+        }),
+        { field: 'returning', reason: 'column_not_allowed' },
+      );
+
+      // 11. returning in UPSERT
+      assertValidationError(
+        buildScopedUpsertQuery({
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id'],
+          updateColumns: [],
+          allowedColumns: ['tenant_id', 'name'],
+          tenantColumn: 'tenant_id',
+          returning: ['forbidden'],
+        }),
+        { field: 'returning', reason: 'column_not_allowed' },
+      );
     });
   });
 });
