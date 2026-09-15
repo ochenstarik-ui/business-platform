@@ -668,6 +668,16 @@ describe('packages/core password policy (FND-CORE-20)', () => {
         expect(validIssues).toEqual([]);
       });
 
+      it('rejects maxLength: 0 even when minLength: 0 makes the pair look consistent', () => {
+        // { minLength: 0, maxLength: 0 } must not resolve to (0, 0): maxLength 0 is invalid on its own,
+        // falls back to 200, and a short password that meets the other rules gets no too_long.
+        // Added at review: the maxLength > 0 guard could be weakened to >= 0 with every other check green.
+        const issues = checkPasswordPolicy('Aa1', {
+          policy: { minLength: 0, maxLength: 0 },
+        });
+        expect(issues).toEqual([]);
+      });
+
       it('accepts valid safe positive integer maxLength overrides', () => {
         const issuesLong = checkPasswordPolicy('ValidPassword123', {
           policy: { maxLength: 15 },
