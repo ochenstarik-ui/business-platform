@@ -558,4 +558,59 @@ describe('parseAcceptLanguage unit tests (API-16)', () => {
       }
     });
   });
+
+  describe('FND-API-39: Single header parse consistency for parseAcceptLanguage', () => {
+    it('does not return any entries with q=0 across various formats', () => {
+      const headers = [
+        'en;q=0',
+        'en;q=0.0',
+        'en;q=0.00',
+        'en;q=0.000',
+        '*;q=0',
+        'en;q=0, fr;q=0, *;q=0',
+      ];
+
+      for (const header of headers) {
+        const result = parseAcceptLanguage(header);
+        expect(isOk(result), `expected "${header}" to be Ok`).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([]);
+        }
+      }
+    });
+
+    it('filters out q=0 entries while preserving non-zero entries', () => {
+      const result = parseAcceptLanguage('en;q=0, fr;q=0.7, de;q=0.0, ru;q=0.9, *;q=0');
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual([
+          { tag: 'ru', q: 0.9 },
+          { tag: 'fr', q: 0.7 },
+        ]);
+      }
+    });
+
+    it('correctly handles same language appearing multiple times with different weights', () => {
+      const result = parseAcceptLanguage('en;q=0.4, en;q=0.9, en;q=0.1');
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual([
+          { tag: 'en', q: 0.9 },
+          { tag: 'en', q: 0.4 },
+          { tag: 'en', q: 0.1 },
+        ]);
+      }
+    });
+
+    it('excludes duplicate language entry if one of them has q=0', () => {
+      const result = parseAcceptLanguage('en;q=0, en;q=0.8');
+      expect(isOk(result)).toBe(true);
+      if (result.ok) {
+        expect(result.value).toEqual([
+          { tag: 'en', q: 0.8 },
+        ]);
+      }
+    });
+  });
 });
+

@@ -60,27 +60,27 @@ function splitRespectingQuotes(input: string, delimiter: string): string[] {
   return parts;
 }
 
-interface IntermediateRange {
+interface ParsedHeaderRange {
   readonly tag: string;
   readonly q: number;
-  readonly index: number;
+  readonly headerIndex: number;
 }
 
-export function parseAcceptLanguage(
+function parseAllAcceptLanguageRanges(
   header: string | undefined,
-): Result<LanguageRange[], ValidationError> {
+): ParsedHeaderRange[] {
   if (typeof header !== 'string') {
-    return ok([]);
+    return [];
   }
 
   const trimmedHeader = header.trim();
   if (trimmedHeader === '') {
-    return ok([]);
+    return [];
   }
 
   const rawEntries = splitRespectingQuotes(trimmedHeader, ',');
-  const entries: IntermediateRange[] = [];
-  let orderIndex = 0;
+  const entries: ParsedHeaderRange[] = [];
+  let headerIndex = 0;
 
   for (const rawEntry of rawEntries) {
     const entry = rawEntry.trim();
@@ -112,23 +112,30 @@ export function parseAcceptLanguage(
       }
     }
 
-    if (q > 0) {
-      entries.push({
-        tag: rawTag,
-        q,
-        index: orderIndex++,
-      });
-    }
+    entries.push({
+      tag: rawTag,
+      q,
+      headerIndex: headerIndex++,
+    });
   }
 
-  entries.sort((a, b) => {
+  return entries;
+}
+
+export function parseAcceptLanguage(
+  header: string | undefined,
+): Result<LanguageRange[], ValidationError> {
+  const allRanges = parseAllAcceptLanguageRanges(header);
+  const positiveRanges = allRanges.filter((r) => r.q > 0);
+
+  positiveRanges.sort((a, b) => {
     if (b.q !== a.q) {
       return b.q - a.q;
     }
-    return a.index - b.index;
+    return a.headerIndex - b.headerIndex;
   });
 
-  const result: LanguageRange[] = entries.map(({ tag, q }) => ({ tag, q }));
+  const result: LanguageRange[] = positiveRanges.map(({ tag, q }) => ({ tag, q }));
   return ok(result);
 }
 
@@ -143,12 +150,6 @@ function getPrimarySubtag(tag: string): string {
   return hyphenIdx === -1 ? trimmed : trimmed.slice(0, hyphenIdx);
 }
 
-interface ParsedHeaderRange {
-  readonly tag: string;
-  readonly q: number;
-  readonly headerIndex: number;
-}
-
 interface LocaleCandidate {
   readonly locale: string;
   readonly q: number;
@@ -159,7 +160,7 @@ interface LocaleCandidate {
 
 export function negotiateLocale(
   header: string | undefined,
-  options: { supported: readonly string[]; fallback: string },
+  options: NegotiateLocaleOptions,
 ): Result<string, ValidationError> {
   if (
     !options ||
@@ -199,57 +200,7 @@ export function negotiateLocale(
     );
   }
 
-  const parsed = parseAcceptLanguage(header);
-  if (!parsed.ok) {
-    return err(parsed.error);
-  }
-
-  if (typeof header !== 'string' || header.trim() === '') {
-    return ok(canonicalFallback);
-  }
-
-  const trimmedHeader = header.trim();
-  const rawEntries = splitRespectingQuotes(trimmedHeader, ',');
-  const allRanges: ParsedHeaderRange[] = [];
-  let headerIndex = 0;
-
-  for (const rawEntry of rawEntries) {
-    const entry = rawEntry.trim();
-    if (entry === '') {
-      continue;
-    }
-
-    const parts = splitRespectingQuotes(entry, ';');
-    const rawTag = parts[0]?.trim() ?? '';
-    if (rawTag === '') {
-      continue;
-    }
-
-    let q = 1;
-    for (let j = 1; j < parts.length; j++) {
-      const part = parts[j]?.trim();
-      if (!part) {
-        continue;
-      }
-      const eqIdx = part.indexOf('=');
-      if (eqIdx === -1) {
-        continue;
-      }
-      const paramKey = part.slice(0, eqIdx).trim().toLowerCase();
-      if (paramKey === 'q') {
-        const paramVal = part.slice(eqIdx + 1).trim();
-        q = parseQValue(paramVal);
-        break;
-      }
-    }
-
-    allRanges.push({
-      tag: rawTag,
-      q,
-      headerIndex: headerIndex++,
-    });
-  }
-
+  const allRanges = parseAllAcceptLanguageRanges(header);
   if (allRanges.length === 0) {
     return ok(canonicalFallback);
   }
