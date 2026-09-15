@@ -165,3 +165,17 @@
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации FND-API-41 и контрактные инварианты выполнены.
 
+---
+
+## Отчёт доработки кодера (rework, agy-codex)
+
+- **Ветка:** `pair/bootstrap-columns`
+- **Что сделано по замечанию приёмки ([FND-API-41-REVIEW-FINDING.md](../rework/FND-API-41-REVIEW-FINDING.md)):**
+  1. В [apps/api/src/db/bootstrap-plan.ts](../../../apps/api/src/db/bootstrap-plan.ts) полностью удалён слой трансляции причин отказа `normalizeTenantDomain`.
+  2. Причина отказа `normalizeTenantDomain` теперь возвращается дословно из `error.details.reason` ядра `@krona/core` (`{ field: 'domain', reason }`).
+  3. Больше никаких изменений в `apps/api/src/db/bootstrap-plan.ts` не вносилось.
+  4. Дисциплина ролей (PAIRED-TESTING) строго соблюдена: файлы тестов не открывались и не изменялись.
+- **Статус проверок:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - Ожидается обновление 3 проверок домена тестировщиком в `apps/api/tests/bootstrap-plan.test.ts` на причины ядра (`too_short`, `invalid_hyphen`) согласно инструкции в `FND-API-41-REVIEW-FINDING.md`.
