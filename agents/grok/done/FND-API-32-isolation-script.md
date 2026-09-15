@@ -3,7 +3,7 @@
 - **Задание:** `../inbox/FND-API-32-isolation-script.md` (перенесён в done)
 - **Агент:** grok
 - **Дата:** 2026-09-15
-- **Ветка / коммиты:** `grok/isolation-script`
+- **Ветка / коммиты:** `grok/isolation-script` / `84a05ef5d6432b3ba0b070f62ea3cfe74fb86d0e`
 - **PR:** не открывался (по протоколу)
 
 ## Что сделано
