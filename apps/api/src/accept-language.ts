@@ -131,3 +131,16 @@ export function parseAcceptLanguage(
   const result: LanguageRange[] = entries.map(({ tag, q }) => ({ tag, q }));
   return ok(result);
 }
+
+export interface NegotiateLocaleOptions {
+  readonly supported: readonly string[];
+  readonly fallback: string;
+}
+
+export function negotiateLocale(
+  _header: string | undefined,
+  _options: { supported: readonly string[]; fallback: string },
+): Result<string, ValidationError> {
+  throw new Error('не реализовано');
+}
+
