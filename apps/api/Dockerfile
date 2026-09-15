@@ -10,6 +10,10 @@ RUN bash apps/api/scripts/prepare-runtime.sh \
   && npm ci --workspace=@krona/admin --include-workspace-root --prefer-offline --no-audit \
   && (cd apps/admin && npm exec -- vite build)
 
+FROM caddy:2.10-alpine AS caddy
+COPY --from=build /workspace/apps/admin/dist /srv
+COPY apps/api/Caddyfile /etc/caddy/Caddyfile
+
 FROM node:22-bookworm-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends postgresql-client \
