@@ -1,8 +1,5 @@
 # FND-CORE-22 — правила домена арендатора
 
-> **В очереди.** Выдаётся полосе pair-1 после приёмки FND-CORE-21;
-> при переносе в `agents/pair/coder-inbox/` эту шапку снять.
->
 > Полоса `pair` (это pair-1; каталог `agents/pair/`, без цифры).
 > Пакет `packages/core`. Ветка: `pair/tenant-domain`.
 > Кодер — только `packages/core/src/**`, тестировщик — только `packages/core/tests/**`.
