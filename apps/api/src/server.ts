@@ -34,6 +34,7 @@ import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import { type ModuleHost, normalizeApiPath } from './module-host.js';
 import { resolveModuleHostFromEnvironment } from './module-host-env.js';
+import type { TenantDomainLookupService } from './tenant-domain-lookup.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -45,6 +46,7 @@ export type ApiServerOptions = Readonly<{
   readinessCheck: ReadinessCheck;
   sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
   loginService?: Pick<PasswordAuthenticationService, 'login'>;
+  tenantDomainLookupService?: Pick<TenantDomainLookupService, 'lookup'>;
   contactsService?: Pick<
     ContactsService,
     'list' | 'listForCompany' | 'get' | 'create' | 'update' | 'delete'
@@ -463,6 +465,10 @@ export function createApiServer(options: ApiServerOptions): Server {
           sendJson(response, 500, { status: 'internal_error' });
         });
       return;
+    }
+
+    if (request.method === 'POST' && pathname === '/sessions/domain') {
+      throw new Error('не реализовано');
     }
 
     const sessions = options.sessionService;
