@@ -5,7 +5,8 @@
     "declaration": false,
     "declarationMap": false,
     "paths": {
-      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"]
+      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"],
+      "@krona/contracts": ["apps/api/.docker/contracts/dist/index.d.ts"]
     },
     "typeRoots": ["./runtime/node_modules/@types"]
   },
