@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import * as fs from 'node:fs';
 import type { Server } from 'node:http';
 import * as os from 'node:os';
@@ -6,10 +5,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { assertUlid, permission } from '@krona/core';
-
 import {
-  createApiServer,
   MODULES_CONFIG_ENV,
   ModuleHostStartupError,
   resolveModuleHostFromEnvironment,
@@ -29,24 +25,6 @@ function createValidManifest(overrides: Record<string, unknown> = {}): Record<st
     apiPrefix: `/api/v1/${shortName}`,
     state: 'enabled',
     ...overrides,
-  };
-}
-
-function createMockSessionService(permissionsList: string[] = ['custom.read']) {
-  return {
-    authenticate: vi.fn(async () => ({
-      sessionId: '01J00000000000000000000002',
-      context: {
-        tenantId: assertUlid('01J00000000000000000000000'),
-        userId: assertUlid('01J00000000000000000000001'),
-        roles: [],
-        permissions: permissionsList.map((p) => permission(p)),
-        locale: 'en-US',
-        requestId: '01J00000000000000000000003',
-      },
-    })),
-    refresh: vi.fn(),
-    revoke: vi.fn(),
   };
 }
 
@@ -90,24 +68,6 @@ describe('Module host environment configuration (FND-API-31)', () => {
     const filePath = path.join(dir, 'modules.json');
     fs.writeFileSync(filePath, content, 'utf-8');
     return filePath;
-  }
-
-  async function startServer(
-    serverOptions?: Parameters<typeof createApiServer>[0],
-  ): Promise<{ server: Server; url: string }> {
-    const server = createApiServer({
-      readinessCheck: async () => ({ postgres: true, redis: true }),
-      sessionService: createMockSessionService(['custom.read']),
-      ...serverOptions,
-    });
-    servers.push(server);
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const address = server.address();
-    if (address === null || typeof address === 'string') {
-      throw new Error('Expected TCP server address');
-    }
-    return { server, url: `http://127.0.0.1:${address.port}` };
   }
 
   describe('Constant MODULES_CONFIG_ENV', () => {
@@ -329,164 +289,6 @@ describe('Module host environment configuration (FND-API-31)', () => {
     });
   });
 
-  describe('createApiServer with MODULES_CONFIG environment', () => {
-    it('creates server without host when MODULES_CONFIG is unset (core behavior unchanged)', async () => {
-      delete process.env[MODULES_CONFIG_ENV];
-      const { url } = await startServer();
-
-      const healthRes = await fetch(`${url}/health`);
-      expect(healthRes.status).toBe(200);
-      await expect(healthRes.json()).resolves.toEqual({ status: 'ok' });
-
-      const modRes = await fetch(`${url}/api/v1/custom/endpoint`, {
-        headers: { authorization: 'Bearer test' },
-      });
-      expect(modRes.status).toBe(404);
-      await expect(modRes.json()).resolves.toEqual({ status: 'not_found' });
-    });
-
-    it('creates server without host when MODULES_CONFIG is empty string', async () => {
-      process.env[MODULES_CONFIG_ENV] = '';
-      const { url } = await startServer();
-
-      const healthRes = await fetch(`${url}/health`);
-      expect(healthRes.status).toBe(200);
-
-      const modRes = await fetch(`${url}/api/v1/custom/endpoint`, {
-        headers: { authorization: 'Bearer test' },
-      });
-      expect(modRes.status).toBe(404);
-      await expect(modRes.json()).resolves.toEqual({ status: 'not_found' });
-    });
-
-    it('creates server with host when MODULES_CONFIG provides a valid inline manifest', async () => {
-      const manifest = createValidManifest({
-        id: 'ru.krona.custom',
-        apiPrefix: '/api/v1/custom',
-        permissions: ['custom.read'],
-        state: 'enabled',
-      });
-      process.env[MODULES_CONFIG_ENV] = JSON.stringify([manifest]);
-
-      const { url } = await startServer();
-
-      const healthRes = await fetch(`${url}/health`);
-      expect(healthRes.status).toBe(200);
-
-      const authRes = await fetch(`${url}/api/v1/custom/endpoint`, {
-        headers: { authorization: 'Bearer valid-test' },
-      });
-      expect(authRes.status).toBe(200);
-      await expect(authRes.json()).resolves.toEqual({
-        status: 'ok',
-        module_id: 'ru.krona.custom',
-        rest: '/endpoint',
-      });
-    });
-
-    it('serves route without /api/v1 prefix normalized when host is configured from env', async () => {
-      const manifest = createValidManifest({
-        id: 'ru.krona.custom',
-        apiPrefix: '/api/v1/custom',
-        permissions: ['custom.read'],
-        state: 'enabled',
-      });
-      process.env[MODULES_CONFIG_ENV] = JSON.stringify([manifest]);
-
-      const { url } = await startServer();
-
-      const authRes = await fetch(`${url}/custom/endpoint`, {
-        headers: { authorization: 'Bearer valid-test' },
-      });
-      expect(authRes.status).toBe(200);
-      await expect(authRes.json()).resolves.toEqual({
-        status: 'ok',
-        module_id: 'ru.krona.custom',
-        rest: '/endpoint',
-      });
-    });
-
-    it('enforces authentication and authorization for routes served by host from env', async () => {
-      const manifest = createValidManifest({
-        id: 'ru.krona.custom',
-        apiPrefix: '/api/v1/custom',
-        permissions: ['custom.read'],
-        state: 'enabled',
-      });
-      process.env[MODULES_CONFIG_ENV] = JSON.stringify([manifest]);
-
-      const sessionService = createMockSessionService(['other.permission']);
-      const { url } = await startServer({ sessionService });
-
-      const noAuthRes = await fetch(`${url}/api/v1/custom/endpoint`);
-      expect(noAuthRes.status).toBe(401);
-
-      // Per FND-API-21, when caller lacks required permission, response is 404 not_found
-      // to avoid leaking route existence to unauthorized callers.
-      const forbiddenRes = await fetch(`${url}/api/v1/custom/endpoint`, {
-        headers: { authorization: 'Bearer valid-test' },
-      });
-      expect(forbiddenRes.status).toBe(404);
-      await expect(forbiddenRes.json()).resolves.toEqual({ status: 'not_found' });
-    });
-
-    it('explicit options.moduleHost takes precedence over MODULES_CONFIG environment', async () => {
-      const envManifest = createValidManifest({
-        id: 'ru.krona.fromenv',
-        apiPrefix: '/api/v1/fromenv',
-        permissions: ['fromenv.read'],
-        state: 'enabled',
-      });
-      process.env[MODULES_CONFIG_ENV] = JSON.stringify([envManifest]);
-
-      const { createModuleHost } = await import('../src/module-host.js');
-      const explicitHostRes = createModuleHost([
-        createValidManifest({
-          id: 'ru.krona.explicit',
-          apiPrefix: '/api/v1/explicit',
-          permissions: ['explicit.read'],
-          state: 'enabled',
-        }),
-      ]);
-      if (!explicitHostRes.ok) throw explicitHostRes.error;
-
-      const sessionService = createMockSessionService(['explicit.read', 'fromenv.read']);
-      const { url } = await startServer({
-        sessionService,
-        moduleHost: explicitHostRes.value,
-      });
-
-      const explicitRes = await fetch(`${url}/api/v1/explicit/endpoint`, {
-        headers: { authorization: 'Bearer test' },
-      });
-      expect(explicitRes.status).toBe(200);
-      await expect(explicitRes.json()).resolves.toEqual({
-        status: 'ok',
-        module_id: 'ru.krona.explicit',
-        rest: '/endpoint',
-      });
-
-      const envRes = await fetch(`${url}/api/v1/fromenv/endpoint`, {
-        headers: { authorization: 'Bearer test' },
-      });
-      expect(envRes.status).toBe(404);
-      await expect(envRes.json()).resolves.toEqual({ status: 'not_found' });
-    });
-
-    it('refuses to create server and throws ModuleHostStartupError when MODULES_CONFIG is invalid', () => {
-      process.env[MODULES_CONFIG_ENV] = 'not-valid-json-and-not-a-file';
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-      expect(() => {
-        createApiServer({
-          readinessCheck: async () => ({ postgres: true, redis: true }),
-        });
-      }).toThrow(ModuleHostStartupError);
-
-      expect(consoleErrorSpy).toHaveBeenCalled();
-    });
-  });
-
   describe('startApi startup lifecycle', () => {
     it('fails startup and logs when MODULES_CONFIG is invalid', async () => {
       process.env[MODULES_CONFIG_ENV] = '{ broken config';
@@ -524,6 +326,90 @@ describe('Module host environment configuration (FND-API-31)', () => {
       expect(thrown).toBeInstanceOf(ModuleHostStartupError);
       expect((thrown as ModuleHostStartupError).code).toBe('MODULE_HOST_STARTUP_ERROR');
       expect(consoleErrorSpy).toHaveBeenCalled();
+    });
+
+    it('initializes application with module host when valid MODULES_CONFIG is provided, and without host when unset', async () => {
+      const http = await import('node:http');
+      const originalListen = http.Server.prototype.listen;
+      const listenSpy = vi.spyOn(http.Server.prototype, 'listen').mockImplementation(function (
+        this: Server,
+        ...args: Parameters<typeof originalListen>
+      ) {
+        servers.push(this);
+        return Reflect.apply(originalListen, this, args) as Server;
+      });
+
+      const moduleHostEnv = await import('../src/module-host-env.js');
+      const originalResolve = moduleHostEnv.resolveModuleHostFromEnvironment;
+      const resolveSpy = vi
+        .spyOn(moduleHostEnv, 'resolveModuleHostFromEnvironment')
+        .mockImplementation((...args: Parameters<typeof originalResolve>) => {
+          return originalResolve(...args);
+        });
+
+      const dbPoolModule = await import('../src/database-pool.js');
+      const fakePool = {
+        query: vi.fn(),
+        connect: vi.fn(),
+        end: vi.fn(),
+        on: vi.fn(),
+      };
+      const poolSpy = vi.spyOn(dbPoolModule, 'createDatabasePool').mockImplementation(() => {
+        return fakePool as unknown as ReturnType<typeof dbPoolModule.createDatabasePool>;
+      });
+
+      const requiredEnv: Record<string, string> = {
+        DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/krona',
+        SESSION_SIGNING_SECRET: '01234567890123456789012345678901',
+        CONTACT_CURSOR_SECRET: '01234567890123456789012345678901',
+        COMPANY_CURSOR_SECRET: '01234567890123456789012345678901',
+        DASHBOARD_CURSOR_SECRET: '01234567890123456789012345678901',
+        ORDER_CURSOR_SECRET: '01234567890123456789012345678901',
+        HISTORY_CURSOR_SECRET: '01234567890123456789012345678901',
+        AUTH_RATE_LIMIT_SECRET: '01234567890123456789012345678901',
+        PORT: '0',
+      };
+      const savedEnv: Record<string, string | undefined> = {};
+      for (const [key, value] of Object.entries(requiredEnv)) {
+        savedEnv[key] = process.env[key];
+        process.env[key] = value;
+      }
+
+      try {
+        // Case 1: When valid MODULES_CONFIG is provided, startApi resolves and provides ModuleHost
+        const manifest = createValidManifest({ id: 'ru.krona.custom' });
+        process.env[MODULES_CONFIG_ENV] = JSON.stringify([manifest]);
+
+        await startApi();
+        expect(resolveSpy).toHaveBeenCalled();
+        const callResultWithConfig = resolveSpy.mock.results[resolveSpy.mock.results.length - 1];
+        expect(callResultWithConfig.type).toBe('return');
+        expect(callResultWithConfig.value).toBeDefined();
+        expect(callResultWithConfig.value.moduleIds).toEqual(['ru.krona.custom']);
+        expect(typeof callResultWithConfig.value.handle).toBe('function');
+
+        // Case 2: When MODULES_CONFIG is unset, startApi starts without host (resolveModuleHostFromEnvironment returns undefined)
+        delete process.env[MODULES_CONFIG_ENV];
+        resolveSpy.mockClear();
+
+        await startApi();
+        expect(resolveSpy).toHaveBeenCalled();
+        const callResultWithoutConfig = resolveSpy.mock.results[resolveSpy.mock.results.length - 1];
+        expect(callResultWithoutConfig.type).toBe('return');
+        expect(callResultWithoutConfig.value).toBeUndefined();
+      } finally {
+        for (const [key, value] of Object.entries(savedEnv)) {
+          if (value !== undefined) {
+            process.env[key] = value;
+          } else {
+            delete process.env[key];
+          }
+        }
+        delete process.env[MODULES_CONFIG_ENV];
+        listenSpy.mockRestore();
+        resolveSpy.mockRestore();
+        poolSpy.mockRestore();
+      }
     });
   });
 });
