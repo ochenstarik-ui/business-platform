@@ -76,3 +76,31 @@
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные.
 Перед сдачей влить `main`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/scoped-error-vocabulary`
+- **Отметка:** реализация принята ревьюером, доработка только в проверках.
+- **Статус:** `src/**` не менялся. Реализация в [`../../../packages/db/src/scoped-write.ts`](../../../packages/db/src/scoped-write.ts) принята ревьюером. Ветка синхронизирована с `origin/main`.
+- **Гейт:** `npm run lint && npm run typecheck && npm test && npm run build` — полностью зелёный (166 файлов тестов пройдено, 6173 теста пройдено, 0 ошибок).
+- **Передано тестировщику (`agy2-test`):**
+  В [`packages/db/tests/scoped-write.test.ts`](../../../packages/db/tests/scoped-write.test.ts):
+  1. Во всех четырёх проверках с бросающим геттером `table` (вставка, вставка с обновлением, обновление, удаление) кроме `not.toThrow()` проверить точную пару: `{ field: 'table', reason: 'invalid_type' }`.
+  2. Добавить проверку для `buildScopedUpsertQuery`: колонка с нулевым байтом, внесённая в `allowedColumns` и поданная в `conflictColumns` вместе с колонкой арендатора, даёт точную пару `{ field: 'conflictColumns', reason: 'invalid_char' }` (нулевой байт собирать через `String.fromCharCode(0)`).
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/scoped-error-vocabulary`
+- **Доработки проверок в [scoped-write.test.ts](../../../packages/db/tests/scoped-write.test.ts):**
+  1. Во всех четырёх проверках с бросающим геттером `table` (UPDATE, DELETE, INSERT, UPSERT) к утверждению `not.toThrow()` добавлена проверка точной пары ошибки: `{ field: 'table', reason: 'invalid_type' }`.
+  2. Добавлен тест для `buildScopedUpsertQuery`, проверяющий, что колонка с нулевым байтом (собранная через `String.fromCharCode(0)`), добавленная в `allowedColumns` и поданная в `conflictColumns` вместе с колонкой арендатора, возвращает точную пару `{ field: 'conflictColumns', reason: 'invalid_char' }`.
+- **Соблюдение границ ролей (PAIRED-TESTING):**
+  - Файлы реализации `src/**` (включая `packages/db/src/**`) не открывались и не изменялись.
+  - Изменения производились исключительно в `packages/db/tests/scoped-write.test.ts`.
+- **Результаты полного гейта:**
+  - `origin/main` синхронизирован (включая коммиты FND-CORE-24 / PR #430).
+  - `npm run lint`: ✅ 0 ошибок.
+  - `npm run typecheck`: ✅ 0 ошибок.
+  - `npm test`: ✅ 167 файлов тестов (1 пропущен), 6219 тестов пройдено (1 пропущен), 0 упавших.
+  - `npm run build`: ✅ 15 пакетов собрано успешно.
+- **Итог:** Замечания ревьюера полностью устранены, все проверки и гейт зелёные. Замечание приёмки и задача переносятся в `agents/pair2/done/`.
