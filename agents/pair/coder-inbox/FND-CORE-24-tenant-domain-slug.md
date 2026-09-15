@@ -1,8 +1,5 @@
 # FND-CORE-24 — из названия компании в адрес: транслитерация и дефисы
 
-> **В очереди.** Выдаётся полосе pair-1 после приёмки FND-CORE-27;
-> при переносе в `agents/pair/coder-inbox/` эту шапку снять.
->
 > Полоса `pair` (это pair-1; каталог `agents/pair/`, без цифры).
 > Пакет `packages/core`. Ветка: `pair/tenant-domain-slug`.
 > Кодер — только `packages/core/src/**`, тестировщик — только `packages/core/tests/**`.
