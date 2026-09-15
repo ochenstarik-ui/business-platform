@@ -974,6 +974,10 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['id'],
       };
       expect(() => untypedUpdate(throwingUpdateSpec)).not.toThrow();
+      assertValidationError(untypedUpdate(throwingUpdateSpec), {
+        field: 'table',
+        reason: 'invalid_type',
+      });
     });
 
     it('does not throw on invalid objects or getters throwing in DELETE', () => {
@@ -986,6 +990,10 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
         whereEquals: ['id'],
       };
       expect(() => untypedDelete(throwingDeleteSpec)).not.toThrow();
+      assertValidationError(untypedDelete(throwingDeleteSpec), {
+        field: 'table',
+        reason: 'invalid_type',
+      });
     });
   });
 
@@ -1469,6 +1477,10 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           columns: ['name'],
         };
         expect(() => untypedInsert(throwingSpec)).not.toThrow();
+        assertValidationError(untypedInsert(throwingSpec), {
+          field: 'table',
+          reason: 'invalid_type',
+        });
       });
 
       it('contains strictly field and reason in error details', () => {
@@ -2111,6 +2123,22 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           reason: 'invalid_char',
         });
       });
+
+      it('rejects invalid characters in conflictColumns with { field: "conflictColumns", reason: "invalid_char" }', () => {
+        const nullByteCol = 'col_' + String.fromCharCode(0);
+        const spec: ScopedUpsertSpec = {
+          table: 'users',
+          columns: ['name'],
+          conflictColumns: ['tenant_id', nullByteCol],
+          updateColumns: ['name'],
+          allowedColumns: ['tenant_id', 'name', nullByteCol],
+          tenantColumn: 'tenant_id',
+        };
+        assertValidationError(buildScopedUpsertQuery(spec), {
+          field: 'conflictColumns',
+          reason: 'invalid_char',
+        });
+      });
     });
 
     // -----------------------------------------------------------------------
@@ -2170,6 +2198,10 @@ describe('FND-DB-10, FND-DB-18 & FND-DB-19 — Scoped Write Queries', () => {
           updateColumns: ['name'],
         };
         expect(() => untypedUpsert(throwingSpec)).not.toThrow();
+        assertValidationError(untypedUpsert(throwingSpec), {
+          field: 'table',
+          reason: 'invalid_type',
+        });
       });
 
       it('contains strictly field and reason in error details', () => {

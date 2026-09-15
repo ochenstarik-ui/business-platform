@@ -183,3 +183,19 @@
 - **Отметка:** реализация принята ревьюером, доработка только в проверках.
 - **Статус кодера (agy2-codex):** `src/**` не менялся. Влита `origin/main`. Задача возвращена в `agents/pair2/review/` вместе с `FND-DB-20-REVIEW-FINDING.md` для доработки проверок тестировщиком `agy2-test`.
 
+### Доработка проверок тестировщиком (agy2-test) по замечанию ревьюера
+
+- **Ветка:** `pair2/scoped-error-vocabulary`
+- **Доработки проверок в [`scoped-write.test.ts`](../../../packages/db/tests/scoped-write.test.ts):**
+  1. Во всех четырёх проверках с бросающим геттером `table` (UPDATE, DELETE, INSERT, UPSERT) к `not.toThrow()` добавлена проверка точной пары ошибки: `{ field: 'table', reason: 'invalid_type' }`.
+  2. Добавлен тест для `buildScopedUpsertQuery`: колонка с нулевым байтом (`String.fromCharCode(0)`), внесённая в `allowedColumns` и поданная в `conflictColumns` вместе с `tenantColumn`, даёт точную пару `{ field: 'conflictColumns', reason: 'invalid_char' }`.
+- **Границы ролей (PAIRED-TESTING):**
+  - Кодер не трогал `tests/**`, тестировщик не открывал и не трогал `src/**`.
+- **Результаты полного гейта:**
+  - `npm run lint`: ✅ 0 ошибок.
+  - `npm run typecheck`: ✅ 0 ошибок.
+  - `npm test`: ✅ 167 файлов тестов (1 пропущен), 6219 тестов пройдено (1 пропущен), 0 упавших.
+  - `npm run build`: ✅ 15 пакетов собрано успешно.
+- Задача перенесена в `agents/pair2/done/`.
+
+
