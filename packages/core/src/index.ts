@@ -420,3 +420,9 @@ export {
   type RecordMigrationLoss,
   type RecordMigration,
 } from './entity-record-migrate.js';
+
+export {
+  DEFAULT_PASSWORD_POLICY,
+  checkPasswordPolicy,
+  type PasswordPolicy,
+} from './password-policy.js';
