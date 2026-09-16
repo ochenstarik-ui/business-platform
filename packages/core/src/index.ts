@@ -479,5 +479,88 @@ export {
   resolveMfaRequirement,
 } from './mfa-requirement.js';
 
+export {
+  RECOVERY_CODE_COUNT,
+  RECOVERY_CODE_BYTES,
+  type IssuedRecoveryCodes,
+  generateRecoveryCodes,
+  normalizeRecoveryCode,
+  hashRecoveryCode,
+  verifyRecoveryCode,
+} from './recovery-codes.js';
 
+export {
+  LOGIN_FLOW_TTL_MS,
+  type LoginFlowState,
+  type LoginFlowEvent,
+  type LoginFlowContext,
+  LOGIN_FLOW_MACHINE,
+  stateAfterPassword,
+  advanceLoginFlow,
+  isLoginFlowExpired,
+} from './login-flow.js';
+
+export {
+  MASK_PLACEHOLDER,
+  maskLoginEmail,
+} from './mask-login-email.js';
+
+export {
+  type TenantDomainKind,
+  type TenantDomainRecord,
+  type TenantPlan,
+  type TenantDomainChange,
+  planTenantDomainChange,
+} from './tenant-domain-change.js';
+
+export {
+  INACTIVITY_LIMIT_UNPAID_MS,
+  INACTIVITY_LIMIT_PAID_MS,
+  INACTIVITY_WARNING_BEFORE_MS,
+  type TenantLifecycleStatus,
+  resolveTenantLifecycle,
+} from './tenant-inactivity.js';
+
+export {
+  TRUSTED_DEVICE_TTL_MS,
+  TRUSTED_DEVICE_MAX_PER_USER,
+  type TrustedDeviceRecord,
+  type TrustedDeviceDecision,
+  hashDeviceFingerprint,
+  decideSecondFactor,
+  selectDevicesToForget,
+} from './trusted-device.js';
+
+export {
+  describeSession,
+  sortSessionDescriptors,
+  type SessionRecord,
+  type SessionStatus,
+  type SessionDescriptor,
+} from './session-descriptor.js';
+
+export {
+  LOGIN_EMAIL_CHANGE_TTL_MS,
+  type LoginEmailChangeRequest,
+  type LoginEmailChangeState,
+  requestLoginEmailChange,
+  resolveLoginEmailChangeState,
+  confirmLoginEmailChange,
+} from './login-email-change.js';
+
+export {
+  type RevocationCause,
+  type RevocableSession,
+  type RevocationPlan,
+  planSessionRevocation,
+  isSessionRevoked,
+} from './session-revocation.js';
+
+export {
+  PASSWORD_HISTORY_DEPTH,
+  PASSWORD_MIN_AGE_MS,
+  type PasswordHistoryEntry,
+  type PasswordChangeRejection,
+  checkPasswordHistory,
+} from './password-history.js';
 
