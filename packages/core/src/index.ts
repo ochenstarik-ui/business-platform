@@ -414,6 +414,11 @@ export {
 } from './entity-schema-allowed-fields.js';
 
 export {
+  buildSchemaFromFieldRows,
+  type FieldDefinitionRow,
+} from './entity-type-registry.js';
+
+export {
   diffEntitySchema,
   type FieldChange,
   type EntitySchemaDiff,
