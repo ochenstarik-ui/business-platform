@@ -642,6 +642,54 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           expect(res.value.allowed).toBe(true);
           expect(res.value.kind).toBe('upgrade');
         });
+
+        it('allows upgrade with bytes exceeding target quota (600 GB > 500 GB)', () => {
+          const res = evaluatePlanChange({
+            currentPlan: 'free',
+            targetPlan: 'max',
+            usage: {
+              usedBytes: 600n * 1024n * 1024n * 1024n,
+              fileCount: 0,
+            },
+            requestedAt: now,
+            lastChangeAt: null,
+          });
+          expect(isOk(res)).toBe(true);
+          expect(res.ok).toBe(true);
+          expect(res.value).toEqual({ allowed: true, kind: 'upgrade', effectiveAt: now });
+        });
+
+        it('allows upgrade with file count exceeding target quota (600000 > 500000)', () => {
+          const res = evaluatePlanChange({
+            currentPlan: 'free',
+            targetPlan: 'max',
+            usage: {
+              usedBytes: 0n,
+              fileCount: 600000,
+            },
+            requestedAt: now,
+            lastChangeAt: null,
+          });
+          expect(isOk(res)).toBe(true);
+          expect(res.ok).toBe(true);
+          expect(res.value).toEqual({ allowed: true, kind: 'upgrade', effectiveAt: now });
+        });
+
+        it('allows upgrade with both bytes and file count exceeding target quota', () => {
+          const res = evaluatePlanChange({
+            currentPlan: 'free',
+            targetPlan: 'max',
+            usage: {
+              usedBytes: 600n * 1024n * 1024n * 1024n,
+              fileCount: 600000,
+            },
+            requestedAt: now,
+            lastChangeAt: null,
+          });
+          expect(isOk(res)).toBe(true);
+          expect(res.ok).toBe(true);
+          expect(res.value).toEqual({ allowed: true, kind: 'upgrade', effectiveAt: now });
+        });
       });
 
       describe('downgrade (max to free): bytes constraint (rule 3)', () => {
