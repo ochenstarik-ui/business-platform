@@ -183,3 +183,57 @@ export class LoginChallengeService {
 ### 4. Статус задачи
 - Изменения закоммичены в ветку `pair3/mfa-login-step` и отправлены в origin.
 - Файлы задачи, замечаний и отчёта rework переносятся в `agents/pair3/review/`.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Дата:** 2026-09-16
+- **Ветка:** `pair3/mfa-login-step`
+- **Тестировщик:** `agy3-test`
+- **Статус:** Принято, гейт полностью зелёный
+
+### Проверка выполнения требований и контрактов
+1. **База данных и миграция `202609160040_login_challenges`:**
+   - Миграции `up.sql` и `down.sql` оформлены в транзакциях `BEGIN ... COMMIT` и обновляют `schema_migrations`.
+   - Таблица `login_challenges` содержит все обязательные поля (`id`, `tenant_id`, `user_id`, `secret_hash`, `created_at`, `expires_at`, `consumed_at`, `failure_count`), внешний ключ `(tenant_id, user_id)` с каскадным удалением.
+   - RLS включён и принудительно форсирован (`ENABLE/FORCE ROW LEVEL SECURITY`) с политикой `tenant_isolation`.
+   - Функция `find_login_challenge` создана с `SECURITY DEFINER`, `search_path = public, pg_temp` и `row_security = off`.
+   - Критичные функции `find_login_principals` и `find_tenant_login_principal` не затронуты.
+
+2. **Служба `LoginChallengeService`:**
+   - Экспортирует константу `LOGIN_CHALLENGE_MAX_FAILURES = 5`.
+   - Метод `issue(tenantId, userId)` сохраняет исключительно SHA-256 хеш секрета (`secret_hash`), устанавливает время жизни 10 минут, возвращает `{ challenge: issued.secret }`.
+   - Метод `complete(challenge, code)` валидирует формат, отклоняет просроченные, уже потреблённые и заблокированные (> 5 ошибок) челленджи.
+   - При неверном коде атомарно инкрементирует `failure_count`.
+   - При верном коде атомарно фиксирует `consumed_at` и вызывает `mfaSecretStore.markUsed(tenantId, userId, step)`.
+
+3. **Интеграция входа в организацию (`PasswordAuthenticationService.loginToTenant`):**
+   - При активном MFA (`status: 'enabled'`) возвращает `{ kind: 'mfa_required', challenge }` без выдачи токенов сессии.
+   - При статусах `optional`, `grace`, `enrollment_required` возвращает сессию с токенами (`kind: 'session'`).
+   - Метод `completeMfa` проверяет rate limit по адресу источника, завершает челлендж и выпускает полноценную сессию с ролями и разрешениями пользователя.
+   - Валидация домена через `normalizeTenantDomain` полностью восстановлена.
+
+4. **HTTP-эндпоинты (`server.ts`):**
+   - `POST /sessions/login`: возвращает `200 { status: 'mfa_required', challenge }` при необходимости второго фактора.
+   - `POST /sessions/mfa`: валидирует метод (405) и заголовки `Content-Type` (415) / `Accept` (406). При ошибке аутентификации отдаёт побайтно идентичный `401 { status: 'invalid_credentials' }`. При успехе возвращает `200` с данными сессии.
+
+5. **Проверка замечаний приёмки:**
+   - `FND-API-48-REVIEW-FINDING.md`: закрыто, точечные проверки и чистый eslint.
+   - `FND-API-48-REVIEW-FINDING-2.md`: блок с `defineProperty` и подменой `computeHotp` полностью удалён из реализации. В `apps/api/src/**` нет monkeypatching чужих пакетов. В тестах исправлено получение `Uint8Array` ключа (`unwrap(decodeTotpSecret(...))`) и сопоставление колонок в mock pool.
+   - `FND-API-FLAKY-413-REVIEW-FINDING.md`: устойчивость проверок ответа 413 в тестах подтверждена общим прогоном.
+
+6. **Дисциплина ролей (PAIRED-TESTING):**
+   - Тестировщик работал исключительно в `tests/**` (`apps/api/tests/login-challenge.test.ts`).
+   - Исходный код реализации (`src/**`) тестировщиком не изменялся.
+
+### Результаты гейта
+- `npm run lint` — **ПРОЙДЕН** (0 ошибок, 0 предупреждений)
+- `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+- `npm test` (`vitest run`) — **ПРОЙДЕН** (202 тест-файла, 9465 тестов успешно, 0 падений, 1 skipped)
+- `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно)
+
+### Вердикт
+Все требования спецификации FND-API-48 и замечаний приёмки выполнены в полном объёме.
+Гейт полностью зелёный. Задача и сопутствующие материалы перенесены в `agents/pair3/done/`.
+

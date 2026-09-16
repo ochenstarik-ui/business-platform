@@ -13,6 +13,7 @@ import {
   isOk,
   issueOneTimeSecret,
   totpStep,
+  unwrap,
 } from '@krona/core';
 
 import {
@@ -38,7 +39,7 @@ const DOMAIN = 'test-org.krona.local';
 
 // RFC 4226 / 6238 standard test key (20 bytes Base32)
 const RFC_KEY_BASE32 = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-const RFC_KEY_BYTES = decodeTotpSecret(RFC_KEY_BASE32);
+const RFC_KEY_BYTES = unwrap(decodeTotpSecret(RFC_KEY_BASE32));
 
 const testAuthOptions: PasswordAuthenticationOptions = {
   passwordHash: {
@@ -93,11 +94,29 @@ function createMockPool(initialChallenges: StoredChallenge[] = []) {
 
       // INSERT INTO login_challenges
       if (sql.includes('INSERT INTO login_challenges') || sql.includes('insert into login_challenges')) {
-        const id = p[0] as string;
-        const tenantId = p[1] as string;
-        const userId = p[2] as string;
-        const secretHash = p[3] as string;
-        const expiresAt = p[4] instanceof Date ? p[4] : new Date(p[4] as string);
+        const colMatch = sql.match(/insert\s+into\s+login_challenges\s*\(([^)]+)\)/i);
+        let id = p[0] as string;
+        let tenantId = p[1] as string;
+        let userId = p[2] as string;
+        let secretHash = p[3] as string;
+        let expiresAt = p[4] instanceof Date ? p[4] : new Date(p[4] as string);
+
+        if (colMatch && colMatch[1]) {
+          const cols = colMatch[1].split(',').map((c) => c.trim().toLowerCase());
+          const getVal = (col: string) => {
+            const idx = cols.indexOf(col);
+            return idx >= 0 ? p[idx] : undefined;
+          };
+          if (getVal('id')) id = getVal('id') as string;
+          if (getVal('tenant_id')) tenantId = getVal('tenant_id') as string;
+          if (getVal('user_id')) userId = getVal('user_id') as string;
+          if (getVal('secret_hash')) secretHash = getVal('secret_hash') as string;
+          const expVal = getVal('expires_at');
+          if (expVal) {
+            expiresAt = expVal instanceof Date ? expVal : new Date(expVal as string);
+          }
+        }
+
         challenges.set(secretHash, {
           id,
           tenant_id: tenantId,
