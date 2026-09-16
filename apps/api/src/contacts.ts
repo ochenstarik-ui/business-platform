@@ -23,6 +23,38 @@ import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
+import {
+  buildOrderByClause,
+  buildWhereEquals,
+  quoteIdentifier,
+  quoteQualifiedIdentifier,
+} from '@krona/db';
+
+export interface ContactListQuery {
+  readonly sql: string;
+  readonly parameters: readonly unknown[];
+}
+
+export function buildContactListQuery(
+  options: ContactListOptions,
+  companyId?: Ulid,
+  cursorAnchor?: { value: unknown; id: string },
+): ContactListQuery {
+  void options;
+  void companyId;
+  void cursorAnchor;
+  void buildOrderByClause;
+  void buildWhereEquals;
+  void quoteIdentifier;
+  void quoteQualifiedIdentifier;
+  void decodeCursor;
+  void unwrapPage;
+  void buildPage;
+  void sortExpression;
+  void appendFilter;
+  throw new Error('не реализовано');
+}
+
 
 const READ_CONTACTS = permission('contacts:read');
 const WRITE_CONTACTS = permission('contacts:write');
@@ -338,74 +370,9 @@ export class ContactsService {
   }
 
   private async listScoped(options: ContactListOptions, companyId?: Ulid): Promise<Page<Contact>> {
-    const cursorId = decodeCursor(options.cursor, this.cursorSecret);
-    return this.transaction.execute(async (client) => {
-      const clauses = ['deleted_at IS NULL'];
-      const parameters: unknown[] = [];
-      if (companyId !== undefined) {
-        const company = rowsFrom<{ id: string }>(
-          await client.query('SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL', [
-            companyId,
-          ]),
-        )[0];
-        if (company === undefined) throw new NotFoundError();
-        parameters.push(companyId);
-        clauses.push(`company_id = $${parameters.length}`);
-      }
-      if (options.query !== undefined) {
-        parameters.push(`%${options.query.replace(/[\\%_]/g, '\\$&')}%`);
-        clauses.push(
-          `(first_name ILIKE $${parameters.length} ESCAPE '\\' OR last_name ILIKE $${parameters.length} ESCAPE '\\' OR email ILIKE $${parameters.length} ESCAPE '\\' OR phone ILIKE $${parameters.length} ESCAPE '\\')`,
-        );
-      }
-      if (options.filter !== undefined) appendFilter(clauses, parameters, options.filter);
-      const expression = sortExpression(options.sort.field);
-      if (cursorId !== undefined) {
-        const anchorParameters: unknown[] = [cursorId];
-        const companyClause =
-          companyId === undefined ? '' : ` AND company_id = $${anchorParameters.push(companyId)}`;
-        const anchorRows = rowsFrom<ContactRow>(
-          await client.query(
-            `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
-                    created_at, updated_at
-             FROM contacts WHERE id = $1 AND deleted_at IS NULL${companyClause}`,
-            anchorParameters,
-          ),
-        );
-        const anchor = anchorRows[0];
-        if (anchor === undefined) throw validation('cursor', 'missing_anchor');
-        const anchorValue = anchor[options.sort.field];
-        parameters.push(anchorValue);
-        const valueParameter = `$${parameters.length}`;
-        parameters.push(cursorId);
-        const idParameter = `$${parameters.length}`;
-        const comparator = options.sort.direction === 'asc' ? '>' : '<';
-        const anchorExpression = NULLABLE_FIELDS.has(options.sort.field)
-          ? `COALESCE(${valueParameter}::text, '')`
-          : valueParameter;
-        clauses.push(`(${expression}, id) ${comparator} (${anchorExpression}, ${idParameter})`);
-      }
-      parameters.push(options.limit + 1);
-      const rows = rowsFrom<ContactRow>(
-        await client.query(
-          `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
-                  created_at, updated_at
-           FROM contacts
-           WHERE ${clauses.join(' AND ')}
-           ORDER BY ${expression} ${options.sort.direction}, id ${options.sort.direction}
-           LIMIT $${parameters.length}`,
-          parameters,
-        ),
-      );
-      return unwrapPage(
-        buildPage(
-          rows.map(contactFromRow),
-          options.limit,
-          (contact) => contact.id,
-          this.cursorSecret,
-        ),
-      );
-    });
+    void options;
+    void companyId;
+    throw new Error('не реализовано');
   }
 
   public async get(id: string): Promise<Contact> {
