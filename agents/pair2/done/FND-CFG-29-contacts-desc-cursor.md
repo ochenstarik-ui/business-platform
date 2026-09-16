@@ -85,3 +85,43 @@ clauses.push(`(${expression}, id) ${comparator} (${anchorExpression}, ${idParame
 - `npx eslint .` — ОК (0 ошибок по всему хранилищу).
 - `npx tsc --noEmit -p apps/api` — ОК (0 ошибок).
 - `npx vitest run apps/api/tests/contacts.test.ts` — ОК (1 файл, 20 тестов пройдено, 0 ошибок).
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано в [`apps/api/tests/contacts.test.ts`](../../../apps/api/tests/contacts.test.ts)
+В соответствии с требованиями задачи FND-CFG-29 добавлен блок проверок курсорной постраничности при сортировке по убыванию (`direction: 'desc'`):
+1. **Первая страница при убывании:** тест `fetches first page with descending order, over-fetches limit + 1 rows, and correctly computes hasMore and nextCursor` проверяет корректность возвращаемых записей, запрос с оверфетчем `limit + 1`, расчет `hasMore` и формирование `nextCursor`.
+2. **Вторая страница по курсору:** тест `fetches next page with cursor in descending order, using < comparator in tuple comparison` проверяет выполнение якорного запроса и запроса страницы, наличие компаратора `<` в кортежном сравнении `(id, id) < ($1, $2)`, отсутствие `>` в выражении сравнения кортежа, порядок сортировки `ORDER BY id desc, id desc` и продолжение ряда без возврата к началу.
+3. **Симметричная проверка возрастания:** тест `fetches next page with cursor in ascending order, using > comparator in tuple comparison` фиксирует использование компаратора `>` при `direction: 'asc'`, обеспечивая чувствительность к случайной подмене компаратора на `<`.
+4. **Поля из `NULLABLE_FIELDS` (`COALESCE`):**
+   - тест `handles descending cursor pagination for nullable field wrapped in COALESCE (email)` проверяет удержание ветки с `NULLABLE_FIELDS` при сортировке по убыванию: `(COALESCE(email, ''), id) < (COALESCE($1::text, ''), $2)` и `ORDER BY COALESCE(email, '') desc, id desc`.
+   - тест `handles descending cursor pagination for nullable field with null anchor value` проверяет обработку случая, когда якорное значение равно `null`.
+5. **Изоляция по организации (company scope):** тест `enforces company scope in both anchor query and list query during descending cursor pagination` проверяет наличие фильтра `company_id = $...` как в якорном запросе, так и в запросе страницы при вызове `service.listForCompany` с курсором и убывающей сортировкой.
+
+### 2. Дисциплина ролей (PAIRED-TESTING.md)
+- Каталог `apps/api/src/**` тестировщиком не изменялся (проверки порчей проводились строго для подтверждения чувствительности тестов с немедленным откатом через `git checkout -- apps/api/src/contacts.ts`).
+- Все добавления выполнены исключительно в файле проверок `apps/api/tests/contacts.test.ts`.
+
+### 3. Проверка порчей (мутационный аудит)
+Все порчи, указанные в критериях приёмки, проверены локально:
+1. `const comparator = '>';` вместо сверки направления:
+   - **Результат:** 4 проверки упали (`fetches next page with cursor in descending order, using < comparator in tuple comparison`, `handles descending cursor pagination for nullable field wrapped in COALESCE (email)`, `handles descending cursor pagination for nullable field with null anchor value`, `enforces company scope in both anchor query and list query during descending cursor pagination`).
+2. `const comparator = '<';` вместо сверки направления:
+   - **Результат:** 1 проверка упала (`fetches next page with cursor in ascending order, using > comparator in tuple comparison`).
+3. Отбор по организации потерялся (удаление условия `company_id` в запросе):
+   - **Результат:** 2 проверки упали (`uses the normal cursor query while constraining a company contact list`, `enforces company scope in both anchor query and list query during descending cursor pagination`).
+4. Подглядывающая строка `options.limit + 1` изменена на `options.limit`:
+   - **Результат:** 8 проверок упали.
+
+### 4. Результаты полного гейта
+- `npx vitest run apps/api/tests/contacts.test.ts` — **26 passed (26)**, 0 failed.
+- `npx eslint .` / `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему монорепозиторию).
+- `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок).
+- `npm test` — **ПРОЙДЕН** (212 файлов успешно, 10 691 тест пройден, 0 сбоев, 1 пропущен).
+- `npm run build` (`turbo run build`) — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+
+### 5. Итог
+Все критерии приёмки FND-CFG-29 выполнены. Задача перенесена в `agents/pair2/done/`.
+
