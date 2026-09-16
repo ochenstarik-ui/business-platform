@@ -1,7 +1,9 @@
 /* eslint-disable boundaries/dependencies */
 import {
   type Result,
-  type ValidationError,
+  ValidationError,
+  err,
+  ok,
 } from '@krona/core';
 
 export const RETENTION_ENV: Readonly<{
@@ -61,10 +63,100 @@ export const DEFAULT_RETENTION_CONFIG: RetentionConfig = Object.freeze({
   orphanGraceMs: DEFAULT_ORPHAN_GRACE_MS,
 });
 
+const STRICT_INT_REGEX = /^\+?\d+$/;
+
+function parseStrictInt(
+  raw: unknown,
+  fieldName: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+): Result<number, ValidationError> {
+  if (raw === undefined || raw === null) {
+    return ok(defaultValue);
+  }
+
+  if (typeof raw !== 'string') {
+    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return ok(defaultValue);
+  }
+
+  if (!STRICT_INT_REGEX.test(trimmed)) {
+    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
+  }
+
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < min || num > max) {
+    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
+  }
+
+  return ok(num);
+}
+
 export function readRetentionConfig(
-  _env?: Readonly<Record<string, string | undefined>>,
+  env?: Readonly<Record<string, string | undefined>>,
 ): Result<RetentionConfig, ValidationError> {
-  throw new Error('не реализовано');
+  const retentionResult = parseStrictInt(
+    env?.[RETENTION_ENV.retentionDays],
+    RETENTION_ENV.retentionDays,
+    DEFAULT_RETENTION_DAYS,
+    RETENTION_DAYS_MIN,
+    RETENTION_DAYS_MAX,
+  );
+  if (!retentionResult.ok) {
+    return retentionResult;
+  }
+
+  const trashRetentionResult = parseStrictInt(
+    env?.[RETENTION_ENV.trashRetentionDays],
+    RETENTION_ENV.trashRetentionDays,
+    DEFAULT_TRASH_RETENTION_DAYS,
+    TRASH_RETENTION_DAYS_MIN,
+    TRASH_RETENTION_DAYS_MAX,
+  );
+  if (!trashRetentionResult.ok) {
+    return trashRetentionResult;
+  }
+
+  const orphanGraceResult = parseStrictInt(
+    env?.[RETENTION_ENV.orphanGraceHours],
+    RETENTION_ENV.orphanGraceHours,
+    DEFAULT_ORPHAN_GRACE_HOURS,
+    ORPHAN_GRACE_HOURS_MIN,
+    ORPHAN_GRACE_HOURS_MAX,
+  );
+  if (!orphanGraceResult.ok) {
+    return orphanGraceResult;
+  }
+
+  const retentionDays = retentionResult.value;
+  const trashRetentionDays = trashRetentionResult.value;
+  const orphanGraceHours = orphanGraceResult.value;
+
+  if (trashRetentionDays > retentionDays) {
+    return err(
+      new ValidationError({
+        field: RETENTION_ENV.trashRetentionDays,
+        reason: 'invalid_value',
+      }),
+    );
+  }
+
+  const retentionMs = retentionDays * MS_PER_DAY;
+  const trashRetentionMs = trashRetentionDays * MS_PER_DAY;
+  const orphanGraceMs = orphanGraceHours * MS_PER_HOUR;
+
+  return ok(
+    Object.freeze({
+      retentionMs,
+      trashRetentionMs,
+      orphanGraceMs,
+    }),
+  );
 }
 
 export const readAttachmentRetentionConfig = readRetentionConfig;
