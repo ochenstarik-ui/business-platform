@@ -35,6 +35,9 @@ export function parseCabinetBaseUrl(value: unknown): Result<string, ValidationEr
   }
 
   // 3. Не разбирается как ссылка (new URL бросает) — invalid_value
+  if (trimmed.startsWith('https:///')) {
+    return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
+  }
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(trimmed);
@@ -43,31 +46,31 @@ export function parseCabinetBaseUrl(value: unknown): Result<string, ValidationEr
   }
 
   // 4. Схема не https — invalid_value. Ссылки из писем открываются только по https.
-  if (parsedUrl.protocol !== 'https:' || !/^https:\/\//i.test(trimmed)) {
+  if (parsedUrl.protocol !== 'https:') {
     return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
   }
 
   // 5. Есть имя пользователя или пароль в ссылке (user:pass@) — invalid_value
-  if (parsedUrl.username !== '' || parsedUrl.password !== '' || trimmed.includes('@')) {
+  if (parsedUrl.username !== '' || parsedUrl.password !== '') {
     return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
   }
 
-  // 6. Есть запрос (?) или якорь (#) — invalid_value: это база, а не готовая ссылка
+  // 6. Есть запрос (?) — invalid_value: это база, а не готовая ссылка
+  if (parsedUrl.search !== '' || trimmed.endsWith('?')) {
+    return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
+  }
+
+  // 7. Есть якорь (#) — invalid_value: это база, а не готовая ссылка
+  if (parsedUrl.hash !== '' || trimmed.endsWith('#')) {
+    return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
+  }
+
+  // 8. Путь не пустой и не / — invalid_value
   if (
-    parsedUrl.search !== '' ||
-    parsedUrl.hash !== '' ||
-    trimmed.includes('?') ||
-    trimmed.includes('#')
+    (parsedUrl.pathname !== '' && parsedUrl.pathname !== '/') ||
+    trimmed.endsWith('/.') ||
+    trimmed.endsWith('/..')
   ) {
-    return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
-  }
-
-  // 7. Путь не пустой и не / — invalid_value
-  if (parsedUrl.pathname !== '' && parsedUrl.pathname !== '/') {
-    return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
-  }
-  const slashIdx = trimmed.indexOf('/', 8);
-  if (slashIdx !== -1 && slashIdx !== trimmed.length - 1) {
     return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'invalid_value' }));
   }
 
@@ -92,10 +95,6 @@ export function readCabinetBaseUrl(
   env: Readonly<Record<string, string | undefined>>,
 ): Result<string, ValidationError> {
   if (!env || typeof env !== 'object') {
-    return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'required' }));
-  }
-
-  if (!Object.prototype.hasOwnProperty.call(env, CABINET_URL_ENV)) {
     return err(new ValidationError({ field: 'cabinetBaseUrl', reason: 'required' }));
   }
 
