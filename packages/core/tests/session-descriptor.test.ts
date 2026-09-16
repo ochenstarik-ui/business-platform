@@ -11,7 +11,6 @@ import {
 
 // Вспомогательный класс для создания правильных записей сеансов
 function makeSessionRecord(overrides: Partial<SessionRecord> = {}): SessionRecord {
-  const now = new Date('2026-09-16T12:00:00Z');
   return {
     id: 'sess_123',
     createdAt: new Date('2026-09-01T00:00:00Z'),
@@ -880,7 +879,7 @@ describe('describeSession', () => {
         const descriptor = result.value;
         // Попытка изменить поле
         expect(() => {
-          (descriptor as any).id = 'modified';
+          (descriptor as unknown as Record<string, unknown>).id = 'modified';
         }).toThrow();
         expect(descriptor.id).toBe(record.id);
       }
@@ -984,7 +983,7 @@ describe('sortSessionDescriptors', () => {
     const sorted = sortSessionDescriptors(descriptors);
 
     expect(() => {
-      (sorted as any)[0] = makeDescriptor({ id: 'modified' });
+      (sorted as unknown as Record<string, unknown>)[0] = makeDescriptor({ id: 'modified' });
     }).toThrow();
   });
 
