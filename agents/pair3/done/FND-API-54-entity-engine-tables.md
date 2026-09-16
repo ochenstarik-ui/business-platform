@@ -181,3 +181,55 @@
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации выполнены в точности.
 
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/entity-engine-tables`
+- **Проверено:**
+  1. **Написан набор тестов:** `apps/api/tests/entity-engine-tables.test.ts` (51 тест, 0 пропусков, 100% утверждений безусловные):
+     - Существование файлов миграций `202609170010_entity_engine.{up,down}.sql` и оборачивание в транзакции `BEGIN; ... COMMIT;`.
+     - Запись версии `202609170010` в `schema_migrations` в `up.sql` и удаление в `down.sql`.
+     - Проверка отсутствия заглушек (`RAISE EXCEPTION 'не реализовано'` / `throw 'не реализовано'`).
+     - Создание таблицы `entity_types` с колонками `id` (PK, 26), `tenant_id` (FK к tenants), `slug` (63), `name` (255), `is_system` (boolean, false), `created_at` и `updated_at` (TIMESTAMPTZ, CURRENT_TIMESTAMP).
+     - Ограничение формата `slug` по regex `^[a-z][a-z0-9_]{0,62}$`.
+     - Уникальные ограничения `UNIQUE (tenant_id, slug)` и `UNIQUE (tenant_id, id)` на `entity_types`.
+     - Создание таблицы `field_definitions` с колонками `id`, `tenant_id`, `entity_type_id`, `key`, `field_type`, `is_required`, `validation_rules`.
+     - **Составная внешняя связь** `FOREIGN KEY (tenant_id, entity_type_id) REFERENCES entity_types (tenant_id, id)` и запрет простой ссылки `REFERENCES entity_types(id)` на `field_definitions`.
+     - Формат ключа поля `key ~ '^[a-z][a-z0-9_]{0,62}$'`.
+     - Допустимые типы поля: ровно 7 типов ядра (`'text', 'integer', 'boolean', 'date', 'datetime', 'money', 'json'`).
+     - Проверка типа `validation_rules`: `CHECK (jsonb_typeof(validation_rules) = 'object')`.
+     - Уникальность ключа поля в типе: `UNIQUE (tenant_id, entity_type_id, key)`.
+     - Запрет служебных ключей: `key NOT IN ('id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'version')` (все 6 ключей из `RESERVED_KEYS`).
+     - Создание таблицы `entity_records` с колонками `id`, `tenant_id`, `entity_type_id`, `fields`, `owner_id`, `created_at`, `updated_at`, `deleted_at`.
+     - **Составная внешняя связь** `FOREIGN KEY (tenant_id, entity_type_id) REFERENCES entity_types (tenant_id, id)` и запрет простой ссылки `REFERENCES entity_types(id)` на `entity_records`.
+     - Проверка типа `fields`: `CHECK (jsonb_typeof(fields) = 'object')`.
+     - Уникальность `UNIQUE (tenant_id, id)` на `entity_records`.
+     - Составной индекс под выборку `(tenant_id, entity_type_id, id)`.
+     - **GIN-индекс** по `fields` (`USING gin (fields)`).
+     - RLS: включение `ENABLE ROW LEVEL SECURITY` и принудительное применение `FORCE ROW LEVEL SECURITY` для всех трех таблиц (`entity_types`, `field_definitions`, `entity_records`).
+     - Политики `tenant_isolation` с обеими частями `USING (tenant_id = current_tenant_id())` и `WITH CHECK (tenant_id = current_tenant_id())` для всех трех таблиц.
+     - Выдача прав CRUD (`GRANT SELECT, INSERT, UPDATE, DELETE ... TO krona_app`) для всех трех таблиц.
+     - Поведение отката `down.sql`: удаление трех таблиц в строгом обратном порядке зависимостей (`entity_records` -> `field_definitions` -> `entity_types`), использование `DROP TABLE IF EXISTS`, удаление версии `202609170010` из `schema_migrations`.
+  2. **Мутационное тестирование тестов (проверено порчей вживую):**
+     - Всего проверок в наборе: **51 утверждение**.
+     - У любой из трех таблиц убрана `FORCE ROW LEVEL SECURITY`: **1 упавшая проверка** (`forces ROW LEVEL SECURITY on entity_types`).
+     - В политике `tenant_isolation` убрана часть `WITH CHECK`: **3 упавшие проверки** (`defines tenant_isolation policy with both USING and WITH CHECK on entity_types/field_definitions/entity_records`).
+     - Составная связь заменена на простую ссылку `REFERENCES entity_types(id)`: **4 упавшие проверки** (падение тестов на составной внешний ключ и тестов на запрет простой ссылки для `field_definitions` и `entity_records`).
+     - Из набора типов поля выкинут один тип (`money`): **1 упавшая проверка** (`defines field_type VARCHAR(16) NOT NULL with check matching exactly the 7 core types`: expected 6 to be 7).
+     - `jsonb_typeof(fields) = 'object'` убрано: **1 упавшая проверка** (`defines fields JSONB NOT NULL DEFAULT {} with object type check`).
+     - GIN-индекс убран: **1 упавшая проверка** (`creates GIN index on fields JSONB column for search`).
+     - Версия не записывается в `schema_migrations`: **1 упавшая проверка** (`up.sql records version 202609170010 in schema_migrations`).
+  3. **Дисциплина ролей (PAIRED-TESTING.md):**
+     - Тестировщик изменял исключительно `apps/api/tests/**` и файл задачи/отчёта в `agents/pair3/**`.
+     - Файлы реализации `src/**` и миграции `apps/api/migrations/**` не исследовались при написании тестов и не изменялись.
+
+### Результаты полного гейта
+- `npm run lint`: **ПРОЙДЕН** (0 ошибок по всему монорепозиторию)
+- `npm run typecheck`: **ПРОЙДЕН** (`tsc --build`, 0 ошибок)
+- `npm test`: **ПРОЙДЕН** (218 passed, 1 skipped, 10 933 теста пройдено, 0 ошибок)
+- `npm run build`: **ПРОЙДЕН** (15 из 15 пакетов монорепозитория успешно собраны)
+
+### Вердикт
+Задача FND-API-54 полностью выполнена и верифицирована. Перенесена в `agents/pair3/done/`.
