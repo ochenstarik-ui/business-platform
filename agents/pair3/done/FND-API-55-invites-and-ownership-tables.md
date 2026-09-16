@@ -160,3 +160,68 @@
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации выполнены в точности, поведение согласовано с ядром.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/org-invites-tables`
+- **Проверено:**
+  1. **Написан комплект тестов по тексту задания:** `apps/api/tests/org-invites-tables.test.ts` (55 тестов, 0 пропусков, 100% утверждений безусловные):
+     - Существование файлов миграций `202609170020_org_invites.{up,down}.sql` и оборачивание в транзакции `BEGIN; ... COMMIT;`.
+     - Запись версии `202609170020` в `schema_migrations` в `up.sql` и удаление в `down.sql`.
+     - Отсутствие заглушек (`RAISE EXCEPTION 'не реализовано'` / `throw 'не реализовано'`).
+     - Создание таблицы `invites`:
+       - `id VARCHAR(26) PRIMARY KEY` с проверкой формата ULID `CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$')`.
+       - `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`.
+       - `email` и `email_lower VARCHAR(320) NOT NULL`.
+       - **Составная внешняя связь** `FOREIGN KEY (tenant_id, role_id) REFERENCES roles (tenant_id, id)` и запрет простой неизолированной ссылки `REFERENCES roles(id)`.
+       - **Составная внешняя связь** `FOREIGN KEY (tenant_id, invited_by) REFERENCES users (tenant_id, id)` и запрет простой неизолированной ссылки `REFERENCES users(id)`.
+       - Ограничение `CHECK (state IN ('pending', 'accepted', 'revoked', 'expired'))` строго по типам ядра `InviteState`.
+       - Поле `token_hash VARCHAR(255) NOT NULL` и запрет хранения открытого токена без хэша.
+       - Поля временных меток `expires_at`, `created_at`, `accepted_at`.
+       - Уникальность `UNIQUE (tenant_id, id)`.
+       - Частичный уникальный индекс `CREATE UNIQUE INDEX invites_pending_email_idx ON invites (tenant_id, email_lower) WHERE state = 'pending'`.
+       - Индекс поиска по хэшу `CREATE INDEX invites_token_hash_idx ON invites (token_hash)`.
+     - Создание таблицы `ownership_transfers`:
+       - `id VARCHAR(26) PRIMARY KEY` с проверкой ULID.
+       - `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`.
+       - `from_user_id`, `to_user_id VARCHAR(26) NOT NULL` с **составными внешними связями** на `users (tenant_id, id)` и запрет простой неизолированной ссылки.
+       - Ограничение целостности `CHECK (from_user_id <> to_user_id)` (запрет передачи самому себе).
+       - Ограничение `CHECK (state IN ('pending', 'confirmed', 'cancelled', 'expired'))` строго по типам ядра `OwnershipTransferState`.
+       - Поля временных меток `expires_at`, `created_at`, `resolved_at`.
+       - Уникальность `UNIQUE (tenant_id, id)`.
+       - Частичный уникальный индекс `CREATE UNIQUE INDEX ownership_transfers_pending_idx ON ownership_transfers (tenant_id) WHERE state = 'pending'`.
+     - RLS и права доступа:
+       - `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY` для обеих таблиц (`invites`, `ownership_transfers`).
+       - Политика `tenant_isolation` с обязательным наличием обеих частей `USING (tenant_id = current_tenant_id())` и `WITH CHECK (tenant_id = current_tenant_id())` для обеих таблиц.
+       - Выдача прав CRUD (`GRANT SELECT, INSERT, UPDATE, DELETE ... TO krona_app`) на обе таблицы.
+     - Откат в `down.sql`:
+       - Удаление таблиц в строго обратном порядке (`ownership_transfers`, затем `invites`) с `IF EXISTS`.
+       - Удаление версии `202609170020` из `schema_migrations`.
+  2. **Соответствие набора состояний ядру:**
+     - `invites`: набор состояний `('pending', 'accepted', 'revoked', 'expired')` полностью совпал с типом `InviteState` в `packages/core/src/organization-invite.ts`.
+     - `ownership_transfers`: набор состояний `('pending', 'confirmed', 'cancelled', 'expired')` полностью совпал с типом `OwnershipTransferState` в `packages/core/src/ownership-transfer.ts`.
+     - Расхождений с ядром нет.
+  3. **Мутационное тестирование (проверено порчей вживую своими руками):**
+     - Число утверждений в тестовом наборе: **55 проверок**.
+     - Порча 1 (у `invites` убрана `FORCE ROW LEVEL SECURITY`): **1 упавшая проверка** (`forces ROW LEVEL SECURITY on invites (FORCE ROW LEVEL SECURITY)`).
+     - Порча 2 (в политике `invites` убрана часть `WITH CHECK`): **1 упавшая проверка** (`defines tenant_isolation policy on invites with both USING and WITH CHECK calling current_tenant_id()`).
+     - Порча 3 (составная связь заменена на простую `REFERENCES roles(id)`): **2 упавшие проверки** (`enforces composite foreign key (tenant_id, role_id) REFERENCES roles (tenant_id, id)` и `does NOT use simple unisolated reference REFERENCES roles(id) on invites`).
+     - Порча 4 (частичный уникальный индекс `invites_pending_email_idx` убран): **1 упавшая проверка** (`creates partial unique index invites_pending_email_idx on (tenant_id, email_lower) WHERE state = pending`).
+     - Порча 5 (`CHECK (from_user_id <> to_user_id)` убран): **1 упавшая проверка** (`enforces check constraint prohibiting self-transfer CHECK (from_user_id <> to_user_id)`).
+     - Порча 6 (из набора состояний `invites` выкинуто одно — `expired`): **1 упавшая проверка** (`enforces state CHECK constraint matching core InviteState exactly`).
+     - Порча 7 (версия не записывается в `schema_migrations` в `up.sql`): **1 упавшая проверка** (`up.sql records version 202609170020 in schema_migrations`).
+  4. **Дисциплина ролей (PAIRED-TESTING.md):**
+     - Тестировщик изменял исключительно `apps/api/tests/**` и файл задачи в `agents/pair3/**`.
+     - Файлы реализации `src/**` и файлы миграций `apps/api/migrations/**` тестировщиком не изменялись.
+
+### Результаты полного гейта на ветке
+- `npm run lint` (`eslint .`): **ПРОЙДЕН** (0 ошибок по всему монорепозиторию)
+- `npm run typecheck` (`tsc --build`): **ПРОЙДЕН** (0 ошибок)
+- `npm test` (`vitest run`): **ПРОЙДЕН** (220 passed, 1 skipped, 11 071 тест пройден, 0 ошибок; целевой файл `apps/api/tests/org-invites-tables.test.ts`: 55 из 55 тестов успешно)
+- `npm run build` (`turbo run build`): **ПРОЙДЕН** (15 из 15 пакетов монорепозитория успешно собраны)
+
+### Вердикт
+Все проверки и полный гейт пройдены успешно (0 фейлов). Задача FND-API-55 перенесена в `agents/pair3/done/`.
+
+
