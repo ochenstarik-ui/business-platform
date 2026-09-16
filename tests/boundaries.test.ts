@@ -15,7 +15,10 @@ describe('Module Boundaries and Architecture Invariants (F-01 / PILOT-1-CODEBASE
     ]);
     const errorCount = results.reduce((acc, r) => acc + r.errorCount, 0);
     expect(errorCount).toBe(0);
-  }, 20000);
+    // Проверка поднимает eslint и обходит весь исходный код пакетов и приложений.
+    // В покое это 4-5 секунд, но на загруженной машине сборки доходит до 22 секунд,
+    // из-за чего задание падало по исчерпанию времени при полностью зелёных правилах.
+  }, 60000);
 
   it('should FAIL build/lint when a core package attempts to import a domain module', async () => {
     const testFile = resolve('packages/core/src/sabotage-core-to-module.ts');
