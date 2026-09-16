@@ -585,3 +585,11 @@ export {
   resolveOwnershipTransferState,
   applyOwnershipTransfer,
 } from './ownership-transfer.js';
+
+export {
+  type RemovalCause,
+  type MembershipRemoval,
+  planMembershipRemoval,
+  canRemoveMember,
+} from './membership-removal.js';
+
