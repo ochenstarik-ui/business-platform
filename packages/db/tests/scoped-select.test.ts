@@ -3,6 +3,8 @@ import { isOk, isErr, ValidationError } from '@krona/core';
 import type { Result } from '@krona/core';
 import {
   buildScopedSelectQuery,
+  buildScopedTable,
+  buildScopedWhere,
   type ScopedSelect,
   type ScopedSelectSpec,
 } from '../src/index.js';
@@ -2698,6 +2700,198 @@ describe('FND-DB-9 & FND-DB-12 — buildScopedSelectQuery: tenant-scoped select 
           'SELECT "id", "name" FROM "users" WHERE "tenant_id" = $1 AND "deleted_at" IS NULL ORDER BY "name" ASC',
           ['tenant_id'],
         );
+      });
+    });
+
+    describe('FND-DB-16 / FND-DB-21 — buildScopedTable and buildScopedWhere unit coverage', () => {
+      describe('buildScopedTable', () => {
+        it('accepts simple table name string and returns quoted identifier', () => {
+          const res = buildScopedTable('users');
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value).toBe('"users"');
+          }
+        });
+
+        it('accepts schema-qualified table name string and returns quoted identifiers', () => {
+          const res = buildScopedTable('public.orders');
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value).toBe('"public"."orders"');
+          }
+        });
+
+        it('accepts spec object with table property', () => {
+          const res = buildScopedTable({ table: 'audit_logs' });
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value).toBe('"audit_logs"');
+          }
+        });
+
+        it('rejects invalid specOrTable type (null, undefined, number, array)', () => {
+          const badInputs = [null, undefined, 123, true, []];
+          for (const input of badInputs) {
+            const res = buildScopedTable(input);
+            expect(isErr(res)).toBe(true);
+            if (isErr(res)) {
+              expect(res.error.details).toEqual({ field: 'spec', reason: 'invalid_type' });
+            }
+          }
+        });
+
+        it('rejects spec object without table property with required reason', () => {
+          const res = buildScopedTable({});
+          expect(isErr(res)).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'table', reason: 'required' });
+          }
+        });
+
+        it('rejects spec object with non-string table property', () => {
+          const res = buildScopedTable({ table: 123 });
+          expect(isErr(res)).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'table', reason: 'invalid_type' });
+          }
+        });
+
+        it('returns quoteQualifiedIdentifier errors as-is for invalid table names', () => {
+          const resEmpty = buildScopedTable('');
+          expect(isErr(resEmpty)).toBe(true);
+          if (isErr(resEmpty)) {
+            expect(resEmpty.error.details).toEqual({ field: 'identifier', reason: 'empty_part' });
+          }
+
+          const resBadChar = buildScopedTable('public.\0users');
+          expect(isErr(resBadChar)).toBe(true);
+          if (isErr(resBadChar)) {
+            expect(resBadChar.error.details).toEqual({ field: 'identifier', reason: 'invalid_char' });
+          }
+
+          const resTooMany = buildScopedTable('a.b.c.d');
+          expect(isErr(resTooMany)).toBe(true);
+          if (isErr(resTooMany)) {
+            expect(resTooMany.error.details).toEqual({ field: 'identifier', reason: 'too_many_parts' });
+          }
+        });
+      });
+
+      describe('buildScopedWhere', () => {
+        it('builds scoped WHERE with tenant and deletedAt filtering', () => {
+          const spec = {
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            includeDeleted: false,
+          };
+          const res = buildScopedWhere(spec);
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value.whereClause).toBe('WHERE "tenant_id" = $1 AND "deleted_at" IS NULL');
+            expect(res.value.parameterOrder).toEqual(['tenant_id']);
+            expect(Object.isFrozen(res.value)).toBe(true);
+            expect(Object.isFrozen(res.value.parameterOrder)).toBe(true);
+          }
+        });
+
+        it('omits deleted_at check when includeDeleted is true', () => {
+          const spec = {
+            allowedColumns: ['id', 'tenant_id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            includeDeleted: true,
+          };
+          const res = buildScopedWhere(spec);
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value.whereClause).toBe('WHERE "tenant_id" = $1');
+            expect(res.value.parameterOrder).toEqual(['tenant_id']);
+          }
+        });
+
+        it('builds scoped WHERE with whereEquals conditions', () => {
+          const spec = {
+            allowedColumns: ['id', 'tenant_id', 'deleted_at', 'status', 'category'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            whereEquals: ['status', 'category'],
+          };
+          const res = buildScopedWhere(spec);
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value.whereClause).toBe(
+              'WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2 AND "category" = $3',
+            );
+            expect(res.value.parameterOrder).toEqual(['tenant_id', 'status', 'category']);
+          }
+        });
+
+        it('builds scoped WHERE with cursor clause appended', () => {
+          const spec = {
+            allowedColumns: ['id', 'tenant_id', 'deleted_at', 'status'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+            whereEquals: ['status'],
+          };
+          const cursor = {
+            clause: '("id") > ($3)',
+            columns: ['id'],
+          };
+          const res = buildScopedWhere(spec, cursor);
+          expect(isOk(res)).toBe(true);
+          if (isOk(res)) {
+            expect(res.value.whereClause).toBe(
+              'WHERE "tenant_id" = $1 AND "deleted_at" IS NULL AND "status" = $2 AND ("id") > ($3)',
+            );
+            expect(res.value.parameterOrder).toEqual(['tenant_id', 'status', 'id']);
+          }
+        });
+
+        it('rejects invalid spec type', () => {
+          const res = buildScopedWhere(null);
+          expect(isErr(res)).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'spec', reason: 'invalid_type' });
+          }
+        });
+
+        it('rejects missing or empty allowedColumns', () => {
+          const resMissing = buildScopedWhere({});
+          expect(isErr(resMissing)).toBe(true);
+          if (isErr(resMissing)) {
+            expect(resMissing.error.details).toEqual({ field: 'allowedColumns', reason: 'invalid_type' });
+          }
+
+          const resEmpty = buildScopedWhere({ allowedColumns: [] });
+          expect(isErr(resEmpty)).toBe(true);
+          if (isErr(resEmpty)) {
+            expect(resEmpty.error.details).toEqual({ field: 'allowedColumns', reason: 'empty_columns' });
+          }
+        });
+
+        it('rejects tenantColumn not in allowedColumns', () => {
+          const res = buildScopedWhere({
+            allowedColumns: ['id', 'deleted_at'],
+            tenantColumn: 'tenant_id',
+            deletedAtColumn: 'deleted_at',
+          });
+          expect(isErr(res)).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'tenantColumn', reason: 'column_not_allowed' });
+          }
+        });
+
+        it('rejects missing deletedAtColumn', () => {
+          const res = buildScopedWhere({
+            allowedColumns: ['id', 'tenant_id'],
+            tenantColumn: 'tenant_id',
+          });
+          expect(isErr(res)).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'deletedAtColumn', reason: 'required' });
+          }
+        });
       });
     });
   });

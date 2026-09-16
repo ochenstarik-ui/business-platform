@@ -80,3 +80,8 @@ export {
   type SoftDelete,
 } from './soft-delete.js';
 
+export {
+  buildJsonbFieldWhere,
+  type JsonbFieldWhere,
+} from './jsonb-field-where.js';
+
