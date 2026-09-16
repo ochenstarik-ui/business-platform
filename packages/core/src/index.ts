@@ -405,10 +405,13 @@ export {
 
 export {
   buildEntitySchema,
-  entitySchemaAllowedFields,
   type EntitySchema,
   type EntitySchemaField,
 } from './entity-schema.js';
+
+export {
+  entitySchemaAllowedFields,
+} from './entity-schema-allowed-fields.js';
 
 export {
   diffEntitySchema,
