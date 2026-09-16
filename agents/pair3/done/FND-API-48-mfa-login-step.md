@@ -280,3 +280,34 @@ export class LoginChallengeService {
   ```
 - Кодер, соблюдая `PAIRED-TESTING.md` и разделение ответственности по границам пакетов/файлов, файлы тестов `apps/api/tests/**` не модифицирует.
 
+---
+
+## Финальный отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/mfa-login-step`
+- **Дата:** 2026-09-16
+- **Тестировщик:** `agy3-test`
+
+### 1. Выполненные действия
+- В файле `apps/api/tests/login-challenge.test.ts` 5 пар проверок переписаны с чтения `res.error.field` / `res.error.reason` на чтение `res.error.details`:
+  ```typescript
+  expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
+  ```
+- Проверено полное отсутствие в `apps/api/src/login-challenge.ts` конструкций приведения типов `as unknown as {`: `git grep -c` даёт 0.
+- Проверено полное отсутствие обращений к `error.field` / `error.reason` в `apps/api/tests/login-challenge.test.ts`: `git grep -n` даёт 0.
+- Проверена устойчивость тестов ответа 413 (`body-limit.test.ts` и `tenant-domain-lookup.test.ts`) по замечанию `FND-API-FLAKY-413-REVIEW-FINDING.md`: 10 последовательных прогонов подряд вместе с `login-challenge.test.ts` зелёные (64/64 тестов).
+
+### 2. Результаты полного обязательного гейта
+- `npm run lint` — **ПРОЙДЕН** (`eslint .`, код возврата 0, 0 ошибок, 0 предупреждений)
+- `npm run typecheck` — **ПРОЙДЕН** (`tsc --build`, код возврата 0, 0 ошибок)
+- `npm test` — **ПРОЙДЕН** (`vitest run`, код возврата 0, 206 тест-файлов успешно, 9886 тестов успешно, 0 падений, 1 skipped)
+- `npm run build` — **ПРОЙДЕН** (`turbo run build`, код возврата 0, 15 из 15 пакетов монорепозитория собраны успешно)
+
+### 3. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик работал исключительно в `tests/**` (`apps/api/tests/login-challenge.test.ts`).
+- Исходный код реализации (`src/**`) не изменялся тестировщиком.
+
+### Вердикт
+Все тесты зелёные, гейт пройден полностью. Задача и сопутствующие замечания переносятся в `agents/pair3/done/`.
+
+

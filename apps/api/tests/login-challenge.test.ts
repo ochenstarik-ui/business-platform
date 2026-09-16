@@ -339,8 +339,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const res = await service.complete('not-a-valid-challenge', '123456');
       expect(isErr(res)).toBe(true);
       if (isErr(res)) {
-        expect(res.error.field).toBe('challenge');
-        expect(res.error.reason).toBe('invalid');
+        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
       }
     });
 
@@ -352,8 +351,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const res = await service.complete(fakeChallenge, '123456');
       expect(isErr(res)).toBe(true);
       if (isErr(res)) {
-        expect(res.error.field).toBe('challenge');
-        expect(res.error.reason).toBe('invalid');
+        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
       }
     });
 
@@ -369,8 +367,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const res = await service.complete(issued.challenge, '123456');
       expect(isErr(res)).toBe(true);
       if (isErr(res)) {
-        expect(res.error.field).toBe('challenge');
-        expect(res.error.reason).toBe('invalid');
+        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
       }
     });
 
@@ -386,8 +383,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const res = await service.complete(issued.challenge, '123456');
       expect(isErr(res)).toBe(true);
       if (isErr(res)) {
-        expect(res.error.field).toBe('challenge');
-        expect(res.error.reason).toBe('invalid');
+        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
       }
     });
 
@@ -403,8 +399,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const res = await service.complete(issued.challenge, '123456');
       expect(isErr(res)).toBe(true);
       if (isErr(res)) {
-        expect(res.error.field).toBe('challenge');
-        expect(res.error.reason).toBe('invalid');
+        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
       }
     });
 

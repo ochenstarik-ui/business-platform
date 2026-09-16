@@ -45,3 +45,30 @@
 - `npm run build` (`turbo run build`) — **чистый (код возврата 0)**.
 - Задача передана тестировщику в `agents/pair3/review/` для обновления 5 проверок в `apps/api/tests/login-challenge.test.ts` на `res.error.details` (строки 342, 355, 372, 389, 406) и финального прогона гейта.
 
+---
+
+## Отчёт тестировщика (agy3-test) — закрытие замечания 4
+
+- **Ветка:** `pair3/mfa-login-step`
+- **Дата:** 2026-09-16
+- **Статус:** **Закрыто**
+
+### 1. Проверка требований кодера
+- `git grep -c "as unknown as {" apps/api/src/login-challenge.ts` -> **0** (приведение типов отсутствует).
+
+### 2. Исправления в тестах (`apps/api/tests/login-challenge.test.ts`)
+- Все 5 пар проверок переписаны на чтение `res.error.details`:
+  ```typescript
+  expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
+  ```
+- `git grep -n "error.field\|error.reason" apps/api/tests/login-challenge.test.ts` -> **0 совпадений**.
+
+### 3. Результаты тестов и линтера
+- `npx eslint .` — **ПРОЙДЕН ЧИСТО** (код возврата 0, 0 ошибок, 0 предупреждений).
+- `npx vitest run apps/api/tests/login-challenge.test.ts` — **26 passed (26)** (код возврата 0).
+- `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (код возврата 0).
+- `npm test` (`vitest run`) — **ПРОЙДЕН** (206 файлов тестов успешно, 9886 тестов успешно, 0 падений, 1 skipped).
+- `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+
+Все критерии замечания 4 выполнены в полном объёме.
+
