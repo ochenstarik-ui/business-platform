@@ -116,6 +116,10 @@ export {
   type TenantDomainLookupResult,
   tenantDomainLookupOptionsFromEnvironment,
 } from './tenant-domain-lookup.js';
+export {
+  MfaSecretStore,
+  type MfaSecretRecord,
+} from './mfa-secret-store.js';
 
 export const API_APP_NAME = 'krona-api';
 
