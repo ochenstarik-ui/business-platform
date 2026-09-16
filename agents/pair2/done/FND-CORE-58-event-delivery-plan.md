@@ -69,7 +69,7 @@ export function planEventDelivery(
 
 ### 1. Что сделано
 - **Черновой проход — Flash (high):**
-  - Создана чистая функция [`planEventDelivery`](packages/core/src/event-delivery-plan.ts) в `packages/core/src/event-delivery-plan.ts`.
+  - Создана чистая функция `planEventDelivery` в `packages/core/src/event-delivery-plan.ts`.
   - Опубликованы типы, сигнатура и экспорт через `packages/core/src/index.ts` (ветка `pair2/event-delivery-plan` запушена как сигнал тестировщику).
 - **Доработка и инварианты — Gemini Pro (high):**
   - Реализована строгая валидация входящего `event` (`unknown`):
@@ -132,14 +132,14 @@ export function planEventDelivery(
 
 ### 1. Что проверено
 - Проведён независимый аудит изменений в ветке `pair2/event-delivery-plan`:
-  - Функция [`planEventDelivery`](packages/core/src/event-delivery-plan.ts) в `packages/core/src/event-delivery-plan.ts` и её публичный экспорт через `packages/core/src/index.ts`.
+  - Функция `planEventDelivery` в `packages/core/src/event-delivery-plan.ts` и её публичный экспорт через `packages/core/src/index.ts`.
   - Валидация входных данных: отклонение не-объектов, объектов с неполным/некорректным конвертом (`{ field: 'event', reason: 'invalid_type' }`), не-ULID идентификаторов (`{ field: 'event.id', reason: 'invalid_ulid' }`), некорректного типа потребителей (`{ field: 'consumers', reason: 'invalid_type' }`), пустых/нестроковых потребителей (`{ field: 'consumers', reason: 'invalid_consumer' }`), дубликатов потребителей (`{ field: 'consumers', reason: 'duplicate_consumer' }`).
   - Успешная обработка пустого массива потребителей: возврат пустого замороженного массива без вызова генератора идентификаторов (`idFactory`).
   - Формирование ключей разделов: уникальные ключи для каждого потребителя (`${tenantId}:${consumer}`), предотвращающие блокировку очередей разных слушателей.
   - Порядок потребителей: строгий порядок сохранения элементов без сортировки.
   - Опознаватели записей: использование `idFactory()`, валидация ULID с корректным возвратом `{ field: 'id', reason: 'invalid_ulid' }`.
   - Заморозка результата (`Object.freeze`) для каждой записи и для итогового массива.
-- Проверен тестовый набор [`packages/core/tests/event-delivery-plan.test.ts`](packages/core/tests/event-delivery-plan.test.ts) (59 утверждений, 0 пропусков, безусловные `expect`).
+- Проверен тестовый набор `packages/core/tests/event-delivery-plan.test.ts` (59 утверждений, 0 пропусков, безусловные `expect`).
 
 ### 2. Дисциплина ролей (PAIRED-TESTING.md)
 - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах статуса задачи `agents/pair2/`.
