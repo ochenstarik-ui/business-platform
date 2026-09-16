@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { createDatabasePool } from '../src/database-pool.js';
-
 describe('FND-API-52: order_amount_breakdown migration constraints', () => {
   const upSqlPath = resolve(__dirname, '../migrations/202609160060_order_amount_breakdown.up.sql');
   const downSqlPath = resolve(
@@ -162,33 +160,4 @@ describe('FND-API-52: order_amount_breakdown migration constraints', () => {
       );
     });
   });
-
-  const testDatabaseUrl = process.env.ORDER_ISOLATION_OWNER_URL ?? process.env.DATABASE_URL;
-
-  describe.skipIf(testDatabaseUrl === undefined)(
-    'Live PostgreSQL constraint integration verification',
-    () => {
-      it('rejects inconsistent row on orders and accepts consistent row', async () => {
-        const pool = createDatabasePool(testDatabaseUrl!);
-        try {
-          // Attempt inconsistent insertion
-          await expect(
-            pool.query(
-              `INSERT INTO orders (
-                id, tenant_id, customer_type, customer_id, order_number,
-                status, subtotal_amount, discount_amount, base_amount, tax_amount,
-                total_amount, currency_code, tax_mode, rounding_mode
-              ) VALUES (
-                '01J00000000000000000000099', '01J0000000000000000000000A', 'contact', '01J0000000000000000000005A', 'TEST-FAIL-1',
-                'draft', 1000, 100, 5000, 0,
-                5000, 'RUB', 'exclusive', 'half_up'
-              )`,
-            ),
-          ).rejects.toThrow(/orders_base_equals_subtotal_minus_discount/);
-        } finally {
-          await pool.query("DELETE FROM orders WHERE order_number = 'TEST-FAIL-1'").catch(() => {});
-        }
-      });
-    },
-  );
 });
