@@ -117,7 +117,7 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
 
   // Причина removed_by_admin означает исключение: действующий и исключаемый совпадать не должны, иначе та же ошибка.
   // Роль действующего обязана быть owner либо admin, иначе { field: 'actorUserId', reason: 'not_allowed' }.
-  // Управляющий не может исключить владельца: если роль исключаемого owner, а действующего admin — { field: 'targetUserId', reason: 'not_allowed' }.
+  // Целевая роль должна иметь ранг ниже ранга действующего лица: если ранг исключаемого >= ранга действующего — { field: 'targetUserId', reason: 'not_allowed' }.
   if (cause === 'removed_by_admin') {
     if (actorUserId === targetUserId) {
       return new ValidationError({ field: 'cause', reason: 'invalid_value' });
@@ -125,8 +125,17 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
     if (actor.role !== 'owner' && actor.role !== 'admin') {
       return new ValidationError({ field: 'actorUserId', reason: 'not_allowed' });
     }
-    void roleRank;
-    throw new Error('не реализовано');
+    const actorRankRes = roleRank(actor.role);
+    const targetRankRes = roleRank(target.role);
+    if (!actorRankRes.ok) {
+      return actorRankRes.error;
+    }
+    if (!targetRankRes.ok) {
+      return targetRankRes.error;
+    }
+    if (targetRankRes.value >= actorRankRes.value) {
+      return new ValidationError({ field: 'targetUserId', reason: 'not_allowed' });
+    }
   }
 
   // Последнего участника исключить нельзя: если в списке ровно один участник — { field: 'members', reason: 'last_member' }.
