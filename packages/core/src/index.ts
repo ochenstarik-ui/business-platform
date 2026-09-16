@@ -604,6 +604,23 @@ export {
 } from './membership-removal.js';
 
 export {
+  MEMBERSHIP_EVENT_TYPES,
+  type MembershipEventKind,
+  type MembershipEventType,
+  type MembershipRole,
+  type MembershipInvitedPayload,
+  type MembershipAcceptedPayload,
+  type MembershipLeftPayload,
+  type MembershipRemovedPayload,
+  type MembershipOwnershipTransferredPayload,
+  type MembershipRoleChangedPayload,
+  type MembershipEventPayloadByKind,
+  buildMembershipEvent,
+  isMembershipEvent,
+  describeMembershipEvent,
+} from './membership-events.js';
+
+export {
   STORAGE_QUOTA_BYTES_BY_PLAN,
   STORAGE_QUOTA_FILES_BY_PLAN,
   STORAGE_QUOTA_WARN_RATIO,
@@ -612,3 +629,4 @@ export {
   checkStorageQuota,
   remainingQuota,
 } from './storage-quota.js';
+
