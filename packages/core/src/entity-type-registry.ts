@@ -59,7 +59,14 @@ export function buildSchemaFromFieldRows(
 
     const row = item as Record<string, unknown>;
 
-    if (!hasOwn(row, 'key') || !hasOwn(row, 'field_type') || !hasOwn(row, 'is_required')) {
+    if (
+      !hasOwn(row, 'key') ||
+      row.key === undefined ||
+      !hasOwn(row, 'field_type') ||
+      row.field_type === undefined ||
+      !hasOwn(row, 'is_required') ||
+      row.is_required === undefined
+    ) {
       return fail('rows', 'invalid_row');
     }
 
