@@ -53,6 +53,13 @@ describe('FND-CFG-18 — session ttl configuration parsing and validation', () =
     it('exports readSessionTtlConfig as a function', () => {
       expect(typeof readSessionTtlConfig).toBe('function');
     });
+
+    it('returns config satisfying SessionTtlConfig type structure', () => {
+      const result = readSessionTtlConfig({});
+      const config: SessionTtlConfig = expectOk(result);
+      expect(typeof config.accessTtlMs).toBe('number');
+      expect(typeof config.refreshTtlMs).toBe('number');
+    });
   });
 
   describe('2. Default values (empty, undefined, whitespace-only env)', () => {
