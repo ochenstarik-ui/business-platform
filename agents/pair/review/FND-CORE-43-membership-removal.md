@@ -84,3 +84,54 @@ export function canRemoveMember(input: {
    - причина `left` перестала требовать совпадения действующего и исключаемого;
    - причина `account_deleted` начала позволять исключение владельца.
 3. Отдельно закрыты: организация ровно из одного участника, попытка исключить самого себя с причиной исключения, попытка уйти с причиной исключения, участник в списке дважды не встречается.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/membership-removal`
+- **Что сделано:**
+  1. Реализован модуль ``packages/core/src/membership-removal.ts``:
+     - Импортирован существующий тип ``OrganizationMember`` из ``./ownership-transfer.js``.
+     - Экспортированы типы:
+       - ``RemovalCause`` = `'left' | 'removed_by_admin' | 'account_deleted'`
+       - ``MembershipRemoval`` = `Readonly<{ members: readonly OrganizationMember[]; removedUserId: string; cause: RemovalCause; reassignedOwnerId: string | null; }>`
+     - Реализована функция ``planMembershipRemoval``:
+       - Строгий порядок проверок входных данных:
+         1. `members` не массив либо запись неверной формы / дубликат `userId` — `{ field: 'members', reason: 'invalid_type' }`.
+         2. `actorUserId` не непустая строка — `{ field: 'actorUserId', reason: 'invalid_type' }`; то же для `targetUserId`.
+         3. `cause` не входит в список допустимых значений — `{ field: 'cause', reason: 'invalid_value' }`.
+         4. Действующего нет среди участников — `{ field: 'actorUserId', reason: 'not_found' }`.
+         5. Исключаемого нет среди участников — `{ field: 'targetUserId', reason: 'not_found' }`.
+       - Проверка бизнес-правил:
+         - Причина `left`: действующий и исключаемый обязаны совпадать (`actorUserId === targetUserId`), иначе `{ field: 'cause', reason: 'invalid_value' }`.
+         - Причина `removed_by_admin`: действующий и исключаемый совпадать не должны, иначе `{ field: 'cause', reason: 'invalid_value' }`.
+         - Роль действующего при `removed_by_admin` обязана быть `owner` либо `admin`, иначе `{ field: 'actorUserId', reason: 'not_allowed' }`.
+         - Управляющий (`admin`) не может исключить владельца (`owner`) — `{ field: 'targetUserId', reason: 'not_allowed' }`.
+         - Защита последнего участника: если в списке ровно один участник — `{ field: 'members', reason: 'last_member' }`.
+         - Владелец не может уйти сам (`left`) либо быть исключён при `account_deleted` — `{ field: 'targetUserId', reason: 'owner_must_transfer' }`.
+       - Формирование результата:
+         - Новый замороженный список (`Object.freeze`) без исключённого пользователя, порядок остальных сохранён, исходный массив не изменяется, каждый элемент заморожен.
+         - Поле `reassignedOwnerId` установлено в `null`.
+         - Результирующий объект `MembershipRemoval` заморожен.
+     - Реализована функция ``canRemoveMember``:
+       - Возвращает ошибку проверки входных данных (`ValidationError`), если ввод некорректен.
+       - Возвращает `ok(false)`, если отказ связан с бизнес-правилами (роли, владелец, последний участник).
+       - Возвращает `ok(true)`, если удаление разрешено.
+  2. Добавлены экспорты в ``packages/core/src/index.ts``:
+     - ``RemovalCause``, ``MembershipRemoval``, ``planMembershipRemoval``, ``canRemoveMember``.
+  3. **Оркестрация двумя моделями:**
+     - Черновик: Flash (high).
+     - Доработка и аудит краевых случаев и инвариантов: Gemini Pro (high).
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в ``packages/core/src/**`` своего пакета.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/core` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4 из 4 проверок пройдены).
+  - `npx vitest run packages/core` — **ПРОЙДЕН** (50 файлов тестов, 2573 теста успешно).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны).
+- **Что спорно:**
+  - Вопросов и разночтений нет, реализация строго соответствует спецификации.
+
