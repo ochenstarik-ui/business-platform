@@ -134,3 +134,49 @@ export function parsePasswordResetLink(
   - `npm run build`: ✅ 15 пакетов собраны успешно.
 - **Что спорно:**
   - Спорных моментов нет, все требования и инварианты постановки соблюдены в точности.
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/reset-link`
+- **Что проверено в [`../../../packages/config/tests/reset-link.test.ts`](../../../packages/config/tests/reset-link.test.ts):**
+  1. **Экспорты и именованные константы:**
+     - `RESET_LINK_PATH` экспортирован и равен `'/reset-password'`.
+     - `RESET_LINK_TOKEN_PARAM` экспортирован и равен `'token'`.
+     - Функция `buildPasswordResetLink` экспортирована.
+     - Функция `parsePasswordResetLink` экспортирована.
+  2. **Сборка ссылки (`buildPasswordResetLink`):**
+     - Успешная генерация валидной ссылки со схемой `https://`, хостом организации, путем `RESET_LINK_PATH` и параметром `RESET_LINK_TOKEN_PARAM`.
+     - Нормализация `tenantDomain` и `baseDomain` (обрезка пробелов и приведение к нижнему регистру) через `buildTenantHost`.
+     - Кодирование секрета через `encodeURIComponent`.
+     - Валидация `tenantDomain` и проброс отказов из `buildTenantHost` (`reserved`, `too_short`, `too_long`, `invalid_character`, `invalid_hyphen`).
+     - Валидация `baseDomain` и проброс отказов из `parseTenantBaseDomain` (`required`, `invalid_value` для localhost и ссылок со схемой).
+     - Строгая валидация формата секрета: ровно 43 символа base64url (`A-Z`, `a-z`, `0-9`, `-`, `_`); отказ `{ field: 'secret', reason: 'invalid_format' }` при длине 42 и 44 знака, наличии знаков `+`, `/`, `=`, спецсимволов, не-ASCII символов, а также пробелов по краям (пробелы не обрезаются).
+  3. **Разбор ссылки (`parsePasswordResetLink`):**
+     - Строгий порядок проверок с отказами `{ field: 'link', reason }`:
+       1. `link` не является строкой (`null`, `undefined`, числа, объекты, массивы, функции, символы, булевы) -> `invalid_type`.
+       2. Строка не парсится как URL (`''`, `'   '`, невалидный URL) -> `invalid_value`.
+       3. Схема не `https` (`http`, `ws`, `wss`, `ftp`) -> `invalid_value`.
+       4. Путь не равен строго `RESET_LINK_PATH` (`/reset-password/` со слешем, `/reset`, `/reset-password/extra`, `/resetpassword`) -> `invalid_value`.
+       5. Проверка хоста через `parseTenantHost(host, baseDomain)` с пробросом отказов как есть:
+          - Чужой хост (`foreign_host`), включая защиту от `evilkrona.example`.
+          - Ссылка на главный сайт без организации (`no_tenant`).
+          - Вложенные поддомены (`invalid_value`).
+          - Ошибки валидации имени организации (`too_short`, `reserved`).
+          - Ошибки `baseDomain` (`required`, `invalid_value`).
+       6. Параметр `token` отсутствует, пуст (`?token=`) или повторен несколько раз (`?token=...&token=...`) -> `invalid_value`.
+       7. Формат `token` не соответствует 43 знакам base64url (42/44 символа, символы `+`, `/`, `=`, пробелы) -> `invalid_format`.
+       8. При успехе возвращается замороженный объект `Object.freeze({ tenantDomain, secret })`.
+     - Нормализация регистра хоста при разборе и корректная обработка порта.
+  4. **Полный оборот (Round-trip):**
+     - 12 различных комбинаций `tenantDomain` (минимальная длина 3, максимальная 63, цифры, дефисы), `baseDomain` (включая punycode) и секретов (с дефисами и подчеркиваниями на разных позициях) успешно собираются и разбираются обратно в идентичные значения `tenantDomain` и `secret`.
+     - Корректный оборот при наличии внешних пробелов и смешанного регистра во входных данных сборки.
+  5. **Дисциплина ролей (PAIRED-TESTING):**
+     - Все тесты написаны исключительно в `packages/config/tests/reset-link.test.ts` по тексту задания, без просмотра реализации в `packages/config/src/**`.
+- **Гейт (полный прогон на ветке `pair2/reset-link`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (176 тестовых файлов успешно, 1 пропущен; 7008 проверок пройдено, 0 падений; 76/76 проверок в `reset-link.test.ts`).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов монорепозитория успешно собраны через Turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Требования спецификации FND-CFG-15 полностью выполнены.
+- Задача перенесена в `agents/pair2/done/`.
