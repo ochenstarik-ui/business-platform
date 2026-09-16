@@ -602,3 +602,20 @@ export {
   planMembershipRemoval,
   canRemoveMember,
 } from './membership-removal.js';
+
+export {
+  MEMBERSHIP_EVENT_TYPES,
+  type MembershipEventKind,
+  type MembershipEventType,
+  type MembershipRole,
+  type MembershipInvitedPayload,
+  type MembershipAcceptedPayload,
+  type MembershipLeftPayload,
+  type MembershipRemovedPayload,
+  type MembershipOwnershipTransferredPayload,
+  type MembershipRoleChangedPayload,
+  type MembershipEventPayloadByKind,
+  buildMembershipEvent,
+  isMembershipEvent,
+  describeMembershipEvent,
+} from './membership-events.js';
