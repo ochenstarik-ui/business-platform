@@ -672,14 +672,17 @@ describe('applyModuleLifecycleTransition unit tests (FND-API-12)', () => {
 
     it('contains only field and reason keys in error details', () => {
       const r1 = applyModuleLifecycleTransition('bad', 'enable');
+      expect(r1.ok).toBe(false);
       if (!r1.ok) {
         expect(Object.keys(r1.error.details ?? {}).sort()).toEqual(['field', 'reason']);
       }
       const r2 = applyModuleLifecycleTransition('installed', 'bad');
+      expect(r2.ok).toBe(false);
       if (!r2.ok) {
         expect(Object.keys(r2.error.details ?? {}).sort()).toEqual(['field', 'reason']);
       }
       const r3 = applyModuleLifecycleTransition('failed', 'enable');
+      expect(r3.ok).toBe(false);
       if (!r3.ok) {
         expect(Object.keys(r3.error.details ?? {}).sort()).toEqual(['field', 'reason']);
       }

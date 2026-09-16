@@ -61,8 +61,9 @@ describe('matchModuleRoute unit tests (FND-API-1, FND-API-14)', () => {
     });
 
     it('returns ValidationError without reflecting raw invalid input in error fields', () => {
-      const malicious = '<script>alert("xss")</script>';
-      const result = matchModuleRoute(malicious as string, [staffModule]);
+      const malicious = ['<script>alert("xss")</script>'] as unknown as string;
+      const result = matchModuleRoute(malicious, [staffModule]);
+      expect(isErr(result)).toBe(true);
       if (isErr(result)) {
         expect(result.error).toBeInstanceOf(ValidationError);
         expect(JSON.stringify(result.error.details ?? {})).not.toContain('<script>');
