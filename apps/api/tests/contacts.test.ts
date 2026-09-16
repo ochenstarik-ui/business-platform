@@ -550,3 +550,263 @@ describe('ContactsService - FND-CFG-28 contacts query validation and pagination'
     expect(page.nextCursor).toBeNull();
   });
 });
+
+describe('ContactsService - FND-CFG-29 cursor pagination with desc direction', () => {
+  it('fetches first page with descending order, over-fetches limit + 1 rows, and correctly computes hasMore and nextCursor', async () => {
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      queries.push({ sql, parameters });
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [row(thirdId, 'Linus'), row(secondId, 'Grace'), row(firstId, 'Ada')],
+          rowCount: 3,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: 2, sort: { field: 'id', direction: 'desc' } }),
+    );
+
+    const listQuery = queries.find((q) => q.sql.includes('FROM contacts'));
+    if (!listQuery) throw new Error('List query was not executed');
+
+    expect(listQuery.sql).toMatch(/ORDER BY id desc, id desc/i);
+    expect(listQuery.parameters).toContain(3);
+    expect(listQuery.parameters).not.toContain(2);
+    expect(listQuery.sql).not.toContain('<');
+    expect(listQuery.sql).not.toContain('>');
+
+    expect(page.items.map((c) => c.id)).toEqual([thirdId, secondId]);
+    expect(page.hasMore).toBe(true);
+    const expectedCursor = encodeCursor(secondId, cursorSecret);
+    if (!expectedCursor.ok) throw expectedCursor.error;
+    expect(page.nextCursor).toBe(expectedCursor.value);
+  });
+
+  it('fetches next page with cursor in descending order, using < comparator in tuple comparison', async () => {
+    const validCursor = encodeCursor(secondId, cursorSecret);
+    if (!validCursor.ok) throw validCursor.error;
+
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      queries.push({ sql, parameters });
+      if (sql.includes('WHERE id = $1')) {
+        return {
+          rows: [row(secondId, 'Grace')],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [row(firstId, 'Ada')],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: 2, sort: { field: 'id', direction: 'desc' }, cursor: validCursor.value }),
+    );
+
+    const anchorQuery = queries.find((q) => q.sql.includes('WHERE id = $1'));
+    if (!anchorQuery) throw new Error('Anchor query was not executed');
+    expect(anchorQuery.parameters).toEqual([secondId]);
+
+    const pageQuery = queries.find(
+      (q) => q.sql.includes('FROM contacts') && q.sql.includes('ORDER BY'),
+    );
+    if (!pageQuery) throw new Error('Page query was not executed');
+
+    expect(pageQuery.sql).toMatch(/\(id,\s*id\)\s*<\s*\(\$1,\s*\$2\)/);
+    expect(pageQuery.sql).not.toMatch(/\(id,\s*id\)\s*>\s*\(\$1,\s*\$2\)/);
+    expect(pageQuery.sql).toMatch(/ORDER BY id desc, id desc/i);
+    expect(pageQuery.parameters).toEqual([secondId, secondId, 3]);
+
+    expect(page.items.map((c) => c.id)).toEqual([firstId]);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('fetches next page with cursor in ascending order, using > comparator in tuple comparison', async () => {
+    const validCursor = encodeCursor(firstId, cursorSecret);
+    if (!validCursor.ok) throw validCursor.error;
+
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      queries.push({ sql, parameters });
+      if (sql.includes('WHERE id = $1')) {
+        return {
+          rows: [row(firstId, 'Ada')],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [row(secondId, 'Grace'), row(thirdId, 'Linus')],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: 2, sort: { field: 'id', direction: 'asc' }, cursor: validCursor.value }),
+    );
+
+    const pageQuery = queries.find(
+      (q) => q.sql.includes('FROM contacts') && q.sql.includes('ORDER BY'),
+    );
+    if (!pageQuery) throw new Error('Page query was not executed');
+
+    expect(pageQuery.sql).toMatch(/\(id,\s*id\)\s*>\s*\(\$1,\s*\$2\)/);
+    expect(pageQuery.sql).not.toMatch(/\(id,\s*id\)\s*<\s*\(\$1,\s*\$2\)/);
+    expect(pageQuery.sql).toMatch(/ORDER BY id asc, id asc/i);
+    expect(pageQuery.parameters).toEqual([firstId, firstId, 3]);
+
+    expect(page.items.map((c) => c.id)).toEqual([secondId, thirdId]);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('handles descending cursor pagination for nullable field wrapped in COALESCE (email)', async () => {
+    const validCursor = encodeCursor(thirdId, cursorSecret);
+    if (!validCursor.ok) throw validCursor.error;
+
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      queries.push({ sql, parameters });
+      if (sql.includes('WHERE id = $1')) {
+        return {
+          rows: [row(thirdId, 'Linus')],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [row(secondId, 'Grace'), row(firstId, 'Ada')],
+          rowCount: 2,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: 2, sort: { field: 'email', direction: 'desc' }, cursor: validCursor.value }),
+    );
+
+    const pageQuery = queries.find(
+      (q) => q.sql.includes('FROM contacts') && q.sql.includes('ORDER BY'),
+    );
+    if (!pageQuery) throw new Error('Page query was not executed');
+
+    expect(pageQuery.sql).toContain("(COALESCE(email, ''), id) < (COALESCE($1::text, ''), $2)");
+    expect(pageQuery.sql).not.toContain("(COALESCE(email, ''), id) > (COALESCE($1::text, ''), $2)");
+    expect(pageQuery.sql).toMatch(/ORDER BY COALESCE\(email,\s*''\)\s+desc,\s+id\s+desc/i);
+    expect(pageQuery.parameters).toEqual(['linus@example.test', thirdId, 3]);
+
+    expect(page.items.map((c) => c.id)).toEqual([secondId, firstId]);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('handles descending cursor pagination for nullable field with null anchor value', async () => {
+    const validCursor = encodeCursor(secondId, cursorSecret);
+    if (!validCursor.ok) throw validCursor.error;
+
+    const nullEmailRow = { ...row(secondId, 'Grace'), email: null };
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      queries.push({ sql, parameters });
+      if (sql.includes('WHERE id = $1')) {
+        return {
+          rows: [nullEmailRow],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [row(firstId, 'Ada')],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: 2, sort: { field: 'email', direction: 'desc' }, cursor: validCursor.value }),
+    );
+
+    const pageQuery = queries.find(
+      (q) => q.sql.includes('FROM contacts') && q.sql.includes('ORDER BY'),
+    );
+    if (!pageQuery) throw new Error('Page query was not executed');
+
+    expect(pageQuery.sql).toContain("(COALESCE(email, ''), id) < (COALESCE($1::text, ''), $2)");
+    expect(pageQuery.parameters).toEqual([null, secondId, 3]);
+    expect(page.items.map((c) => c.id)).toEqual([firstId]);
+  });
+
+  it('enforces company scope in both anchor query and list query during descending cursor pagination', async () => {
+    const companyId = assertUlid('01J00000000000000000000020');
+    const validCursor = encodeCursor(secondId, cursorSecret);
+    if (!validCursor.ok) throw validCursor.error;
+
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
+    const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
+      queries.push({ sql, parameters });
+      if (sql.includes('FROM companies')) {
+        return { rows: [{ id: companyId }], rowCount: 1 };
+      }
+      if (sql.includes('WHERE id = $1')) {
+        return {
+          rows: [row(secondId, 'Grace', companyId)],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [row(firstId, 'Ada', companyId)],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.listForCompany(companyId, {
+        limit: 2,
+        sort: { field: 'id', direction: 'desc' },
+        cursor: validCursor.value,
+      }),
+    );
+
+    const anchorQuery = queries.find(
+      (q) => q.sql.includes('FROM contacts') && q.sql.includes('WHERE id = $1'),
+    );
+    if (!anchorQuery) throw new Error('Anchor query was not executed');
+    expect(anchorQuery.sql).toContain('company_id = $2');
+    expect(anchorQuery.parameters).toEqual([secondId, companyId]);
+
+    const pageQuery = queries.find(
+      (q) => q.sql.includes('FROM contacts') && q.sql.includes('ORDER BY'),
+    );
+    if (!pageQuery) throw new Error('Page query was not executed');
+    expect(pageQuery.sql).toContain('company_id = $1');
+    expect(pageQuery.sql).toMatch(/\(id,\s*id\)\s*<\s*\(\$2,\s*\$3\)/);
+    expect(pageQuery.sql).toMatch(/ORDER BY id desc, id desc/i);
+    expect(pageQuery.parameters).toEqual([companyId, secondId, secondId, 3]);
+
+    expect(page.items.map((c) => c.id)).toEqual([firstId]);
+    expect(page.hasMore).toBe(false);
+  });
+});
+
