@@ -87,3 +87,41 @@
 ### 5. Дисциплина ролей (PAIRED-TESTING.md)
 - Изменения вносились исключительно в `packages/core/src/event-delivery-plan.ts`.
 - Файлы тестов `packages/core/tests/**` не исследовались и не модифицировались.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано
+- В файле `packages/core/tests/event-delivery-plan.test.ts` раздел проверок `idFactory validation` переработан и усилен:
+  1. Реализованы **различающие проверки** (discriminating checks):
+     - При негодном `recordId` от фабрики (`null`, `number`, `object`, не-ULID строки) проверяется не только форма ошибки `{ field: 'id', reason: 'invalid_ulid' }`, но и то, что вызов `createDeliveryRecord` **вообще не производился** (`createSpy.not.toHaveBeenCalled()`), а цикл создания записей прерывался на первом потребителе (`calls === 1`).
+     - Проверено поведение при сбое фабрики на последующем потребителе (`consumer-second`): `createDeliveryRecord` вызывается ровно 1 раз для первого потребителя и никогда для последующих (`toHaveBeenCalledTimes(1)`).
+     - Добавлена явная изолирующая проверка с mock-вызовом `createDeliveryRecord`: подтверждено, что `planEventDelivery` валидирует `recordId` самостоятельно и прерывает выполнение до делегирования в `createDeliveryRecord`.
+     - Добавлена проверка перехвата исключений, выбрасываемых фабрикой (`idFactory throws`), с возвратом валидационной ошибки без вызова сборки записей.
+  2. Полностью покрыт отказ по невалидной фабрике (`field: 'idFactory', reason: 'invalid_type'`):
+     - `it.each` на не-функции: `null`, `undefined`, `number`, `string`, `boolean`, `object`, `array` — ожидание подробностей целиком через `toEqual({ field: 'idFactory', reason: 'invalid_type' })`.
+     - Проверка отказа по фабрике при пустом списке потребителей `planEventDelivery(event, [], null)` — также возвращает `invalid_type`, подтверждая решение кодера о fail-fast валидации обязательного аргумента до пустого списка.
+
+### 2. Мутационная проверка (убедились порчей своими руками)
+Проведены обе обязательные порчи источника в `packages/core/src/event-delivery-plan.ts`:
+1. **Порча 1:** Удаление проверки `isUlid(recordId)` (строки 77–79):
+   - **Результат:** прогон упал, **9 тестов упало** из 72 (`9 failed | 63 passed`).
+   - Упали проверки отсутствия вызова `createDeliveryRecord` на негодных значениях (`non-ulid string`, `short string`, `invalid ulid chars`, `non-string number`, `non-string object`, `subsequent consumer`, изолирующий тест с моком, а также `null` упал по `TypeError` в `isUlid`).
+2. **Порча 2:** Удаление проверки `typeof idFactory !== 'function'` (строки 45–47):
+   - **Результат:** прогон упал, **8 тестов упало** из 72 (`8 failed | 64 passed`).
+   - Упали 7 параметризованных тестов на не-функцию (`null`, `undefined`, `number`, `string`, `boolean`, `object`, `array`) из-за расхождения `{ field: 'id', reason: 'invalid_ulid' }` вместо ожидаемого `{ field: 'idFactory', reason: 'invalid_type' }`, а также тест с пустым списком потребителей (вернул `ok([])` вместо ошибки).
+
+После каждой порчи источник возвращён в исходное состояние через `git checkout -- packages/core/src/event-delivery-plan.ts`. Источник чист.
+
+### 3. Результаты гейта на ветке
+1. `npx eslint .`: ✅ **0 ошибок** (чисто по всему репозиторию).
+2. `npm run typecheck`: ✅ **0 ошибок** (`tsc --build` успешен).
+3. `npm test` (целевой файл): ✅ **72 из 72 тестов успешно** (было 59, добавлено 13 новых строгих проверок).
+4. `npm test` (полный прогон): ✅ **218 test files passed (1 skipped), 10 954 tests passed (1 skipped), 0 failed**.
+5. `npm run build`: ✅ **15 из 15 пакетов собраны успешно**.
+
+### 4. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик модифицировал исключительно `packages/core/tests/event-delivery-plan.test.ts`.
+- Файлы реализации `packages/core/src/**` не модифицировались.
+
