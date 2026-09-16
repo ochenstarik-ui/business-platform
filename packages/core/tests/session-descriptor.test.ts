@@ -472,7 +472,7 @@ describe('describeSession', () => {
       if (result.ok) expect(result.value.maskedIp).toBe('ff02:0:0:0::*');
     });
 
-    it('маскирует IPv6 с менее чем четырьмя группами → null', () => {
+    it('маскирует IPv6 с сокращённой записью fe80::1', () => {
       const record = makeSessionRecord({ ipAddress: 'fe80::1' });
       const result = describeSession({
         record,
@@ -480,7 +480,7 @@ describe('describeSession', () => {
         currentSessionId: undefined,
       });
       expect(isOk(result)).toBe(true);
-      if (result.ok) expect(result.value.maskedIp).toBeNull();
+      if (result.ok) expect(result.value.maskedIp).toBe('fe80:0:0:0::*');
     });
 
     it('возвращает null для пустой строки', () => {
@@ -507,7 +507,7 @@ describe('describeSession', () => {
       }
     });
 
-    it('обрабатывает IPv6-подобное мусор (::::::*) без ошибок', () => {
+    it('отклоняет IPv6-подобный мусор :::', () => {
       const record = makeSessionRecord({ ipAddress: ':::' });
       const result = describeSession({
         record,
@@ -516,8 +516,8 @@ describe('describeSession', () => {
       });
       expect(isOk(result)).toBe(true);
       if (result.ok) {
-        // Код разбирает ':::' как IPv6 и возвращает :::::*
-        expect(result.value.maskedIp).toBe(':::::*');
+        // Код валидирует корректность IPv6 групп — пустые строки не проходят
+        expect(result.value.maskedIp).toBeNull();
       }
     });
 
@@ -532,7 +532,7 @@ describe('describeSession', () => {
       if (result.ok) expect(result.value.maskedIp).toBeNull();
     });
 
-    it('обрабатывает IPv4 с числами > 255', () => {
+    it('отклоняет IPv4 с числами > 255', () => {
       const record = makeSessionRecord({ ipAddress: '192.168.1.256' });
       const result = describeSession({
         record,
@@ -541,9 +541,90 @@ describe('describeSession', () => {
       });
       expect(isOk(result)).toBe(true);
       if (result.ok) {
-        // Код не валидирует значения, поэтому 256 пройдёт как цифра
-        expect(result.value.maskedIp).toBe('192.168.1.*');
+        // Код проверяет диапазон 0-255
+        expect(result.value.maskedIp).toBeNull();
       }
+    });
+
+    describe('строгая валидация IPv4', () => {
+      it('отклоняет IPv4 с ведущим нулём в группе', () => {
+        const record = makeSessionRecord({ ipAddress: '192.168.01.1' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBeNull();
+      });
+
+      it('отклоняет IPv4 с менее чем четырьмя группами', () => {
+        const record = makeSessionRecord({ ipAddress: '192.168.1' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBeNull();
+      });
+
+      it('отклоняет IPv4 с более чем четырьмя группами', () => {
+        const record = makeSessionRecord({ ipAddress: '192.168.1.1.1' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBeNull();
+      });
+    });
+
+    describe('строгая валидация IPv6', () => {
+      it('отклоняет IPv6 с двойным двоеточием дважды', () => {
+        const record = makeSessionRecord({ ipAddress: '2001:db8::1::2' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBeNull();
+      });
+
+      it('отклоняет IPv6 с группой длиннее четырёх знаков', () => {
+        const record = makeSessionRecord({ ipAddress: '12345:db8::1' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBeNull();
+      });
+
+      it('отклоняет смешанную IPv4-IPv6 запись', () => {
+        const record = makeSessionRecord({ ipAddress: '::ffff:192.168.1.1' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBeNull();
+      });
+
+      it('маскирует полный IPv6-адрес без сокращения', () => {
+        const record = makeSessionRecord({ ipAddress: '2001:db8:85a3:1:2:3:4:5' });
+        const result = describeSession({
+          record,
+          now: new Date('2026-09-16T12:00:00Z'),
+          currentSessionId: undefined,
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) expect(result.value.maskedIp).toBe('2001:db8:85a3:1::*');
+      });
     });
   });
 
