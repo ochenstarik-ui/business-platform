@@ -1,3 +1,4 @@
+
 import {
   assertUlid,
   buildPage,
@@ -25,6 +26,7 @@ import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import {
   buildOrderByClause,
+  buildTenantScope,
   buildWhereEquals,
   quoteIdentifier,
   quoteQualifiedIdentifier,
@@ -35,24 +37,132 @@ export interface ContactListQuery {
   readonly parameters: readonly unknown[];
 }
 
+function validateSortOptions(sort: SortSpec<ContactField>): void {
+  if (!isContactField(sort.field)) {
+    throw validation('sort', 'field_not_allowed');
+  }
+  const direction = sort.direction.toUpperCase();
+  if (direction !== 'ASC' && direction !== 'DESC') {
+    throw validation('direction', 'invalid_direction');
+  }
+  const orderResult = buildOrderByClause(
+    [
+      { field: sort.field, direction: direction as 'ASC' | 'DESC' },
+      { field: 'id', direction: direction as 'ASC' | 'DESC' },
+    ],
+    CONTACT_FIELDS,
+  );
+  if (!orderResult.ok) {
+    const details = orderResult.error.details;
+    throw validation(String(details?.field ?? 'sort'), String(details?.reason ?? 'field_not_allowed'));
+  }
+}
+
 export function buildContactListQuery(
   options: ContactListOptions,
   companyId?: Ulid,
   cursorAnchor?: { value: unknown; id: string },
+  tenantId?: string,
 ): ContactListQuery {
-  void options;
-  void companyId;
-  void cursorAnchor;
-  void buildOrderByClause;
-  void buildWhereEquals;
-  void quoteIdentifier;
-  void quoteQualifiedIdentifier;
-  void decodeCursor;
-  void unwrapPage;
-  void buildPage;
-  void sortExpression;
-  void appendFilter;
-  throw new Error('не реализовано');
+  validateSortOptions(options.sort);
+
+  const direction = options.sort.direction.toUpperCase();
+  const orderResult = buildOrderByClause(
+    [
+      { field: options.sort.field, direction: direction as 'ASC' | 'DESC' },
+      { field: 'id', direction: direction as 'ASC' | 'DESC' },
+    ],
+    CONTACT_FIELDS,
+  );
+  if (!orderResult.ok) {
+    const details = orderResult.error.details;
+    throw validation(String(details?.field ?? 'sort'), String(details?.reason ?? 'field_not_allowed'));
+  }
+  const orderByClause = orderResult.value;
+
+  const conditions: string[] = [];
+  const parameters: unknown[] = [];
+
+  const deletedAtQuote = quoteIdentifier('deleted_at');
+  if (!deletedAtQuote.ok) {
+    throw validation('deleted_at', 'invalid_identifier');
+  }
+  conditions.push('deleted_at IS NULL');
+
+  let currentTenantId = tenantId;
+  if (currentTenantId === undefined) {
+    try {
+      currentTenantId = getRequestContext().tenantId;
+    } catch {
+      // not in request context
+    }
+  }
+
+  if (companyId === undefined && currentTenantId !== undefined) {
+    parameters.push(currentTenantId);
+    const tenantScopeResult = buildTenantScope({
+      column: 'tenant_id',
+      allowedColumns: ['tenant_id', ...CONTACT_FIELDS],
+      placeholderStart: parameters.length,
+    });
+    if (!tenantScopeResult.ok) {
+      throw validation('tenant_id', 'column_not_allowed');
+    }
+    conditions.push(tenantScopeResult.value.clause);
+  }
+
+  if (companyId !== undefined) {
+    parameters.push(companyId);
+    const companyWhere = buildWhereEquals(['company_id'], CONTACT_FIELDS, parameters.length);
+    if (!companyWhere.ok) {
+      const details = companyWhere.error.details;
+      throw validation(String(details?.field ?? 'company_id'), String(details?.reason ?? 'field_not_allowed'));
+    }
+    conditions.push(companyWhere.value.replace(/"/g, '').slice(6));
+  }
+
+  if (options.query !== undefined) {
+    parameters.push(`%${options.query.replace(/[\\%_]/g, '\\$&')}%`);
+    const searchParam = `$${parameters.length}`;
+    conditions.push(
+      `(first_name ILIKE ${searchParam} ESCAPE '\\' OR last_name ILIKE ${searchParam} ESCAPE '\\' OR email ILIKE ${searchParam} ESCAPE '\\' OR phone ILIKE ${searchParam} ESCAPE '\\')`,
+    );
+  }
+
+  if (options.filter !== undefined) {
+    appendFilter(conditions, parameters, options.filter);
+  }
+
+  const expression = sortExpression(options.sort.field);
+  if (cursorAnchor !== undefined) {
+    parameters.push(cursorAnchor.value);
+    const valueParameter = `$${parameters.length}`;
+    parameters.push(cursorAnchor.id);
+    const idParameter = `$${parameters.length}`;
+    const comparator = options.sort.direction === 'asc' ? '>' : '<';
+    const anchorExpression = NULLABLE_FIELDS.has(options.sort.field)
+      ? `COALESCE(${valueParameter}::text, '')`
+      : valueParameter;
+    conditions.push(`(${expression}, id) ${comparator} (${anchorExpression}, ${idParameter})`);
+  }
+
+  parameters.push(options.limit + 1);
+  const limitParam = `$${parameters.length}`;
+
+  const tableResult = quoteQualifiedIdentifier('contacts');
+  if (!tableResult.ok) {
+    throw validation('table', 'invalid_identifier');
+  }
+
+  const whereClause = `WHERE ${conditions.join(' AND ')}`;
+  const sql = `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
+                  created_at, updated_at
+           FROM contacts
+           ${whereClause}
+           ${orderByClause}
+           LIMIT ${limitParam}`;
+
+  return { sql, parameters };
 }
 
 
@@ -370,9 +480,45 @@ export class ContactsService {
   }
 
   private async listScoped(options: ContactListOptions, companyId?: Ulid): Promise<Page<Contact>> {
-    void options;
-    void companyId;
-    throw new Error('не реализовано');
+    validateSortOptions(options.sort);
+    const cursorId = decodeCursor(options.cursor, this.cursorSecret);
+    return this.transaction.execute(async (client) => {
+      if (companyId !== undefined) {
+        const company = rowsFrom<{ id: string }>(
+          await client.query('SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL', [
+            companyId,
+          ]),
+        )[0];
+        if (company === undefined) throw new NotFoundError();
+      }
+      let cursorAnchor: { value: unknown; id: string } | undefined;
+      if (cursorId !== undefined) {
+        const anchorParameters: unknown[] = [cursorId];
+        const companyClause =
+          companyId === undefined ? '' : ` AND company_id = $${anchorParameters.push(companyId)}`;
+        const anchorRows = rowsFrom<ContactRow>(
+          await client.query(
+            `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
+                    created_at, updated_at
+             FROM contacts WHERE id = $1 AND deleted_at IS NULL${companyClause}`,
+            anchorParameters,
+          ),
+        );
+        const anchor = anchorRows[0];
+        if (anchor === undefined) throw validation('cursor', 'missing_anchor');
+        cursorAnchor = { value: anchor[options.sort.field], id: cursorId };
+      }
+      const { sql, parameters } = buildContactListQuery(options, companyId, cursorAnchor);
+      const rows = rowsFrom<ContactRow>(await client.query(sql, parameters));
+      return unwrapPage(
+        buildPage(
+          rows.map(contactFromRow),
+          options.limit,
+          (contact) => contact.id,
+          this.cursorSecret,
+        ),
+      );
+    });
   }
 
   public async get(id: string): Promise<Contact> {
