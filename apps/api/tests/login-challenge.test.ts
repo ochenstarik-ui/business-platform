@@ -338,9 +338,8 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
 
       const res = await service.complete('not-a-valid-challenge', '123456');
       expect(isErr(res)).toBe(true);
-      if (isErr(res)) {
-        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
-      }
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
     });
 
     it('complete: rejects unknown/non-existent challenge', async () => {
@@ -350,57 +349,110 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const fakeChallenge = issueOneTimeSecret(() => new Uint8Array(32).fill(1)).secret;
       const res = await service.complete(fakeChallenge, '123456');
       expect(isErr(res)).toBe(true);
-      if (isErr(res)) {
-        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
-      }
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
     });
 
     it('complete: rejects expired challenge', async () => {
+      const now = new Date('2026-09-16T12:00:00.000Z');
+      const step = totpStep(now);
+      const validCode = computeHotp(RFC_KEY_BYTES, step);
       const { pool, challenges } = createMockPool();
-      const service = new LoginChallengeService(pool);
+      const mockGet = vi.fn(async () => ({
+        secret: RFC_KEY_BASE32,
+        confirmedAt: new Date(),
+        lastUsedStep: null,
+      }));
+      const challengeDeps: ChallengeDeps = {
+        now: () => now,
+        mfaSecretStore: {
+          get: mockGet,
+          startEnrollment: vi.fn(),
+          confirmEnrollment: vi.fn(),
+          markUsed: vi.fn(),
+          clear: vi.fn(),
+        },
+      } as ChallengeDeps;
+      const service = new LoginChallengeService(pool, challengeDeps);
 
       const issued = await service.issue(TENANT_ID, USER_ID);
       const hash = createHash('sha256').update(issued.challenge).digest('hex');
       const stored = challenges.get(hash)!;
-      stored.expires_at = new Date(Date.now() - 1000); // expired
+      stored.expires_at = new Date(now.getTime() - 1000); // expired
 
-      const res = await service.complete(issued.challenge, '123456');
+      const res = await service.complete(issued.challenge, validCode);
       expect(isErr(res)).toBe(true);
-      if (isErr(res)) {
-        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
-      }
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
+      expect(mockGet).not.toHaveBeenCalled();
     });
 
     it('complete: rejects already consumed challenge', async () => {
+      const now = new Date('2026-09-16T12:00:00.000Z');
+      const step = totpStep(now);
+      const validCode = computeHotp(RFC_KEY_BYTES, step);
       const { pool, challenges } = createMockPool();
-      const service = new LoginChallengeService(pool);
+      const mockGet = vi.fn(async () => ({
+        secret: RFC_KEY_BASE32,
+        confirmedAt: new Date(),
+        lastUsedStep: null,
+      }));
+      const challengeDeps: ChallengeDeps = {
+        now: () => now,
+        mfaSecretStore: {
+          get: mockGet,
+          startEnrollment: vi.fn(),
+          confirmEnrollment: vi.fn(),
+          markUsed: vi.fn(),
+          clear: vi.fn(),
+        },
+      } as ChallengeDeps;
+      const service = new LoginChallengeService(pool, challengeDeps);
 
       const issued = await service.issue(TENANT_ID, USER_ID);
       const hash = createHash('sha256').update(issued.challenge).digest('hex');
       const stored = challenges.get(hash)!;
-      stored.consumed_at = new Date(); // already consumed
+      stored.consumed_at = new Date(now.getTime() - 1000); // already consumed
 
-      const res = await service.complete(issued.challenge, '123456');
+      const res = await service.complete(issued.challenge, validCode);
       expect(isErr(res)).toBe(true);
-      if (isErr(res)) {
-        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
-      }
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
+      expect(mockGet).not.toHaveBeenCalled();
     });
 
     it('complete: rejects if failure_count >= LOGIN_CHALLENGE_MAX_FAILURES', async () => {
+      const now = new Date('2026-09-16T12:00:00.000Z');
+      const step = totpStep(now);
+      const validCode = computeHotp(RFC_KEY_BYTES, step);
       const { pool, challenges } = createMockPool();
-      const service = new LoginChallengeService(pool);
+      const mockGet = vi.fn(async () => ({
+        secret: RFC_KEY_BASE32,
+        confirmedAt: new Date(),
+        lastUsedStep: null,
+      }));
+      const challengeDeps: ChallengeDeps = {
+        now: () => now,
+        mfaSecretStore: {
+          get: mockGet,
+          startEnrollment: vi.fn(),
+          confirmEnrollment: vi.fn(),
+          markUsed: vi.fn(),
+          clear: vi.fn(),
+        },
+      } as ChallengeDeps;
+      const service = new LoginChallengeService(pool, challengeDeps);
 
       const issued = await service.issue(TENANT_ID, USER_ID);
       const hash = createHash('sha256').update(issued.challenge).digest('hex');
       const stored = challenges.get(hash)!;
       stored.failure_count = LOGIN_CHALLENGE_MAX_FAILURES;
 
-      const res = await service.complete(issued.challenge, '123456');
+      const res = await service.complete(issued.challenge, validCode);
       expect(isErr(res)).toBe(true);
-      if (isErr(res)) {
-        expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
-      }
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
+      expect(mockGet).not.toHaveBeenCalled();
     });
 
     it('complete: rejects if MFA secret record is missing or not confirmed', async () => {
@@ -412,6 +464,8 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const issued = await service.issue(TENANT_ID, USER_ID);
       const res = await service.complete(issued.challenge, '123456');
       expect(isErr(res)).toBe(true);
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
 
       // Now unconfirmed record
       const { store: unconfirmedStore } = createMockMfaStore({
@@ -424,6 +478,8 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       const issued2 = await service2.issue(TENANT_ID, USER_ID);
       const res2 = await service2.complete(issued2.challenge, '123456');
       expect(isErr(res2)).toBe(true);
+      if (!isErr(res2)) throw new Error('ожидалась ошибка');
+      expect(res2.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
     });
 
     it('complete: invalid code increments failure_count; after 5 failures valid code fails', async () => {
@@ -487,10 +543,9 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
 
       const res = await service.complete(issued.challenge, validCode);
       expect(isOk(res)).toBe(true);
-      if (isOk(res)) {
-        expect(res.value.tenantId).toBe(TENANT_ID);
-        expect(res.value.userId).toBe(USER_ID);
-      }
+      if (!isOk(res)) throw new Error('ожидался успех');
+      expect(res.value.tenantId).toBe(TENANT_ID);
+      expect(res.value.userId).toBe(USER_ID);
 
       // Check consumed
       expect(p.challenges.get(hash)!.consumed_at).not.toBeNull();
