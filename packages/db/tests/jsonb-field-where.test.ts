@@ -124,7 +124,7 @@ describe('FND-DB-21 — buildJsonbFieldWhere: safe JSONB field access builder', 
     });
 
     it('returns quoteIdentifier error as-is when column contains invalid characters', () => {
-      const badColumns = ['col name', 'col\0name', 'col\nname', 'col;drop', 'col.name'];
+      const badColumns = ['col\0name', 'col\nname', 'col\rname', 'col\tname', 'col\x01name'];
 
       for (const col of badColumns) {
         assertValidationError(buildJsonbFieldWhere(col, 'key', 1), {
