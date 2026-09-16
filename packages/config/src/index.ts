@@ -43,3 +43,4 @@ export * from './file-storage-config.js';
 export * from './notification-config.js';
 export * from './request-limits.js';
 export * from './retention-config.js';
+export * from './secrets-config.js';
