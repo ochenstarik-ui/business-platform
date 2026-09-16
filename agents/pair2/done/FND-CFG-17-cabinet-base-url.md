@@ -138,3 +138,52 @@ export function buildCabinetLink(
   - Ветка синхронизирована со свежим `origin/main` (слияние без конфликтов в коде, метаданные `VALIDATION-REPORT.md` актуализированы).
 - **Что спорно:**
   - Спорных моментов нет, все требования спецификации выполнены в точности.
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/cabinet-base-url`
+- **Что проверено в [`../../../packages/config/tests/cabinet-url.test.ts`](../../../packages/config/tests/cabinet-url.test.ts):**
+  1. **Именованные константы и экспорты:**
+     - Константа `CABINET_URL_ENV` экспортирована и строго равна `'CABINET_BASE_URL'`.
+     - Экспортированы функции `parseCabinetBaseUrl`, `readCabinetBaseUrl`, `buildCabinetLink`.
+  2. **Валидация типов (`invalid_type`):**
+     - `parseCabinetBaseUrl` отклоняет нестроковые типы (`null`, `undefined`, числа, булевы, объекты, массивы, символы, функции) с `{ field: 'cabinetBaseUrl', reason: 'invalid_type' }`.
+     - `buildCabinetLink` отклоняет нестроковый `baseUrl` с `{ field: 'cabinetBaseUrl', reason: 'invalid_type' }`.
+     - `buildCabinetLink` отклоняет нестроковый `path` с `{ field: 'path', reason: 'invalid_type' }`.
+  3. **Проверка на пустоту и пробелы (`required`):**
+     - Пустая строка, строки из одних пробелов, знаков табуляции и переводов строк отклоняются с `{ field: 'cabinetBaseUrl', reason: 'required' }`.
+     - `readCabinetBaseUrl({})` возвращает `required`.
+     - `readCabinetBaseUrl` при `CABINET_BASE_URL: undefined`, пустой строке или пробелах возвращает `required`.
+  4. **Некорректный синтаксис URL (`invalid_value`):**
+     - Строки, не являющиеся валидным URL (`'not-a-url'`, `'krona.example'` без схемы, `':8443'`, `'https://'`, `'https:///'`, `'https://:8443'`), отклоняются с `{ field: 'cabinetBaseUrl', reason: 'invalid_value' }`.
+  5. **Проверка схемы (только `https`):**
+     - Схемы `http:`, `ftp:`, `file:`, `ws:`, `wss:`, `javascript:`, `data:` отклоняются с `{ field: 'cabinetBaseUrl', reason: 'invalid_value' }`.
+  6. **Запрет учётных данных пользователя:**
+     - URL с `user@`, `user:pass@`, `:pass@` отклоняются с `{ field: 'cabinetBaseUrl', reason: 'invalid_value' }`.
+  7. **Запрет query и hash в базовом URL:**
+     - URL с `?`, `?a=1`, `#`, `#x`, `?a=1#x` отклоняются с `{ field: 'cabinetBaseUrl', reason: 'invalid_value' }`.
+  8. **Проверка пути базового URL:**
+     - Пути отличные от корня (`/app`, `/app/`, `/a/b`, `/reset-password`, `//`, `/.`, `/..`) отклоняются с `{ field: 'cabinetBaseUrl', reason: 'invalid_value' }`.
+  9. **Нормализация и сохранение порта:**
+     - `'https://krona.example'` и `'https://krona.example/'` дают один результат без завершающего слэша (`'https://krona.example'`).
+     - Обрезка внешних пробелов (`'  https://krona.example/  '`).
+     - Приведение регистра хоста к нижнему (`'https://KRONA.EXAMPLE'` -> `'https://krona.example'`).
+     - Сохранение нестандартного порта (`'https://192.168.1.81:8443'` и `'https://krona.example:8443/'`).
+     - Нормализация стандартного порта HTTPS 443 (`'https://krona.example:443'` -> `'https://krona.example'`).
+  10. **Изоляция окружения:**
+      - `readCabinetBaseUrl` не читает глобальный `process.env` (подмена `process.env.CABINET_BASE_URL` при вызове с `{}` не меняет отказ `required`).
+      - Альтернативные ключи (`CABINET_URL`, `PUBLIC_URL`, `APP_URL`, `APP_BASE_URL`, `FRONTEND_URL`) игнорируются.
+  11. **Сборка ссылок `buildCabinetLink`:**
+      - Проверка базы делегируется в `parseCabinetBaseUrl`, ошибка возвращается как есть (с полем `cabinetBaseUrl`, а не `baseUrl` или `path`).
+      - Пути без ведущего слэша (`'reset'`), начинающиеся с `//` (`'//evil.example'`), содержащие `?` (`'/a?b=1'`), `#` (`'/a#b'`) или пробелы (`'/a b'`) отклоняются с `{ field: 'path', reason: 'invalid_value' }`.
+      - Успешная сборка `<base><path>` для различных путей (`/reset-password`, `/`, `/settings/profile`).
+  12. **Дисциплина ролей (PAIRED-TESTING):**
+      - Тесты написаны строго по тексту задания в `packages/config/tests/cabinet-url.test.ts` без просмотра файлов реализации в `packages/config/src/**`.
+- **Гейт (полный прогон на ветке `pair2/cabinet-base-url`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (181 файл тестов успешно, 1 пропущен; 7266 проверок пройдено, 0 падений; все 98 проверок в `cabinet-url.test.ts` зеленые).
+  - `npm run build` — **ПРОЙДЕН** (15 пакетов монорепозитория собраны через Turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации FND-CFG-17 реализованы корректно.
+- Задача перенесена в `agents/pair2/done/`.
