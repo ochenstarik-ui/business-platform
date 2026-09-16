@@ -587,9 +587,18 @@ export {
 } from './ownership-transfer.js';
 
 export {
+  ATTACHMENT_RETENTION_MS,
+  ATTACHMENT_TRASH_RETENTION_MS,
+  ATTACHMENT_ORPHAN_GRACE_MS,
+  type AttachmentRecord,
+  type AttachmentDisposition,
+  decideAttachmentDisposition,
+  sumRetainedBytes,
+} from './attachment-retention.js';
+
+export {
   type RemovalCause,
   type MembershipRemoval,
   planMembershipRemoval,
   canRemoveMember,
 } from './membership-removal.js';
-
