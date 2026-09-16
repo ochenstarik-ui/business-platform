@@ -513,3 +513,12 @@ export {
   planTenantDomainChange,
 } from './tenant-domain-change.js';
 
+export {
+  INACTIVITY_LIMIT_UNPAID_MS,
+  INACTIVITY_LIMIT_PAID_MS,
+  INACTIVITY_WARNING_BEFORE_MS,
+  type TenantLifecycleStatus,
+  resolveTenantLifecycle,
+} from './tenant-inactivity.js';
+
+
