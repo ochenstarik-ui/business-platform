@@ -624,6 +624,8 @@ export {
 
 export {
   type OrganizationRole,
+  ORGANIZATION_ROLES,
+  isOrganizationRole,
   roleRank,
   canAssignRole,
 } from './role-assignment.js';
