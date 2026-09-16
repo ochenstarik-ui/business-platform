@@ -8,7 +8,12 @@ import { err, ok, type Result } from './result.js';
 
 export type OrganizationRole = 'owner' | 'admin' | 'member' | 'guest';
  
-export const ORGANIZATION_ROLES: readonly OrganizationRole[] = Object.freeze([]) as readonly OrganizationRole[];
+export const ORGANIZATION_ROLES: readonly OrganizationRole[] = Object.freeze([
+  'owner',
+  'admin',
+  'member',
+  'guest',
+] as const);
 
 const ROLE_RANKS: Readonly<Record<OrganizationRole, number>> = Object.freeze({
   owner: 4,
@@ -17,8 +22,8 @@ const ROLE_RANKS: Readonly<Record<OrganizationRole, number>> = Object.freeze({
   guest: 1,
 });
 
-export function isOrganizationRole(_role: unknown): _role is OrganizationRole {
-  throw new Error('не реализовано');
+export function isOrganizationRole(role: unknown): role is OrganizationRole {
+  return typeof role === 'string' && (ORGANIZATION_ROLES as readonly string[]).includes(role);
 }
 
 /**
