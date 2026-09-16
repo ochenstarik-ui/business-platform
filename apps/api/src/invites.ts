@@ -221,20 +221,26 @@ function inviteFromRow(
   },
   now: Date = new Date(),
 ): Invite {
-  const inviteRecord: InviteRecord = {
-    id: row.id,
-    email: row.email,
-    role: (row.role_name as InviteRole) ?? 'member',
-    secretHash: row.token_hash ?? '0'.repeat(64),
-    issuedAt: new Date(row.created_at),
-    acceptedAt: row.accepted_at ? new Date(row.accepted_at) : null,
-    revokedAt: row.state === 'revoked' ? new Date(row.created_at) : null,
-  };
-
-  const stateResult = resolveInviteState({ invite: inviteRecord, now });
-  const resolvedState: InviteState = !isErr(stateResult)
-    ? stateResult.value
-    : (row.state as InviteState);
+  let resolvedState: InviteState;
+  if (row.state === 'revoked') {
+    resolvedState = 'revoked';
+  } else if (row.state === 'accepted') {
+    resolvedState = 'accepted';
+  } else {
+    const inviteRecord: InviteRecord = {
+      id: row.id,
+      email: row.email,
+      role: (row.role_name as InviteRole) ?? 'member',
+      secretHash: row.token_hash ?? '',
+      issuedAt: new Date(row.created_at),
+      acceptedAt: row.accepted_at ? new Date(row.accepted_at) : null,
+      revokedAt: null,
+    };
+    const stateResult = resolveInviteState({ invite: inviteRecord, now });
+    resolvedState = !isErr(stateResult)
+      ? stateResult.value
+      : (row.state as InviteState);
+  }
 
   return {
     id: assertUlid(row.id),
