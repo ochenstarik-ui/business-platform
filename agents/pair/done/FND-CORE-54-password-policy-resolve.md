@@ -97,3 +97,58 @@ if (minLength > maxLength) {
 - `npx eslint .` — ОК (0 ошибок репозиторного линтера).
 - `npx tsc --noEmit -p packages/core` — ОК (0 ошибок).
 - `npx vitest run packages/core` — ОК (56/56 файлов, 3174/3174 тестов).
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Что сделано
+- В соответствии с заданием FND-CORE-54 и дисциплиной ролей (`agents/PAIRED-TESTING.md`):
+  - Создан новый автономный файл проверок `packages/core/tests/password-policy-resolve.test.ts`.
+  - Исходный код `packages/core/src/**` не модифицировался (0 строк изменений в `src/**`).
+  - Все утверждения сформулированы безусловно (ни одного условного `expect` внутри `if`), проверка объектов выполняется целиком через `toEqual`.
+  - Покрыты все 7 обязательных аспектов спецификации:
+    1. **Пустой ввод и отсутствие довода:** вызовы без аргументов, с `undefined`, пустой объект `{}` и `null` возвращают точную копию `DEFAULT_PASSWORD_POLICY`. Возвращаемый объект иммутабелен (`Object.isFrozen(resolved) === true`).
+    2. **Годные значения проходят:** пользовательские `minLength` и `maxLength` сохраняются как по отдельности, так и вместе; поддерживаются совпадающие границы `minLength === maxLength` и полные пользовательские конфигурации всех полей.
+    3. **Ноль как наименьшая длина:** граничное значение `minLength: 0` сохраняется и не подменяется дефолтным (12), в том числе с пользовательским `maxLength` и булевыми флагами.
+    4. **Негодные числа отбрасываются:** дробные числа (12.5, 3.14, 0.5, 50.5, 100.1), отрицательные значения (-1, -10, -100), `NaN`, `Infinity` и `-Infinity`, значения вне диапазона безопасных целых (`MAX_SAFE_INTEGER + 1`, `MIN_SAFE_INTEGER - 1`), а также не-числовые типы (строка, булево, `null`, объект, массив) корректно откатываются к значениям по умолчанию (`minLength: 12`, `maxLength: 200`).
+    5. **`maxLength` равная нулю или отрицательная:** значение `maxLength: 0` (строго больше нуля в контракте) сбрасывается в `200` даже при `minLength: 0`; отрицательные значения `maxLength` также сбрасываются в `200`.
+    6. **Противоречивая пара (`minLength > maxLength`):** при превышении `minLength > maxLength` откатываются к значениям по умолчанию **обе** длины (`minLength: 12`, `maxLength: 200`), в том числе при превышении `minLength` над дефолтным `maxLength` (201 > 200), при `maxLength` меньшем дефолтного `minLength` (10 < 12), на границе 15 > 14, сохраняя при этом корректно заданные булевы флаги.
+    7. **Булевы поля:** значения `false` для `requireLowercase`, `requireUppercase`, `requireDigit` и `true` для `requireSymbol` сохраняются и не затираются умолчаниями; не-булевы типы (строки `'true'`, `'false'`, числа `0`, `1`, объекты, массивы, `NaN`, `null`) корректно отбрасываются с возвратом значений по умолчанию.
+
+### 2. Число утверждений
+- Всего тестов в файле: **43**.
+- Число утверждений (`expect`): **96** (все выполняются безусловно).
+
+### 3. Результаты мутационного тестирования (проверка порчей)
+Каждая из 6 обязательных порч была внесена в `packages/core/src/password-policy.ts`, проверена вживую прогоном тестов (с падением проверок) и возвращена через `git checkout -- packages/core/src/password-policy.ts`:
+
+1. **Проверка `Number.isSafeInteger` снята** (дробная длина проезжает):
+   - Итог: **4 failed | 39 passed (43)**.
+   - Ошибки: `AssertionError: expected { minLength: 12.5, ... } to deeply equal { minLength: 12, ... }`, `expected { maxLength: 50.5, ... } to deeply equal { maxLength: 200, ... }`, `Infinity`, `MAX_SAFE_INTEGER + 1`.
+2. **Условие `policy.minLength >= 0` ослаблено** (отрицательная длина проезжает):
+   - Итог: **1 failed | 42 passed (43)**.
+   - Ошибка: `AssertionError: expected { minLength: -1, maxLength: 200, ... } to deeply equal { minLength: 12, maxLength: 200, ... }`.
+3. **Откат противоречивой пары убран** (`if (minLength > maxLength)` отключен):
+   - Итог: **5 failed | 38 passed (43)**.
+   - Ошибки: `AssertionError: expected { minLength: 50, maxLength: 20, ... } to deeply equal { minLength: 12, maxLength: 200, ... }`, `{ minLength: 201 }`, `{ maxLength: 10 }`, `{ minLength: 15, maxLength: 14 }`, сохранение булевых при откате.
+4. **Отдельная ветвь для нуля убрана** (ноль подменяется значением по умолчанию):
+   - Итог: **4 failed | 39 passed (43)**.
+   - Ошибки: `AssertionError: expected { minLength: 12, ... } to deeply equal { minLength: 0, ... }` в 3 тестах для `minLength: 0` и в тесте `minLength: 0, maxLength: 0`.
+5. **Проверка типа булева поля заменена на проверку истинности** (заданное `false` подменяется значением по умолчанию):
+   - Итог: **8 failed | 35 passed (43)**.
+   - Ошибки: `AssertionError` в тестах `requireLowercase: false`, `requireUppercase: false`, `requireDigit: false`, `all false`, а также `requireSymbol: 'true'`.
+6. **Условие для `maxLength` ослаблено с «строго больше нуля» до «не меньше нуля»** (`policy.maxLength >= 0`):
+   - Итог: **1 failed | 42 passed (43)**.
+   - Ошибка: `AssertionError: expected { minLength: 0, maxLength: 0, ... } to deeply equal { minLength: 0, maxLength: 200, ... }`.
+
+### 4. Статус прогона полного гейта
+- `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+- `npm run typecheck` — **ПРОЙДЕН** (0 ошибок компиляции).
+- `npx vitest run packages/core/tests/password-policy-resolve.test.ts` — **ПРОЙДЕН** (43/43 passed).
+- `npm test` — **ПРОЙДЕН** (213 files passed, 1 skipped; 10722 passed, 0 failed, 1 skipped).
+- `npm run test:boundaries` — **ПРОЙДЕН** (4/4 passed).
+- `npm run build` — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+
+### 5. Вердикт
+Все требования спецификации покрыты, 100% тестов и гейт зелёные, мутационная устойчивость доказана на всех 6 сценариях порчи. Задача перенесена в `agents/pair/done/`.
