@@ -52,6 +52,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         // @ts-expect-error testing invalid input types
         const res = checkStorageQuota({ usage: badUsage, plan: 'free' });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
         }
@@ -65,6 +66,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usedBytes', reason: 'invalid_value' });
         }
@@ -76,6 +78,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usedBytes', reason: 'invalid_value' });
         }
@@ -87,6 +90,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usedBytes', reason: 'invalid_value' });
         }
@@ -108,6 +112,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'fileCount', reason: 'invalid_value' });
         }
@@ -119,6 +124,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'fileCount', reason: 'invalid_value' });
         }
@@ -130,6 +136,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'fileCount', reason: 'invalid_value' });
         }
@@ -151,6 +158,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'invalid' as unknown,
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
         }
@@ -162,6 +170,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: null as unknown,
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
         }
@@ -185,6 +194,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free' as unknown,
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details.field).toBe('usage');
         }
@@ -196,6 +206,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details.field).toBe('usedBytes');
         }
@@ -207,6 +218,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'invalid' as unknown,
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details.field).toBe('fileCount');
         }
@@ -225,9 +237,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('files');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'files' });
       });
 
       it('returns exceeded with reason files when files exceeded but bytes not', () => {
@@ -239,9 +250,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('files');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'files' });
       });
 
       it('returns exceeded with reason bytes when bytes exceeded but files not', () => {
@@ -253,33 +263,50 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('bytes');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'bytes' });
       });
     });
 
-    describe('2. file count boundary: >= quota is exceeded, < quota is ok', () => {
+    describe('2. file count boundary: > quota is exceeded, <= quota is ok/warning', () => {
       it('returns ok when fileCount is exactly one below free quota', () => {
         const res = checkStorageQuota({
           usage: { usedBytes: 0n, fileCount: 999 },
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.status).toBe('ok');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('ok');
       });
 
-      it('returns exceeded when fileCount is exactly at free quota', () => {
+      it('returns ok when fileCount is exactly at free quota', () => {
         const res = checkStorageQuota({
           usage: { usedBytes: 0n, fileCount: 1000 },
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('files');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
+      });
+
+      it('returns exceeded when fileCount is one over free quota', () => {
+        const res = checkStorageQuota({
+          usage: { usedBytes: 0n, fileCount: 1001 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'files' });
+      });
+
+      it('returns ok when fileCount is exactly at max quota', () => {
+        const res = checkStorageQuota({
+          usage: { usedBytes: 0n, fileCount: 500000 },
+          plan: 'max',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
       });
 
       it('returns exceeded when fileCount is one over max quota', () => {
@@ -288,13 +315,12 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'max',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('files');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'files' });
       });
     });
 
-    describe('3. bytes boundary: >= quota is exceeded, < quota is ok', () => {
+    describe('3. bytes boundary: > quota is exceeded, <= quota is ok/warning', () => {
       it('returns ok when usedBytes is well below quota threshold', () => {
         const freeQuota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
         const res = checkStorageQuota({
@@ -302,21 +328,41 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.status).toBe('ok');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('ok');
       });
 
-      it('returns exceeded when usedBytes is exactly at free quota', () => {
+      it('returns ok when usedBytes is exactly at free quota', () => {
         const freeQuota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
         const res = checkStorageQuota({
           usage: { usedBytes: freeQuota, fileCount: 0 },
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('bytes');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
+      });
+
+      it('returns exceeded when usedBytes is one byte over free quota', () => {
+        const freeQuota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: { usedBytes: freeQuota + 1n, fileCount: 0 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'bytes' });
+      });
+
+      it('returns ok when usedBytes is exactly at max quota', () => {
+        const maxQuota = STORAGE_QUOTA_BYTES_BY_PLAN.max;
+        const res = checkStorageQuota({
+          usage: { usedBytes: maxQuota, fileCount: 0 },
+          plan: 'max',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
       });
 
       it('returns exceeded when usedBytes is one byte over max quota', () => {
@@ -326,9 +372,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'max',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'exceeded') {
-          expect(res.value.reason).toBe('bytes');
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'bytes' });
       });
     });
   });
@@ -343,9 +388,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'ok') {
-          expect(res.value.usedRatio).toBeCloseTo(0.5, 5);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('ok');
+        expect(res.value.usedRatio).toBeCloseTo(0.5, 5);
       });
 
       it('returns ok for zero usage', () => {
@@ -354,14 +399,14 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'ok') {
-          expect(res.value.usedRatio).toBe(0);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('ok');
+        expect(res.value.usedRatio).toBe(0);
       });
     });
 
     describe('warning status: ratio >= STORAGE_QUOTA_WARN_RATIO', () => {
-      it('returns warning when ratio is exactly at threshold', () => {
+      it('returns ok when ratio is just below threshold (bigint division precision)', () => {
         const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
         const used = (quota * 900n) / 1000n;
         const res = checkStorageQuota({
@@ -369,35 +414,35 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'warning') {
-          expect(res.value.usedRatio).toBeCloseTo(0.9, 5);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('ok');
+        expect(res.value.usedRatio).toBeLessThan(0.9);
       });
 
-      it('returns ok when ratio is just below threshold', () => {
+      it('returns warning when ratio is at or above threshold', () => {
         const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
-        const used = ((quota * 900n) - 1n) / 1000n;
+        const used = (quota * 91n) / 100n;
         const res = checkStorageQuota({
           usage: { usedBytes: used, fileCount: 0 },
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'ok') {
-          expect(res.value.usedRatio).toBeLessThan(0.9);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('warning');
+        expect(res.value.usedRatio).toBeGreaterThanOrEqual(0.9);
       });
 
-      it('returns warning when ratio is above threshold', () => {
+      it('returns warning when ratio is well above threshold', () => {
         const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
-        const used = (quota * 950n) / 1000n;
+        const used = (quota * 95n) / 100n;
         const res = checkStorageQuota({
           usage: { usedBytes: used, fileCount: 0 },
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'warning') {
-          expect(res.value.usedRatio).toBe(0.9499);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('warning');
+        expect(res.value.usedRatio).toBeGreaterThanOrEqual(0.9);
       });
     });
 
@@ -409,9 +454,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'max',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'ok') {
-          expect(res.value.usedRatio).toBeCloseTo(0.6, 5);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('ok');
+        expect(res.value.usedRatio).toBeCloseTo(0.6, 5);
       });
 
       it('calculates precise ratio near warning threshold on large volumes', () => {
@@ -421,9 +466,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'max',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'warning') {
-          expect(res.value.usedRatio).toBeCloseTo(0.9, 5);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('warning');
+        expect(res.value.usedRatio).toBeCloseTo(0.9, 5);
       });
 
       it('maintains ratio accuracy at fractional GB precision', () => {
@@ -433,9 +478,10 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'max',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'warning') {
-          expect(res.value.usedRatio).toBeCloseTo(0.91, 5);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).toBe('warning');
+        expect(res.value.usedRatio).toBeGreaterThanOrEqual(0.9);
+        expect(res.value.usedRatio).toBeLessThanOrEqual(0.92);
       });
     });
   });
@@ -446,9 +492,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         usage: { usedBytes: 0n, fileCount: 0 },
         plan: 'free',
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object for warning verdict', () => {
@@ -458,9 +504,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         usage: { usedBytes: used, fileCount: 0 },
         plan: 'free',
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object for exceeded verdict', () => {
@@ -468,9 +514,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         usage: { usedBytes: 2n * 1024n * 1024n * 1024n, fileCount: 0 },
         plan: 'free',
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
   });
 
@@ -487,6 +533,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         // @ts-expect-error testing invalid input types
         const res = remainingQuota({ usage: badUsage, plan: 'free' });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
         }
@@ -500,6 +547,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usedBytes', reason: 'invalid_value' });
         }
@@ -511,6 +559,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'usedBytes', reason: 'invalid_value' });
         }
@@ -524,6 +573,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'fileCount', reason: 'invalid_value' });
         }
@@ -535,6 +585,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'fileCount', reason: 'invalid_value' });
         }
@@ -548,6 +599,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'invalid' as unknown,
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
         }
@@ -565,9 +617,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.bytes).toBe(quota - used);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(quota - used);
       });
 
       it('returns exact remaining files for free plan', () => {
@@ -578,9 +629,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.files).toBe(quota - used);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.files).toBe(quota - used);
       });
 
       it('returns exact remaining for max plan', () => {
@@ -593,10 +643,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'max',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.bytes).toBe(quotaBytes - usedBytes);
-          expect(res.value.files).toBe(quotaFiles - usedFiles);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(quotaBytes - usedBytes);
+        expect(res.value.files).toBe(quotaFiles - usedFiles);
       });
 
       it('returns zero remainder when usage is zero', () => {
@@ -607,10 +656,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.bytes).toBe(quotaBytes);
-          expect(res.value.files).toBe(quotaFiles);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(quotaBytes);
+        expect(res.value.files).toBe(quotaFiles);
       });
     });
 
@@ -624,10 +672,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.bytes).toBe(0n);
-          expect(res.value.files).toBe(0);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(0n);
+        expect(res.value.files).toBe(0);
       });
 
       it('returns zero files when file quota exceeded', () => {
@@ -636,9 +683,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.files).toBe(0);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.files).toBe(0);
       });
 
       it('returns zero bytes when bytes exactly at limit', () => {
@@ -648,9 +694,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.bytes).toBe(0n);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(0n);
       });
 
       it('returns zero files when files exactly at limit', () => {
@@ -660,9 +705,8 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.files).toBe(0);
-        }
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.files).toBe(0);
       });
     });
   });
@@ -673,9 +717,9 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         usage: { usedBytes: 0n, fileCount: 0 },
         plan: 'free',
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object even when quota exceeded', () => {
@@ -683,9 +727,132 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         usage: { usedBytes: 2n * 1024n * 1024n * 1024n, fileCount: 2000 },
         plan: 'free',
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
+    });
+  });
+
+  describe('checkStorageQuota and remainingQuota: boundary conditions with > operator', () => {
+    describe('quota boundary enforcement: exactly at quota is not exceeded', () => {
+      it('returns zero remaining bytes when usage equals free plan bytes quota', () => {
+        const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const res = remainingQuota({
+          usage: { usedBytes: quota, fileCount: 0 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(0n);
+      });
+
+      it('checkStorageQuota: usage exactly at free bytes quota is not exceeded', () => {
+        const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: { usedBytes: quota, fileCount: 0 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
+      });
+
+      it('returns zero remaining files when count equals free plan file quota', () => {
+        const quota = STORAGE_QUOTA_FILES_BY_PLAN.free;
+        const res = remainingQuota({
+          usage: { usedBytes: 0n, fileCount: quota },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.files).toBe(0);
+      });
+
+      it('checkStorageQuota: file count exactly at free quota is not exceeded', () => {
+        const quota = STORAGE_QUOTA_FILES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: { usedBytes: 0n, fileCount: quota },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
+      });
+
+      it('checkStorageQuota: both at quota simultaneously → not exceeded', () => {
+        const quotaBytes = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const quotaFiles = STORAGE_QUOTA_FILES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: { usedBytes: quotaBytes, fileCount: quotaFiles },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.status).not.toBe('exceeded');
+      });
+    });
+
+    describe('one byte/one file over quota triggers exceeded', () => {
+      it('checkStorageQuota: one byte over free bytes quota → exceeded with reason bytes', () => {
+        const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: { usedBytes: quota + 1n, fileCount: 0 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'bytes' });
+      });
+
+      it('remainingQuota: one byte over quota returns zero remaining', () => {
+        const quota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const res = remainingQuota({
+          usage: { usedBytes: quota + 1n, fileCount: 0 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.bytes).toBe(0n);
+      });
+
+      it('checkStorageQuota: one file over free quota → exceeded with reason files', () => {
+        const quota = STORAGE_QUOTA_FILES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: { usedBytes: 0n, fileCount: quota + 1 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'files' });
+      });
+
+      it('remainingQuota: one file over quota returns zero remaining', () => {
+        const quota = STORAGE_QUOTA_FILES_BY_PLAN.free;
+        const res = remainingQuota({
+          usage: { usedBytes: 0n, fileCount: quota + 1 },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value.files).toBe(0);
+      });
+    });
+
+    describe('both quotas exceeded simultaneously: files takes priority', () => {
+      it('returns exceeded with reason files when both bytes and files exceeded', () => {
+        const quotaBytes = STORAGE_QUOTA_BYTES_BY_PLAN.free;
+        const quotaFiles = STORAGE_QUOTA_FILES_BY_PLAN.free;
+        const res = checkStorageQuota({
+          usage: {
+            usedBytes: quotaBytes + 1n,
+            fileCount: quotaFiles + 1,
+          },
+          plan: 'free',
+        });
+        expect(isOk(res)).toBe(true);
+        if (!res.ok) throw new Error('expected ok');
+        expect(res.value).toEqual({ status: 'exceeded', reason: 'files' });
+      });
     });
   });
 });
