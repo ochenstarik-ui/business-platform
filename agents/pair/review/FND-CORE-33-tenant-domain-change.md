@@ -106,3 +106,37 @@ export function planTenantDomainChange(input: {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/tenant-domain-change`
+- **Что сделано:**
+  1. Реализован модуль [packages/core/src/tenant-domain-change.ts](../../../packages/core/src/tenant-domain-change.ts):
+     - Экспортированы типы: `TenantDomainKind` (`'primary' | 'custom'`), `TenantDomainRecord` (`Readonly<{ domain: string; kind: TenantDomainKind } >`), `TenantPlan` (`'free' | 'max'`), `TenantDomainChange` (`Readonly<{ primary: string; retained: readonly string[] } >`).
+     - Реализована функция `planTenantDomainChange(input)` со строгой последовательностью проверок:
+       1. Валидация `current`: не массив, пустой массив или количество записей с `kind: 'primary'` не равно 1 (включая невалидные элементы) возвращает `{ field: 'current', reason: 'invalid_value' }`.
+       2. Валидация `plan`: значение не `'free'` и не `'max'` возвращает `{ field: 'plan', reason: 'invalid_value' }`.
+       3. Ограничение тарифа: `plan === 'free'` возвращает `{ field: 'plan', reason: 'not_allowed' }` (выполняется до нормализации адреса).
+       4. Нормализация `requested`: вызывается `normalizeTenantDomain` (FND-CORE-22), при ошибке возвращается `ValidationError` ядра как есть.
+       5. Проверка привязки: если нормализованный адрес уже присутствует среди `current` (сравнение с учётом нормализации регистра/пробелов), возвращается `{ field: 'requested', reason: 'already_bound' }`.
+       6. Успех: `primary` — нормализованный адрес `requested`, `retained` — массив всех адресов из `current` в исходном порядке (включая прежний главный). Массив `retained` и итоговый объект заморожены через `Object.freeze`. Входной массив `current` не мутируется.
+     - JSDoc содержит обязательную строку: `Функция ничего не пишет и не проверяет занятость адреса другой организацией: это делает вызывающий в той же транзакции, где уникальный индекс базы скажет правду.`.
+  2. Публичные экспорты добавлены в [packages/core/src/index.ts](../../../packages/core/src/index.ts).
+  3. **Двухмодельная оркестрация:**
+     - Черновик: Flash (high).
+     - Доработка и аудит краевых случаев: Gemini Pro (high) — порядок отказов, иммутабельность (Object.freeze), регистронезависимое сопоставление с текущими доменами, сохранение порядка `retained`, строгие инварианты единственности `primary`, независимость от локали окружения.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Работа велась исключительно в `packages/core/src/**`.
+     - Файлы `tenant-domain.ts`, `tenant-domain-slug.ts`, `tenant-domain-generator.ts` не изменялись.
+     - Файлы тестов (`tests/**`, `packages/core/tests/**`) не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов успешно собраны).
+  - `npm test` — **ПРОЙДЕН** (7103 теста успешно, 0 падений).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - Ветка `pair/tenant-domain-change` основана на актуальном `origin/main` + принятом FND-CORE-32.
+- **Что спорно:**
+  - Спорных моментов нет, все требования спецификации выполнены в точности.
