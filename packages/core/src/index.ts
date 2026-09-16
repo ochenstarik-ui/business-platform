@@ -414,6 +414,10 @@ export {
 } from './entity-schema.js';
 
 export {
+  entitySchemaAllowedFields,
+} from './entity-schema-allowed-fields.js';
+
+export {
   diffEntitySchema,
   type FieldChange,
   type EntitySchemaDiff,

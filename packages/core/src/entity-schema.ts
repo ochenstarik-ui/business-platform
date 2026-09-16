@@ -131,3 +131,4 @@ export function buildEntitySchema(
 
   return ok(deepFreeze(schema));
 }
+

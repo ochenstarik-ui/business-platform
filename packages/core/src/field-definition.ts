@@ -10,9 +10,9 @@ export interface FieldDefinition {
   readonly defaultValue?: string;
 }
 
-const KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
+export const KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
 
-const RESERVED_KEYS: ReadonlySet<string> = new Set([
+export const RESERVED_KEYS: ReadonlySet<string> = new Set([
   'id',
   'tenant_id',
   'created_at',
