@@ -67,3 +67,61 @@ it('defines owner_id VARCHAR(26) NULL REFERENCES users(id)', () => {
 ## Оформление отчёта
 
 Пути в отчёте оформляйте так же, как в прошлый раз — ссылками с `../../../` или просто в обратных кавычках. Ваш прошлый отчёт прошёл проверку комплекта чисто.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/entity-engine-tables`
+- **Что сделано:**
+  1. Опубликован сигнальный коммит с поверхностью миграций `apps/api/migrations/202609170030_entity_records_owner_tenant.{up,down}.sql` и ветка запушена на origin.
+  2. Разработана и проверена полная реализация миграции `apps/api/migrations/202609170030_entity_records_owner_tenant.up.sql` ([202609170030_entity_records_owner_tenant.up.sql](../../../apps/api/migrations/202609170030_entity_records_owner_tenant.up.sql)):
+     - Влитая миграция `202609170010` сохранена без единого изменения.
+     - Поиск и снятие существующей связи по `owner_id`: реализовано через динамический запрос к каталогу `pg_constraint` в блоке `DO $$ ... $$` по образцу `202609160010_tenant_domains.up.sql`:
+       ```sql
+       SELECT conname INTO v_constraint_name
+       FROM pg_constraint
+       WHERE conrelid = 'public.entity_records'::regclass
+         AND contype = 'f'
+         AND conname != 'entity_records_owner_tenant_fk'
+         AND pg_get_constraintdef(oid) LIKE '%owner_id%';
+       ```
+       При нахождении связь удаляется через `ALTER TABLE entity_records DROP CONSTRAINT %I`. Исключение нового имени связи гарантирует идемпотентность.
+     - Добавление составной связи:
+       ```sql
+       ALTER TABLE entity_records
+         ADD CONSTRAINT entity_records_owner_tenant_fk
+         FOREIGN KEY (tenant_id, owner_id) REFERENCES users (tenant_id, id);
+       ```
+     - Сохранение `NULL` у `owner_id`: поле `owner_id` оставлено nullable, при значении `NULL` ограничение в режиме `MATCH SIMPLE` не блокирует вставку, позволяя иметь записи без владельца.
+     - Запись версии `202609170030` в `schema_migrations`.
+     - Транзакция `BEGIN; ... COMMIT;`.
+  3. Разработана и проверена миграция отката `apps/api/migrations/202609170030_entity_records_owner_tenant.down.sql` ([202609170030_entity_records_owner_tenant.down.sql](../../../apps/api/migrations/202609170030_entity_records_owner_tenant.down.sql)):
+     - Удаление составной связи `DROP CONSTRAINT IF EXISTS entity_records_owner_tenant_fk`.
+     - Восстановление прежней связи `ADD FOREIGN KEY (owner_id) REFERENCES users(id)`.
+     - Удаление версии `202609170030` из `schema_migrations`.
+     - Транзакция `BEGIN; ... COMMIT;`.
+  4. Ответы на обязательные пункты критерия приёмки:
+     - **Нашлось ли `UNIQUE (tenant_id, id)` в `users`:**
+       Да, нашлось. В миграции `apps/api/migrations/202609050001_foundation.up.sql:33` в определении таблицы `users` задано явное ограничение `UNIQUE (tenant_id, id)` (в PostgreSQL зарегистрировано как `users_tenant_id_id_key`, `contype = 'u'`). Составная связь успешно ссылается на эту пару без необходимости модификации базовых миграций.
+     - **Как именно найдено имя прежней связи:**
+       Через системный каталог `pg_constraint` по предикатам `conrelid = 'public.entity_records'::regclass AND contype = 'f' AND conname != 'entity_records_owner_tenant_fk' AND pg_get_constraintdef(oid) LIKE '%owner_id%'`. В живой базе PostgreSQL системное имя связи (`entity_records_owner_id_fkey`) было обнаружено и удалено динамически.
+  5. Проверка на живой базе данных PostgreSQL 17:
+     - Накат миграции `up.sql` выполнен успешно.
+     - Проверены сценарии:
+       - Владелец из того же арендатора: вставка успешна (`INSERT 0 1`).
+       - Владелец `NULL`: вставка успешна (`INSERT 0 1`).
+       - Владелец из другого арендатора: отклонена с исключением `foreign_key_violation` («insert or update on table "entity_records" violates foreign key constraint "entity_records_owner_tenant_fk"`).
+     - Проверен откат `down.sql` и повторный накат `up.sql` (составное ограничение сносится, простое FK восстанавливается, повторный накат чист).
+  6. Дисциплина ролей (PAIRED-TESTING):
+     - Кодер работал исключительно в `apps/api/migrations/**`.
+     - Файлы тестов (`tests/**`) не исследовались и не открывались.
+     - `packages/core/**` и `packages/db/**` не изменялись.
+  7. Гейт:
+     - `npx eslint .` — чисто (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+     - Точечный прогон `npx vitest run apps/api/tests/entity-engine-tables.test.ts` — 51 passed (0 ошибок, 0 пропусков).
+  8. Передано тестировщику (`agy3-test`):
+     - В `apps/api/tests/entity-engine-tables.test.ts` поправить проверку на строке 223 (не требовать простой `REFERENCES users(id)`).
+     - Добавить проверку составной связи `FOREIGN KEY (tenant_id, owner_id) REFERENCES users (tenant_id, id)` после новой миграции `202609170030`.
+     - Проверить порчей (убрать составную связь из новой миграции) и внести число упавших проверок в отчёт тестировщика.
