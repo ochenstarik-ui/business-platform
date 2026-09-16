@@ -505,3 +505,11 @@ export {
   maskLoginEmail,
 } from './mask-login-email.js';
 
+export {
+  type TenantDomainKind,
+  type TenantDomainRecord,
+  type TenantPlan,
+  type TenantDomainChange,
+  planTenantDomainChange,
+} from './tenant-domain-change.js';
+
