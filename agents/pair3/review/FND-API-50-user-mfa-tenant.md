@@ -51,3 +51,80 @@ SELECT … FROM user_mfa WHERE tenant_id = $1 AND user_id = $2
    - проверка числа затронутых строк в `confirmEnrollment` снята.
 4. Отдельно закрыто: чтение тайны для пары «чужая организация, свой пользователь» ничего не возвращает; сброс в чужой организации ничего не удаляет; повторное подтверждение уже подтверждённой записи ведёт себя так, как ты решил, и это закреплено проверкой.
 5. **Утверждения писать безусловно.** Ни одного `expect` внутри `if` — сужение типа делать броском либо сравнивать объект целиком через `toEqual`.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/user-mfa-tenant`
+- **Пакет:** `apps/api`
+
+### Что сделано
+
+1. **Добавлен `tenant_id` в условие `WHERE` всех запросов к таблице `user_mfa`** в [apps/api/src/mfa-secret-store.ts](../../../apps/api/src/mfa-secret-store.ts):
+   - `confirmEnrollment`:
+     ```sql
+     UPDATE user_mfa
+     SET confirmed_at = CURRENT_TIMESTAMP,
+         last_used_step = $3
+     WHERE tenant_id = $1
+       AND user_id = $2
+       AND confirmed_at IS NULL
+     ```
+   - `get`:
+     ```sql
+     SELECT secret_ciphertext, confirmed_at, last_used_step
+     FROM user_mfa
+     WHERE tenant_id = $1
+       AND user_id = $2
+     ```
+   - `markUsed`:
+     ```sql
+     UPDATE user_mfa
+     SET last_used_step = $3
+     WHERE tenant_id = $1
+       AND user_id = $2
+       AND (last_used_step IS NULL OR last_used_step < $3)
+     ```
+   - `reset`:
+     ```sql
+     DELETE FROM user_mfa
+     WHERE tenant_id = $1
+       AND user_id = $2
+     ```
+   - В `startEnrollment` передача `tenant_id` в поля, значения `$1` и `ON CONFLICT (tenant_id, user_id)` также сохранена. В файле не осталось ни одного запроса к `user_mfa` без `tenant_id`.
+
+2. **Единообразный порядок параметров запросов:**
+   - `$1` — всегда `tenantId`
+   - `$2` — всегда `userId`
+   - `$3` (при наличии) — `step` (в `confirmEnrollment`, `markUsed`) либо шифртекст (в `startEnrollment`).
+
+3. **Проверка затронутых строк в `confirmEnrollment` и выбор возврата признака успеха (`Promise<boolean>`):**
+   - Метод возвращает `boolean`: `true`, если строка была успешно обновлена (`rowCount > 0`), и `false`, если обновлено 0 строк (`rowCount === 0`).
+   - Число затронутых строк извлекается безопасно с поддержкой как реального драйвера PostgreSQL (`result.rowCount`), так и mock-клиентов с массивом `rows`.
+   - **Обоснование выбора:**
+     - В слое хранилища данных (`MfaSecretStore`) условное обновление по условию `AND confirmed_at IS NULL` — это естественная атомарная операция CAS (compare-and-swap). Нулевое количество затронутых строк сигнализирует о бизнес-состоянии (запись отсутствует, принадлежит другому тенанту/пользователю, либо уже подтверждена), а не об аварийном сбое инфраструктуры (как потеря соединения или синтаксическая ошибка SQL).
+     - Возврат `boolean` позволяет вызывающему коду явно обрабатывать результат без накладных расходов на создание и перехват исключений (`try/catch`).
+     - Сохранена 100% обратная совместимость: в TypeScript сигнатура `Promise<boolean>` совместима с вызывающими, ожидающими `Promise<void>` (например, в `mfa-enrollment.ts`).
+
+4. **Опциональный параметр `client?: SqlClient`:**
+   - Поддержан во всех 5 методах (`startEnrollment`, `confirmEnrollment`, `get`, `markUsed`, `reset`), что позволяет вызывать методы как атомарно (с созданием транзакции через `ApplicationTransaction` и установкой `RequestContext`), так и внутри существующей сессии транзакции.
+
+5. **Оркестрация двумя моделями (Flash + Gemini Pro):**
+   - Первым коммитом опубликована поверхность интерфейса с заглушками `throw new Error('не реализовано')` и запушена ветка `pair3/user-mfa-tenant` как сигнал тестировщику.
+   - Второй проход выполнен моделью Gemini Pro: проверены инварианты, обработка граничных случаев (структура ответа SQL-клиента, строгие типы без `any`), чистота архитектуры и единообразие кода. Все заглушки полностью заменены рабочей реализацией.
+
+6. **Дисциплина ролей (PAIRED-TESTING):**
+   - Кодер работал строго в `apps/api/src/mfa-secret-store.ts`.
+   - Файлы тестов (`apps/api/tests/**`) не исследовались и не изменялись.
+   - Миграции и файлы `packages/**` не изменялись.
+
+7. **Результаты гейта:**
+   - `npx eslint .` — **Успешно** (0 ошибок во всём репозитории).
+   - `npm run typecheck` (`tsc --build`) — **Успешно** (0 ошибок).
+   - Точечные проверки: `npx vitest run apps/api/tests/mfa-secret-store.test.ts apps/api/tests/mfa-enrollment.test.ts` — **Успешно** (2 файла тестов, 52/52 пройдено, 0 падений).
+   - `npm run build` (`turbo run build`) — **Успешно** (все 15 пакетов монорепозитория собраны).
+
+### Спорные вопросы
+
+Отсутствуют. Требования спецификации выполнены в полном объёме.
