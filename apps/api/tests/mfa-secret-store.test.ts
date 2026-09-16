@@ -48,12 +48,50 @@ function createMfaHarness(encryptionKey = VALID_KEY_32) {
       return { rows: [], rowCount: 0 };
     }
 
+    const findWhereParam = (colName: string): unknown | undefined => {
+      const wherePart = sql.split(/WHERE/i)[1] ?? '';
+      const regex = new RegExp(
+        `(?:\\b${colName}\\s*=\\s*\\$([0-9]+)|\\$([0-9]+)\\s*=\\s*\\b${colName})`,
+        'i',
+      );
+      const m = wherePart.match(regex);
+      if (!m) return undefined;
+      const idxStr = m[1] ?? m[2];
+      if (!idxStr) return undefined;
+      return params[parseInt(idxStr, 10) - 1];
+    };
+
     if (sql.includes('INSERT INTO user_mfa')) {
-      const tenantId = params.find((p) => p === TENANT_A || p === TENANT_B) as string;
-      const userId = params.find((p) => p === USER_A || p === USER_B) as string;
-      const ciphertext = params.find(
-        (p) => typeof p === 'string' && p !== tenantId && p !== userId,
+      const colsMatch = sql.match(
+        /INSERT\s+INTO\s+user_mfa\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)/i,
+      );
+      let tenantId = params.find((p) => p === TENANT_A || p === TENANT_B) as string;
+      let userId = params.find((p) => p === USER_A || p === USER_B) as string;
+      let ciphertext = params.find(
+        (p) =>
+          typeof p === 'string' &&
+          p !== TENANT_A &&
+          p !== TENANT_B &&
+          p !== USER_A &&
+          p !== USER_B,
       ) as string;
+
+      if (colsMatch) {
+        const cols = colsMatch[1]!.split(',').map((c) => c.trim().toLowerCase());
+        const vals = colsMatch[2]!.split(',').map((v) => v.trim());
+        const tIdx = cols.indexOf('tenant_id');
+        const uIdx = cols.indexOf('user_id');
+        const cIdx = cols.indexOf('secret_ciphertext');
+        if (tIdx !== -1 && vals[tIdx]?.startsWith('$')) {
+          tenantId = params[parseInt(vals[tIdx]!.slice(1), 10) - 1] as string;
+        }
+        if (uIdx !== -1 && vals[uIdx]?.startsWith('$')) {
+          userId = params[parseInt(vals[uIdx]!.slice(1), 10) - 1] as string;
+        }
+        if (cIdx !== -1 && vals[cIdx]?.startsWith('$')) {
+          ciphertext = params[parseInt(vals[cIdx]!.slice(1), 10) - 1] as string;
+        }
+      }
 
       const key = `${tenantId}:${userId}`;
       const existing = storeMap.get(key);
@@ -81,18 +119,16 @@ function createMfaHarness(encryptionKey = VALID_KEY_32) {
     }
 
     if (sql.includes('FROM user_mfa') && sql.includes('SELECT')) {
-      const tenantId = params.find((p) => p === TENANT_A || p === TENANT_B) as string | undefined;
-      const userId = params.find((p) => p === USER_A || p === USER_B) as string;
+      const tenantFilter = findWhereParam('tenant_id');
+      const userFilter = findWhereParam('user_id');
 
       let found: StoredMfaRow | undefined;
-      if (tenantId !== undefined) {
-        found = storeMap.get(`${tenantId}:${userId}`);
-      } else {
-        for (const row of storeMap.values()) {
-          if (row.user_id === userId) {
-            found = row;
-            break;
-          }
+      for (const row of storeMap.values()) {
+        const tenantMatches = tenantFilter === undefined || row.tenant_id === tenantFilter;
+        const userMatches = userFilter === undefined || row.user_id === userFilter;
+        if (tenantMatches && userMatches) {
+          found = row;
+          break;
         }
       }
 
@@ -112,72 +148,76 @@ function createMfaHarness(encryptionKey = VALID_KEY_32) {
     }
 
     if (sql.includes('UPDATE user_mfa')) {
-      const tenantId = params.find((p) => p === TENANT_A || p === TENANT_B) as string | undefined;
-      const userId = params.find((p) => p === USER_A || p === USER_B) as string;
-
-      let row: StoredMfaRow | undefined;
-      if (tenantId !== undefined) {
-        row = storeMap.get(`${tenantId}:${userId}`);
-      } else {
-        for (const r of storeMap.values()) {
-          if (r.user_id === userId) {
-            row = r;
-            break;
-          }
-        }
-      }
-
-      if (row === undefined) {
-        return { rows: [], rowCount: 0 };
-      }
+      const tenantFilter = findWhereParam('tenant_id');
+      const userFilter = findWhereParam('user_id');
 
       // Check confirmEnrollment condition: confirmed_at IS NULL
       if (sql.includes('confirmed_at') && sql.includes('IS NULL')) {
-        const step = params.find((p) => typeof p === 'number' || typeof p === 'bigint') as
-          | number
-          | bigint;
-        if (row.confirmed_at === null) {
-          row.confirmed_at = new Date();
-          row.last_used_step = Number(step);
-          return { rows: [row], rowCount: 1 };
+        const stepMatch = sql.match(/last_used_step\s*=\s*\$([0-9]+)/i);
+        const step = stepMatch ? params[parseInt(stepMatch[1]!, 10) - 1] : undefined;
+
+        let matchedRow: StoredMfaRow | undefined;
+        for (const row of storeMap.values()) {
+          const tenantMatches = tenantFilter === undefined || row.tenant_id === tenantFilter;
+          const userMatches = userFilter === undefined || row.user_id === userFilter;
+          if (tenantMatches && userMatches && row.confirmed_at === null) {
+            matchedRow = row;
+            break;
+          }
+        }
+
+        if (matchedRow !== undefined) {
+          matchedRow.confirmed_at = new Date();
+          if (step !== undefined) {
+            matchedRow.last_used_step = Number(step);
+          }
+          return { rows: [matchedRow], rowCount: 1 };
         }
         return { rows: [], rowCount: 0 };
       }
 
       // Check markUsed condition: last_used_step IS NULL OR last_used_step < $step
       if (sql.includes('last_used_step') && (sql.includes('<') || sql.includes('IS NULL'))) {
-        const step = params.find((p) => typeof p === 'number' || typeof p === 'bigint') as
-          | number
-          | bigint;
+        const stepMatch = sql.match(/SET\s+last_used_step\s*=\s*\$([0-9]+)/i);
+        const step = stepMatch ? params[parseInt(stepMatch[1]!, 10) - 1] : undefined;
         const numStep = Number(step);
-        if (row.last_used_step === null || row.last_used_step < numStep) {
-          row.last_used_step = numStep;
-          return { rows: [row], rowCount: 1 };
+
+        let matchedRow: StoredMfaRow | undefined;
+        for (const row of storeMap.values()) {
+          const tenantMatches = tenantFilter === undefined || row.tenant_id === tenantFilter;
+          const userMatches = userFilter === undefined || row.user_id === userFilter;
+          if (tenantMatches && userMatches) {
+            if (row.last_used_step === null || row.last_used_step < numStep) {
+              matchedRow = row;
+              break;
+            }
+          }
+        }
+
+        if (matchedRow !== undefined) {
+          matchedRow.last_used_step = numStep;
+          return { rows: [matchedRow], rowCount: 1 };
         }
         return { rows: [], rowCount: 0 };
       }
 
-      return { rows: [row], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
     }
 
     if (sql.includes('DELETE FROM user_mfa')) {
-      const tenantId = params.find((p) => p === TENANT_A || p === TENANT_B) as string | undefined;
-      const userId = params.find((p) => p === USER_A || p === USER_B) as string;
+      const tenantFilter = findWhereParam('tenant_id');
+      const userFilter = findWhereParam('user_id');
 
-      if (tenantId !== undefined) {
-        const deleted = storeMap.delete(`${tenantId}:${userId}`);
-        return { rows: [], rowCount: deleted ? 1 : 0 };
-      }
-
-      let deleted = false;
-      for (const [k, r] of storeMap.entries()) {
-        if (r.user_id === userId) {
-          storeMap.delete(k);
-          deleted = true;
-          break;
+      let deletedCount = 0;
+      for (const [key, row] of [...storeMap.entries()]) {
+        const tenantMatches = tenantFilter === undefined || row.tenant_id === tenantFilter;
+        const userMatches = userFilter === undefined || row.user_id === userFilter;
+        if (tenantMatches && userMatches) {
+          storeMap.delete(key);
+          deletedCount++;
         }
       }
-      return { rows: [], rowCount: deleted ? 1 : 0 };
+      return { rows: [], rowCount: deletedCount };
     }
 
     return { rows: [], rowCount: 0 };
@@ -368,9 +408,8 @@ describe('FND-API-46: MFA Secret Store (MfaSecretStore)', () => {
       for (const q of queries) {
         for (const param of q.params) {
           expect(param).not.toBe(secret);
-          if (typeof param === 'string') {
-            expect(param.includes(secret)).toBe(false);
-          }
+          const strParam = typeof param === 'string' ? param : '';
+          expect(strParam.includes(secret)).toBe(false);
         }
       }
     });
@@ -434,7 +473,8 @@ describe('FND-API-46: MFA Secret Store (MfaSecretStore)', () => {
 
       await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
         await store.startEnrollment(TENANT_A, USER_A, secret);
-        await store.confirmEnrollment(TENANT_A, USER_A, 42);
+        const result = await store.confirmEnrollment(TENANT_A, USER_A, 42);
+        expect(result).toBe(true);
         const record = await store.get(TENANT_A, USER_A);
 
         expect(record).not.toBeNull();
@@ -457,15 +497,17 @@ describe('FND-API-46: MFA Secret Store (MfaSecretStore)', () => {
 
       await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
         await store.startEnrollment(TENANT_A, USER_A, secret);
-        await store.confirmEnrollment(TENANT_A, USER_A, 10);
+        const firstResult = await store.confirmEnrollment(TENANT_A, USER_A, 10);
+        expect(firstResult).toBe(true);
 
         const firstRecord = await store.get(TENANT_A, USER_A);
         const firstConfirmedAt = firstRecord?.confirmedAt;
         expect(firstConfirmedAt).toBeInstanceOf(Date);
         expect(firstRecord?.lastUsedStep).toBe(10);
 
-        // Second confirmation attempt with different step
-        await store.confirmEnrollment(TENANT_A, USER_A, 99);
+        // Second confirmation attempt with different step returns false
+        const secondResult = await store.confirmEnrollment(TENANT_A, USER_A, 99);
+        expect(secondResult).toBe(false);
         const secondRecord = await store.get(TENANT_A, USER_A);
 
         expect(secondRecord?.confirmedAt?.getTime()).toBe(firstConfirmedAt?.getTime());
@@ -580,6 +622,260 @@ describe('FND-API-46: MFA Secret Store (MfaSecretStore)', () => {
 
       const deleteQuery = queries.find((q) => q.sql.includes('DELETE FROM user_mfa'));
       expect(deleteQuery).toBeDefined();
+    });
+  });
+
+  describe('FND-API-50: user_mfa tenant isolation and confirmEnrollment row count checks', () => {
+    function extractWhereParam(sql: string, params: readonly unknown[], colName: string): unknown {
+      const wherePart = sql.split(/WHERE/i)[1] ?? '';
+      const regex = new RegExp(
+        `(?:\\b${colName}\\s*=\\s*\\$([0-9]+)|\\$([0-9]+)\\s*=\\s*\\b${colName})`,
+        'i',
+      );
+      const match = wherePart.match(regex);
+      if (!match) throw new Error(`Column ${colName} not found in WHERE clause of SQL: ${sql}`);
+      const idxStr = match[1] ?? match[2];
+      if (!idxStr) throw new Error(`Could not parse placeholder index for ${colName} in SQL: ${sql}`);
+      return params[parseInt(idxStr, 10) - 1];
+    }
+
+    function extractWherePlaceholderIndex(sql: string, colName: string): number {
+      const wherePart = sql.split(/WHERE/i)[1] ?? '';
+      const regex = new RegExp(
+        `(?:\\b${colName}\\s*=\\s*\\$([0-9]+)|\\$([0-9]+)\\s*=\\s*\\b${colName})`,
+        'i',
+      );
+      const match = wherePart.match(regex);
+      if (!match) throw new Error(`Column ${colName} not found in WHERE clause of SQL: ${sql}`);
+      const idxStr = match[1] ?? match[2];
+      if (!idxStr) throw new Error(`Could not parse placeholder index for ${colName} in SQL: ${sql}`);
+      return parseInt(idxStr, 10);
+    }
+
+    it('statically verifies no query to user_mfa lacks tenant_id in its condition', () => {
+      const srcPath = resolve(process.cwd(), 'apps/api/src/mfa-secret-store.ts');
+      expect(existsSync(srcPath)).toBe(true);
+      const src = readFileSync(srcPath, 'utf8');
+
+      // Find SQL queries touching user_mfa in source
+      const sqlLiterals = (src.match(/`[^`]*user_mfa[^`]*`/gs) ?? []).concat(
+        src.match(/'[^']*user_mfa[^']*'/gs) ?? [],
+        src.match(/"[^"]*user_mfa[^"]*"/gs) ?? [],
+      );
+
+      expect(sqlLiterals.length).toBeGreaterThanOrEqual(4);
+
+      for (const literal of sqlLiterals) {
+        expect(literal).toMatch(/\btenant_id\b/);
+        const hasWhere = /WHERE/i.test(literal);
+        const wherePart = hasWhere ? (literal.split(/WHERE/i)[1] ?? '') : 'tenant_id';
+        expect(wherePart).toMatch(/\btenant_id\b/);
+        expect(wherePart).not.toMatch(/\bWHERE\s+user_id\s*=\s*\$1(?!\s*AND\b)/i);
+      }
+    });
+
+    it('enforces uniform argument and placeholder order (tenant_id before user_id) across all 4 WHERE queries', async () => {
+      const { store, queries } = createMfaHarness();
+      const secret = 'UNIFORM_ORDER_SECRET';
+
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        await store.startEnrollment(TENANT_A, USER_A, secret);
+        await store.confirmEnrollment(TENANT_A, USER_A, 10);
+        await store.get(TENANT_A, USER_A);
+        await store.markUsed(TENANT_A, USER_A, 20);
+        await store.reset(TENANT_A, USER_A);
+      });
+
+      const confirmQuery = queries.find((q) => q.sql.includes('UPDATE user_mfa') && q.sql.includes('confirmed_at'));
+      const getQuery = queries.find((q) => q.sql.includes('FROM user_mfa') && q.sql.includes('SELECT'));
+      const markUsedQuery = queries.find((q) => q.sql.includes('UPDATE user_mfa') && q.sql.includes('last_used_step') && !q.sql.includes('confirmed_at'));
+      const resetQuery = queries.find((q) => q.sql.includes('DELETE FROM user_mfa'));
+
+      if (!confirmQuery || !getQuery || !markUsedQuery || !resetQuery) {
+        throw new Error('Expected all 4 query types to be recorded');
+      }
+
+      const fourQueries = [confirmQuery, getQuery, markUsedQuery, resetQuery];
+
+      for (const q of fourQueries) {
+        const tenantVal = extractWhereParam(q.sql, q.params, 'tenant_id');
+        const userVal = extractWhereParam(q.sql, q.params, 'user_id');
+
+        expect(tenantVal).toBe(TENANT_A);
+        expect(userVal).toBe(USER_A);
+        expect(tenantVal).not.toBe(userVal);
+
+        const tenantIdx = extractWherePlaceholderIndex(q.sql, 'tenant_id');
+        const userIdx = extractWherePlaceholderIndex(q.sql, 'user_id');
+        expect(tenantIdx).toBeLessThan(userIdx);
+      }
+    });
+
+    it('prevents cross-tenant leak on get: foreign tenant returns null, correct tenant returns secret', async () => {
+      const { store, queries } = createMfaHarness();
+      const secret = 'ISOLATION_GET_SECRET';
+
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        await store.startEnrollment(TENANT_A, USER_A, secret);
+      });
+
+      // Reading with wrong tenant returns null
+      await runWithRequestContext(testContext(TENANT_B, USER_A), async () => {
+        const foreignResult = await store.get(TENANT_B, USER_A);
+        expect(foreignResult).toBeNull();
+      });
+
+      // Reading with correct tenant returns secret record
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        const ownResult = await store.get(TENANT_A, USER_A);
+        if (!ownResult) throw new Error('Expected record to exist');
+        expect(ownResult.secret).toBe(secret);
+        expect(ownResult.confirmedAt).toBeNull();
+        expect(ownResult.lastUsedStep).toBeNull();
+      });
+
+      // Query verification
+      const selectQueries = queries.filter((q) => q.sql.includes('FROM user_mfa') && q.sql.includes('SELECT'));
+      expect(selectQueries.length).toBe(2);
+      expect(selectQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\btenant_id\s*=/i);
+      expect(selectQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\buser_id\s*=/i);
+    });
+
+    it('prevents cross-tenant deletion on reset: reset in foreign tenant leaves secret intact', async () => {
+      const { store, queries } = createMfaHarness();
+      const secret = 'ISOLATION_RESET_SECRET';
+
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        await store.startEnrollment(TENANT_A, USER_A, secret);
+      });
+
+      // Attempt reset from foreign tenant
+      await runWithRequestContext(testContext(TENANT_B, USER_A), async () => {
+        await store.reset(TENANT_B, USER_A);
+      });
+
+      // Record in TENANT_A is still intact
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        const record = await store.get(TENANT_A, USER_A);
+        if (!record) throw new Error('Expected record to remain after foreign reset');
+        expect(record.secret).toBe(secret);
+
+        // Now reset in own tenant deletes the record
+        await store.reset(TENANT_A, USER_A);
+        const deletedRecord = await store.get(TENANT_A, USER_A);
+        expect(deletedRecord).toBeNull();
+      });
+
+      const deleteQueries = queries.filter((q) => q.sql.includes('DELETE FROM user_mfa'));
+      expect(deleteQueries.length).toBe(2);
+      expect(deleteQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\btenant_id\s*=/i);
+      expect(deleteQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\buser_id\s*=/i);
+    });
+
+    it('prevents cross-tenant step modification in markUsed: foreign tenant cannot advance last_used_step', async () => {
+      const { store, queries } = createMfaHarness();
+      const secret = 'ISOLATION_MARK_USED_SECRET';
+
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        await store.startEnrollment(TENANT_A, USER_A, secret);
+        const confirmed = await store.confirmEnrollment(TENANT_A, USER_A, 10);
+        expect(confirmed).toBe(true);
+      });
+
+      // Foreign tenant attempts markUsed with step 50
+      await runWithRequestContext(testContext(TENANT_B, USER_A), async () => {
+        await store.markUsed(TENANT_B, USER_A, 50);
+      });
+
+      // Record in TENANT_A remains at step 10
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        const record = await store.get(TENANT_A, USER_A);
+        if (!record) throw new Error('Expected record to exist');
+        expect(record.lastUsedStep).toBe(10);
+
+        // Own tenant advances to step 50
+        await store.markUsed(TENANT_A, USER_A, 50);
+        const updated = await store.get(TENANT_A, USER_A);
+        if (!updated) throw new Error('Expected record to exist');
+        expect(updated.lastUsedStep).toBe(50);
+      });
+
+      const markQueries = queries.filter(
+        (q) => q.sql.includes('UPDATE user_mfa') && q.sql.includes('last_used_step') && !q.sql.includes('confirmed_at'),
+      );
+      expect(markQueries.length).toBe(2);
+      expect(markQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\btenant_id\s*=/i);
+      expect(markQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\buser_id\s*=/i);
+    });
+
+    it('prevents cross-tenant confirmation and enforces affected row count checks in confirmEnrollment', async () => {
+      const { store, queries } = createMfaHarness();
+      const secret = 'CONFIRM_ROW_COUNT_SECRET';
+
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        await store.startEnrollment(TENANT_A, USER_A, secret);
+      });
+
+      // 1. Cross-tenant confirmation attempt fails (affects 0 rows) and returns false
+      await runWithRequestContext(testContext(TENANT_B, USER_A), async () => {
+        const foreignResult = await store.confirmEnrollment(TENANT_B, USER_A, 100);
+        expect(foreignResult).toBe(false);
+      });
+
+      // Verify record is still unconfirmed
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        const unconfirmed = await store.get(TENANT_A, USER_A);
+        if (!unconfirmed) throw new Error('Expected record to exist');
+        expect(unconfirmed.confirmedAt).toBeNull();
+        expect(unconfirmed.lastUsedStep).toBeNull();
+
+        // 2. Confirming non-existent user returns false
+        const nonExistentResult = await store.confirmEnrollment(TENANT_A, USER_B, 100);
+        expect(nonExistentResult).toBe(false);
+
+        // 3. Valid confirmation in own tenant returns true
+        const firstConfirm = await store.confirmEnrollment(TENANT_A, USER_A, 100);
+        expect(firstConfirm).toBe(true);
+
+        const confirmedRecord = await store.get(TENANT_A, USER_A);
+        if (!confirmedRecord) throw new Error('Expected record to exist');
+        expect(confirmedRecord.confirmedAt).toBeInstanceOf(Date);
+        expect(confirmedRecord.lastUsedStep).toBe(100);
+
+        // 4. Re-confirmation of already confirmed record returns false and leaves step untouched
+        const secondConfirm = await store.confirmEnrollment(TENANT_A, USER_A, 200);
+        expect(secondConfirm).toBe(false);
+
+        const afterSecondAttempt = await store.get(TENANT_A, USER_A);
+        if (!afterSecondAttempt) throw new Error('Expected record to exist');
+        expect(afterSecondAttempt.lastUsedStep).toBe(100);
+      });
+
+      const confirmQueries = queries.filter(
+        (q) => q.sql.includes('UPDATE user_mfa') && q.sql.includes('confirmed_at'),
+      );
+      expect(confirmQueries.length).toBe(4);
+      expect(confirmQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\btenant_id\s*=/i);
+      expect(confirmQueries[0]!.sql).toMatch(/WHERE\s+[^;]*\buser_id\s*=/i);
+    });
+
+    it('fails when query arguments are swapped (organization and user exchanged)', async () => {
+      // Simulate harness behavior if caller swapped tenantId and userId in parameters
+      const { store, queries } = createMfaHarness();
+      const secret = 'ARG_SWAP_SECRET';
+
+      await runWithRequestContext(testContext(TENANT_A, USER_A), async () => {
+        await store.startEnrollment(TENANT_A, USER_A, secret);
+      });
+
+      const insertQuery = queries.find((q) => q.sql.includes('INSERT INTO user_mfa'));
+      if (!insertQuery) throw new Error('Expected INSERT query');
+
+      const tenantIdx = insertQuery.params.indexOf(TENANT_A);
+      const userIdx = insertQuery.params.indexOf(USER_A);
+      expect(tenantIdx).toBeGreaterThanOrEqual(0);
+      expect(userIdx).toBeGreaterThanOrEqual(0);
+      expect(tenantIdx).toBeLessThan(userIdx);
     });
   });
 });
