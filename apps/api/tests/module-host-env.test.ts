@@ -667,6 +667,7 @@ describe('Module host environment configuration (FND-API-31 & FND-API-35)', () =
         DASHBOARD_CURSOR_SECRET: '01234567890123456789012345678901',
         ORDER_CURSOR_SECRET: '01234567890123456789012345678901',
         HISTORY_CURSOR_SECRET: '01234567890123456789012345678901',
+        MFA_SECRET_ENCRYPTION_KEY: '01234567890123456789012345678901',
       };
       const savedEnv: Record<string, string | undefined> = {};
       for (const [key, value] of Object.entries(requiredEnv)) {
@@ -705,6 +706,7 @@ describe('Module host environment configuration (FND-API-31 & FND-API-35)', () =
         DASHBOARD_CURSOR_SECRET: '01234567890123456789012345678901',
         ORDER_CURSOR_SECRET: '01234567890123456789012345678901',
         HISTORY_CURSOR_SECRET: '01234567890123456789012345678901',
+        MFA_SECRET_ENCRYPTION_KEY: '01234567890123456789012345678901',
       };
       const savedEnv: Record<string, string | undefined> = {};
       for (const [key, value] of Object.entries(requiredEnv)) {
@@ -744,6 +746,7 @@ describe('Module host environment configuration (FND-API-31 & FND-API-35)', () =
         DASHBOARD_CURSOR_SECRET: '01234567890123456789012345678901',
         ORDER_CURSOR_SECRET: '01234567890123456789012345678901',
         HISTORY_CURSOR_SECRET: '01234567890123456789012345678901',
+        MFA_SECRET_ENCRYPTION_KEY: '01234567890123456789012345678901',
       };
       const savedEnv: Record<string, string | undefined> = {};
       for (const [key, value] of Object.entries(requiredEnv)) {
@@ -811,6 +814,7 @@ describe('Module host environment configuration (FND-API-31 & FND-API-35)', () =
         ORDER_CURSOR_SECRET: '01234567890123456789012345678901',
         HISTORY_CURSOR_SECRET: '01234567890123456789012345678901',
         AUTH_RATE_LIMIT_SECRET: '01234567890123456789012345678901',
+        MFA_SECRET_ENCRYPTION_KEY: '01234567890123456789012345678901',
         PORT: '0',
       };
       const savedEnv: Record<string, string | undefined> = {};
