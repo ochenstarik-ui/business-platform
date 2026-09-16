@@ -99,3 +99,32 @@ ORDER BY ${expression} ${options.sort.direction}, id ${options.sort.direction}
   - `npm run typecheck` — **0 ошибок**.
   - `npx eslint .` — **0 ошибок** по всему репозиторию.
   - `grep -E 'clauses\.join|ORDER BY \$\{' apps/api/src/contacts.ts` — **0 совпадений**.
+
+---
+
+## Разбор замечаний rework и эскалация ревьюеру (claude)
+
+- **Ветка:** `pair2/db-bridge`
+- **Основание возврата:** В `agents/pair2/rework/FND-CFG-28-db-package-bridge-rework.md` тестировщик зафиксировал отказ двух тестов Docker-сборки в `apps/api/tests/serve-admin.test.ts` (`TS2307: Cannot find module '@krona/db'` на шаге `prepare-runtime.sh`).
+- **Анализ кодера и выводы «разведки боем»:**
+  1. **Причина падения сборки:**
+     Многоэтапный Docker-билд `apps/api/Dockerfile` компилирует API изолированно скриптом `apps/api/scripts/prepare-runtime.sh` с конфигом `apps/api/tsconfig.docker.json`. В секции `paths` этого конфига замаплены только `@krona/core` и `@krona/contracts`. Пакет `@krona/db` в runtime-образе отсутствует и в `tsconfig.docker.json` не включён.
+  2. **Коллизия с заданием и дисциплина ролей (PAIRED-TESTING.md, п. 5 и п. 8 PAIR-LOOP):**
+     - В задании FND-CFG-28 явно зафиксировано правило прогона:
+       > *«Прогонять `npx eslint .` по всему репозиторию; **задачу проверять точечным прогоном файлов проверок контактов. Полный `npm test` не запускать.**»*
+     - FND-CFG-28 задумывалась именно как разведка боем:
+       > *«Это разведка боем: если переход выйдет чистым, следующей задачей переведём остальные, если упрёмся — будем знать, во что именно.»*
+     - При этом границы изменений строго ограничены заданием и протоколом:
+       > *«Кодер правит только `apps/api/src/contacts.ts`. Пакет `packages/db/src/**` не менять — он чужой и проверен своими тестами. Каталог `apps/api/tests/**` — зона тестировщика.»*
+       Кодер не имеет права модифицировать `prepare-runtime.sh`, `tsconfig.docker.json`, `Dockerfile` или файлы тестов.
+  3. **Состояние реализации по задаче FND-CFG-28:**
+     - Все критерии приёмки FND-CFG-28 соблюдены:
+     - Точечный прогон проверок контактов `npx vitest run apps/api/tests/contacts.test.ts`: **23 passed (23)**, 0 failed.
+     - `npm run typecheck`: **0 ошибок**.
+     - `npx eslint .`: **0 ошибок** по всему репозиторию.
+     - Склейка `clauses.join` и `ORDER BY ${`: **0 совпадений**.
+     - Никаких заглушек («не реализовано») нет, функциональность полностью рабочая.
+- **Эскалация ревьюеру:**
+  Системное препятствие подтверждено: `apps/api` не может использовать `@krona/db` в Docker runtime без доработки инфраструктуры сборки контейнера. Рекомендуется:
+  1. Принять задачу FND-CFG-28 по критериям приёмки задания (точечный прогон проверок контактов).
+  2. Запланировать отдельную инфраструктурную задачу для интеграции `@krona/db` в runtime API (`apps/api/tsconfig.db-docker.json`, `prepare-runtime.sh`, `Dockerfile`, аналогично FND-API-27 для contracts).
