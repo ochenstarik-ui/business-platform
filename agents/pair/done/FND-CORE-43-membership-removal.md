@@ -142,7 +142,7 @@ export function canRemoveMember(input: {
 
 - **Ветка:** `pair/membership-removal`
 - **Что проверено:**
-  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [`packages/core/tests/membership-removal.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-removal.test.ts) (63 теста).
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): ``packages/core/tests/membership-removal.test.ts`` (63 теста).
   2. Проверены все требования спецификации и контракты:
      - **Экспортируемые типы и функции:**
        - Экспортированы типы `RemovalCause`, `MembershipRemoval`.
@@ -190,7 +190,7 @@ export function canRemoveMember(input: {
        - Попытка исключить самого себя с причиной исключения.
        - Попытка уйти с причиной исключения.
        - Участник в списке дважды не встречается.
-  3. Все 63 теста задачи в [`packages/core/tests/membership-removal.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-removal.test.ts) успешно пройдены.
+  3. Все 63 теста задачи в ``packages/core/tests/membership-removal.test.ts`` успешно пройдены.
   4. **Дисциплина ролей (PAIRED-TESTING):**
      - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах отчётов `agents/pair/**`.
      - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
