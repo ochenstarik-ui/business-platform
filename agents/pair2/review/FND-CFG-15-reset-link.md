@@ -101,3 +101,36 @@ export function parsePasswordResetLink(
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/config/...`).
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/reset-link`
+- **Что сделано в [`../../../packages/config/src/reset-link.ts`](../../../packages/config/src/reset-link.ts) и [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+  1. Экспортированы именованные константы:
+     - `RESET_LINK_PATH = '/reset-password'`
+     - `RESET_LINK_TOKEN_PARAM = 'token'`
+  2. Реализована функция `buildPasswordResetLink(input)`:
+     - `tenantDomain` и `baseDomain` проверяются и собираются через `buildTenantHost(input?.tenantDomain, input?.baseDomain)`, отказ возвращается как есть.
+     - `secret` проверяется на точный формат 43 символов base64url (`/^[A-Za-z0-9_-]{43}$/`) без обрезки пробелов; при несоответствии возвращается отказ `{ field: 'secret', reason: 'invalid_format' }`.
+     - При успехе формируется строка `https://${host}${RESET_LINK_PATH}?${RESET_LINK_TOKEN_PARAM}=${encodeURIComponent(secret)}` со схемой `https` и именованными константами.
+  3. Реализована функция `parsePasswordResetLink(link, baseDomain)`:
+     - Все отказы, кроме отказов из `parseTenantHost`, имеют вид `{ field: 'link', reason }`.
+     - Соблюдён точный порядок валидации:
+       1. `link` не строка — `{ field: 'link', reason: 'invalid_type' }`.
+       2. Строка не разбирается как URL (`new URL` бросает) — `{ field: 'link', reason: 'invalid_value' }`.
+       3. Схема не `https:` — `{ field: 'link', reason: 'invalid_value' }`.
+       4. Путь не равен строго `RESET_LINK_PATH` (`/reset-password`, без учёта завершающего слеша: `/reset-password/` — отказ) — `{ field: 'link', reason: 'invalid_value' }`.
+       5. Хост проверяется через `parseTenantHost(url.host, baseDomain)`, отказ возвращается как есть (включая `foreign_host` и `no_tenant`, а также ошибки `baseDomain` из `parseTenantBaseDomain`).
+       6. Параметр `token` отсутствует, пуст (`''`) или их несколько — `{ field: 'link', reason: 'invalid_value' }`.
+       7. Значение `token` не проходит проверку формата секрета (43 символа base64url) — `{ field: 'link', reason: 'invalid_format' }`.
+       8. При успехе возвращается замороженный объект `Object.freeze({ tenantDomain: hostResult.value, secret })`.
+  4. В [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен реэкспорт `export * from './reset-link.js'`.
+  5. Все заглушки «не реализовано» убраны, реализация завершена полностью.
+  6. Соблюдены границы ролей (PAIRED-TESTING): файлы `tests/**` кодером не читались и не изменялись.
+- **Гейт:**
+  - `npm run lint`: ✅ 0 ошибок.
+  - `npm run typecheck`: ✅ 0 ошибок.
+  - `npm test`: ✅ 175 файлов тестов (6932 проверок) пройдены, 0 фейлов.
+  - `npm run build`: ✅ 15 пакетов собраны успешно.
+- **Что спорно:**
+  - Спорных моментов нет, все требования и инварианты постановки соблюдены в точности.
