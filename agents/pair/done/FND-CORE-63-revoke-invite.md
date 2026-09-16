@@ -108,3 +108,40 @@ export function revokeInvite(input: {
 - **Что спорно:**
   Спорных моментов нет, требования выполнены в точном соответствии со спецификацией.
 
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/revoke-invite`
+- **Что сделано:**
+  1. Реализован и опубликован спецификационный тестовый набор в `packages/core/tests/organization-invite.test.ts` (коммиты `24fbfee` и `f30e414`).
+  2. Подтверждение целостности: ни одно существующее ожидание в `packages/core/tests/organization-invite.test.ts` не изменялось и не ослаблялось (все 106 существующих тестов сохранены в исходном виде).
+  3. Число проверок и утверждений:
+     - В блоке `FND-CORE-63 revokeInvite`: 32 теста (64 тестовых кейса с учётом параметризации `it.each`), **81 утверждение** (`expect`).
+     - Общее число тестов в файле `packages/core/tests/organization-invite.test.ts` выросло со 106 до 170.
+  4. Проверены все требования спецификации:
+     - Функция `revokeInvite` экспортирована из ядра (`packages/core/src/index.ts`).
+     - Недоверие ко входу: при негодном `invite` отдаётся `{ field: 'invite', reason: 'invalid_type' }`; при негодном `now` — `{ field: 'now', reason: 'invalid_type' }`; при негодной роли действующего лица — `{ field: 'actorRole', reason: 'invalid_role' }` (проверка через `isOrganizationRole`).
+     - Старшинство ролей: отзывать разрешено только `owner` и `admin`; для `member` и `guest` возвращается отказ `{ field: 'actorRole', reason: 'not_allowed' }`.
+     - Состояние определяется через `resolveInviteState`: для `accepted` — отказ `{ field: 'invite', reason: 'already_accepted' }`; для `revoked` — отказ `{ field: 'invite', reason: 'already_revoked' }`; отказ `resolveInviteState` возвращается без подмены; для `pending` и `expired` отзыв разрешён.
+     - Время: `now` не должно быть раньше `issuedAt` (иначе отказ `{ field: 'now', reason: 'invalid_value' }`); совпадение `now === issuedAt` допустимо.
+     - Неизменяемость: возвращается новая замороженная запись (`Object.isFrozen`), исходная запись не мутируется (`revokedAt` в исходном объекте остаётся `null`), все поля сохраняются, `revokedAt` выставляется в переданный `now`.
+- **Мутационный самоконтроль (проверка порчей до отправки своими глазами):**
+  - **Порча 1 (отзывать разрешено участнику и гостю):** упало **3 теста** (`rejects member role with not_allowed`, `rejects guest role with not_allowed`, `rejects invalid actorRole: MEMBER`).
+  - **Порча 2 (принятое приглашение отзывается вместо отказа):** упало **3 теста** (`rejects already accepted invite with already_accepted`, `rejects already accepted invite even if also past TTL`, `rejects already revoked invite even if also accepted and past TTL`).
+  - **Порча 3 (повторный отзыв перестал быть отказом):** упало **2 теста** (`rejects already revoked invite with already_revoked`, `rejects already revoked invite even if also accepted and past TTL`).
+  - **Порча 4 (просроченное приглашение перестало отзываться):** упало **2 теста** (`allows revoking expired invite past TTL`, `allows revoking expired invite exactly at TTL boundary`).
+  - **Порча 5 (входная запись изменяется вместо возврата новой):** упало **21 тест** (`returns a new object reference`, `does not mutate original invite record`, `returns a frozen invite record`, и проверки целостности полей).
+  - **Порча 6 (`revokedAt` проставляется не тем временем, что пришло в `now`):** упало **6 тестов** (`sets revokedAt to exactly the provided now time`, `allows now exactly equal to issuedAt`, `allows now later than issuedAt`, `allows revoking expired invite past TTL`, `allows revoking expired invite exactly at TTL boundary`, `works properly when input invite object is already frozen`).
+  - **Порча 7 (отзыв временем раньше выдачи перестал быть отказом):** упало **11 тестов** (`rejects now earlier than issuedAt by 1 ms`, `rejects now significantly earlier than issuedAt`, и связанные проверки).
+  - **Порча 8 (отказ `resolveInviteState` подменён собственным):** упало **25 тестов** (`propagates resolveInviteState error unchanged when invite structure is invalid`, `propagates resolveInviteState error unchanged when now is invalid date`, а также параметризованные проверки невалидных полей).
+- **Отношение к отзыву просроченного приглашения (`expired`):**
+  Полностью поддерживаем решение разрешать отзыв просроченного приглашения. Истечение срока действия (`expired`) вычисляется на лету от текущего момента времени относительно `issuedAt + TTL`. Без явного отзыва просроченное приглашение остаётся в подвешенном состоянии, порождая риски споров о расхождении часов клиента и сервера («успел ли нажать кнопку до истечения TTL»). Перевод в `revoked` фиксирует явное, окончательное и аутентифицированное административное действие с точным таймстемпом `revokedAt`, после которого любые попытки активации безусловно отвергаются наивысшим по приоритету статусом `revoked`.
+- **Гейт:**
+  - `npm run lint` (`eslint .`) — **чисто** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` (`tsc --build`) — **чисто** (0 ошибок).
+  - `npm test` — **чисто** (222 тестовых файла пройдено, 1 пропущен, 11348 тестов пройдено, 0 непройденных).
+  - `npm run build` (`turbo run build`) — **чисто** (15 пакетов собрано успешно).
+- **Дисциплина ролей:**
+  - Тестировщик работал исключительно в `packages/core/tests/**`. Исходный код `packages/core/src/**` не модифицировался в коммитах (все временные мутационные прогоны валидировались локально и немедленно откатывались через `git checkout`).
+- **Вердикт:** Полный гейт пройден, 0 непройденных тестов. Задача перенесена в `agents/pair/done/`.
+
+
