@@ -9,6 +9,7 @@ import { maskLoginEmail } from './mask-login-email.js';
 import { type RemovalCause } from './membership-removal.js';
 import { type OrganizationMember } from './ownership-transfer.js';
 import { err, ok, type Result } from './result.js';
+import { ORGANIZATION_ROLES } from './role-assignment.js';
 
 export const MEMBERSHIP_EVENT_TYPES = Object.freeze({
   invited: 'membership.invited',
@@ -90,12 +91,7 @@ const KIND_BY_EVENT_TYPE: Readonly<Record<string, MembershipEventKind>> = Object
   [MEMBERSHIP_EVENT_TYPES.roleChanged]: 'roleChanged',
 });
 
-const VALID_ROLES: ReadonlySet<string> = new Set<string>([
-  'owner',
-  'admin',
-  'member',
-  'guest',
-]);
+const VALID_ROLES: ReadonlySet<string> = new Set<string>(ORGANIZATION_ROLES);
 
 const VALID_REMOVAL_CAUSES: ReadonlySet<string> = new Set<string>([
   'left',

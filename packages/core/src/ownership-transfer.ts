@@ -5,12 +5,13 @@
 
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { type OrganizationRole, isOrganizationRole } from './role-assignment.js';
 
 export const OWNERSHIP_TRANSFER_TTL_MS = 72 * 60 * 60 * 1000;
 
 export type OrganizationMember = Readonly<{
   userId: string;
-  role: 'owner' | 'admin' | 'member' | 'guest';
+  role: OrganizationRole;
   active: boolean;
   mfaEnabled: boolean;
 }>;
@@ -33,7 +34,7 @@ function isValidOrganizationMember(value: unknown): value is OrganizationMember 
   if (!isObj(value)) return false;
   const { userId, role, active, mfaEnabled } = value;
   if (typeof userId !== 'string' || userId === '') return false;
-  if (role !== 'owner' && role !== 'admin' && role !== 'member' && role !== 'guest') return false;
+  if (!isOrganizationRole(role)) return false;
   if (typeof active !== 'boolean') return false;
   if (typeof mfaEnabled !== 'boolean') return false;
   return true;
