@@ -556,3 +556,14 @@ export {
   isSessionRevoked,
 } from './session-revocation.js';
 
+export {
+  INVITE_TTL_MS,
+  INVITE_MAX_PENDING_PER_EMAIL,
+  type InviteRole,
+  type InviteRecord,
+  type InviteState,
+  issueInvite,
+  resolveInviteState,
+  acceptInvite,
+} from './organization-invite.js';
+
