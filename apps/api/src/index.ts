@@ -120,6 +120,9 @@ export {
   MfaSecretStore,
   type MfaSecretRecord,
 } from './mfa-secret-store.js';
+export {
+  MfaEnrollmentService,
+} from './mfa-enrollment.js';
 
 export const API_APP_NAME = 'krona-api';
 
