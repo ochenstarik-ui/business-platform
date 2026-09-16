@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   MEMBERSHIP_EVENT_TYPES,
+  ORGANIZATION_ROLES,
   buildMembershipEvent,
   isMembershipEvent,
   describeMembershipEvent,
@@ -1300,4 +1301,29 @@ describe('FND-CORE-45 membership events', () => {
       }
     });
   });
+
+  describe('FND-CORE-62: VALID_ROLES alignment with ORGANIZATION_ROLES', () => {
+    it('accepts every role from ORGANIZATION_ROLES across all role-bearing event kinds', () => {
+      for (const role of ORGANIZATION_ROLES) {
+        expect(isOk(buildMembershipEvent(createValidInput('invited', { role })))).toBe(true);
+        expect(isOk(buildMembershipEvent(createValidInput('accepted', { role })))).toBe(true);
+        expect(isOk(buildMembershipEvent(createValidInput('left', { previousRole: role })))).toBe(true);
+        expect(isOk(buildMembershipEvent(createValidInput('removed', { previousRole: role })))).toBe(true);
+        expect(isOk(buildMembershipEvent(createValidInput('roleChanged', { fromRole: 'member', toRole: role })))).toBe(true);
+        expect(isOk(buildMembershipEvent(createValidInput('roleChanged', { fromRole: role, toRole: 'admin' })))).toBe(true);
+      }
+    });
+
+    it('rejects any role not in ORGANIZATION_ROLES with payload/invalid_value', () => {
+      const invalidRoles = ['superadmin', 'root', 'user', 'viewer', 'manager', 'moderator', 'OWNER', 'Admin'];
+      for (const role of invalidRoles) {
+        const res = buildMembershipEvent(createValidInput('invited', { role }));
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      }
+    });
+  });
 });
+

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   INVITE_TTL_MS,
   INVITE_MAX_PENDING_PER_EMAIL,
+  ORGANIZATION_ROLES,
   issueInvite,
   resolveInviteState,
   acceptInvite,
@@ -1342,4 +1343,12 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
       expect(res.value.acceptedAt.getTime()).toBe(now.getTime());
     });
   });
+
+  describe('FND-CORE-62 InviteRole alignment with OrganizationRole and ORGANIZATION_ROLES', () => {
+    it('aligns InviteRole with ORGANIZATION_ROLES values', () => {
+      const roles: readonly InviteRole[] = ORGANIZATION_ROLES;
+      expect(roles).toEqual(['owner', 'admin', 'member', 'guest']);
+    });
+  });
 });
+
