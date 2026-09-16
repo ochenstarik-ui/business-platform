@@ -199,6 +199,10 @@ export {
 } from './delivery-batch.js';
 
 export {
+  planEventDelivery,
+} from './event-delivery-plan.js';
+
+export {
   derivePartitionKey,
   parsePartitionKey,
   type PartitionParts,
