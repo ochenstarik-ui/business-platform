@@ -123,6 +123,12 @@ describe('FND-CORE-47: currency-registry specification requirements', () => {
       }
     });
 
+    it('strictly rejects case variants rub, Usd, jPy without case coercion', () => {
+      expect(isKnownCurrency('rub')).toBe(false);
+      expect(isKnownCurrency('Usd')).toBe(false);
+      expect(isKnownCurrency('jPy')).toBe(false);
+    });
+
     it('rejects unknown or invalid 3-letter codes', () => {
       const unknownCodes = ['ZZZ', 'QQQ', 'XYZ', 'ABC', 'FOO', 'BAR', 'NON'];
       for (const code of unknownCodes) {
@@ -218,6 +224,15 @@ describe('FND-CORE-47: currency-registry specification requirements', () => {
       expect(res.error.details).toEqual({ field: 'currency', reason: 'unknown_currency' });
     });
 
+    it('returns ValidationError for lowercase currency code rub with reason unknown_currency', () => {
+      const res = getCurrencyDecimals('rub');
+      if (!isErr(res)) {
+        throw new Error('Expected err for lowercase currency rub');
+      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'currency', reason: 'unknown_currency' });
+    });
+
     it('returns ValidationError for non-currency strings and prototype injection attempts', () => {
       const badInputs = ['QQQ', 'XYZ', '', '   ', 'USD ', '__proto__', 'constructor', 'toString'];
       for (const input of badInputs) {
@@ -236,6 +251,16 @@ describe('FND-CORE-47: currency-registry specification requirements', () => {
       const res = parseMoney('10.00', 'ZZZ');
       if (!isErr(res)) {
         throw new Error('Expected parseMoney to fail for unknown currency ZZZ');
+      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details?.field).toBe('currency');
+      expect(res.error.details?.reason).toBe('unknown_currency');
+    });
+
+    it('parseMoney rejects lowercase currency code rub with field currency and reason unknown_currency', () => {
+      const res = parseMoney('10.00', 'rub');
+      if (!isErr(res)) {
+        throw new Error('Expected parseMoney to fail for lowercase rub');
       }
       expect(res.error).toBeInstanceOf(ValidationError);
       expect(res.error.details?.field).toBe('currency');
@@ -389,6 +414,16 @@ describe('FND-CORE-47: currency-registry specification requirements', () => {
       expect(source).not.toContain('supportedValuesOf');
       expect(source).not.toContain('NumberFormat');
       expect(source).not.toContain('resolvedOptions');
+    });
+  });
+
+  describe('Acceptance Criterion: currency code format strictness (mutation check)', () => {
+    it('verifies currency registry source enforces strict uppercase regex without case-insensitive flag /i', () => {
+      const srcPath = path.resolve(__dirname, '../src/currency-registry.ts');
+      const source = fs.readFileSync(srcPath, 'utf-8');
+
+      expect(source).toContain('/^[A-Z]{3}$/');
+      expect(source).not.toContain('/^[A-Z]{3}$/i');
     });
   });
 });

@@ -71,3 +71,38 @@ const CURRENCY_CODE_RE = /^[A-Z]{3}$/;      ->      /^[A-Z]{3}$/i;
     4. Для фиксации мутации `const CURRENCY_CODE_RE = /^[A-Z]{3}$/;` -> `/^[A-Z]{3}$/i;` убедиться, что тест исходного кода проверяет строгий паттерн регулярного выражения без флага `i`.
     5. Утверждения писать безусловно (через throw guards / `toEqual`).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/currency-icu`
+- **Что сделано:**
+  1. Дополнен набор тестов в `packages/core/tests/currency-registry.test.ts`:
+     - Добавлена явная проверка строгости регистра для `isKnownCurrency`: `isKnownCurrency('rub')`, `isKnownCurrency('Usd')`, `isKnownCurrency('jPy')` возвращают `false`.
+     - Добавлена проверка `getCurrencyDecimals('rub')`: возвращает `ValidationError` с `{ field: 'currency', reason: 'unknown_currency' }`.
+     - Добавлена проверка `parseMoney('10.00', 'rub')`: возвращает `ValidationError` с `{ field: 'currency', reason: 'unknown_currency' }`.
+     - Добавлена проверка исходного кода `currency-registry.ts` на строгость регулярного выражения: проверяется наличие `/^[A-Z]{3}$/` и отсутствие флага `/i` (`/^[A-Z]{3}$/i`).
+     - Все новые утверждения написаны безусловно без `expect` внутри условий (`if (!isErr(res)) throw ...`).
+  2. Проверена мутационная устойчивость (все 5 порций критерия роняют прогон):
+     - Порча 1: масштаб `JPY` изменён с 0 на 2 -> роняет прогон.
+     - Порча 2: масштаб `BHD` изменён с 3 на 2 -> роняет прогон.
+     - Порча 3: любая валюта удалена из перечня -> роняет прогон.
+     - Порча 4: `getCurrencyDecimals` на неизвестном коде возвращает 2 вместо ошибки -> роняет прогон.
+     - Порча 5: `/^[A-Z]{3}$/` -> `/^[A-Z]{3}$/i` -> роняет прогон:
+       ```
+       FAIL packages/core/tests/currency-registry.test.ts > FND-CORE-47: currency-registry specification requirements > Acceptance Criterion: currency code format strictness (mutation check) > verifies currency registry source enforces strict uppercase regex without case-insensitive flag /i
+       AssertionError: expected ... not to contain '/^[A-Z]{3}$/i'
+       Tests 1 failed | 56 passed (57)
+       ```
+  3. **Дисциплина ролей (PAIRED-TESTING):**
+     - Работа велась исключительно в `packages/core/tests/**` и `agents/pair/**`.
+     - Файлы реализации `packages/core/src/**` не исследовались и не изменялись.
+- **Гейт (полный прогон на ветке `pair/currency-icu`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npx vitest run packages/core/tests/currency-registry.test.ts packages/core/tests/money-parse.test.ts` — **ПРОЙДЕН** (57 из 57 тестов зелёные).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npm test` — **ПРОЙДЕН** (210 passed, 1 skipped; 10442 passed, 0 failed, 0 errors).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+
+
