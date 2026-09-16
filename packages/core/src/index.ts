@@ -556,3 +556,11 @@ export {
   isSessionRevoked,
 } from './session-revocation.js';
 
+export {
+  PASSWORD_HISTORY_DEPTH,
+  PASSWORD_MIN_AGE_MS,
+  type PasswordHistoryEntry,
+  type PasswordChangeRejection,
+  checkPasswordHistory,
+} from './password-history.js';
+
