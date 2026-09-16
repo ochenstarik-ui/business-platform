@@ -5,6 +5,7 @@ const INVALID_CLIENT_PATTERN = /[,\s\u0000-\u001F]/;
 
 export function parseForwardedFor(
   header: string | string[] | undefined,
+  trustedProxies?: ReadonlySet<string>,
 ): Result<string, ValidationError> {
   let raw: unknown;
   if (Array.isArray(header)) {
@@ -20,11 +21,25 @@ export function parseForwardedFor(
   const parts = raw.split(',');
   let client: string | undefined;
 
-  for (const part of parts) {
-    const trimmed = part.trim();
-    if (trimmed !== '') {
-      client = trimmed;
+  if (trustedProxies !== undefined) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const candidate = parts[i]?.trim();
+      if (candidate === undefined || candidate === '') {
+        continue;
+      }
+      if (trustedProxies.has(candidate)) {
+        continue;
+      }
+      client = candidate;
       break;
+    }
+  } else {
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed !== '') {
+        client = trimmed;
+        break;
+      }
     }
   }
 
