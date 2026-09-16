@@ -192,4 +192,119 @@ describe('priceOrder', () => {
     expect(isErr(r)).toBe(true);
     if (!r.ok) expect(r.error.details?.reason).toBe('currency_mismatch');
   });
+
+  it('rejects an order with no lines at all', () => {
+    const r = priceOrder([], [], exclusive);
+    if (r.ok) throw new Error('expected empty_lines rejection, got a breakdown');
+    expect(r.error).toBeInstanceOf(ValidationError);
+    expect(r.error.details).toEqual({ field: 'lines', reason: 'empty_lines' });
+  });
+
+  it('rejects a negative tax rate', () => {
+    const r = priceOrder([line(1_000n, 1n, -20n, 100n)], [], exclusive);
+    if (r.ok) throw new Error('expected negative_rate rejection, got a breakdown');
+    expect(r.error).toBeInstanceOf(ValidationError);
+    expect(r.error.details).toEqual({ field: 'lines[0].taxRate', reason: 'negative_rate' });
+  });
+
+  it('reports the real line index for a negative tax rate on a later line', () => {
+    const r = priceOrder(
+      [line(1_000n, 1n), line(2_000n, 1n, 20n, 100n), line(3_000n, 1n, -1n, 4n)],
+      [],
+      exclusive,
+    );
+    if (r.ok) throw new Error('expected negative_rate rejection, got a breakdown');
+    expect(r.error.details).toEqual({ field: 'lines[2].taxRate', reason: 'negative_rate' });
+  });
+
+  it('keeps the validateRational reason for a zero denominator (not a generic one)', () => {
+    const r = priceOrder([line(1_000n, 1n, 20n, 0n)], [], exclusive);
+    if (r.ok) throw new Error('expected non_positive_denominator rejection, got a breakdown');
+    expect(r.error).toBeInstanceOf(ValidationError);
+    expect(r.error.details).toEqual({
+      field: 'lines[0].taxRate',
+      reason: 'non_positive_denominator',
+    });
+  });
+
+  it('rejects a negative denominator with the real line index', () => {
+    const r = priceOrder([line(1_000n, 1n), line(2_000n, 1n, 20n, -100n)], [], exclusive);
+    if (r.ok) throw new Error('expected non_positive_denominator rejection, got a breakdown');
+    expect(r.error.details).toEqual({
+      field: 'lines[1].taxRate',
+      reason: 'non_positive_denominator',
+    });
+  });
+
+  it('rejects a line discount priced in another currency', () => {
+    const usd = unwrap(money(100n, 'USD'));
+    const r = priceOrder(
+      [line(1_000n, 1n)],
+      [{ kind: 'fixed', amount: usd, scope: 'line', lineIndex: 0 }],
+      exclusive,
+    );
+    if (r.ok) throw new Error('expected currency_mismatch rejection, got a breakdown');
+    expect(r.error.details).toEqual({
+      field: 'discounts[0].amount',
+      reason: 'currency_mismatch',
+      left: 'RUB',
+      right: 'USD',
+    });
+  });
+
+  it('rejects an order discount in another currency and reports its index', () => {
+    const usd = unwrap(money(100n, 'USD'));
+    const r = priceOrder(
+      [line(1_000n, 1n)],
+      [
+        { kind: 'percent', rate: { numerator: 10n, denominator: 100n }, scope: 'order' },
+        { kind: 'fixed', amount: usd, scope: 'order' },
+      ],
+      exclusive,
+    );
+    if (r.ok) throw new Error('expected currency_mismatch rejection, got a breakdown');
+    expect(r.error.details).toEqual({
+      field: 'discounts[1].amount',
+      reason: 'currency_mismatch',
+      left: 'RUB',
+      right: 'USD',
+    });
+  });
+
+  it('rejects a unit_price discount priced in another currency', () => {
+    const usd = unwrap(money(800n, 'USD'));
+    const r = priceOrder(
+      [line(1_000n, 1n)],
+      [{ kind: 'unit_price', unitPrice: usd, scope: 'line', lineIndex: 0 }],
+      exclusive,
+    );
+    if (r.ok) throw new Error('expected currency_mismatch rejection, got a breakdown');
+    expect(r.error.details).toEqual({
+      field: 'discounts[0].unitPrice',
+      reason: 'currency_mismatch',
+      left: 'RUB',
+      right: 'USD',
+    });
+  });
+
+  it('applies two line discounts then two order discounts in listed order', () => {
+    // 1000/2000/3000, no tax. Line: −100 fixed on line 0 → 900; then 10% of the
+    // remaining 900 = 90 → 810. Order: −300 fixed over 810+2000+3000 = 5810;
+    // then 10% of the remaining 5510 = 551. Each step feeds the next.
+    const lines = [line(1_000n, 1n), line(2_000n, 1n), line(3_000n, 1n)];
+    const discounts: PricingDiscount[] = [
+      { kind: 'fixed', amount: rub(100n), scope: 'line', lineIndex: 0 },
+      { kind: 'percent', rate: { numerator: 10n, denominator: 100n }, scope: 'line', lineIndex: 0 },
+      { kind: 'fixed', amount: rub(300n), scope: 'order' },
+      { kind: 'percent', rate: { numerator: 10n, denominator: 100n }, scope: 'order' },
+    ];
+    const r = unwrap(priceOrder(lines, discounts, exclusive));
+    expect(r.subtotal.amountMinor).toBe(6_000n);
+    expect(r.discountTotal.amountMinor).toBe(100n + 90n + 300n + 551n);
+    expect(r.lines.reduce((a, l) => a + l.discount.amountMinor, 0n)).toBe(
+      r.discountTotal.amountMinor,
+    );
+    expect(r.baseTotal.amountMinor).toBe(6_000n - 1_041n);
+    expect(r.lines.reduce((a, l) => a + l.total.amountMinor, 0n)).toBe(r.total.amountMinor);
+  });
 });
