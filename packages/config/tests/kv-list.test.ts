@@ -374,9 +374,11 @@ describe('CFG-9 — parseKeyValueList', () => {
 
     it('does not pollute Object.prototype when parsing __proto__ keys', () => {
       const res = parseKeyValueList('__proto__=polluted,valid=1');
-      if (isOk(res)) {
-        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-      }
+      const val = expectOk(res);
+      expect(Object.prototype.hasOwnProperty.call(val, '__proto__')).toBe(true);
+      expect(val['__proto__']).toBe('polluted');
+      expect(Object.keys(val)).toContain('__proto__');
+      expect(Object.getPrototypeOf(val)).toBe(Object.prototype);
       expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     });
 

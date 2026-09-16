@@ -1,39 +1,52 @@
 import { describe, it, expect } from 'vitest';
 import { isOk, isErr, ValidationError } from '@krona/core';
+import type { Result } from '@krona/core';
 import { parseDatabaseUrl, type DatabaseUrlParts } from '../src/index.js';
 
 describe('CFG-4 — parseDatabaseUrl', () => {
+  function expectOk<T>(result: Result<T, ValidationError>): T {
+    expect(isOk(result)).toBe(true);
+    if (!isOk(result)) {
+      throw new Error(`Expected ok result, got error: ${JSON.stringify(result.error)}`);
+    }
+    return result.value;
+  }
+
+  function expectError<T>(result: Result<T, ValidationError>): ValidationError {
+    expect(isErr(result)).toBe(true);
+    if (isOk(result)) {
+      throw new Error(`Expected error result, got value: ${JSON.stringify(result.value)}`);
+    }
+    expect(result.error).toBeInstanceOf(ValidationError);
+    return result.error;
+  }
+
   describe('Requirement 1: Valid PostgreSQL connection URLs and parsing', () => {
     it('parses a full standard URL with user, password, host, port, dbname, and query params', () => {
       const url = 'postgres://user:pass@host:5432/dbname?sslmode=require';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        const parts: DatabaseUrlParts = result.value;
-        expect(parts.scheme).toBe('postgres');
-        expect(parts.host).toBe('host');
-        expect(parts.port).toBe(5432);
-        expect(typeof parts.port).toBe('number');
-        expect(parts.database).toBe('dbname');
-        expect(parts.user).toBe('user');
-        expect(parts.params).toEqual({ sslmode: 'require' });
-      }
+      const parts: DatabaseUrlParts = expectOk(result);
+      expect(parts.scheme).toBe('postgres');
+      expect(parts.host).toBe('host');
+      expect(parts.port).toBe(5432);
+      expect(typeof parts.port).toBe('number');
+      expect(parts.database).toBe('dbname');
+      expect(parts.user).toBe('user');
+      expect(parts.params).toEqual({ sslmode: 'require' });
     });
 
     it('accepts postgresql scheme as valid', () => {
       const url = 'postgresql://admin:secret@pg.cluster.internal:5432/orders_prod?sslmode=verify-full';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.scheme).toBe('postgresql');
-        expect(result.value.host).toBe('pg.cluster.internal');
-        expect(result.value.port).toBe(5432);
-        expect(result.value.database).toBe('orders_prod');
-        expect(result.value.user).toBe('admin');
-        expect(result.value.params).toEqual({ sslmode: 'verify-full' });
-      }
+      const val = expectOk(result);
+      expect(val.scheme).toBe('postgresql');
+      expect(val.host).toBe('pg.cluster.internal');
+      expect(val.port).toBe(5432);
+      expect(val.database).toBe('orders_prod');
+      expect(val.user).toBe('admin');
+      expect(val.params).toEqual({ sslmode: 'verify-full' });
     });
 
     it('defaults port to 5432 when port is omitted in URL', () => {
@@ -45,11 +58,9 @@ describe('CFG-4 — parseDatabaseUrl', () => {
 
       for (const url of urls) {
         const result = parseDatabaseUrl(url);
-        expect(isOk(result), `Failed to parse portless url: ${url}`).toBe(true);
-        if (isOk(result)) {
-          expect(result.value.port).toBe(5432);
-          expect(typeof result.value.port).toBe('number');
-        }
+        const val = expectOk(result);
+        expect(val.port).toBe(5432);
+        expect(typeof val.port).toBe('number');
       }
     });
 
@@ -57,11 +68,9 @@ describe('CFG-4 — parseDatabaseUrl', () => {
       const url = 'postgres://user:pass@host:5433/mydb';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.port).toBe(5433);
-        expect(typeof result.value.port).toBe('number');
-      }
+      const val = expectOk(result);
+      expect(val.port).toBe(5433);
+      expect(typeof val.port).toBe('number');
     });
 
     it('parses multiple query parameters into params record', () => {
@@ -69,87 +78,71 @@ describe('CFG-4 — parseDatabaseUrl', () => {
         'postgres://svc_account:auth@pg-master.lan:5432/analytics?sslmode=require&connect_timeout=10&application_name=krona_backend';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.params).toEqual({
-          sslmode: 'require',
-          connect_timeout: '10',
-          application_name: 'krona_backend',
-        });
-      }
+      const val = expectOk(result);
+      expect(val.params).toEqual({
+        sslmode: 'require',
+        connect_timeout: '10',
+        application_name: 'krona_backend',
+      });
     });
 
     it('handles query parameters with percent-encoded values', () => {
       const url = 'postgres://user:pass@host:5432/mydb?search_path=schema1%2Cschema2';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.params).toEqual({
-          search_path: 'schema1,schema2',
-        });
-      }
+      const val = expectOk(result);
+      expect(val.params).toEqual({
+        search_path: 'schema1,schema2',
+      });
     });
 
     it('returns empty params object when no query string is provided', () => {
       const url = 'postgres://user:pass@localhost:5432/krona';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.params).toEqual({});
-      }
+      const val = expectOk(result);
+      expect(val.params).toEqual({});
     });
 
     it('handles URL with user only (no password)', () => {
       const url = 'postgres://readonly_user@db.prod:5432/metrics';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.user).toBe('readonly_user');
-        expect(result.value.host).toBe('db.prod');
-        expect(result.value.database).toBe('metrics');
-      }
+      const val = expectOk(result);
+      expect(val.user).toBe('readonly_user');
+      expect(val.host).toBe('db.prod');
+      expect(val.database).toBe('metrics');
     });
 
     it('handles URL without user or password', () => {
       const url = 'postgres://localhost:5432/local_dev';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.user).toBeUndefined();
-        expect(result.value.host).toBe('localhost');
-        expect(result.value.database).toBe('local_dev');
-      }
+      const val = expectOk(result);
+      expect(val.user).toBeUndefined();
+      expect(val.host).toBe('localhost');
+      expect(val.database).toBe('local_dev');
     });
 
     it('handles percent-encoded usernames and database names', () => {
       const url = 'postgres://user%40example.com:p%40ssword@localhost:5432/my%20db';
       const result = parseDatabaseUrl(url);
 
-      expect(isOk(result)).toBe(true);
-      if (isOk(result)) {
-        expect(result.value.user).toBe('user@example.com');
-        expect(result.value.database).toBe('my db');
-      }
+      const val = expectOk(result);
+      expect(val.user).toBe('user@example.com');
+      expect(val.database).toBe('my db');
     });
 
     it('handles IPv4 and IPv6 hostnames', () => {
       const ipv4Url = 'postgres://user:pass@127.0.0.1:5432/mydb';
       const r4 = parseDatabaseUrl(ipv4Url);
-      expect(isOk(r4)).toBe(true);
-      if (isOk(r4)) {
-        expect(r4.value.host).toBe('127.0.0.1');
-      }
+      const v4 = expectOk(r4);
+      expect(v4.host).toBe('127.0.0.1');
 
       const ipv6Url = 'postgres://user:pass@[::1]:5432/mydb';
       const r6 = parseDatabaseUrl(ipv6Url);
-      expect(isOk(r6)).toBe(true);
-      if (isOk(r6)) {
-        expect(r6.value.host).toMatch(/^(::1|\[::1\])$/);
-      }
+      const v6 = expectOk(r6);
+      expect(v6.host).toMatch(/^(::1|\[::1\])$/);
     });
   });
 
@@ -165,24 +158,22 @@ describe('CFG-4 — parseDatabaseUrl', () => {
         const url = `postgres://krona_admin:${secret}@db-cluster:5432/prod_db?sslmode=require`;
         const result = parseDatabaseUrl(url);
 
-        expect(isOk(result)).toBe(true);
-        if (isOk(result)) {
-          const parts = result.value as Record<string, unknown>;
+        const val = expectOk(result);
+        const parts = val as Record<string, unknown>;
 
-          // Explicit key checks
-          expect('password' in parts).toBe(false);
-          expect('pass' in parts).toBe(false);
-          expect('passwd' in parts).toBe(false);
+        // Explicit key checks
+        expect('password' in parts).toBe(false);
+        expect('pass' in parts).toBe(false);
+        expect('passwd' in parts).toBe(false);
 
-          // Value check across all properties
-          for (const key of Object.keys(parts)) {
-            expect(parts[key]).not.toBe(secret);
-          }
-
-          // Full JSON serialization check
-          const serialized = JSON.stringify(parts);
-          expect(serialized).not.toContain(secret);
+        // Value check across all properties
+        for (const key of Object.keys(parts)) {
+          expect(parts[key]).not.toBe(secret);
         }
+
+        // Full JSON serialization check
+        const serialized = JSON.stringify(parts);
+        expect(serialized).not.toContain(secret);
       }
     });
 
@@ -201,26 +192,22 @@ describe('CFG-4 — parseDatabaseUrl', () => {
 
       for (const invalidUrl of invalidUrlsWithSecret) {
         const result = parseDatabaseUrl(invalidUrl);
+        const err = expectError(result);
 
-        expect(isErr(result), `Expected URL to fail validation: ${invalidUrl}`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
+        // Error message must not contain secret
+        expect(err.message).not.toContain(secret);
 
-          // Error message must not contain secret
-          expect(result.error.message).not.toContain(secret);
+        // JSON serialization of error must not contain secret
+        const serializedError = JSON.stringify(err);
+        expect(serializedError).not.toContain(secret);
 
-          // JSON serialization of error must not contain secret
-          const serializedError = JSON.stringify(result.error);
-          expect(serializedError).not.toContain(secret);
+        // String representation must not contain secret
+        expect(String(err)).not.toContain(secret);
 
-          // String representation must not contain secret
-          expect(String(result.error)).not.toContain(secret);
-
-          // Any additional properties on error
-          const errRecord = result.error as unknown as Record<string, unknown>;
-          for (const key of Object.keys(errRecord)) {
-            expect(String(errRecord[key])).not.toContain(secret);
-          }
+        // Any additional properties on error
+        const errRecord = err as unknown as Record<string, unknown>;
+        for (const key of Object.keys(errRecord)) {
+          expect(String(errRecord[key])).not.toContain(secret);
         }
       }
     });
@@ -238,10 +225,7 @@ describe('CFG-4 — parseDatabaseUrl', () => {
 
       for (const url of invalidHosts) {
         const result = parseDatabaseUrl(url);
-        expect(isErr(result), `Expected error for missing host in "${url}"`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
-        }
+        expectError(result);
       }
     });
 
@@ -258,10 +242,7 @@ describe('CFG-4 — parseDatabaseUrl', () => {
 
       for (const url of invalidDatabases) {
         const result = parseDatabaseUrl(url);
-        expect(isErr(result), `Expected error for missing database in "${url}"`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
-        }
+        expectError(result);
       }
     });
 
@@ -281,10 +262,7 @@ describe('CFG-4 — parseDatabaseUrl', () => {
 
       for (const url of wrongSchemes) {
         const result = parseDatabaseUrl(url);
-        expect(isErr(result), `Expected error for scheme in "${url}"`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
-        }
+        expectError(result);
       }
     });
 
@@ -301,10 +279,7 @@ describe('CFG-4 — parseDatabaseUrl', () => {
 
       for (const url of invalidPorts) {
         const result = parseDatabaseUrl(url);
-        expect(isErr(result), `Expected error for invalid port in "${url}"`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
-        }
+        expectError(result);
       }
     });
 
@@ -323,10 +298,7 @@ describe('CFG-4 — parseDatabaseUrl', () => {
       for (const input of malformedInputs) {
         expect(() => parseDatabaseUrl(input)).not.toThrow();
         const result = parseDatabaseUrl(input);
-        expect(isErr(result), `Expected error for malformed input: "${input}"`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
-        }
+        expectError(result);
       }
     });
 
@@ -343,10 +315,7 @@ describe('CFG-4 — parseDatabaseUrl', () => {
       for (const input of nonStringInputs) {
         expect(() => parseDatabaseUrl(input as unknown as string)).not.toThrow();
         const result = parseDatabaseUrl(input as unknown as string);
-        expect(isErr(result), `Expected error for non-string input: ${String(input)}`).toBe(true);
-        if (isErr(result)) {
-          expect(result.error).toBeInstanceOf(ValidationError);
-        }
+        expectError(result);
       }
     });
   });
@@ -357,14 +326,12 @@ describe('CFG-4 — parseDatabaseUrl', () => {
       const res1 = parseDatabaseUrl(url);
       const res2 = parseDatabaseUrl(url);
 
-      expect(isOk(res1)).toBe(true);
-      expect(isOk(res2)).toBe(true);
-      if (isOk(res1) && isOk(res2)) {
-        expect(res1.value).toEqual(res2.value);
-        // Each call returns distinct object instances (no shared mutation)
-        expect(res1.value).not.toBe(res2.value);
-        expect(res1.value.params).not.toBe(res2.value.params);
-      }
+      const val1 = expectOk(res1);
+      const val2 = expectOk(res2);
+      expect(val1).toEqual(val2);
+      // Each call returns distinct object instances (no shared mutation)
+      expect(val1).not.toBe(val2);
+      expect(val1.params).not.toBe(val2.params);
     });
 
     it('does not depend on process.env or environment variables', () => {

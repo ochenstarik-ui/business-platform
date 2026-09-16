@@ -112,14 +112,12 @@ describe('FND-CFG-21 — logging configuration parsing and validation', () => {
 
     it('returns config satisfying LoggingConfig type structure', () => {
       const result = readLoggingConfig({});
-      if (isOk(result)) {
-        const config: LoggingConfig = result.value;
-        expect(typeof config.level).toBe('string');
-        expect(typeof config.format).toBe('string');
-        expect(typeof config.logRequestBody).toBe('boolean');
-        expect(typeof config.maxFieldLength).toBe('number');
-        expect(Array.isArray(config.redactFields)).toBe(true);
-      }
+      const config: LoggingConfig = expectOk(result);
+      expect(typeof config.level).toBe('string');
+      expect(typeof config.format).toBe('string');
+      expect(typeof config.logRequestBody).toBe('boolean');
+      expect(typeof config.maxFieldLength).toBe('number');
+      expect(Array.isArray(config.redactFields)).toBe(true);
     });
   });
 

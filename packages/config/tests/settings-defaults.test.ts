@@ -542,18 +542,16 @@ describe('FND-CFG-5 — extractSettingsDefaults / applySettingsDefaults', () => 
       const defaults = expectOk(defaultsResult);
 
       const valResult = validateSettingsValues(sampleAllOptionalSchema, defaults);
-      expect(isOk(valResult)).toBe(true);
-      if (isOk(valResult)) {
-        expect(valResult.value.values.site_title).toBe('');
-        expect(valResult.value.values.max_retries).toBe('0');
-        expect(valResult.value.values.default_fee).toBe('0');
-        expect(valResult.value.values.enable_notify).toBe(false);
-        expect(valResult.value.values.start_date).toBe('');
-        expect(valResult.value.values.scheduled_at).toBe('');
-        expect(valResult.value.values.theme).toBe('light');
-        expect(valResult.value.values.tags).toEqual([]);
-        expect(valResult.value.values.raw_config).toBe('{}');
-      }
+      const val = expectOk(valResult);
+      expect(val.values.site_title).toBe('');
+      expect(val.values.max_retries).toBe('0');
+      expect(val.values.default_fee).toBe('0');
+      expect(val.values.enable_notify).toBe(false);
+      expect(val.values.start_date).toBe('');
+      expect(val.values.scheduled_at).toBe('');
+      expect(val.values.theme).toBe('light');
+      expect(val.values.tags).toEqual([]);
+      expect(val.values.raw_config).toBe('{}');
     });
 
     it('mandatory check 2: schema WITH required text -> applySettingsDefaults(schema, {}) causes validateSettingsValues to report reason: "required" on that key', () => {
@@ -579,12 +577,10 @@ describe('FND-CFG-5 — extractSettingsDefaults / applySettingsDefaults', () => 
 
       // validateSettingsValues must reject with reason: "required" on req_title
       const valResult = validateSettingsValues(schemaWithReqText, defaults);
-      expect(isErr(valResult)).toBe(true);
-      if (isErr(valResult)) {
-        const details = getDetails(valResult.error);
-        expect(details.field).toBe('req_title');
-        expect(details.reason).toBe('required');
-      }
+      const err = expectError(valResult);
+      const details = getDetails(err);
+      expect(details.field).toBe('req_title');
+      expect(details.reason).toBe('required');
     });
 
     it('mandatory check 3: schema WITH required date/datetime -> applySettingsDefaults(schema, {}) causes validateSettingsValues to report reason: "required"', () => {
@@ -608,12 +604,10 @@ describe('FND-CFG-5 — extractSettingsDefaults / applySettingsDefaults', () => 
       expect(Object.prototype.hasOwnProperty.call(defaults, 'req_datetime')).toBe(false);
 
       const valResult = validateSettingsValues(schemaWithReqDate, defaults);
-      expect(isErr(valResult)).toBe(true);
-      if (isErr(valResult)) {
-        const details = getDetails(valResult.error);
-        expect(details.reason).toBe('required');
-        expect(['req_date', 'req_datetime']).toContain(details.field);
-      }
+      const err = expectError(valResult);
+      const details = getDetails(err);
+      expect(details.reason).toBe('required');
+      expect(['req_date', 'req_datetime']).toContain(details.field);
     });
 
     it('mandatory check 4: when user provides required text and dates, validateSettingsValues succeeds', () => {
@@ -627,18 +621,16 @@ describe('FND-CFG-5 — extractSettingsDefaults / applySettingsDefaults', () => 
       const values = expectOk(defaultsResult);
 
       const valResult = validateSettingsValues(sampleAllRequiredSchema, values);
-      expect(isOk(valResult)).toBe(true);
-      if (isOk(valResult)) {
-        expect(valResult.value.values.tenant_name).toBe('Acme Corporation');
-        expect(valResult.value.values.expiry_date).toBe('2030-01-01');
-        expect(valResult.value.values.published_at).toBe('2026-09-13T10:00:00Z');
-        expect(valResult.value.values.quota).toBe('0');
-        expect(valResult.value.values.monthly_price).toBe('0');
-        expect(valResult.value.values.is_active).toBe(false);
-        expect(valResult.value.values.currency).toBe('RUB');
-        expect(valResult.value.values.categories).toEqual([]);
-        expect(valResult.value.values.policy).toBe('{}');
-      }
+      const val = expectOk(valResult);
+      expect(val.values.tenant_name).toBe('Acme Corporation');
+      expect(val.values.expiry_date).toBe('2030-01-01');
+      expect(val.values.published_at).toBe('2026-09-13T10:00:00Z');
+      expect(val.values.quota).toBe('0');
+      expect(val.values.monthly_price).toBe('0');
+      expect(val.values.is_active).toBe(false);
+      expect(val.values.currency).toBe('RUB');
+      expect(val.values.categories).toEqual([]);
+      expect(val.values.policy).toBe('{}');
     });
   });
 });

@@ -521,16 +521,15 @@ describe('KRONA Design Tokens and Themes (KRONA-DEV-03)', () => {
         for (const block of blocks) {
           const { varLines } = block;
 
-          if (varLines.length > 1) {
-            totalBlocksChecked++;
-            for (let i = 0; i < varLines.length - 1; i++) {
-              const current = varLines[i];
-              const next = varLines[i + 1];
+          expect(varLines.length).toBeGreaterThan(1);
+          totalBlocksChecked++;
+          for (let i = 0; i < varLines.length - 1; i++) {
+            const current = varLines[i];
+            const next = varLines[i + 1];
 
-              // Verify strict ascending order via < / >
-              expect(current < next).toBe(true);
-              expect(compareTokenKeys(current, next)).toBe(-1);
-            }
+            // Verify strict ascending order via < / >
+            expect(current < next).toBe(true);
+            expect(compareTokenKeys(current, next)).toBe(-1);
           }
         }
 
@@ -567,12 +566,13 @@ describe('KRONA Design Tokens and Themes (KRONA-DEV-03)', () => {
         // Test that adjacent variable lines in themeCss root block are strictly sorted
         const rootMatch = themeCss.match(/:root \{([^}]+)\}/);
         expect(rootMatch).not.toBeNull();
-        if (rootMatch) {
-          const rootVars = [...rootMatch[1].matchAll(/^\s+(--krona-[a-z0-9-]+):/gm)].map((m) => m[1]);
-          expect(rootVars.length).toBeGreaterThan(50);
-          for (let i = 0; i < rootVars.length - 1; i++) {
-            expect(rootVars[i] < rootVars[i + 1]).toBe(true);
-          }
+        if (!rootMatch) {
+          throw new Error('Expected root declaration block in themeCss');
+        }
+        const rootVars = [...rootMatch[1].matchAll(/^\s+(--krona-[a-z0-9-]+):/gm)].map((m) => m[1]);
+        expect(rootVars.length).toBeGreaterThan(50);
+        for (let i = 0; i < rootVars.length - 1; i++) {
+          expect(rootVars[i] < rootVars[i + 1]).toBe(true);
         }
       });
     });
