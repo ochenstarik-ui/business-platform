@@ -577,6 +577,16 @@ export {
 } from './organization-invite.js';
 
 export {
+  OWNERSHIP_TRANSFER_TTL_MS,
+  type OrganizationMember,
+  type OwnershipTransfer,
+  type OwnershipTransferState,
+  requestOwnershipTransfer,
+  resolveOwnershipTransferState,
+  applyOwnershipTransfer,
+} from './ownership-transfer.js';
+
+export {
   ATTACHMENT_RETENTION_MS,
   ATTACHMENT_TRASH_RETENTION_MS,
   ATTACHMENT_ORPHAN_GRACE_MS,
