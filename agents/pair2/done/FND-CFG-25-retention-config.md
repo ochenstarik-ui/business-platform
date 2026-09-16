@@ -111,3 +111,53 @@
   - Прогон тестов пакета `packages/config` — **ПРОЙДЕН** (38 файлов, 2761 тест зелёный).
 - **Что спорно:**
   - Спорных моментов нет. Все требования спецификации FND-CFG-25 выполнены полностью.
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/retention-config`
+- **Что проверено:**
+  1. **Экспорты, контракты и типы ([`packages/config/src/retention-config.ts`](../../../packages/config/src/retention-config.ts), [`packages/config/src/index.ts`](../../../packages/config/src/index.ts)):**
+     - Экспорт функций `readRetentionConfig` и алиаса `readAttachmentRetentionConfig` (`readAttachmentRetentionConfig === readRetentionConfig`).
+     - Экспорт карты переменных `RETENTION_ENV` и алиаса `ATTACHMENT_RETENTION_ENV` (`ATTACHMENT_RETENTION_ENV === RETENTION_ENV`):
+       - `retentionDays: 'ATTACHMENT_RETENTION_DAYS'`
+       - `trashRetentionDays: 'ATTACHMENT_TRASH_RETENTION_DAYS'`
+       - `orphanGraceHours: 'ATTACHMENT_ORPHAN_GRACE_HOURS'`
+       - Объект заморожен (`Object.isFrozen(RETENTION_ENV) === true`).
+     - Экспорт констант по умолчанию: `DEFAULT_RETENTION_DAYS = 365`, `DEFAULT_TRASH_RETENTION_DAYS = 30`, `DEFAULT_ORPHAN_GRACE_HOURS = 24`, а также их парных алиасов с префиксом `ATTACHMENT_`.
+     - Экспорт коэффициентов: `MS_PER_HOUR = 3_600_000`, `MS_PER_DAY = 86_400_000` (строго `24 * MS_PER_HOUR`).
+     - Экспорт констант по умолчанию в миллисекундах: `DEFAULT_RETENTION_MS = 31_536_000_000`, `DEFAULT_TRASH_RETENTION_MS = 2_592_000_000`, `DEFAULT_ORPHAN_GRACE_MS = 86_400_000` — проверено строгое совпадение с зашитыми в ядре значениями (`ATTACHMENT_RETENTION_MS`, `ATTACHMENT_TRASH_RETENTION_MS`, `ATTACHMENT_ORPHAN_GRACE_MS`), числа выписаны в тесте явно без импорта ядра.
+     - Экспорт замороженного объекта `DEFAULT_RETENTION_CONFIG`.
+     - Экспорт констант границ: `RETENTION_DAYS_MIN = 1`, `RETENTION_DAYS_MAX = 3650`, `TRASH_RETENTION_DAYS_MIN = 1`, `TRASH_RETENTION_DAYS_MAX = 365`, `ORPHAN_GRACE_HOURS_MIN = 1`, `ORPHAN_GRACE_HOURS_MAX = 720`, а также их парных алиасов с префиксом `ATTACHMENT_`.
+  2. **Значения по умолчанию и тип результата:**
+     - Вызов `readRetentionConfig` без аргументов (`undefined`) или с пустым объектом `{}` возвращает замороженный объект (`Object.isFrozen`) со значениями по умолчанию в миллисекундах: `{ retentionMs: 31536000000, trashRetentionMs: 2592000000, orphanGraceMs: 86400000 }`.
+     - Все поля результирующего объекта имеют числовой тип.
+  3. **Обработка отсутствующих значений (`undefined`, `null`, пустые и пробельные строки):**
+     - Проверены случаи передачи `null`, пустых строк `""` и строк с пробелами/табуляциями/переводами строк для всех трёх переменных по отдельности, парами и одновременно — во всех случаях возвращаются значения по умолчанию без ошибок.
+     - Значение `null` изолированно проверено для каждой переменной в отдельности при валидных кастомных значениях остальных переменных.
+  4. **Строгий разбор целых чисел и отклонение невалидных форматов:**
+     - Поддержка необязательного ведущего плюса (`"+300"`, `"+25"`, `"+12"`).
+     - Обрезка пробелов по краям валидных строковых представлений целых чисел.
+     - Отклонение нестроковых типов (`number`, `boolean`, `object`, `array`, `function`, `symbol`) с ошибкой `ValidationError` (`{ field, reason: 'invalid_value' }`).
+     - Отклонение отрицательных чисел (`"-1"`, `"-30"`, `"-0"`), дробных чисел (`"1.0"`, `"10.5"`, `"365.0"`), экспоненциальной записи (`"1e2"`, `"3.6e2"`), шестнадцатеричных/восьмеричных/двоичных (`"0x10"`), строк с единицами измерения (`"30d"`, `"30days"`, `"24h"`), внутренних пробелов (`"3 0"`), спецзначений (`"NaN"`, `"Infinity"`).
+  5. **Точные границы диапазонов (проверка мутаций ±1):**
+     - `ATTACHMENT_RETENTION_DAYS` [1 .. 3650]: 0 (отклонён), 1 (принят), 3650 (принят), 3651 (отклонён).
+     - `ATTACHMENT_TRASH_RETENTION_DAYS` [1 .. 365]: 0 (отклонён), 1 (принят), 365 (принят при retentionDays >= 365), 366 (отклонён).
+     - `ATTACHMENT_ORPHAN_GRACE_HOURS` [1 .. 720]: 0 (отклонён), 1 (принят), 720 (принят), 721 (отклонён).
+  6. **Перекрёстное правило:**
+     - Срок в корзине не может превышать общий срок хранения (`trashRetentionDays > retentionDays`) — ошибка с полем `ATTACHMENT_TRASH_RETENTION_DAYS` и причиной `invalid_value`.
+     - Равенство `trashRetentionDays === retentionDays` разрешено и проверено на граничных значениях (1 == 1, 30 == 30, 365 == 365).
+     - Проверено срабатывание перекрёстного правила при кастомном сроке хранения (например, 15 дней) и значении корзины по умолчанию (30 дней).
+  7. **Порядок валидации и изоляция:**
+     - Порядок валидации полей: `ATTACHMENT_RETENTION_DAYS` -> `ATTACHMENT_TRASH_RETENTION_DAYS` -> `ATTACHMENT_ORPHAN_GRACE_HOURS`.
+     - Изоляция от `process.env`: переменные в окружении процесса игнорируются при чтении аргумента.
+  8. **Дисциплина ролей ([`PAIRED-TESTING.md`](../../../agents/PAIRED-TESTING.md)):**
+     - Тесты разработаны исключительно в [`packages/config/tests/retention-config.test.ts`](../../../packages/config/tests/retention-config.test.ts) (201 тест, 100% зелёные). Исходный код реализации `src/**` тестировщиком не изменялся и не просматривался до написания тестов.
+- **Гейт (полный прогон на ветке `pair2/retention-config`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (`tsc --build` завершился без ошибок).
+  - `npm test` — **ПРОЙДЕН** (206 файлов, 10061 тест пройден, 0 падений).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны без ошибок).
+- **Спорные вопросы:**
+  - Отсутствуют. Задание FND-CFG-25 реализовано и протестировано в полном объёме.
+- Задача перенесена в `agents/pair2/done/`.
+
