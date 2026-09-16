@@ -60,3 +60,36 @@
    - границы предела писем сдвинуты на единицу;
    - в разборе списка событий перестали убираться повторы.
 3. Отдельно закрыты: обе границы тихих часов пусты, задана только одна, тихие часы через полночь с временем сводки внутри и снаружи, значение `null` для каждой переменной.
+
+## Отчёт кодера
+
+- **Ветка:** `pair2/notification-config`
+- **Что сделано:**
+  1. Опубликован контракт и типы в `packages/config/src/notification-config.ts`:
+     - `NOTIFICATION_ENV`: замороженное сопоставление ключей переменных окружения (`NOTIFICATION_MODE`, `NOTIFICATION_DIGEST_AT`, `NOTIFICATION_QUIET_FROM`, `NOTIFICATION_QUIET_TO`, `NOTIFICATION_MAX_PER_HOUR`, `NOTIFICATION_MUTED_EVENTS`).
+     - Типы `NotificationMode` (`'instant' | 'digest' | 'off'`) и `NotificationConfig`.
+     - Константы значений по умолчанию: `DEFAULT_NOTIFICATION_MODE = 'instant'`, `DEFAULT_NOTIFICATION_DIGEST_AT = '09:00'`, `DEFAULT_NOTIFICATION_QUIET_FROM = ''`, `DEFAULT_NOTIFICATION_QUIET_TO = ''`, `DEFAULT_NOTIFICATION_MAX_PER_HOUR = 20`, `DEFAULT_NOTIFICATION_MUTED_EVENTS = Object.freeze([])`.
+     - Константы диапазонов: `NOTIFICATION_MAX_PER_HOUR_MIN = 1`, `NOTIFICATION_MAX_PER_HOUR_MAX = 1000`.
+     - `DEFAULT_NOTIFICATION_CONFIG` (замороженный объект со значениями по умолчанию).
+  2. Первым коммитом опубликована поверхность контракта и запушена в ветку `pair2/notification-config` как сигнал тестировщику.
+  3. Реализована функция `readNotificationConfig(env)`:
+     - Разбор `NOTIFICATION_MODE` (`parseNotificationMode`): значения `instant`, `digest`, `off` в любом регистре, приведение к нижнему регистру; не-строка или иное значение — ошибка `{ field: 'NOTIFICATION_MODE', reason: 'invalid_value' }`. Отсутствие значения, `null`, пустая/пробельная строка дают `DEFAULT_NOTIFICATION_MODE`.
+     - Разбор времени `NOTIFICATION_DIGEST_AT`, `NOTIFICATION_QUIET_FROM`, `NOTIFICATION_QUIET_TO` (`parseTime`): строгий формат `ЧЧ:ММ` ровно из 5 символов (`/^([01]\d|2[0-3]):[0-5]\d$/`), часы 00..23, минуты 00..59, обязательные ведущие нули. Не-строка или неверный формат — ошибка с именем соответствующей переменной и причиной `invalid_value`. Для тихих часов пустое значение допустимо и возвращает `''`.
+     - Разбор `NOTIFICATION_MAX_PER_HOUR` (`parseStrictInt`): строго целое число (`/^\+?\d+$/`), безопасное целое в диапазоне [1..1000]. Отсутствие значения, `null`, пустая/пробельная строка дают `20`. Ошибки — `{ field: 'NOTIFICATION_MAX_PER_HOUR', reason: 'invalid_value' }`.
+     - Разбор `NOTIFICATION_MUTED_EVENTS` (`parseMutedEvents`): строка через запятую, обрезка пробелов у каждого сегмента, отбрасывание пустых кусков, приведение к нижнему регистру, исключение пробелов внутри имени события, проверка длины [3..64] и допустимых символов (только `[a-z0-9._]`). Дедупликация с сохранением порядка первого появления. Возвращается замороженный массив (`Object.freeze([])`).
+     - Перекрёстные правила (проверяются строго по порядку):
+       1. Тихие часы только парой: если задана ровно одна граница — ошибка с полем незаданной переменной и причиной `required`.
+       2. Совпадение границ тихих часов запрещено — `{ field: 'NOTIFICATION_QUIET_TO', reason: 'invalid_value' }`.
+       3. При способе `digest` время сводки не может попадать в тихие часы — `{ field: 'NOTIFICATION_DIGEST_AT', reason: 'invalid_value' }`. Корректно учитывается переход через полночь (например с 22:00 до 07:00). Сравнение выполнено в целых минутах от начала суток без дробей (`timeToMinutes`).
+     - Результирующий объект конфигурации заморожен через `Object.freeze()`.
+  4. В `packages/config/src/index.ts` добавлен экспорт `export * from './notification-config.js'`.
+  5. Все заглушки «не реализовано» убраны, реализация полностью завершена.
+  6. Дисциплина ролей соблюдена строго: файлы тестов (`packages/config/tests/**`) кодером не редактировались и не просматривались.
+  7. Оркестрация: черновик Flash (high) -> доработка, аудит инвариантов и устойчивости к мутациям Gemini Pro (high).
+- **Гейт (локальный прогон):**
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/config` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test packages/config/tests/notification-config.test.ts` — **ПРОЙДЕН** (120 тестов green, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны turbo успешно).
+- **Что спорно:**
+  - Спорных моментов нет, все требования спецификации FND-CFG-23 и критерии приёмки выполнены в точности.
