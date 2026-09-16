@@ -619,3 +619,14 @@ export {
   isMembershipEvent,
   describeMembershipEvent,
 } from './membership-events.js';
+
+export {
+  STORAGE_QUOTA_BYTES_BY_PLAN,
+  STORAGE_QUOTA_FILES_BY_PLAN,
+  STORAGE_QUOTA_WARN_RATIO,
+  type StorageUsage,
+  type QuotaVerdict,
+  checkStorageQuota,
+  remainingQuota,
+} from './storage-quota.js';
+
