@@ -61,10 +61,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
         // @ts-expect-error testing invalid input types
         const res = resolveTenantLifecycle(badInput);
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'input', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'input', reason: 'invalid_type' });
       });
     });
 
@@ -93,10 +92,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
           now: new Date(BASE_TIME),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'hasPaid', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'hasPaid', reason: 'invalid_type' });
       });
     });
 
@@ -125,10 +123,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
           now: new Date(BASE_TIME),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'lastActivityAt', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'lastActivityAt', reason: 'invalid_type' });
       });
     });
 
@@ -157,10 +154,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
           now: badNow,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
       });
     });
 
@@ -169,9 +165,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
         // @ts-expect-error testing invalid input
         const res = resolveTenantLifecycle(null);
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'input', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'input', reason: 'invalid_type' });
       });
 
       it('rejects hasPaid before lastActivityAt and now when all three are invalid', () => {
@@ -181,9 +176,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
           now: 'not-a-date-either',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'hasPaid', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'hasPaid', reason: 'invalid_type' });
       });
 
       it('rejects lastActivityAt before now when both dates are invalid', () => {
@@ -193,9 +187,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
           now: new Date(NaN),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'lastActivityAt', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'lastActivityAt', reason: 'invalid_type' });
       });
 
       it('rejects now when only now is invalid', () => {
@@ -205,9 +198,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
           now: new Date(NaN),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
       });
     });
   });
@@ -226,10 +218,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "active" at lastActivityAt (0 ms elapsed)', () => {
@@ -240,10 +231,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "active" at lastActivityAt + 22 days', () => {
@@ -254,10 +244,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "active" at 1 ms before the warning threshold (warningTimeMs - 1)', () => {
@@ -268,10 +257,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('crucial requirement: warning email does not delay -> at lastActivityAt + 23 days exactly, status is "warning"', () => {
@@ -282,14 +270,12 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS);
-          expect(res.value.remainingMs).toBe(7 * MS_PER_DAY);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
+      expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS);
+      expect(res.value.remainingMs).toBe(7 * MS_PER_DAY);
     });
 
     it('returns "warning" at warning threshold + 1 ms with remainingMs decremented by 1', () => {
@@ -300,12 +286,10 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS - 1);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS - 1);
     });
 
     it('returns "warning" at lastActivityAt + 25 days with exact remainingMs (5 days)', () => {
@@ -317,13 +301,11 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(5 * MS_PER_DAY);
-          expect(res.value.remainingMs).toBe(res.value.deleteAt.getTime() - now.getTime());
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.remainingMs).toBe(5 * MS_PER_DAY);
+      expect(res.value.remainingMs).toBe(res.value.deleteAt.getTime() - now.getTime());
     });
 
     it('returns "warning" at 1 ms before deleteAt with remainingMs = 1', () => {
@@ -335,13 +317,11 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(1);
-          expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.remainingMs).toBe(1);
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "due_for_deletion" exactly at deleteAt (now == deleteAt)', () => {
@@ -353,11 +333,10 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('due_for_deletion');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-        expect('remainingMs' in res.value).toBe(false);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('due_for_deletion');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
+      expect('remainingMs' in res.value).toBe(false);
     });
 
     it('returns "due_for_deletion" at deleteAt + 1 ms', () => {
@@ -369,10 +348,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('due_for_deletion');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('due_for_deletion');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "due_for_deletion" long after limit (e.g. 60 days after activity)', () => {
@@ -384,10 +362,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('due_for_deletion');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('due_for_deletion');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
   });
 
@@ -404,10 +381,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('specification requirement: paid organization lives longer on day 61 (unpaid is due_for_deletion, paid is active)', () => {
@@ -426,12 +402,11 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(resUnpaid)).toBe(true);
+      if (!isOk(resUnpaid)) throw new Error('expected ok for unpaid');
       expect(isOk(resPaid)).toBe(true);
-
-      if (resUnpaid.ok && resPaid.ok) {
-        expect(resUnpaid.value.status).toBe('due_for_deletion');
-        expect(resPaid.value.status).toBe('active');
-      }
+      if (!isOk(resPaid)) throw new Error('expected ok for paid');
+      expect(resUnpaid.value.status).toBe('due_for_deletion');
+      expect(resPaid.value.status).toBe('active');
     });
 
     it('returns "active" at day 82 (well before 7-day warning window)', () => {
@@ -442,10 +417,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "active" at 1 ms before the warning threshold (warningTimeMs - 1)', () => {
@@ -456,10 +430,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "warning" exactly at warning threshold (BASE_TIME + 83 days)', () => {
@@ -470,14 +443,12 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS);
-          expect(res.value.remainingMs).toBe(7 * MS_PER_DAY);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
+      expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS);
+      expect(res.value.remainingMs).toBe(7 * MS_PER_DAY);
     });
 
     it('returns "warning" at warning threshold + 1 ms with remainingMs decremented', () => {
@@ -488,12 +459,10 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS - 1);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.remainingMs).toBe(EXPECTED_WARNING_BEFORE_MS - 1);
     });
 
     it('returns "warning" at 1 ms before deleteAt with remainingMs = 1', () => {
@@ -505,13 +474,11 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('warning');
-        if (res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBe(1);
-          expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('warning');
+      if (res.value.status !== 'warning') throw new Error('expected warning status');
+      expect(res.value.remainingMs).toBe(1);
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
     });
 
     it('returns "due_for_deletion" exactly at deleteAt (BASE_TIME + 90 days)', () => {
@@ -523,11 +490,10 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('due_for_deletion');
-        expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
-        expect('remainingMs' in res.value).toBe(false);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('due_for_deletion');
+      expect(res.value.deleteAt.getTime()).toBe(deleteTimeMs);
+      expect('remainingMs' in res.value).toBe(false);
     });
 
     it('returns "due_for_deletion" at deleteAt + 1 ms and beyond', () => {
@@ -539,9 +505,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('due_for_deletion');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('due_for_deletion');
     });
   });
 
@@ -570,11 +535,12 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
         });
 
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.status === 'warning') {
-          expect(res.value.remainingMs).toBeGreaterThan(0);
-          expect(res.value.remainingMs).toBeLessThanOrEqual(EXPECTED_WARNING_BEFORE_MS);
-          expect(res.value.remainingMs).toBe(res.value.deleteAt.getTime() - now.getTime());
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.status).toBe('warning');
+        if (res.value.status !== 'warning') throw new Error('expected warning status');
+        expect(res.value.remainingMs).toBeGreaterThan(0);
+        expect(res.value.remainingMs).toBeLessThanOrEqual(EXPECTED_WARNING_BEFORE_MS);
+        expect(res.value.remainingMs).toBe(res.value.deleteAt.getTime() - now.getTime());
       }
     });
   });
@@ -591,10 +557,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(futureActivity.getTime() + EXPECTED_UNPAID_LIMIT_MS);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(futureActivity.getTime() + EXPECTED_UNPAID_LIMIT_MS);
     });
 
     it('returns "active" without error when lastActivityAt is ahead of now by 1 day', () => {
@@ -608,10 +573,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(futureActivity.getTime() + EXPECTED_UNPAID_LIMIT_MS);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(futureActivity.getTime() + EXPECTED_UNPAID_LIMIT_MS);
     });
 
     it('returns "active" for paid organization with future activity date', () => {
@@ -625,10 +589,9 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.status).toBe('active');
-        expect(res.value.deleteAt.getTime()).toBe(futureActivity.getTime() + EXPECTED_PAID_LIMIT_MS);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.status).toBe('active');
+      expect(res.value.deleteAt.getTime()).toBe(futureActivity.getTime() + EXPECTED_PAID_LIMIT_MS);
     });
   });
 
@@ -643,9 +606,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.deleteAt.getTime()).toBe(febStart.getTime() + 30 * MS_PER_DAY);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.deleteAt.getTime()).toBe(febStart.getTime() + 30 * MS_PER_DAY);
     });
 
     it('computes exact getTime() millisecond delta regardless of Daylight Saving Time shifts', () => {
@@ -658,9 +620,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.deleteAt.getTime() - dstDate.getTime()).toBe(EXPECTED_UNPAID_LIMIT_MS);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.deleteAt.getTime() - dstDate.getTime()).toBe(EXPECTED_UNPAID_LIMIT_MS);
     });
   });
 
@@ -673,9 +634,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns a frozen result object for status "warning"', () => {
@@ -686,9 +646,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns a frozen result object for status "due_for_deletion"', () => {
@@ -699,9 +658,8 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('deleteAt is a new Date instance, never identical to input lastActivityAt or now', () => {
@@ -715,11 +673,10 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.deleteAt).toBeInstanceOf(Date);
-        expect(res.value.deleteAt).not.toBe(inputActivity);
-        expect(res.value.deleteAt).not.toBe(inputNow);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.deleteAt).toBeInstanceOf(Date);
+      expect(res.value.deleteAt).not.toBe(inputActivity);
+      expect(res.value.deleteAt).not.toBe(inputNow);
     });
 
     it('does not mutate input Date objects during or after call', () => {
@@ -733,6 +690,7 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       });
 
       expect(isOk(res)).toBe(true);
+      if (!isOk(res)) throw new Error('expected ok');
       expect(inputActivity.getTime()).toBe(BASE_TIME);
       expect(inputNow.getTime()).toBe(BASE_TIME + 1000);
 
@@ -740,9 +698,7 @@ describe('packages/core tenant inactivity lifecycle (FND-CORE-34)', () => {
       inputActivity.setTime(0);
       inputNow.setTime(0);
 
-      if (res.ok) {
-        expect(res.value.deleteAt.getTime()).toBe(BASE_TIME + EXPECTED_UNPAID_LIMIT_MS);
-      }
+      expect(res.value.deleteAt.getTime()).toBe(BASE_TIME + EXPECTED_UNPAID_LIMIT_MS);
     });
   });
 });
