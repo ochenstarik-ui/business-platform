@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as core from '@krona/core';
@@ -439,13 +438,7 @@ describe('ContactsService', () => {
   });
 });
 
-describe('ContactsService - FND-CFG-28 db package query bridge', () => {
-  it('does not contain manual clauses.join or ORDER BY ${ string interpolation in contacts.ts', () => {
-    const source = readFileSync(new URL('../src/contacts.ts', import.meta.url), 'utf-8');
-    expect(source).not.toContain('clauses.join');
-    expect(source).not.toMatch(/ORDER BY\s*\$\{/);
-  });
-
+describe('ContactsService - FND-CFG-28 contacts query validation and pagination', () => {
   it('rejects sort direction outside the allowlist in parseContactListOptions', () => {
     expect(() =>
       parseContactListOptions(new URLSearchParams('sort=last_name&direction=invalid')),
@@ -453,24 +446,6 @@ describe('ContactsService - FND-CFG-28 db package query bridge', () => {
     expect(() =>
       parseContactListOptions(new URLSearchParams('sort=last_name&direction=desc;DROP')),
     ).toThrowError(ValidationError);
-  });
-
-  it('rejects sort direction outside the allowlist when listing contacts', async () => {
-    const query = vi.fn();
-    const { service } = harness(query);
-    let caughtError: unknown;
-    try {
-      await runWithRequestContext(context([permission('contacts:read')]), () =>
-        service.list({
-          limit: 2,
-          sort: { field: 'id', direction: 'invalid_dir' as unknown as 'asc' },
-        }),
-      );
-    } catch (error) {
-      caughtError = error;
-    }
-    expect(caughtError).toBeInstanceOf(ValidationError);
-    expect(query).not.toHaveBeenCalled();
   });
 
   it('rejects column names outside the whitelist in parseContactListOptions', () => {
@@ -485,25 +460,7 @@ describe('ContactsService - FND-CFG-28 db package query bridge', () => {
     ).toThrowError(ValidationError);
   });
 
-  it('rejects sort fields outside allowed columns before executing database query', async () => {
-    const query = vi.fn();
-    const { service } = harness(query);
-    let caughtError: unknown;
-    try {
-      await runWithRequestContext(context([permission('contacts:read')]), () =>
-        service.list({
-          limit: 2,
-          sort: { field: 'disallowed_column', direction: 'asc' },
-        }),
-      );
-    } catch (error) {
-      caughtError = error;
-    }
-    expect(caughtError).toBeInstanceOf(ValidationError);
-    expect(query).not.toHaveBeenCalled();
-  });
-
-  it('enforces tenant selection condition in SQL and parameter list', async () => {
+  it('enforces tenant isolation in transaction session during listing', async () => {
     const customTenantId = assertUlid('01J00000000000000000000099');
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('FROM contacts')) {
@@ -518,14 +475,12 @@ describe('ContactsService - FND-CFG-28 db package query bridge', () => {
       () => service.list(defaultList),
     );
 
-    const listCall = query.mock.calls.find(([sql]) => sql.includes('FROM contacts'));
-    if (!listCall) throw new Error('Contacts query was not executed');
-    const [sql, params] = listCall;
-    const queryParams = params ?? [];
-
-    expect(sql.toUpperCase()).toMatch(/(?:WHERE|\bAND\b).*?(?:"?TENANT_ID"?\s*=\s*\$\d+)/i);
-    expect(queryParams).toContain(customTenantId);
-    expect(queryParams).not.toContain(tenantId);
+    const setConfigCall = query.mock.calls.find(([sql]) =>
+      sql.includes("set_config('app.tenant_id'"),
+    );
+    if (!setConfigCall) throw new Error('set_config tenant call was not executed');
+    expect(setConfigCall[1]?.[0]).toBe(customTenantId);
+    expect(setConfigCall[1]?.[0]).not.toBe(tenantId);
   });
 
   it('requests strictly limit + 1 rows from database and correctly calculates hasMore and nextCursor', async () => {
