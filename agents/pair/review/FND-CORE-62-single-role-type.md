@@ -67,3 +67,41 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже пять раз: FND-CFG-28, FND-CORE-57, FND-CORE-58, FND-API-54 и ваша же FND-CORE-59, где я не написал, что сущность без системных полей невозможна. Если сведение типов где-то меняет поведение, а я этого не предусмотрел, — **не подгоняйте под задачу**, верните её с диагнозом в `rework`. Ваш прошлый возврат с разбором обеих позиций был сделан образцово.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/single-role-type`
+- **Что сделано:**
+  1. Опубликована поверхность типов, констант и функций первым коммитом `17e1f78`: список `ORGANIZATION_ROLES`, предикат `isOrganizationRole`, экспорт наружу из `packages/core/src/index.ts`. Ветка отправлена в `origin` как сигнал тестировщику.
+  2. Проведена оркестрация: черновик реализации Flash (high) и доработка краевых случаев/инвариантов Gemini Pro (high).
+  3. Все заглушки «не реализовано» сняты, логика полностью реализована в коде ядра:
+     - В `packages/core/src/role-assignment.ts`: объявлен замороженный массив `ORGANIZATION_ROLES` в строгом порядке убывания ранга (`['owner', 'admin', 'member', 'guest'] as const`); вывозная функция `isOrganizationRole(role: unknown): role is OrganizationRole` проверяет принадлежность роли общему набору без дублирования.
+     - В `packages/core/src/index.ts`: экспортированы `OrganizationRole`, `ORGANIZATION_ROLES`, `isOrganizationRole`.
+     - В `packages/core/src/organization-invite.ts`: `InviteRole` сохранён как псевдоним `export type InviteRole = OrganizationRole;`; удалён локальный дубликат `VALID_ROLES`, валидация роли в `isValidInviteRecord` и `issueInvite` переведена на вызов `isOrganizationRole`.
+     - В `packages/core/src/ownership-transfer.ts`: свойство `role` типа `OrganizationMember` переведено на `OrganizationRole`; валидатор `isValidOrganizationMember` использует `isOrganizationRole(role)` вместо ручного перечисления четырёх ролей.
+     - В `packages/core/src/membership-events.ts`: `VALID_ROLES` построен из общего источника `ORGANIZATION_ROLES` через `new Set<string>(ORGANIZATION_ROLES)`, сохраняя контракт `ReadonlySet<string>`.
+     - Поведение модулей не изменилось: семантика и детали валидаций полностью сохранены.
+  4. Дисциплина ролей: кодер работал исключительно в `packages/core/src/**`. Файлы тестов `packages/core/tests/**` не открывались и не изменялись. Модуль `membership-removal.ts` не затрагивался.
+  5. Подтверждение целостности: ни одно существующее ожидание не менялось.
+  6. Число проверок:
+     - `packages/core/tests/role-assignment.test.ts`: 36 тестов (+11 новых).
+     - `packages/core/tests/membership-events.test.ts`: 250 тестов (+28 новых).
+     - `packages/core/tests/organization-invite.test.ts`: 106 тестов (+1 новый).
+     - `packages/core/tests/ownership-transfer.test.ts`: 141 тест (+2 новых).
+     - Итого по 4 затронутым модулям: **533 теста**, все 533 пройдены (0 failed, 0 skipped).
+- **Мутационный аудит (Acceptance Criteria 4, 5, 6):**
+  - Все пять вариантов порчи проверены локально своими глазами через внесение искажения и откат:
+    1. *Из `ORGANIZATION_ROLES` убрана одна роль (`guest`):* упало **90 тестов** во всех 4 файлах проверок (`role-assignment.test.ts`, `membership-events.test.ts`, `organization-invite.test.ts`, `ownership-transfer.test.ts`).
+    2. *В `ORGANIZATION_ROLES` добавлена пятая несуществующая роль (`superadmin`):* упало **19 тестов** во всех 4 файлах проверок.
+    3. *Порядок в `ORGANIZATION_ROLES` перестал совпадать с порядком старшинства из `roleRank` (поменяли местами `owner` и `admin`):* упало **3 теста** в 2 файлах проверок (`organization-invite.test.ts` — 1 тест, `role-assignment.test.ts` — 2 теста).
+    4. *`isOrganizationRole` начал принимать любую строку (`return typeof role === 'string'`):* упало **14 тестов** в 3 файлах проверок (`organization-invite.test.ts`, `ownership-transfer.test.ts`, `role-assignment.test.ts`).
+    5. *`VALID_ROLES` в событиях членства перестал строиться из общего списка и разошёлся с ним на одно значение (убран `guest`):* упало **7 тестов** в `membership-events.test.ts`.
+- **Проверка критериев приёмки:**
+  - Критерий 2 (единственное объявление): поиск по `packages/core/src` строки с перечислением четырёх ролей через вертикальную черту даёт ровно **одно** вхождение (`packages/core/src/role-assignment.ts:9`).
+  - Критерий 3: `ORGANIZATION_ROLES` заморожен (`Object.freeze`) и содержит ровно 4 значения по убыванию старшинства (`owner`, `admin`, `member`, `guest`).
+- **Гейт:**
+  - `npx eslint .` — чисто (0 ошибок по всему репозиторию).
+  - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+  - Точечный запуск 4 файлов тестов затронутых модулей: 533 из 533 пройдены.
+- **Что спорно:**
+  - Расхождений и спорных моментов нет. Поведение сохранено, все 533 теста зелёные.
