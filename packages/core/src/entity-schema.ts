@@ -131,3 +131,6 @@ export function buildEntitySchema(
 
   return ok(deepFreeze(schema));
 }
+
+export { entitySchemaAllowedFields } from './entity-schema-allowed-fields.js';
+

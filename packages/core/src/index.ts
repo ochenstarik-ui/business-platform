@@ -405,6 +405,7 @@ export {
 
 export {
   buildEntitySchema,
+  entitySchemaAllowedFields,
   type EntitySchema,
   type EntitySchemaField,
 } from './entity-schema.js';
