@@ -539,3 +539,12 @@ export {
   resolveLoginEmailChangeState,
   confirmLoginEmailChange,
 } from './login-email-change.js';
+
+export {
+  type RevocationCause,
+  type RevocableSession,
+  type RevocationPlan,
+  planSessionRevocation,
+  isSessionRevoked,
+} from './session-revocation.js';
+
