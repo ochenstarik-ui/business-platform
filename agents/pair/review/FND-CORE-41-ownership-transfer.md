@@ -105,3 +105,64 @@ export function applyOwnershipTransfer(input: {
    - граница просрочки «не раньше» заменена на «строго позже»;
    - прежний владелец после применения остаётся владельцем вместо понижения до управляющего.
 3. Отдельно закрыты: передача самому себе, отправитель не владелец, получателя нет в списке, применение к уже подтверждённой передаче.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/ownership-transfer`
+- **Что сделано:**
+  1. Реализован модуль [`packages/core/src/ownership-transfer.ts`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts):
+     - Экспортирована константа:
+       - `OWNERSHIP_TRANSFER_TTL_MS = 72 * 60 * 60 * 1000` (72 часа).
+     - Экспортированы типы:
+       - [`OrganizationMember`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts#L11-L16) = `Readonly<{ userId: string; role: 'owner' | 'admin' | 'member' | 'guest'; active: boolean; mfaEnabled: boolean; }>`
+       - [`OwnershipTransfer`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts#L18-L24) = `Readonly<{ fromUserId: string; toUserId: string; requestedAt: Date; confirmedAt: Date | null; cancelledAt: Date | null; }>`
+       - [`OwnershipTransferState`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts#L26) = `'pending' | 'confirmed' | 'cancelled' | 'expired'`
+     - Реализована функция [`requestOwnershipTransfer`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts#L60-L137):
+       - Строгий порядок проверок:
+         1. `members` не массив — `{ field: 'members', reason: 'invalid_type' }`.
+         2. Любая запись неверной формы — `{ field: 'members', reason: 'invalid_type' }`.
+         3. `fromUserId` не непустая строка — `{ field: 'fromUserId', reason: 'invalid_type' }`; `toUserId` не непустая строка — `{ field: 'toUserId', reason: 'invalid_type' }`.
+         4. `now` не Date либо Date с NaN — `{ field: 'now', reason: 'invalid_type' }`.
+         5. Передача самому себе — `{ field: 'toUserId', reason: 'same_as_current' }`.
+         6. Отправителя нет среди участников либо его роль не `owner` — `{ field: 'fromUserId', reason: 'not_owner' }`.
+         7. Получателя нет среди участников — `{ field: 'toUserId', reason: 'not_found' }`.
+         8. Получатель не активен — `{ field: 'toUserId', reason: 'inactive' }`.
+         9. Роль получателя `guest` — `{ field: 'toUserId', reason: 'role_not_allowed' }`.
+         10. У получателя не включён второй фактор — `{ field: 'toUserId', reason: 'mfa_required' }`.
+       - Результат заморожен (`Object.freeze`), `confirmedAt = null`, `cancelledAt = null`, `requestedAt = now`.
+     - Реализована функция [`resolveOwnershipTransferState`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts#L142-L175):
+       - Проверка структуры `transfer` и валидности `now`.
+       - Строгий приоритет состояний:
+         1. `cancelledAt !== null` — `'cancelled'`.
+         2. `confirmedAt !== null` — `'confirmed'`.
+         3. `now >= requestedAt + OWNERSHIP_TRANSFER_TTL_MS` — `'expired'` (граница «не раньше»).
+         4. иначе — `'pending'`.
+     - Реализована функция [`applyOwnershipTransfer`](file:///home/agy-codex/business-platform/packages/core/src/ownership-transfer.ts#L180-L293):
+       - Валидация входных параметров.
+       - Проверка состояния: если не `pending` — ошибка с полем `transfer` и причиной `cancelled`, `confirmed` или `expired`.
+       - Проверки участников те же, что при выпуске:
+         - Передача себе — `{ field: 'toUserId', reason: 'same_as_current' }`.
+         - Отправитель обязан по-прежнему быть владельцем — `{ field: 'transfer', reason: 'not_owner' }`.
+         - Получателя нет среди участников — `{ field: 'toUserId', reason: 'not_found' }`.
+         - Получатель не активен — `{ field: 'toUserId', reason: 'inactive' }`.
+         - Роль получателя `guest` — `{ field: 'toUserId', reason: 'role_not_allowed' }`.
+         - У получателя не включён MFA — `{ field: 'toUserId', reason: 'mfa_required' }`.
+       - Результат: новый замороженный список участников, где получатель стал `owner`, а прежний владелец — `admin`. Порядок записей сохранён, исходный массив не изменен, каждый элемент заморожен.
+       - Проверка инварианта: ровно один владелец (`ownerCount === 1`), иначе `{ field: 'members', reason: 'invalid_state' }`.
+  2. Экспорты добавлены в [`packages/core/src/index.ts`](file:///home/agy-codex/business-platform/packages/core/src/index.ts).
+  3. **Оркестрация двумя моделями:**
+     - Черновик: Flash (high).
+     - Доработка и аудит краевых случаев и инвариантов: Gemini Pro (high).
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в `packages/core/src/**`.
+     - Файлы тестов не создавались и не исследовались кодером.
+- **Гейт (локальный прогон):**
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/core` — **ПРОЙДЕН** (0 ошибок).
+  - `npx vitest run packages/core/tests/ownership-transfer.test.ts` — **ПРОЙДЕН** (140 из 140 тестов зеленые).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4 из 4 проверок пройдены).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны).
+- **Что спорно:**
+  - Вопросов и разночтений нет, реализация строго соответствует спецификации.
