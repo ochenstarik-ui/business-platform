@@ -136,3 +136,47 @@ export class MfaEnrollmentService {
 - **Спорные моменты и примечания:**
   - Ограничение частоты попыток подтверждения (rate limiting) в рамках данной задачи не делалось согласно секции «Чего не делать», это отдельная последующая задача.
   - Шаг второго фактора при входе, сброс администратором и коды восстановления не реализовывались (следующие задачи).
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/mfa-enrollment`
+- **Что проверено:**
+  1. **Юнит-тесты службы ([`MfaEnrollmentService`](../../../apps/api/src/mfa-enrollment.ts)) в [mfa-enrollment.test.ts](../../../apps/api/tests/mfa-enrollment.test.ts):**
+     - Поверхность и конструктор: класс экспортирован, инстанцируется с дефолтными и пользовательскими зависимостями (`randomBytes`, `now`).
+     - Метод `start(tenantId, userId)`: генерирует секрет ровно 32 символа алфавита Base32 в верхнем регистре (`^[A-Z2-7]{32}$`), передаёт его в `store.startEnrollment` и возвращает тот же самый секрет.
+     - Метод `confirm(tenantId, userId, code)`:
+       - Если записи нет в хранилище — отказ `{ field: 'mfa', reason: 'not_started' }`, метод `confirmEnrollment` не вызывается.
+       - Если запись уже подтверждена (`confirmedAt !== null`) — отказ `{ field: 'mfa', reason: 'already_confirmed' }`, метод `confirmEnrollment` не вызывается.
+       - Неверный 6-значный код — унифицированный отказ `{ field: 'code', reason: 'invalid' }`, метод `confirmEnrollment` не вызывается.
+       - Неверный тип кода (`number`, `boolean`, `null`, `undefined`, `object`) и невалидный формат строки — унифицированный отказ `{ field: 'code', reason: 'invalid' }`.
+       - Повторно отправленный код (`lastUsedStep >= step`) — унифицированный отказ `{ field: 'code', reason: 'invalid' }` (неотличим от «неверного», исключает подбор).
+       - Успешная проверка — вызов `store.confirmEnrollment(tenantId, userId, step)` с шагом, возвращённым ядром, и возврат `ok(undefined)`.
+       - Корректная работа с временным окном сдвига `[step - 1, step + 1]` и настраиваемыми часами (`deps.now`).
+  2. **Интеграционные тесты маршрутов сервера ([`createApiServer`](../../../apps/api/src/server.ts)):**
+     - Доступ и авторизация: маршруты `POST /mfa/enrollment` и `POST /mfa/enrollment/confirm` возвращают `401 { "status": "invalid_session" }` при отсутствии/невалидности токена авторизации; методы службы не вызываются.
+     - Изоляция контекста: идентификаторы `tenantId` и `userId` извлекаются исключительно из сессии, любые попытки передать другие значения в теле/параметрах запроса игнорируются.
+     - Доступность службы: отсутствие опции `mfaEnrollmentService` в конфигурации сервера возвращает `503 { "status": "authentication_unavailable" }`.
+     - Формат и ограничения: передача не-JSON в `POST /mfa/enrollment/confirm` возвращает `415 Unsupported Media Type`.
+     - Маппинг ответов:
+       - Успех `start` → `200 { "secret": "..." }`.
+       - Успех `confirm` → `200 { "status": "confirmed" }`.
+       - Отказ `not_started` → `409 { "status": "not_started" }`.
+       - Отказ `already_confirmed` → `409 { "status": "already_confirmed" }`.
+       - Отказ `invalid` → `401 { "status": "invalid_code" }`.
+     - Поддержка префикса `/api/v1`: маршруты протестированы как без префикса, так и с префиксом `/api/v1`.
+     - Защита от утечки секрета: секрет гарантированно отсутствует во всех телах ошибок и в теле ответа подтверждения.
+     - Сквозной сценарий (E2E): полный цикл `start` → генерация TOTP-кода → успешный `confirm` → отказ `409 already_confirmed` на повторный вызов.
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик работал исключительно в `apps/api/tests/**` ([mfa-enrollment.test.ts](../../../apps/api/tests/mfa-enrollment.test.ts)).
+  - Реализация (`apps/api/src/**`) тестировщиком не изменялась.
+- **Статус гейта:**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок)
+  - `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+  - `npm test` (`vitest run`) — **ПРОЙДЕН** (178 файлов тестов, 6749 тестов пройдено, 0 падений, в т.ч. все 33 теста в `mfa-enrollment.test.ts`)
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4 из 4 тестов)
+  - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (все 15 пакетов собраны успешно)
+- **Вердикт:**
+  Все требования спецификации FND-API-47 выполнены в точности.
+  Гейт полностью зелёный (0 ошибок, 0 фейлов).
+  Задача перенесена в `agents/pair3/done/`.
+
