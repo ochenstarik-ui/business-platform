@@ -557,6 +557,15 @@ export {
 } from './session-revocation.js';
 
 export {
+  PASSWORD_HISTORY_DEPTH,
+  PASSWORD_MIN_AGE_MS,
+  type PasswordHistoryEntry,
+  type PasswordChangeRejection,
+  checkPasswordHistory,
+} from './password-history.js';
+
+
+export {
   INVITE_TTL_MS,
   INVITE_MAX_PENDING_PER_EMAIL,
   type InviteRole,
@@ -566,4 +575,3 @@ export {
   resolveInviteState,
   acceptInvite,
 } from './organization-invite.js';
-
