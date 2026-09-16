@@ -92,7 +92,15 @@ export {
   type LoginUser,
   type PasswordAuthenticationOptions,
   type PasswordHashOptions,
+  type TenantLoginMfaRequiredResult,
+  type TenantLoginResult,
+  type TenantLoginSessionResult,
 } from './password-auth.js';
+export {
+  LOGIN_CHALLENGE_MAX_FAILURES,
+  LoginChallengeService,
+  type LoginChallengeServiceDeps,
+} from './login-challenge.js';
 export {
   BOOTSTRAP_ADMIN_PERMISSIONS,
   buildBootstrapPlan,

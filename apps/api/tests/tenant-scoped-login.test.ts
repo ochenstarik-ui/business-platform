@@ -332,6 +332,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
       );
 
       expect(result).toEqual({
+        kind: 'session',
         user: {
           id: p.user_id,
           email: p.email,

@@ -64,9 +64,13 @@ export class MfaSecretStore {
     });
   }
 
-  public async get(tenantId: string, userId: string): Promise<MfaSecretRecord | null> {
-    return this.execute(tenantId, userId, async (client) => {
-      const result = (await client.query(
+  public async get(
+    tenantId: string,
+    userId: string,
+    client?: SqlClient,
+  ): Promise<MfaSecretRecord | null> {
+    const fetch = async (c: SqlClient): Promise<MfaSecretRecord | null> => {
+      const result = (await c.query(
         `SELECT secret_ciphertext, confirmed_at, last_used_step
          FROM user_mfa
          WHERE user_id = $1`,
@@ -97,19 +101,35 @@ export class MfaSecretStore {
         confirmedAt,
         lastUsedStep,
       };
-    });
+    };
+
+    if (client !== undefined) {
+      return fetch(client);
+    }
+    return this.execute(tenantId, userId, fetch);
   }
 
-  public async markUsed(tenantId: string, userId: string, step: number): Promise<void> {
-    await this.execute(tenantId, userId, async (client) => {
-      await client.query(
+  public async markUsed(
+    tenantId: string,
+    userId: string,
+    step: number,
+    client?: SqlClient,
+  ): Promise<void> {
+    const update = async (c: SqlClient): Promise<void> => {
+      await c.query(
         `UPDATE user_mfa
          SET last_used_step = $2
          WHERE user_id = $1
            AND (last_used_step IS NULL OR last_used_step < $2)`,
         [userId, step],
       );
-    });
+    };
+
+    if (client !== undefined) {
+      await update(client);
+    } else {
+      await this.execute(tenantId, userId, update);
+    }
   }
 
   public async reset(tenantId: string, userId: string): Promise<void> {
