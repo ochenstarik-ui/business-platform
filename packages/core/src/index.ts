@@ -521,7 +521,15 @@ export {
   resolveTenantLifecycle,
 } from './tenant-inactivity.js';
 
-
+export {
+  TRUSTED_DEVICE_TTL_MS,
+  TRUSTED_DEVICE_MAX_PER_USER,
+  type TrustedDeviceRecord,
+  type TrustedDeviceDecision,
+  hashDeviceFingerprint,
+  decideSecondFactor,
+  selectDevicesToForget,
+} from './trusted-device.js';
 
 export {
   describeSession,
