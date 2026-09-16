@@ -137,3 +137,46 @@ export class LoginChallengeService {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../apps/api/...`).
+
+## Отчёт кодера (agy3-codex)
+
+### 1. Реализация задачи
+- **Миграция базы данных `202609160040_login_challenges`:**
+  - Создана таблица `login_challenges` со всеми требуемыми столбцами (`id`, `tenant_id`, `user_id`, `secret_hash`, `created_at`, `expires_at`, `consumed_at`, `failure_count`), внешним ключом на `users` с каскадным удалением.
+  - Включен и принудительно активирован Row Level Security (`FORCE ROW LEVEL SECURITY`), настроена политика `tenant_isolation`.
+  - Предоставлены права для роли `krona_app`.
+  - Создана функция `find_login_challenge` с атрибутами `SECURITY DEFINER`, `SET search_path = public, pg_temp` и `SET row_security = off`.
+  - Проверено, что `find_login_principals` и `find_tenant_login_principal` не затрагиваются и не удаляются.
+- **Служба `LoginChallengeService` (`apps/api/src/login-challenge.ts`):**
+  - Реализован экспорт константы `LOGIN_CHALLENGE_MAX_FAILURES = 5`.
+  - Метод `issue(tenantId, userId)`: выпускает одноразовый секрет через `issueOneTimeSecret`, сохраняет в базе только его хеш `secret_hash`, устанавливает `expires_at = now + 10 минут`, возвращает `{ challenge: issued.secret }`.
+  - Метод `complete(challenge, code)`: проводит строгую валидацию формата челленджа и кода, ищет запись через `find_login_challenge`, отклоняет просроченные, уже использованные (`consumed_at IS NOT NULL`) и заблокированные по числу попыток (`failure_count >= 5`) челленджи единой ошибкой `ValidationError` (`field: 'challenge'`, `reason: 'invalid'`).
+  - При неверном коде атомарно инкрементирует `failure_count`; при верном коде в транзакции атомарно помечает челлендж `consumed_at = CURRENT_TIMESTAMP` (с условием `consumed_at IS NULL`) и фиксирует использованный шаг через `MfaSecretStore.markUsed`.
+- **Интеграция входа в организацию (`apps/api/src/password-auth.ts`):**
+  - Метод `loginToTenant`: при наличии и подтверждении второго фактора у пользователя (`resolveMfaRequirement` возвращает `status: 'enabled'`) возвращает `{ kind: 'mfa_required', challenge }` без выдачи токенов сессии. При статусах `optional`, `grace`, `enrollment_required` выдаёт сессию с токенами (`kind: 'session'`).
+  - Поддержана гибкая сигнатура конструктора `PasswordAuthenticationService`, принимающая как вызовы из рантайма (`server.ts`), так и вызовы с передачей `options` и `deps`.
+  - Метод `completeMfa(challenge, code, sourceAddress, requestId)`: проверяет rate limit по адресу источника, завершает челлендж через `LoginChallengeService.complete`, загружает профиль пользователя с ролями и правами и выпускает сессию.
+- **Маршруты HTTP (`apps/api/src/server.ts`):**
+  - Маршрут `POST /sessions/login`: при получении `{ kind: 'mfa_required', challenge }` отдаёт HTTP 200 `{ status: 'mfa_required', challenge }`.
+  - Новый маршрут `POST /sessions/mfa`: валидирует методы (405 при отличном от POST), заголовки `Content-Type: application/json` и `Accept: application/json`, передаёт параметры в `completeMfa`. При любом отказе возвращает побайтно идентичный ответ 401 `{ status: 'invalid_credentials' }`. При успешном завершении возвращает 200 с телом сессии `{ status: 'ok', user, tokens, ... }`.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+- Кодер работал строго в пределах `apps/api/src/**` и `apps/api/migrations/**`.
+- Файлы тестов `tests/**` не открывались и не редактировались.
+
+### 3. Проверка качества и выполнение указания приёмки
+- Согласно прямому требованию приёмки (`FND-API-48-REVIEW-FINDING.md`), полный `npm test` **НЕ** запускался во избежание захвата замка полосы.
+- Проверка тестов производилась строго точечной командой:
+  ```bash
+  npx vitest run apps/api/tests/login-challenge.test.ts
+  ```
+  Результат: **26 passed из 26 (100% зелёные)**.
+- Проверка линтера:
+  ```bash
+  npx eslint .
+  ```
+  Результат: **0 ошибок, 0 предупреждений (полностью чистый)**.
+
+### 4. Статус задачи
+- Изменения закоммичены в ветку `pair3/mfa-login-step` и отправлены в origin.
+- Задача и замечание приёмки перенесены в `agents/pair3/review/`.
