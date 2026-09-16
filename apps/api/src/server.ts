@@ -39,6 +39,8 @@ import {
   TenantNotFoundError,
   tenantDomainLookupOptionsFromEnvironment,
 } from './tenant-domain-lookup.js';
+import { MfaSecretStore } from './mfa-secret-store.js';
+import { MfaEnrollmentService } from './mfa-enrollment.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -60,6 +62,8 @@ export type ApiServerOptions = Readonly<{
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
+  mfaSecretStore?: MfaSecretStore;
+  mfaEnrollmentService?: Pick<MfaEnrollmentService, 'start' | 'confirm'>;
   securityHeaderOptions?: SecurityHeaderOptions;
   /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
   moduleHost?: ModuleHost;
@@ -624,7 +628,7 @@ export function createApiServer(options: ApiServerOptions): Server {
         runWithRequestContext(authenticated.context, async () => {
           try {
             const moduleHost = options.moduleHost;
-            if (moduleHost !== undefined && !isBuiltinRoute(pathname)) {
+            if (moduleHost !== undefined && !isBuiltinRoute(pathname) && !pathname.startsWith('/mfa/')) {
               const contentLengthHeader = request.headers['content-length'];
               if (typeof contentLengthHeader === 'string') {
                 const contentLength = Number.parseInt(contentLengthHeader, 10);
@@ -977,6 +981,67 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            if (pathname === '/mfa/enrollment') {
+              if (request.method !== 'POST') {
+                sendJson(response, 404, { status: 'not_found' });
+                return;
+              }
+              const mfaEnrollment = options.mfaEnrollmentService;
+              if (mfaEnrollment === undefined) {
+                sendJson(response, 503, { status: 'authentication_unavailable' });
+                return;
+              }
+              const contentType = request.headers['content-type'];
+              const contentLength = request.headers['content-length'];
+              const hasBody =
+                contentType !== undefined ||
+                (contentLength !== undefined && contentLength !== '0') ||
+                request.headers['transfer-encoding'] !== undefined;
+              if (hasBody) {
+                assertJsonContentType(request);
+                await readJsonBody(request, true);
+              }
+              const result = await mfaEnrollment.start(
+                authenticated.context.tenantId,
+                authenticated.context.userId,
+              );
+              sendJson(response, 200, { secret: result.secret });
+              return;
+            }
+
+            if (pathname === '/mfa/enrollment/confirm') {
+              if (request.method !== 'POST') {
+                sendJson(response, 404, { status: 'not_found' });
+                return;
+              }
+              const mfaEnrollment = options.mfaEnrollmentService;
+              if (mfaEnrollment === undefined) {
+                sendJson(response, 503, { status: 'authentication_unavailable' });
+                return;
+              }
+              assertJsonContentType(request);
+              const body = await readJsonBody(request, true);
+              const code =
+                typeof body === 'object' && body !== null && 'code' in body
+                  ? (body as { code?: unknown }).code
+                  : undefined;
+              const result = await mfaEnrollment.confirm(
+                authenticated.context.tenantId,
+                authenticated.context.userId,
+                code,
+              );
+              if (!result.ok) {
+                const reason = (result.error.details as Record<string, unknown> | undefined)?.reason;
+                if (reason === 'not_started' || reason === 'already_confirmed') {
+                  sendJson(response, 409, { status: reason });
+                  return;
+                }
+                sendJson(response, 401, { status: 'invalid_code' });
+                return;
+              }
+              sendJson(response, 200, { status: 'confirmed' });
+              return;
+            }
             sendJson(response, 404, { status: 'not_found' });
           } catch (error: unknown) {
             sendAuthenticatedError(response, error);
@@ -988,6 +1053,8 @@ export function createApiServer(options: ApiServerOptions): Server {
 }
 
 export async function startApi(): Promise<void> {
+  const moduleHost = resolveModuleHostFromEnvironment();
+
   const databaseUrl = process.env.DATABASE_URL;
   const signingSecret = process.env.SESSION_SIGNING_SECRET;
   const contactCursorSecret = process.env.CONTACT_CURSOR_SECRET;
@@ -1014,8 +1081,10 @@ export async function startApi(): Promise<void> {
   if (historyCursorSecret === undefined || historyCursorSecret === '') {
     throw new Error('HISTORY_CURSOR_SECRET is required');
   }
-
-  const moduleHost = resolveModuleHostFromEnvironment();
+  const mfaSecretEncryptionKey = process.env.MFA_SECRET_ENCRYPTION_KEY;
+  if (mfaSecretEncryptionKey === undefined || mfaSecretEncryptionKey === '') {
+    throw new Error('MFA_SECRET_ENCRYPTION_KEY is required');
+  }
 
   const pool = createDatabasePool(databaseUrl);
   const readinessCheck = createReadinessChecker({
@@ -1034,6 +1103,11 @@ export async function startApi(): Promise<void> {
     pool,
     tenantDomainLookupOptionsFromEnvironment(),
   );
+  const mfaSecretStore = new MfaSecretStore(
+    new ApplicationTransaction(pool),
+    mfaSecretEncryptionKey,
+  );
+  const mfaEnrollmentService = new MfaEnrollmentService(mfaSecretStore);
   const contactsService = new ContactsService(
     new ApplicationTransaction(pool),
     contactCursorSecret,
@@ -1055,6 +1129,8 @@ export async function startApi(): Promise<void> {
     loginService,
     tenantLoginService: loginService,
     tenantDomainLookupService,
+    mfaSecretStore,
+    mfaEnrollmentService,
     contactsService,
     companiesService,
     dashboardService,
