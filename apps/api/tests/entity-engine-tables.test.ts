@@ -220,8 +220,8 @@ describe('FND-API-54: Entity Engine tables migration constraints and RLS securit
       expect(upSql).toMatch(/CHECK\s*\(\s*jsonb_typeof\s*\(\s*fields\s*\)\s*=\s*'object'\s*\)/i);
     });
 
-    it('defines owner_id VARCHAR(26) NULL REFERENCES users(id)', () => {
-      expect(upSql).toMatch(/owner_id\s+VARCHAR\s*\(\s*26\s*\)\s+NULL\s+REFERENCES\s+users\s*\(\s*id\s*\)/i);
+    it('defines owner_id VARCHAR(26) NULL', () => {
+      expect(upSql).toMatch(/owner_id\s+VARCHAR\s*\(\s*26\s*\)\s+NULL/i);
     });
 
     it('defines created_at, updated_at, and soft-delete deleted_at TIMESTAMPTZ NULL', () => {
@@ -306,6 +306,97 @@ describe('FND-API-54: Entity Engine tables migration constraints and RLS securit
       expect(downSql).toMatch(
         /DELETE\s+FROM\s+schema_migrations\s+WHERE\s+version\s*=\s*'202609170010';/i,
       );
+    });
+  });
+
+  describe('FND-API-54 finding: composite tenant owner foreign key migration (202609170030)', () => {
+    const ownerTenantUpSqlPath = resolve(
+      __dirname,
+      '../migrations/202609170030_entity_records_owner_tenant.up.sql',
+    );
+    const ownerTenantDownSqlPath = resolve(
+      __dirname,
+      '../migrations/202609170030_entity_records_owner_tenant.down.sql',
+    );
+
+    const getOwnerTenantUpSql = () =>
+      existsSync(ownerTenantUpSqlPath) ? readFileSync(ownerTenantUpSqlPath, 'utf8') : '';
+    const getOwnerTenantDownSql = () =>
+      existsSync(ownerTenantDownSqlPath) ? readFileSync(ownerTenantDownSqlPath, 'utf8') : '';
+
+    describe('Migration files existence and transaction wrapping', () => {
+      it('loads non-empty up and down SQL files', () => {
+        expect(existsSync(ownerTenantUpSqlPath)).toBe(true);
+        expect(existsSync(ownerTenantDownSqlPath)).toBe(true);
+        expect(getOwnerTenantUpSql().trim().length).toBeGreaterThan(0);
+        expect(getOwnerTenantDownSql().trim().length).toBeGreaterThan(0);
+      });
+
+      it('up.sql is wrapped in a transaction starting with BEGIN; and ending with COMMIT;', () => {
+        const trimmed = getOwnerTenantUpSql().trim();
+        expect(trimmed).toMatch(/^BEGIN;/i);
+        expect(trimmed).toMatch(/COMMIT;$/i);
+      });
+
+      it('down.sql is wrapped in a transaction starting with BEGIN; and ending with COMMIT;', () => {
+        const trimmed = getOwnerTenantDownSql().trim();
+        expect(trimmed).toMatch(/^BEGIN;/i);
+        expect(trimmed).toMatch(/COMMIT;$/i);
+      });
+
+      it('up.sql records version 202609170030 in schema_migrations', () => {
+        expect(getOwnerTenantUpSql()).toMatch(
+          /INSERT\s+INTO\s+schema_migrations\s*\(\s*version\s*\)\s*VALUES\s*\(\s*'202609170030'\s*\);/i,
+        );
+      });
+
+      it('down.sql deletes version 202609170030 from schema_migrations', () => {
+        expect(getOwnerTenantDownSql()).toMatch(
+          /DELETE\s+FROM\s+schema_migrations\s+WHERE\s+version\s*=\s*'202609170030';/i,
+        );
+      });
+
+      it('up.sql does not throw unimplemented error or contain placeholder stubs', () => {
+        expect(getOwnerTenantUpSql()).not.toMatch(/RAISE\s+EXCEPTION\s+.*?не реализовано/i);
+        expect(getOwnerTenantUpSql()).not.toMatch(/throw\s+['"]не реализовано/i);
+      });
+    });
+
+    describe('Dropping existing unisolated owner foreign key constraint', () => {
+      it('dynamically locates and drops the existing owner constraint via pg_constraint on entity_records', () => {
+        const up = getOwnerTenantUpSql();
+        expect(up).toMatch(/pg_constraint/i);
+        expect(up).toMatch(/entity_records/i);
+        expect(up).toMatch(/ALTER\s+TABLE\s+entity_records\s+DROP\s+CONSTRAINT/i);
+      });
+    });
+
+    describe('Composite foreign key constraint on (tenant_id, owner_id)', () => {
+      it('adds composite foreign key constraint entity_records_owner_tenant_fk on (tenant_id, owner_id) referencing users(tenant_id, id)', () => {
+        expect(getOwnerTenantUpSql()).toMatch(
+          /ALTER\s+TABLE\s+entity_records\s+ADD\s+CONSTRAINT\s+entity_records_owner_tenant_fk\s+FOREIGN\s+KEY\s*\(\s*tenant_id\s*,\s*owner_id\s*\)\s+REFERENCES\s+users\s*\(\s*tenant_id\s*,\s*id\s*\)/i,
+        );
+      });
+
+      it('enforces composite relationship (tenant_id, owner_id) referencing users (tenant_id, id)', () => {
+        expect(getOwnerTenantUpSql()).toMatch(
+          /FOREIGN\s+KEY\s*\(\s*tenant_id\s*,\s*owner_id\s*\)\s+REFERENCES\s+users\s*\(\s*tenant_id\s*,\s*id\s*\)/i,
+        );
+      });
+    });
+
+    describe('Rollback down.sql actions', () => {
+      it('drops composite foreign key constraint entity_records_owner_tenant_fk', () => {
+        expect(getOwnerTenantDownSql()).toMatch(
+          /ALTER\s+TABLE\s+entity_records\s+DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?entity_records_owner_tenant_fk/i,
+        );
+      });
+
+      it('restores foreign key referencing users(id)', () => {
+        expect(getOwnerTenantDownSql()).toMatch(
+          /ALTER\s+TABLE\s+entity_records\s+ADD\s+(?:CONSTRAINT\s+\w+\s+)?FOREIGN\s+KEY\s*\(\s*owner_id\s*\)\s+REFERENCES\s+users\s*\(\s*id\s*\)/i,
+        );
+      });
     });
   });
 });
