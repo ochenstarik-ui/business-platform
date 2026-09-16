@@ -32,6 +32,7 @@
     "runtime:install": "npm ci --prefix runtime",
     "db:migrate": "node dist/db/migrate.js up",
     "db:rollback": "node dist/db/migrate.js down",
+    "db:bootstrap": "node dist/db/bootstrap-cli.js",
     "test": "vitest run tests",
     "test:isolation": "bash ./scripts/test-isolation.sh"
   }
