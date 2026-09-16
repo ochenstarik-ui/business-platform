@@ -8,7 +8,11 @@ export interface CustomFieldColumns {
   readonly allowedColumns: readonly string[];
 }
 
-const FIELD_KEY_REGEX = /^[a-z][a-z0-9_]{0,59}$/;
+export const FIELD_KEY_REGEX = /^[a-z][a-z0-9_]{0,59}$/;
+
+export function isValidFieldKey(key: unknown): key is string {
+  return typeof key === 'string' && FIELD_KEY_REGEX.test(key);
+}
 
 export function buildCustomFieldColumns(
   systemColumns: unknown,
@@ -45,7 +49,7 @@ export function buildCustomFieldColumns(
 
   for (let i = 0; i < fieldKeys.length; i++) {
     const rawKey = fieldKeys[i];
-    if (typeof rawKey !== 'string' || !FIELD_KEY_REGEX.test(rawKey)) {
+    if (!isValidFieldKey(rawKey)) {
       return err(new ValidationError({ field: 'fieldKeys', reason: 'invalid_key' }));
     }
 
