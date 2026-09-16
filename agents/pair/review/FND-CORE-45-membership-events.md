@@ -96,3 +96,53 @@ export function describeMembershipEvent(event: unknown): Result<string, Validati
    - версия схемы изменена;
    - ошибка от `createDomainEvent` подменяется своей.
 3. Отдельно закрыты: все шесть видов событий по разу, лишнее поле в нагрузке, пустая нагрузка, неверная роль и неверная причина исключения.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/membership-events`
+- **Что сделано:**
+  1. Реализован модуль `packages/core/src/membership-events.ts`:
+     - Импортированы существующие типы и функции: `createDomainEvent`, `DomainEvent` из `./events.js`, `ValidationError` из `./errors.js`, `maskLoginEmail` из `./mask-login-email.js`, `RemovalCause` из `./membership-removal.js`, `OrganizationMember` из `./ownership-transfer.js`, `Result`, `ok`, `err` из `./result.js`.
+     - Объявлен и экспортирован словарь `MEMBERSHIP_EVENT_TYPES` со всеми шестью видами событий:
+       - `invited`: `'membership.invited'`
+       - `accepted`: `'membership.accepted'`
+       - `left`: `'membership.left'`
+       - `removed`: `'membership.removed'`
+       - `ownershipTransferred`: `'membership.ownership_transferred'`
+       - `roleChanged`: `'membership.role_changed'`
+     - Экспортированы типы полезной нагрузки:
+       - `MembershipEventKind`, `MembershipEventType`, `MembershipRole` (`OrganizationMember['role']`)
+       - `MembershipInvitedPayload`, `MembershipAcceptedPayload`, `MembershipLeftPayload`, `MembershipRemovedPayload`, `MembershipOwnershipTransferredPayload`, `MembershipRoleChangedPayload`, `MembershipEventPayloadByKind`
+     - Реализована функция `buildMembershipEvent`:
+       - Строгий порядок проверок:
+         1. `kind` не входит в число шести допустимых видов — `{ field: 'kind', reason: 'invalid_value' }`.
+         2. `payload` не объект либо массив/null — `{ field: 'payload', reason: 'invalid_type' }`.
+         3. Полезная нагрузка не соответствует виду (отсутствует обязательное поле либо есть лишнее, либо поле не непустая строка) — `{ field: 'payload', reason: 'invalid_value' }`. Все поля обязательны, лишние поля строго запрещены.
+         4. Роли и причина исключения вне допустимых значений — `{ field: 'payload', reason: 'invalid_value' }`.
+         5. Создание доменного события через `createDomainEvent` со `schemaVersion: 1` и замороженной полезной нагрузкой (`Object.freeze`). Ошибки от `createDomainEvent` возвращаются как есть, результат замораживается.
+     - Реализована функция `isMembershipEvent`:
+       - Возвращает `true`, если передан не-null объект, чьё свойство `type` совпадает с одним из шести допустимых типов событий журнала.
+       - Безопасна к любым входным типам, никогда не выбрасывает исключений.
+     - Реализована функция `describeMembershipEvent`:
+       - Возвращает короткое человекочитаемое описание события по-русски.
+       - Адрес электронной почты для события `invited` маскируется через `maskLoginEmail`.
+       - Все опознаватели пользователей (`invitedBy`, `userId`, `inviteId`, `removedBy`, `fromUserId`, `toUserId`) обрезаются ровно до первых 8 символов (`.slice(0, 8)`).
+       - Строгая валидация конверта события и полезной нагрузки.
+  2. Добавлены экспорты в `packages/core/src/index.ts`:
+     - `MEMBERSHIP_EVENT_TYPES`, типы событий и полезных нагрузок, `buildMembershipEvent`, `isMembershipEvent`, `describeMembershipEvent`.
+  3. **Оркестрация двумя моделями:**
+     - Черновик: Flash (high).
+     - Доработка, аудит краевых случаев и инвариантов: Gemini Pro (high).
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в `packages/core/src/**` своего пакета.
+     - Файлы тестов не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/core` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4 из 4 проверок пройдены).
+  - `npx vitest run packages/core/tests/membership-events.test.ts` — **ПРОЙДЕН** (214 из 214 тестов успешно, все 6 мутаций пойманы).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны).
+- **Что спорно:**
+  - Вопросов и разночтений нет, реализация строго соответствует спецификации FND-CORE-45.
