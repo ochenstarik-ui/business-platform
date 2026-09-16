@@ -41,6 +41,7 @@ import {
 } from './tenant-domain-lookup.js';
 import { MfaSecretStore } from './mfa-secret-store.js';
 import { MfaEnrollmentService } from './mfa-enrollment.js';
+import { LoginChallengeService } from './login-challenge.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,7 +53,9 @@ export type ApiServerOptions = Readonly<{
   readinessCheck: ReadinessCheck;
   sessionService?: Pick<SessionService, 'authenticate' | 'refresh' | 'revoke'>;
   loginService?: Pick<PasswordAuthenticationService, 'login'>;
-  tenantLoginService?: Pick<PasswordAuthenticationService, 'loginToTenant'>;
+  tenantLoginService?: Pick<PasswordAuthenticationService, 'loginToTenant'> &
+    Partial<Pick<PasswordAuthenticationService, 'completeMfa'>>;
+  loginChallengeService?: Pick<LoginChallengeService, 'issue' | 'complete'>;
   tenantDomainLookupService?: Pick<TenantDomainLookupService, 'lookup'>;
   contactsService?: Pick<
     ContactsService,
@@ -444,6 +447,10 @@ export function createApiServer(options: ApiServerOptions): Server {
               sourceAddress(request),
               requestId,
             );
+            if (result.kind === 'mfa_required') {
+              sendJson(response, 200, { status: 'mfa_required', challenge: result.challenge });
+              return;
+            }
             sendJson(response, 200, serializeLogin(result));
             return;
           }
@@ -564,6 +571,10 @@ export function createApiServer(options: ApiServerOptions): Server {
           sendJson(response, 500, { status: 'internal_error' });
         });
       return;
+    }
+
+    if (request.method === 'POST' && pathname === '/sessions/mfa') {
+      throw new Error('не реализовано');
     }
 
     const sessions = options.sessionService;

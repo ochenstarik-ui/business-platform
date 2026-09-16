@@ -44,6 +44,19 @@ export type LoginUser = Readonly<{
 
 export type LoginResult = Readonly<{ user: LoginUser; tokens: SessionTokens }>;
 
+export type TenantLoginSessionResult = Readonly<{
+  kind: 'session';
+  user: LoginUser;
+  tokens: SessionTokens;
+}>;
+
+export type TenantLoginMfaRequiredResult = Readonly<{
+  kind: 'mfa_required';
+  challenge: string;
+}>;
+
+export type TenantLoginResult = TenantLoginSessionResult | TenantLoginMfaRequiredResult;
+
 type LoginPrincipalRow = Readonly<{
   user_id: string;
   tenant_id: string;
@@ -309,7 +322,7 @@ export class PasswordAuthenticationService {
     password: string,
     sourceAddress: string,
     requestId: string,
-  ): Promise<LoginResult> {
+  ): Promise<TenantLoginResult> {
     const startedAt = this.elapsedNow();
     try {
       const domainResult = normalizeTenantDomain(domain);
@@ -340,6 +353,7 @@ export class PasswordAuthenticationService {
         requestId,
       );
       return {
+        kind: 'session',
         user: {
           id: principal.user_id,
           email: principal.email,
@@ -354,6 +368,15 @@ export class PasswordAuthenticationService {
       const remaining = this.options.minimumResponseMs - (this.elapsedNow() - startedAt);
       if (remaining > 0) await this.delay(remaining);
     }
+  }
+
+  public async completeMfa(
+    _challenge: unknown,
+    _code: unknown,
+    _sourceAddress: string,
+    _requestId: string,
+  ): Promise<LoginResult> {
+    throw new Error('не реализовано');
   }
 
   private tenantAccountSubjectHash(domain: string, email: string): string {
