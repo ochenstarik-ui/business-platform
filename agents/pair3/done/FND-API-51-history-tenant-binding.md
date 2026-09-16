@@ -100,3 +100,61 @@ const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
 - `npx eslint apps/api/src/` — ОК (0 ошибок).
 - `npx tsc --noEmit -p apps/api` — ОК (0 ошибок).
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что сделано
+1. **Безусловная проверка привязки журнала к организации (`apps/api/tests/history.test.ts`):**
+   - Устранена хрупкая зависимость утверждений от подстроки `ORDER BY occurred_at` в моке запроса базы данных.
+   - Реализован сбор всех выполненных SQL-запросов (`queries`) в массив.
+   - В тестах `HistoryService > folds audit payloads through core and preserves absent versus redacted values` и `HistoryService > uses the company target on the same query path and seals the last raw event` добавлены безусловные утверждения после вызова службы:
+     - Запрос к `audit_log` был ровно один (`expect(auditQueries).toHaveLength(1)`).
+     - В тексте запроса строго присутствует привязка к организации: `expect(auditQueries[0].sql).toContain('tenant_id = $1')`.
+     - В тексте запроса присутствует фильтр по типу: `expect(auditQueries[0].sql).toContain('target_type = $2')`.
+     - Зафиксирован детерминированный порядок сортировки: `expect(auditQueries[0].sql).toContain('ORDER BY occurred_at DESC, id DESC')`.
+     - Первые три позиционных параметра соответствуют целевой сущности и организации (`[tenantId, 'contact' | 'company', entityId]`).
+   - Утверждения выполняются независимо от того, какой именно порядок сортировки используется в SQL-запросе.
+
+2. **Устранение «мягких мест» с условными проверками (`if (isErr(...))` / `if (!r.ok)`):**
+   - `apps/api/tests/module-route.test.ts:66`: добавлено безусловное утверждение `expect(isErr(result)).toBe(true)` перед `if (isErr(result))`. Для проверки санации ошибки XSS-пейлоад передан в составе нестрокового значения пути, что гарантирует возврат `ValidationError` и проверяет отсутствие утечки полезной нагрузки в деталях ошибки.
+   - `apps/api/tests/module-request.test.ts:127`: добавлено безусловное утверждение `expect(isErr(result)).toBe(true)` перед `if (isErr(result))`.
+   - `apps/api/tests/module-lifecycle.test.ts:675`: добавлены три безусловных утверждения `expect(rN.ok).toBe(false)` перед каждым `if (!rN.ok)` для невалидных переходов жизненного цикла.
+
+### 2. Мутационная проверка порчей (Критерии 3, 4, 5)
+Каждая порча проверена лично на исходниках с фиксацией падений и последующим возвратом через `git checkout`:
+
+1. **Порча 1:** в `apps/api/src/history.ts:133` изменён порядок сортировки на `ORDER BY id DESC, occurred_at DESC`.
+   - *Результат:* упало **11 проверок** в `apps/api/tests/history.test.ts` (включая прямое падение утверждения `expect(auditQueries[0].sql).toContain('ORDER BY occurred_at DESC, id DESC')` в обоих ключевых тестах).
+   - *Возврат:* `git checkout -- apps/api/src/history.ts`, рабочая копия чиста.
+2. **Порча 2:** из запроса к журналу в `apps/api/src/history.ts:132` убран `tenant_id = $1`.
+   - *Результат:* упали **2 проверки** (`expected sql to contain 'tenant_id = $1'`).
+   - *Возврат:* `git checkout -- apps/api/src/history.ts`, рабочая копия чиста.
+3. **Порча 3:** из запроса к журналу в `apps/api/src/history.ts:132` убран отбор `target_type = $2`.
+   - *Результат:* упали **2 проверки** (`expected sql to contain 'target_type = $2'`).
+   - *Возврат:* `git checkout -- apps/api/src/history.ts`, рабочая копия чиста.
+4. **Порча 4:** `matchModuleRoute` на негодном входе возвращает успех `ok({ kind: 'none' })` вместо ошибки `invalid_path`.
+   - *Результат:* упали **6 проверок** (в `apps/api/tests/module-route.test.ts` и `apps/api/tests/module-request.test.ts`, включая добавленный `expect(isErr(result)).toBe(true)`).
+   - *Возврат:* `git checkout -- apps/api/src/module-route.ts`, рабочая копия чиста.
+5. **Порча 5:** `applyModuleLifecycleTransition` на негодном действии возвращает успех `ok(...)` вместо `invalid_action`.
+   - *Результат:* упали **6 проверок** в `apps/api/tests/module-lifecycle.test.ts` (включая добавленный `expect(r2.ok).toBe(false)`).
+   - *Возврат:* `git checkout -- apps/api/src/module-lifecycle.ts`, рабочая копия чиста.
+
+### 3. Результаты гейта
+
+| Проверка | Команда | Результат |
+|---|---|---|
+| **Lint** | `npm run lint` | **Успешно** (0 ошибок во всем монорепозитории) |
+| **Typecheck** | `npm run typecheck` | **Успешно** (0 ошибок, `tsc --build`) |
+| **Tests** | `npm test` | **Успешно** (212 файлов тестов, 10 679 тестов пройдено, 0 падений, 1 пропущен) |
+| **Build** | `npm run build` | **Успешно** (все 15 пакетов собраны `turbo run build`) |
+
+### 4. Дисциплина ролей (PAIRED-TESTING.md)
+- Правки вносились строго в каталог `apps/api/tests/**`.
+- Исходный код реализации в `src/**` не изменялся (0 строк изменений).
+- Файл `apps/api/src/contacts.ts` и проверки контактов не затрагивались.
+
+### 5. Вердикт
+Все критерии приёмки FND-API-51 полностью выполнены. Задача принята и перенесена в `agents/pair3/done/FND-API-51-history-tenant-binding.md`.
+
+
