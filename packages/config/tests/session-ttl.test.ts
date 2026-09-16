@@ -82,6 +82,49 @@ describe('FND-CFG-18 — session ttl configuration parsing and validation', () =
       expect(config.refreshTtlMs).toBe(DEFAULT_REFRESH_TTL_MS);
     });
 
+    it('returns default values when both env values are null', () => {
+      const result = readSessionTtlConfig({
+        SESSION_ACCESS_TTL_SECONDS: null as unknown as string,
+        SESSION_REFRESH_TTL_SECONDS: null as unknown as string,
+      });
+      const config = expectOk(result);
+
+      expect(config.accessTtlMs).toBe(DEFAULT_ACCESS_TTL_MS);
+      expect(config.refreshTtlMs).toBe(DEFAULT_REFRESH_TTL_MS);
+    });
+
+    it('returns default values when SESSION_ACCESS_TTL_SECONDS is null and refreshSeconds is absent', () => {
+      const result = readSessionTtlConfig({
+        SESSION_ACCESS_TTL_SECONDS: null as unknown as string,
+      });
+      const config = expectOk(result);
+
+      expect(config.accessTtlMs).toBe(DEFAULT_ACCESS_TTL_MS);
+      expect(config.refreshTtlMs).toBe(DEFAULT_REFRESH_TTL_MS);
+    });
+
+    it('returns default value for refreshSeconds when SESSION_REFRESH_TTL_SECONDS is null and access is valid', () => {
+      const result = readSessionTtlConfig({
+        SESSION_ACCESS_TTL_SECONDS: '1800',
+        SESSION_REFRESH_TTL_SECONDS: null as unknown as string,
+      });
+      const config = expectOk(result);
+
+      expect(config.accessTtlMs).toBe(1800 * 1000);
+      expect(config.refreshTtlMs).toBe(DEFAULT_REFRESH_TTL_MS);
+    });
+
+    it('returns default value for accessSeconds when SESSION_ACCESS_TTL_SECONDS is null and refresh is valid', () => {
+      const result = readSessionTtlConfig({
+        SESSION_ACCESS_TTL_SECONDS: null as unknown as string,
+        SESSION_REFRESH_TTL_SECONDS: '7200',
+      });
+      const config = expectOk(result);
+
+      expect(config.accessTtlMs).toBe(DEFAULT_ACCESS_TTL_MS);
+      expect(config.refreshTtlMs).toBe(7200 * 1000);
+    });
+
     it('treats empty strings and whitespace-only strings as absent, falling back to defaults', () => {
       const whitespaceVariants = [
         '',
