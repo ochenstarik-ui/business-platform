@@ -103,3 +103,33 @@
 - Кодер работал строго в пределах разрешённых файлов: `apps/api/tsconfig*.json`, `apps/api/*-runtime-package.json`, `apps/api/scripts/prepare-runtime.sh`, `apps/api/Dockerfile`.
 - Каталог `apps/api/src/**` не изменялся (0 строк изменений).
 - Файлы тестов `tests/**` не исследовались и не редактировались.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что проверено
+- Проведён независимый аудит изменений кодера в ветке `pair2/db-into-image`:
+  - `apps/api/tsconfig.db-docker.json`: компиляция `packages/db/src` с декларациями типов в `.docker/db/dist`, маппинг на core и contracts.
+  - `apps/api/db-runtime-package.json`: манифест `@krona/db` с точкой входа `./dist/index.js`.
+  - `apps/api/tsconfig.docker.json`: добавлен маппинг путей для `@krona/db`.
+  - `apps/api/scripts/prepare-runtime.sh`: компиляция db и копирование манифеста в `.docker/db/package.json`.
+  - `apps/api/Dockerfile`: инструкция `COPY --from=build /workspace/apps/api/.docker/db ./apps/api/node_modules/@krona/db`.
+- Добавлен автоматизированный набор тестов [`apps/api/tests/db-runtime-image.test.ts`](../../../apps/api/tests/db-runtime-image.test.ts):
+  - Проверка статической конфигурации и сборки (`tsconfig.db-docker.json`, `db-runtime-package.json`, `tsconfig.docker.json`, `prepare-runtime.sh`, `Dockerfile`).
+  - Проверка валидности runtime-контейнера: в собранном образе `krona-api:test` пакет `@krona/db` присутствует в `/workspace/apps/api/node_modules/@krona/db` и нативно импортируется в Node.js рантайме без ошибок (`quoteIdentifier` и остальные 26 экспортов экспортируются корректно).
+
+### 2. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик работал исключительно в каталоге тестов `apps/api/tests/**` и файлах статуса задачи в `agents/pair2/`.
+- Файлы реализации `src/**` и конфигурации сборки образа не модифицировались тестировщиком.
+
+### 3. Результаты полного гейта
+- `npm run lint`: ✅ ПРОЙДЕН (0 ошибок по всему репозиторию).
+- `npm run typecheck`: ✅ ПРОЙДЕН (`tsc --build` успешен, 0 ошибок).
+- `npm test`: ✅ ПРОЙДЕН (215 файлов тестов успешно, 10 775 тестов пройдено, 0 сбоев, 1 пропущен).
+  - Включая `apps/api/tests/serve-admin.test.ts` (20 из 20 тестов, чистая сборка Docker-образа и Caddy-таргета).
+  - Включая новый `apps/api/tests/db-runtime-image.test.ts` (6 из 6 тестов).
+- `npm run build`: ✅ ПРОЙДЕН (все 15 пакетов собраны без ошибок).
+
+### 4. Итог
+Все критерии приёмки FND-CFG-30 выполнены. Задача перенесена в `agents/pair2/done/`.
