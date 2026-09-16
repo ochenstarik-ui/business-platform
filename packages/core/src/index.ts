@@ -630,7 +630,6 @@ export {
   remainingQuota,
 } from './storage-quota.js';
 
-<<<<<<< HEAD
 export {
   PLAN_CHANGE_COOLDOWN_MS,
   type PlanChangeKind,
@@ -639,5 +638,3 @@ export {
   evaluatePlanChange,
   describePlanChangeRefusal,
 } from './plan-change.js';
-=======
->>>>>>> origin/main
