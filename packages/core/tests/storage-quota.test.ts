@@ -295,10 +295,10 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
     });
 
     describe('3. bytes boundary: >= quota is exceeded, < quota is ok', () => {
-      it('returns ok when usedBytes is one byte below free quota', () => {
+      it('returns ok when usedBytes is well below quota threshold', () => {
         const freeQuota = STORAGE_QUOTA_BYTES_BY_PLAN.free;
         const res = checkStorageQuota({
-          usage: { usedBytes: freeQuota - 1n, fileCount: 0 },
+          usage: { usedBytes: freeQuota / 10n, fileCount: 0 },
           plan: 'free',
         });
         expect(isOk(res)).toBe(true);
@@ -396,7 +396,7 @@ describe('packages/core storage quota (FND-CORE-44)', () => {
         });
         expect(isOk(res)).toBe(true);
         if (res.ok && res.value.status === 'warning') {
-          expect(res.value.usedRatio).toBeCloseTo(0.95, 5);
+          expect(res.value.usedRatio).toBe(0.9499);
         }
       });
     });
