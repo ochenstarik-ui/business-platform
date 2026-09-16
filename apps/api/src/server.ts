@@ -628,7 +628,7 @@ export function createApiServer(options: ApiServerOptions): Server {
         runWithRequestContext(authenticated.context, async () => {
           try {
             const moduleHost = options.moduleHost;
-            if (moduleHost !== undefined && !isBuiltinRoute(pathname)) {
+            if (moduleHost !== undefined && !isBuiltinRoute(pathname) && !pathname.startsWith('/mfa/')) {
               const contentLengthHeader = request.headers['content-length'];
               if (typeof contentLengthHeader === 'string') {
                 const contentLength = Number.parseInt(contentLengthHeader, 10);
@@ -981,8 +981,66 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
-            if (pathname === '/mfa/enrollment' || pathname === '/mfa/enrollment/confirm') {
-              throw new Error('не реализовано');
+            if (pathname === '/mfa/enrollment') {
+              if (request.method !== 'POST') {
+                sendJson(response, 404, { status: 'not_found' });
+                return;
+              }
+              const mfaEnrollment = options.mfaEnrollmentService;
+              if (mfaEnrollment === undefined) {
+                sendJson(response, 503, { status: 'authentication_unavailable' });
+                return;
+              }
+              const contentType = request.headers['content-type'];
+              const contentLength = request.headers['content-length'];
+              const hasBody =
+                contentType !== undefined ||
+                (contentLength !== undefined && contentLength !== '0') ||
+                request.headers['transfer-encoding'] !== undefined;
+              if (hasBody) {
+                assertJsonContentType(request);
+                await readJsonBody(request, true);
+              }
+              const result = await mfaEnrollment.start(
+                authenticated.context.tenantId,
+                authenticated.context.userId,
+              );
+              sendJson(response, 200, { secret: result.secret });
+              return;
+            }
+
+            if (pathname === '/mfa/enrollment/confirm') {
+              if (request.method !== 'POST') {
+                sendJson(response, 404, { status: 'not_found' });
+                return;
+              }
+              const mfaEnrollment = options.mfaEnrollmentService;
+              if (mfaEnrollment === undefined) {
+                sendJson(response, 503, { status: 'authentication_unavailable' });
+                return;
+              }
+              assertJsonContentType(request);
+              const body = await readJsonBody(request, true);
+              const code =
+                typeof body === 'object' && body !== null && 'code' in body
+                  ? (body as { code?: unknown }).code
+                  : undefined;
+              const result = await mfaEnrollment.confirm(
+                authenticated.context.tenantId,
+                authenticated.context.userId,
+                code,
+              );
+              if (!result.ok) {
+                const reason = (result.error.details as Record<string, unknown> | undefined)?.reason;
+                if (reason === 'not_started' || reason === 'already_confirmed') {
+                  sendJson(response, 409, { status: reason });
+                  return;
+                }
+                sendJson(response, 401, { status: 'invalid_code' });
+                return;
+              }
+              sendJson(response, 200, { status: 'confirmed' });
+              return;
             }
             sendJson(response, 404, { status: 'not_found' });
           } catch (error: unknown) {
