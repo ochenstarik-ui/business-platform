@@ -1,0 +1,73 @@
+# FND-CORE-47 — признание валюты не должно зависеть от сборки ICU
+
+Полоса: pair-1. Пакет: `packages/core`. Ветка: `pair/currency-icu`.
+
+Основание: находка 6 отчёта аналитика (`agents/analyst/done/ANALYSIS-01-repo-audit.md`).
+
+## Что не так
+
+`packages/core/src/money-parse.ts:46-88` признаёт валюту известной через `Intl`:
+
+```
+if (typeof Intl.supportedValuesOf === 'function') {
+  try { return Intl.supportedValuesOf('currency').includes(code); } catch {}
+}
+try {
+  if (... typeof Intl.NumberFormat === 'function') {
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: code });
+    return true;          // принимает любой правильный по форме код
+  }
+```
+
+Пока `Intl.supportedValuesOf` существует, всё работает верно. Но на сборке Node без полного ICU (`small-icu`, более старая среда, урезанный образ) его нет, управление доходит до второй ветки — и `new Intl.NumberFormat` для несуществующего кода **не бросает исключение**. Это проверено замером: `ZZZ`, `QQQ`, `XYZ` дают построенный объект с двумя минорными знаками.
+
+Последствие: `isKnownCurrency('ZZZ')` возвращает истину, отказ `unknown_currency` перестаёт срабатывать, `parseMoney('10.00','ZZZ')` даёт успех, и в заказ попадает несуществующая валюта. Масштаб минорных единиц тоже берётся из `resolvedOptions()`, то есть зависит от версии ICU, а не от кода.
+
+## Что сделать
+
+Завести в `packages/core/src/currency-registry.ts` собственный перечень валют с их масштабом минорных единиц и опираться на него, а не на `Intl`.
+
+### Состав перечня
+
+```
+export const CURRENCY_MINOR_UNITS: Readonly<Record<string, number>>;
+```
+
+Включить валюты, которые платформе действительно нужны, с правильным масштабом по ISO 4217: `RUB` 2, `USD` 2, `EUR` 2, `GBP` 2, `CNY` 2, `KZT` 2, `BYN` 2, `TRY` 2, `AED` 2, `INR` 2, `JPY` **0**, `KRW` **0**, `BHD` **3**, `KWD` **3**, `OMR` **3**, `TND` **3**, `CLP` **0**, `ISK` **0**.
+
+Ноль и три знака — не описка: именно на них ломается допущение «везде две сотых», поэтому они в перечне обязательны.
+
+```
+export function isKnownCurrency(code: unknown): boolean;
+export function getCurrencyDecimals(code: string): Result<number, ValidationError>;
+```
+
+`isKnownCurrency` — истина только для кода из перечня; регистр строгий, принимаются только три заглавные латинские буквы, никакого приведения регистра. Неизвестный код — ложь. `getCurrencyDecimals` для неизвестного кода — `{ field: 'currency', reason: 'unknown_currency' }`.
+
+### Переход в money-parse.ts
+
+`money-parse.ts` должен брать признание и масштаб **только** из нового перечня. Обращения к `Intl` из этого файла убрать полностью: ни `supportedValuesOf`, ни `NumberFormat`, ни `resolvedOptions`.
+
+Поведение на известных кодах менять нельзя: существующие проверки `packages/core/tests/money-parse.test.ts` обязаны продолжать проходить. Если какая-то валюта используется в существующих проверках и её нет в моём списке — добавь её в перечень с правильным масштабом и скажи об этом в отчёте.
+
+Файл `packages/core/src/money-format.ts` в этой задаче **не трогаем**: там `Intl` отвечает за внешний вид, а не за правильность. Это отдельная задача.
+
+## Границы и правила
+
+- Кодер правит `packages/core/src/currency-registry.ts`, `packages/core/src/money-parse.ts` и строку экспорта в `index.ts`. Каталог `packages/core/tests/**` — зона тестировщика.
+- Никаких `any`, новых зависимостей и `localeCompare`. Объекты замораживать.
+- Прогонять `npx eslint .` по всему репозиторию; задачу проверять точечным прогоном `packages/core/tests/money-parse.test.ts` и своего нового файла тестов. Полный `npm test` не запускать.
+- Тесты прогонять из основного каталога репозитория — в отдельной рабочей копии зависимостей нет.
+
+## Критерий приёмки
+
+1. `npx tsc --noEmit -p packages/core`, `npx eslint .`, прогон `money-parse.test.ts` и нового файла тестов — чисто.
+2. В `money-parse.ts` не осталось ни одного упоминания `Intl` — проверяется поиском.
+3. Каждая из этих порч обязана ронять прогон:
+   - масштаб `JPY` изменён с 0 на 2;
+   - масштаб `BHD` изменён с 3 на 2;
+   - любая валюта удалена из перечня;
+   - `isKnownCurrency` начинает принимать код в нижнем регистре;
+   - `getCurrencyDecimals` на неизвестном коде возвращает 2 вместо ошибки.
+4. Отдельно закрыто: `parseMoney('10.00','ZZZ')` даёт `unknown_currency`; разбор суммы в валюте с нулём знаков (`JPY`) и с тремя (`BHD`) даёт правильное число минорных единиц.
+5. **Утверждения писать безусловно.** Ни одного `expect` внутри `if`: сужение типа делать броском (`if (!isOk(res)) throw new Error('ожидался ok')`) либо сравнивать объект целиком через `toEqual`. Проверка с утверждением под условием проходит вхолостую и приёмку не пройдёт.
