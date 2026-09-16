@@ -522,3 +522,12 @@ export {
 } from './tenant-inactivity.js';
 
 
+export {
+  LOGIN_EMAIL_CHANGE_TTL_MS,
+  type LoginEmailChangeRequest,
+  type LoginEmailChangeState,
+  requestLoginEmailChange,
+  resolveLoginEmailChangeState,
+  confirmLoginEmailChange,
+} from './login-email-change.js';
+
