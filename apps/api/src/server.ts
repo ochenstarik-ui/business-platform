@@ -40,6 +40,7 @@ import {
   tenantDomainLookupOptionsFromEnvironment,
 } from './tenant-domain-lookup.js';
 import { MfaSecretStore } from './mfa-secret-store.js';
+import { MfaEnrollmentService } from './mfa-enrollment.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -62,6 +63,7 @@ export type ApiServerOptions = Readonly<{
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
   mfaSecretStore?: MfaSecretStore;
+  mfaEnrollmentService?: Pick<MfaEnrollmentService, 'start' | 'confirm'>;
   securityHeaderOptions?: SecurityHeaderOptions;
   /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
   moduleHost?: ModuleHost;
@@ -979,6 +981,9 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            if (pathname === '/mfa/enrollment' || pathname === '/mfa/enrollment/confirm') {
+              throw new Error('не реализовано');
+            }
             sendJson(response, 404, { status: 'not_found' });
           } catch (error: unknown) {
             sendAuthenticatedError(response, error);
@@ -1044,6 +1049,7 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     mfaSecretEncryptionKey,
   );
+  const mfaEnrollmentService = new MfaEnrollmentService(mfaSecretStore);
   const contactsService = new ContactsService(
     new ApplicationTransaction(pool),
     contactCursorSecret,
@@ -1066,6 +1072,7 @@ export async function startApi(): Promise<void> {
     tenantLoginService: loginService,
     tenantDomainLookupService,
     mfaSecretStore,
+    mfaEnrollmentService,
     contactsService,
     companiesService,
     dashboardService,
