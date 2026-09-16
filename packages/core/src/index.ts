@@ -623,6 +623,12 @@ export {
 } from './membership-removal.js';
 
 export {
+  type OrganizationRole,
+  roleRank,
+  canAssignRole,
+} from './role-assignment.js';
+
+export {
   MEMBERSHIP_EVENT_TYPES,
   type MembershipEventKind,
   type MembershipEventType,
