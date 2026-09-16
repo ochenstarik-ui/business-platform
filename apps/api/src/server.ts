@@ -70,6 +70,8 @@ export type ApiServerOptions = Readonly<{
   securityHeaderOptions?: SecurityHeaderOptions;
   /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
   moduleHost?: ModuleHost;
+  /** Множество доверенных посредников для определения адреса источника. */
+  trustedProxies?: ReadonlySet<string>;
 }>;
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
@@ -107,14 +109,13 @@ function bearerToken(request: IncomingMessage): string | undefined {
   return token === '' ? undefined : token;
 }
 
-function sourceAddress(request: IncomingMessage): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string') {
-    const addresses = forwarded.split(',');
-    const closest = addresses.at(-1)?.trim();
-    if (closest !== undefined && closest !== '') return closest;
-  }
-  return request.socket.remoteAddress ?? 'unknown';
+export function sourceAddress(
+  request: IncomingMessage,
+  trustedProxies?: ReadonlySet<string>,
+): string {
+  void request;
+  void trustedProxies;
+  throw new Error('не реализовано');
 }
 
 export class PayloadTooLargeError extends Error {
