@@ -8,8 +8,8 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { ValidationError } from './errors.js';
 import { normalizeLoginEmail } from './login-email.js';
-import { err, isErr, ok, type Result } from './result.js';
-import { type OrganizationRole, isOrganizationRole } from './role-assignment.js';
+import { err, isErr, isOk, ok, type Result } from './result.js';
+import { type OrganizationRole, isOrganizationRole, roleRank } from './role-assignment.js';
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const INVITE_MAX_PENDING_PER_EMAIL = 3;
@@ -255,11 +255,55 @@ export function acceptInvite(input: {
  * Revokes an existing invitation.
  * FND-CORE-63
  */
-export function revokeInvite(_input: {
+export function revokeInvite(input: {
   readonly invite: unknown;
   readonly actorRole: unknown;
   readonly now: unknown;
 }): Result<InviteRecord, ValidationError> {
-  throw new Error('не реализовано');
+  const stateResult = resolveInviteState({
+    invite: input?.invite,
+    now: input?.now,
+  });
+  if (isErr(stateResult)) {
+    return stateResult;
+  }
+
+  if (!isOrganizationRole(input?.actorRole)) {
+    return err(new ValidationError({ field: 'actorRole', reason: 'invalid_role' }));
+  }
+
+  const actorRank = roleRank(input.actorRole);
+  const adminRank = roleRank('admin');
+  if (isOk(actorRank) && isOk(adminRank) && actorRank.value < adminRank.value) {
+    return err(new ValidationError({ field: 'actorRole', reason: 'not_allowed' }));
+  }
+
+  if (stateResult.value === 'accepted') {
+    return err(new ValidationError({ field: 'invite', reason: 'already_accepted' }));
+  }
+
+  if (stateResult.value === 'revoked') {
+    return err(new ValidationError({ field: 'invite', reason: 'already_revoked' }));
+  }
+
+  const invite = input.invite as InviteRecord;
+  const now = input.now as Date;
+
+  if (now.getTime() < invite.issuedAt.getTime()) {
+    return err(new ValidationError({ field: 'now', reason: 'invalid_value' }));
+  }
+
+  const revokedInvite: InviteRecord = Object.freeze({
+    id: invite.id,
+    email: invite.email,
+    role: invite.role,
+    secretHash: invite.secretHash,
+    issuedAt: invite.issuedAt,
+    acceptedAt: invite.acceptedAt,
+    revokedAt: now,
+  });
+
+  return ok(revokedInvite);
 }
+
 
