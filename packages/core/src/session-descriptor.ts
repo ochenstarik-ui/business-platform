@@ -88,6 +88,7 @@ function getDeviceLabel(input: string | null): string {
 
 /**
  * Маскирует IP-адрес для показа пользователю.
+ * Валидирует формат перед маскированием.
  */
 function getMaskedIp(input: string | null): string | null {
   if (!input) {
@@ -96,22 +97,116 @@ function getMaskedIp(input: string | null): string | null {
 
   // Проверяем IPv6 (содержит :)
   if (input.includes(':')) {
-    const parts = input.split(':');
-    if (parts.length >= 4) {
-      return `${parts[0]}:${parts[1]}:${parts[2]}:${parts[3]}::*`;
-    }
-    // Не похоже на правильный IPv6
-    return null;
+    return maskIPv6(input);
   }
 
   // Проверяем IPv4 (формат a.b.c.d)
-  const ipv4Parts = input.split('.');
-  if (ipv4Parts.length === 4 && ipv4Parts.every((part) => /^\d+$/.test(part))) {
-    return `${ipv4Parts[0]}.${ipv4Parts[1]}.${ipv4Parts[2]}.*`;
+  return maskIPv4(input);
+}
+
+/**
+ * Валидирует и маскирует IPv4-адрес.
+ * Требует ровно 4 группы, каждая от 0 до 255,
+ * без ведущих нулей (кроме одиночного 0).
+ */
+function maskIPv4(input: string): string | null {
+  const parts = input.split('.');
+
+  // Должно быть ровно 4 группы
+  if (parts.length !== 4) {
+    return null;
   }
 
-  // Не похоже ни на IPv4, ни на IPv6
-  return null;
+  // Проверяем каждую группу
+  for (const part of parts) {
+    // Должна быть непустая строка из только цифр
+    if (!part || !/^\d+$/.test(part)) {
+      return null;
+    }
+
+    // Проверяем диапазон 0-255 и отсутствие ведущих нулей
+    const num = parseInt(part, 10);
+    if (num > 255) {
+      return null;
+    }
+
+    // Ведущие нули не допускаются (кроме "0")
+    if (part.length > 1 && part[0] === '0') {
+      return null;
+    }
+  }
+
+  // Маска: последняя группа заменяется на *
+  return `${parts[0]}.${parts[1]}.${parts[2]}.*`;
+}
+
+/**
+ * Валидирует и маскирует IPv6-адрес.
+ * Поддерживает сокращённую запись (::).
+ * Требует ровно 8 групп после раскрытия,
+ * каждая группа: 1-4 шестнадцатеричных цифры.
+ * Смешанная запись (::ffff:192.168.1.1) считается некорректной.
+ */
+function maskIPv6(input: string): string | null {
+  // Смешанная запись ::ffff:a.b.c.d считается некорректной
+  if (input.toLowerCase().includes('::ffff:') && input.includes('.')) {
+    return null;
+  }
+
+  let groups: string[];
+
+  // Проверяем наличие :: (сокращённая запись)
+  if (input.includes('::')) {
+    // :: не должно встречаться более одного раза
+    if (input.split('::').length !== 2) {
+      return null;
+    }
+
+    const [leftPart, rightPart] = input.split('::');
+
+    // Разбиваем на группы
+    const leftGroups = leftPart ? leftPart.split(':') : [];
+    const rightGroups = rightPart ? rightPart.split(':') : [];
+
+    // Общее количество явных групп не должно быть >= 8
+    if (leftGroups.length + rightGroups.length >= 8) {
+      return null;
+    }
+
+    // Вычисляем, сколько нулевых групп нужно вставить
+    const zerosCount = 8 - leftGroups.length - rightGroups.length;
+
+    // Собираем полный адрес
+    groups = [
+      ...leftGroups,
+      ...Array(zerosCount).fill('0'),
+      ...rightGroups,
+    ];
+  } else {
+    // Явная форма без ::
+    groups = input.split(':');
+
+    // Должно быть ровно 8 групп
+    if (groups.length !== 8) {
+      return null;
+    }
+  }
+
+  // Убедимся, что у нас ровно 8 групп после обработки
+  if (groups.length !== 8) {
+    return null;
+  }
+
+  // Валидируем каждую группу: 1-4 hex-цифры
+  for (const group of groups) {
+    // Группа не должна быть пустой (пустые группы допускаются только в :: части)
+    if (!group || !/^[0-9a-fA-F]{1,4}$/.test(group)) {
+      return null;
+    }
+  }
+
+  // Маска: первые 4 группы + ::*
+  return `${groups[0]}:${groups[1]}:${groups[2]}:${groups[3]}::*`;
 }
 
 export function describeSession(input: {
