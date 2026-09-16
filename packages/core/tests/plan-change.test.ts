@@ -42,6 +42,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
+        expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.error.details).toEqual({
             field: 'currentPlan',
@@ -59,9 +60,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('currentPlan');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('currentPlan');
       });
 
       it('accepts free currentPlan', () => {
@@ -73,6 +73,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
 
       it('accepts max currentPlan', () => {
@@ -84,6 +85,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
     });
 
@@ -97,12 +99,11 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({
-            field: 'targetPlan',
-            reason: 'invalid_value',
-          });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({
+          field: 'targetPlan',
+          reason: 'invalid_value',
+        });
       });
 
       it('rejects null targetPlan', () => {
@@ -114,9 +115,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('targetPlan');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('targetPlan');
       });
 
       it('accepts free targetPlan', () => {
@@ -128,6 +128,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
 
       it('accepts max targetPlan', () => {
@@ -139,6 +140,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
     });
 
@@ -152,9 +154,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects array usage', () => {
@@ -166,9 +167,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects undefined usage', () => {
@@ -180,9 +180,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects non-object usage', () => {
@@ -194,9 +193,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects non-bigint usedBytes', () => {
@@ -208,9 +206,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects negative usedBytes', () => {
@@ -222,9 +219,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects non-integer fileCount', () => {
@@ -236,9 +232,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('rejects negative fileCount', () => {
@@ -250,9 +245,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({ field: 'usage', reason: 'invalid_type' });
       });
 
       it('accepts zero usedBytes and fileCount', () => {
@@ -264,6 +258,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
     });
 
@@ -277,12 +272,11 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({
-            field: 'requestedAt',
-            reason: 'invalid_type',
-          });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({
+          field: 'requestedAt',
+          reason: 'invalid_type',
+        });
       });
 
       it('rejects non-integer requestedAt', () => {
@@ -294,12 +288,11 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({
-            field: 'requestedAt',
-            reason: 'invalid_type',
-          });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({
+          field: 'requestedAt',
+          reason: 'invalid_type',
+        });
       });
 
       it('rejects Infinity requestedAt', () => {
@@ -311,9 +304,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('requestedAt');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('requestedAt');
       });
 
       it('rejects NaN requestedAt', () => {
@@ -325,9 +317,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('requestedAt');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('requestedAt');
       });
 
       it('accepts valid integer requestedAt', () => {
@@ -339,6 +330,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
     });
 
@@ -352,12 +344,11 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: 'not-a-number' as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({
-            field: 'lastChangeAt',
-            reason: 'invalid_type',
-          });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({
+          field: 'lastChangeAt',
+          reason: 'invalid_type',
+        });
       });
 
       it('rejects non-integer lastChangeAt', () => {
@@ -369,12 +360,11 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: 123.456,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({
-            field: 'lastChangeAt',
-            reason: 'invalid_type',
-          });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({
+          field: 'lastChangeAt',
+          reason: 'invalid_type',
+        });
       });
 
       it('rejects Infinity lastChangeAt', () => {
@@ -386,9 +376,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: Infinity,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('lastChangeAt');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('lastChangeAt');
       });
 
       it('rejects lastChangeAt greater than requestedAt', () => {
@@ -401,12 +390,11 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: now + 1000,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({
-            field: 'lastChangeAt',
-            reason: 'invalid_value',
-          });
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details).toEqual({
+          field: 'lastChangeAt',
+          reason: 'invalid_value',
+        });
       });
 
       it('accepts null lastChangeAt', () => {
@@ -418,6 +406,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
 
       it('accepts lastChangeAt equal to requestedAt', () => {
@@ -430,6 +419,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: now,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
 
       it('accepts lastChangeAt less than requestedAt', () => {
@@ -442,6 +432,7 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: now - 1000,
         });
         expect(isOk(res)).toBe(true);
+        expect(res.ok).toBe(true);
       });
     });
 
@@ -455,9 +446,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('currentPlan');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('currentPlan');
       });
 
       it('rejects targetPlan before usage', () => {
@@ -469,9 +459,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('targetPlan');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('targetPlan');
       });
 
       it('rejects usage before requestedAt', () => {
@@ -483,9 +472,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('usage');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('usage');
       });
 
       it('rejects requestedAt before lastChangeAt', () => {
@@ -497,9 +485,8 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: 'also-invalid' as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('requestedAt');
-        }
+        expect(res.ok).toBe(false);
+        expect(res.error.details.field).toBe('requestedAt');
       });
     });
   });
@@ -521,9 +508,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && !res.value.allowed) {
-          expect(res.value.reason).toBe('same_plan');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(false);
+        expect(res.value.reason).toBe('same_plan');
       });
 
       it('rejects max to max plan change', () => {
@@ -535,9 +522,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && !res.value.allowed) {
-          expect(res.value.reason).toBe('same_plan');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(false);
+        expect(res.value.reason).toBe('same_plan');
       });
     });
 
@@ -551,9 +538,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.kind).toBe('upgrade');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.kind).toBe('upgrade');
       });
 
       it('allows change exactly 24 hours after last change (inclusive boundary)', () => {
@@ -566,9 +553,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: lastChange,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.kind).toBe('upgrade');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.kind).toBe('upgrade');
       });
 
       it('rejects change less than 24 hours after last change', () => {
@@ -581,9 +568,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: lastChange,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && !res.value.allowed) {
-          expect(res.value.reason).toBe('cooldown_active');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(false);
+        expect(res.value.reason).toBe('cooldown_active');
       });
 
       it('rejects change 24 hours minus 1 millisecond after last change', () => {
@@ -596,9 +583,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: lastChange,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && !res.value.allowed) {
-          expect(res.value.reason).toBe('cooldown_active');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(false);
+        expect(res.value.reason).toBe('cooldown_active');
       });
 
       it('allows change long after last change', () => {
@@ -611,9 +598,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: lastChange,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.kind).toBe('upgrade');
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.kind).toBe('upgrade');
       });
     });
 
@@ -634,9 +621,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && res.value.allowed) {
-            expect(res.value.kind).toBe('upgrade');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(true);
+          expect(res.value.kind).toBe('upgrade');
         });
 
         it('allows upgrade even with high file count usage', () => {
@@ -651,9 +638,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && res.value.allowed) {
-            expect(res.value.kind).toBe('upgrade');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(true);
+          expect(res.value.kind).toBe('upgrade');
         });
       });
 
@@ -670,9 +657,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && res.value.allowed) {
-            expect(res.value.kind).toBe('downgrade');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(true);
+          expect(res.value.kind).toBe('downgrade');
         });
 
         it('rejects downgrade when bytes exceed target quota by 1 byte', () => {
@@ -687,9 +674,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('usage_exceeds_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('usage_exceeds_target_quota');
         });
 
         it('rejects downgrade when bytes significantly exceed target quota', () => {
@@ -704,9 +691,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('usage_exceeds_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('usage_exceeds_target_quota');
         });
 
         it('allows downgrade when bytes well below target quota', () => {
@@ -721,9 +708,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && res.value.allowed) {
-            expect(res.value.kind).toBe('downgrade');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(true);
+          expect(res.value.kind).toBe('downgrade');
         });
       });
 
@@ -740,9 +727,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && res.value.allowed) {
-            expect(res.value.kind).toBe('downgrade');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(true);
+          expect(res.value.kind).toBe('downgrade');
         });
 
         it('rejects downgrade when files exceed target quota by 1', () => {
@@ -757,9 +744,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('files_exceed_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('files_exceed_target_quota');
         });
 
         it('rejects downgrade when files significantly exceed target quota', () => {
@@ -774,9 +761,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('files_exceed_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('files_exceed_target_quota');
         });
 
         it('allows downgrade when files well below target quota', () => {
@@ -791,9 +778,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && res.value.allowed) {
-            expect(res.value.kind).toBe('downgrade');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(true);
+          expect(res.value.kind).toBe('downgrade');
         });
       });
 
@@ -810,9 +797,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('usage_exceeds_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('usage_exceeds_target_quota');
         });
 
         it('returns usage_exceeds_target_quota when only bytes exceed but files at limit', () => {
@@ -827,9 +814,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('usage_exceeds_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('usage_exceeds_target_quota');
         });
 
         it('returns files_exceed_target_quota when only files exceed (bytes ok)', () => {
@@ -844,9 +831,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
             lastChangeAt: null,
           });
           expect(isOk(res)).toBe(true);
-          if (res.ok && !res.value.allowed) {
-            expect(res.value.reason).toBe('files_exceed_target_quota');
-          }
+          expect(res.ok).toBe(true);
+          expect(res.value.allowed).toBe(false);
+          expect(res.value.reason).toBe('files_exceed_target_quota');
         });
       });
     });
@@ -861,10 +848,10 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.kind).toBe('upgrade');
-          expect(res.value.effectiveAt).toBe(now);
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.kind).toBe('upgrade');
+        expect(res.value.effectiveAt).toBe(now);
       });
 
       it('allows downgrade max to free and returns downgrade kind', () => {
@@ -876,10 +863,10 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.kind).toBe('downgrade');
-          expect(res.value.effectiveAt).toBe(now);
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.kind).toBe('downgrade');
+        expect(res.value.effectiveAt).toBe(now);
       });
 
       it('sets effectiveAt equal to requestedAt for upgrade', () => {
@@ -892,9 +879,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.effectiveAt).toBe(requestedAt);
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.effectiveAt).toBe(requestedAt);
       });
 
       it('sets effectiveAt equal to requestedAt for downgrade', () => {
@@ -907,9 +894,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
           lastChangeAt: null,
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok && res.value.allowed) {
-          expect(res.value.effectiveAt).toBe(requestedAt);
-        }
+        expect(res.ok).toBe(true);
+        expect(res.value.allowed).toBe(true);
+        expect(res.value.effectiveAt).toBe(requestedAt);
       });
     });
   });
@@ -923,9 +910,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         requestedAt: Date.now(),
         lastChangeAt: null,
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      expect(res.ok).toBe(true);
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object for same_plan refusal', () => {
@@ -936,9 +923,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         requestedAt: Date.now(),
         lastChangeAt: null,
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      expect(res.ok).toBe(true);
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object for cooldown_active refusal', () => {
@@ -950,9 +937,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         requestedAt: now,
         lastChangeAt: now - 1000,
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      expect(res.ok).toBe(true);
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object for usage_exceeds_target_quota refusal', () => {
@@ -964,9 +951,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         requestedAt: Date.now(),
         lastChangeAt: null,
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      expect(res.ok).toBe(true);
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
 
     it('returns frozen object for files_exceed_target_quota refusal', () => {
@@ -978,9 +965,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         requestedAt: Date.now(),
         lastChangeAt: null,
       });
-      if (isOk(res) && res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      expect(isOk(res)).toBe(true);
+      expect(res.ok).toBe(true);
+      expect(Object.isFrozen(res.value)).toBe(true);
     });
   });
 
@@ -988,81 +975,74 @@ describe('packages/core plan change (FND-CORE-46)', () => {
     it('returns description for same_plan', () => {
       const res = describePlanChangeRefusal('same_plan');
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(typeof res.value).toBe('string');
-        expect(res.value.length).toBeGreaterThan(0);
-      }
+      expect(res.ok).toBe(true);
+      expect(typeof res.value).toBe('string');
+      expect(res.value.length).toBeGreaterThan(0);
     });
 
     it('returns description for cooldown_active', () => {
       const res = describePlanChangeRefusal('cooldown_active');
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(typeof res.value).toBe('string');
-        expect(res.value.length).toBeGreaterThan(0);
-      }
+      expect(res.ok).toBe(true);
+      expect(typeof res.value).toBe('string');
+      expect(res.value.length).toBeGreaterThan(0);
     });
 
     it('returns description for usage_exceeds_target_quota', () => {
       const res = describePlanChangeRefusal('usage_exceeds_target_quota');
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(typeof res.value).toBe('string');
-        expect(res.value.length).toBeGreaterThan(0);
-      }
+      expect(res.ok).toBe(true);
+      expect(typeof res.value).toBe('string');
+      expect(res.value.length).toBeGreaterThan(0);
     });
 
     it('returns description for files_exceed_target_quota', () => {
       const res = describePlanChangeRefusal('files_exceed_target_quota');
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(typeof res.value).toBe('string');
-        expect(res.value.length).toBeGreaterThan(0);
-      }
+      expect(res.ok).toBe(true);
+      expect(typeof res.value).toBe('string');
+      expect(res.value.length).toBeGreaterThan(0);
     });
 
     it('rejects unknown reason', () => {
       const res = describePlanChangeRefusal('unknown_reason');
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({
-          field: 'reason',
-          reason: 'invalid_value',
-        });
-      }
+      expect(res.ok).toBe(false);
+      expect(res.error.details).toEqual({
+        field: 'reason',
+        reason: 'invalid_value',
+      });
     });
 
     it('rejects null reason', () => {
       const res = describePlanChangeRefusal(null);
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details.field).toBe('reason');
-      }
+      expect(res.ok).toBe(false);
+      expect(res.error.details.field).toBe('reason');
     });
 
     it('rejects invalid type reason', () => {
       const res = describePlanChangeRefusal(123 as unknown);
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details.field).toBe('reason');
-      }
+      expect(res.ok).toBe(false);
+      expect(res.error.details.field).toBe('reason');
     });
   });
 
   describe('edge cases and bigint precision', () => {
     it('handles large bigint values without precision loss (500 GB quota)', () => {
-      const maxQuotaBytes = STORAGE_QUOTA_BYTES_BY_PLAN.max;
+      const freeQuotaBytes = STORAGE_QUOTA_BYTES_BY_PLAN.free;
       const res = evaluatePlanChange({
         currentPlan: 'max',
         targetPlan: 'free',
-        usage: { usedBytes: maxQuotaBytes - 1n, fileCount: 0 },
+        usage: { usedBytes: freeQuotaBytes / 2n, fileCount: 0 },
         requestedAt: Date.now(),
         lastChangeAt: null,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok && res.value.allowed) {
-        expect(res.value.kind).toBe('downgrade');
-      }
+      expect(res.ok).toBe(true);
+      expect(res.value.allowed).toBe(true);
+      expect(res.value.kind).toBe('downgrade');
     });
 
     it('detects single byte overage on 500 GB quota', () => {
@@ -1075,9 +1055,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         lastChangeAt: null,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok && !res.value.allowed) {
-        expect(res.value.reason).toBe('usage_exceeds_target_quota');
-      }
+      expect(res.ok).toBe(true);
+      expect(res.value.allowed).toBe(false);
+      expect(res.value.reason).toBe('usage_exceeds_target_quota');
     });
 
     it('uses bigint comparison not Number conversion', () => {
@@ -1092,9 +1072,9 @@ describe('packages/core plan change (FND-CORE-46)', () => {
         lastChangeAt: null,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok && res.value.allowed) {
-        expect(res.value.kind).toBe('upgrade');
-      }
+      expect(res.ok).toBe(true);
+      expect(res.value.allowed).toBe(true);
+      expect(res.value.kind).toBe('upgrade');
     });
   });
 });
