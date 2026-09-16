@@ -488,3 +488,14 @@ export {
   hashRecoveryCode,
   verifyRecoveryCode,
 } from './recovery-codes.js';
+
+export {
+  LOGIN_FLOW_TTL_MS,
+  type LoginFlowState,
+  type LoginFlowEvent,
+  type LoginFlowContext,
+  LOGIN_FLOW_MACHINE,
+  stateAfterPassword,
+  advanceLoginFlow,
+  isLoginFlowExpired,
+} from './login-flow.js';
