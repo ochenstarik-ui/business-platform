@@ -134,6 +134,42 @@ describe('defineStateMachine', () => {
     expect(isErr(bad)).toBe(true);
     if (!bad.ok) expect(bad.error.details?.reason).toBe('duplicate_transition');
   });
+
+  it('rejects duplicate terminal in terminals list', () => {
+    const bad = defineStateMachine({
+      states: ['a', 'b', 'c'],
+      initial: 'a',
+      terminals: ['b', 'c', 'b'],
+      transitions: [
+        { from: 'a', to: 'b', event: 'go1' },
+        { from: 'a', to: 'c', event: 'go2' },
+      ],
+    });
+    expect(isErr(bad)).toBe(true);
+    if (bad.ok) throw new Error('expected duplicate_terminal error');
+    expect(bad.error).toBeInstanceOf(ValidationError);
+    expect(bad.error.details).toEqual({
+      field: 'terminals',
+      reason: 'duplicate_terminal',
+      state: 'b',
+    });
+  });
+
+  it('rejects duplicate state in states list', () => {
+    const bad = defineStateMachine({
+      states: ['a', 'b', 'a'],
+      initial: 'a',
+      terminals: ['b'],
+      transitions: [{ from: 'a', to: 'b', event: 'go' }],
+    });
+    expect(isErr(bad)).toBe(true);
+    if (bad.ok) throw new Error('expected duplicate_state error');
+    expect(bad.error).toBeInstanceOf(ValidationError);
+    expect(bad.error.details).toEqual({
+      field: 'states',
+      reason: 'duplicate_state',
+    });
+  });
 });
 
 describe('fireTransition', () => {
@@ -183,10 +219,59 @@ describe('fireTransition', () => {
     }
   });
 
+  it('rejects leaving terminal state with ConflictError and complete details', () => {
+    const r = fireTransition(machine.value, 'shipped', 'cancel', { reserved: true });
+    expect(isErr(r)).toBe(true);
+    if (r.ok) throw new Error('expected fireTransition from terminal state to fail');
+    expect(r.error).toBeInstanceOf(ConflictError);
+    expect(r.error.details).toEqual({
+      field: 'state',
+      reason: 'terminal_state',
+      from: 'shipped',
+      event: 'cancel',
+    });
+  });
+
   it('canFire mirrors edge presence without evaluating guards', () => {
     expect(canFire(machine.value, 'draft', 'reserve')).toBe(true);
     expect(canFire(machine.value, 'draft', 'ship')).toBe(false);
     expect(canFire(machine.value, 'shipped', 'cancel')).toBe(false);
     expect(canFire(machine.value, 'reserved', 'ship')).toBe(true);
+  });
+
+  it('canFire returns false for terminal state even if transition exists in machine', () => {
+    const def = defineStateMachine({
+      states: ['active', 'done'],
+      initial: 'active',
+      terminals: ['done'],
+      transitions: [{ from: 'active', to: 'done', event: 'step' }],
+    });
+    expect(isOk(def)).toBe(true);
+    if (!def.ok) throw new Error('expected valid machine');
+    const m = def.value;
+    (m.transitions as Map<string, unknown>).set('done\0step', {
+      from: 'done',
+      to: 'active',
+      event: 'step',
+      guard: undefined,
+      effects: [],
+    });
+
+    expect(canFire(m, 'done', 'step')).toBe(false);
+    expect(canFire(m, 'active', 'step')).toBe(true);
+  });
+});
+
+describe('isTerminal', () => {
+  const machine = defineStateMachine(orderSpec);
+  if (!machine.ok) throw new Error('fixture machine must parse');
+
+  it('returns true for terminal, false for ordinary and non-existent state', () => {
+    expect(isTerminal(machine.value, 'shipped')).toBe(true);
+    expect(isTerminal(machine.value, 'cancelled')).toBe(true);
+    expect(isTerminal(machine.value, 'draft')).toBe(false);
+    expect(isTerminal(machine.value, 'reserved')).toBe(false);
+    // @ts-expect-error intentional undeclared state for runtime check
+    expect(isTerminal(machine.value, 'ghost')).toBe(false);
   });
 });
