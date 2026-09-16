@@ -454,6 +454,17 @@ describe('buildSchemaFromFieldRows (FND-CORE-59)', () => {
         const res = buildSchemaFromFieldRows('order', dupSys, [sampleRowA]);
         assertError(res, directRes.error.details as { field: string; reason: string });
       });
+
+      it('delegates empty systemFields error as-is without replacement', () => {
+        const directRes = buildEntitySchema('order', [], []);
+        if (directRes.ok) throw new Error('Expected buildEntitySchema to fail for empty systemFields');
+
+        const res = buildSchemaFromFieldRows('order', [], [sampleRowA]);
+        assertError(res, directRes.error.details as { field: string; reason: string });
+        expect(res.error?.details).toEqual({ field: 'systemFields', reason: 'empty' });
+        expect(res.error?.details.field).toBe(directRes.error.details.field);
+        expect(res.error?.details.reason).toBe(directRes.error.details.reason);
+      });
     });
   });
 
@@ -524,23 +535,14 @@ describe('buildSchemaFromFieldRows (FND-CORE-59)', () => {
       expect(schema.fields[1].system).toBe(true);
     });
 
-    it('works with empty systemFields and non-empty rows', () => {
+    it('rejects empty systemFields array with systemFields/empty when rows are non-empty', () => {
       const res = buildSchemaFromFieldRows('order', [], [sampleRowA, sampleRowB]);
-      const schema = assertSuccess(res);
-
-      expect(schema.fields.length).toBe(2);
-      expect(schema.fields[0].key).toBe('approval_notes');
-      expect(schema.fields[0].system).toBe(false);
-      expect(schema.fields[1].key).toBe('billing_code');
-      expect(schema.fields[1].system).toBe(false);
+      assertError(res, { field: 'systemFields', reason: 'empty' });
     });
 
-    it('works with both empty systemFields and empty rows', () => {
+    it('rejects empty systemFields array with systemFields/empty when rows are empty', () => {
       const res = buildSchemaFromFieldRows('empty_entity', [], []);
-      const schema = assertSuccess(res);
-
-      expect(schema.entity).toBe('empty_entity');
-      expect(schema.fields).toEqual([]);
+      assertError(res, { field: 'systemFields', reason: 'empty' });
     });
   });
 
@@ -696,13 +698,24 @@ describe('buildSchemaFromFieldRows (FND-CORE-59)', () => {
       expect(keys).not.toEqual(['sys_first', 'sys_second', 'z_custom', 'a_custom']);
     });
 
-    it('Corruption 5: buildEntitySchema error is not replaced by custom error', () => {
-      // Pass an entity that buildEntitySchema rejects
-      const res = buildSchemaFromFieldRows(12345, [sampleSystemField1], [sampleRowA]);
-      const direct = buildEntitySchema(12345, [sampleSystemField1], []);
-      if (direct.ok) throw new Error('Expected direct call to fail');
+    it('Corruption 5: buildEntitySchema error is not replaced by custom error (e.g. rows instead of systemFields)', () => {
+      // 1. Empty systemFields rejection comes from buildEntitySchema and is not replaced
+      const directSys = buildEntitySchema('order', [], []);
+      if (directSys.ok) throw new Error('Expected direct call to fail for empty systemFields');
 
-      assertError(res, direct.error.details as { field: string; reason: string });
+      const resSys = buildSchemaFromFieldRows('order', [], [sampleRowA]);
+      assertError(resSys, directSys.error.details as { field: string; reason: string });
+      expect(resSys.error?.details).toEqual({ field: 'systemFields', reason: 'empty' });
+      expect(resSys.error?.details.field).not.toBe('rows');
+      expect(resSys.error?.details.field).not.toBe('customFields');
+
+      // 2. Pass an entity that buildEntitySchema rejects
+      const resEntity = buildSchemaFromFieldRows(12345, [sampleSystemField1], [sampleRowA]);
+      const directEntity = buildEntitySchema(12345, [sampleSystemField1], []);
+      if (directEntity.ok) throw new Error('Expected direct call to fail');
+
+      assertError(resEntity, directEntity.error.details as { field: string; reason: string });
+      expect(resEntity.error?.details.field).not.toBe('rows');
     });
 
     it('Corruption 6: every custom field from rows is present in schema (none lost)', () => {
