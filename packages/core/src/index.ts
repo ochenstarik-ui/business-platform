@@ -499,3 +499,9 @@ export {
   advanceLoginFlow,
   isLoginFlowExpired,
 } from './login-flow.js';
+
+export {
+  MASK_PLACEHOLDER,
+  maskLoginEmail,
+} from './mask-login-email.js';
+
