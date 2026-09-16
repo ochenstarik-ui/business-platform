@@ -1,6 +1,9 @@
 import { ValidationError } from './errors.js';
-import { type Result } from './result.js';
+import { err, ok, type Result } from './result.js';
 
+/**
+ * Standard ISO 4217 minor unit exponents for supported currencies.
+ */
 export const CURRENCY_MINOR_UNITS: Readonly<Record<string, number>> = Object.freeze({
   RUB: 2,
   USD: 2,
@@ -22,10 +25,29 @@ export const CURRENCY_MINOR_UNITS: Readonly<Record<string, number>> = Object.fre
   ISK: 0,
 });
 
-export function isKnownCurrency(_code: unknown): boolean {
-  throw new Error('не реализовано');
+const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
+
+/**
+ * Checks whether the given value is a known 3-letter uppercase currency code.
+ * Strict case: only 3 uppercase Latin letters are accepted, no case folding.
+ */
+export function isKnownCurrency(code: unknown): boolean {
+  if (typeof code !== 'string') {
+    return false;
+  }
+  if (!CURRENCY_CODE_RE.test(code)) {
+    return false;
+  }
+  return Object.prototype.hasOwnProperty.call(CURRENCY_MINOR_UNITS, code);
 }
 
-export function getCurrencyDecimals(_code: string): Result<number, ValidationError> {
-  throw new Error('не реализовано');
+/**
+ * Returns the minor unit exponent (number of decimal places) for a known currency.
+ * Returns ValidationError if the currency is unknown.
+ */
+export function getCurrencyDecimals(code: string): Result<number, ValidationError> {
+  if (!isKnownCurrency(code)) {
+    return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
+  }
+  return ok(CURRENCY_MINOR_UNITS[code]!);
 }
