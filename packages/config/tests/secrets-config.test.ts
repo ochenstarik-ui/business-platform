@@ -363,8 +363,8 @@ describe('FND-CFG-27 — secrets and Redis configuration parsing and validation'
     const EXACT_32_BYTES_ASCII = '12345678901234567890123456789012';
     const SHORT_31_BYTES_ASCII = '1234567890123456789012345678901';
     const CYRILLIC_20_CHARS_40_BYTES = 'абвгдежзийклмнопрсту';
-    const CYRILLIC_16_CHARS_32_BYTES = 'секретный_ключ12';
-    const CYRILLIC_15_CHARS_30_BYTES = 'секретный_ключ1';
+    const CYRILLIC_16_CHARS_32_BYTES = 'абвгдежзийклмноп';
+    const CYRILLIC_15_CHARS_30_BYTES = 'абвгдежзийклмно';
 
     it('confirms byte lengths of test fixture strings', () => {
       expect(Buffer.byteLength(EXACT_32_BYTES_ASCII, 'utf8')).toBe(32);
