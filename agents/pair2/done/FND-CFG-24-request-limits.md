@@ -108,3 +108,52 @@
   - Прогон файла тестов `npx vitest run packages/config/tests/request-limits.test.ts` — **ПРОЙДЕН** (143 теста, 0 падений).
 - **Что спорно:**
   - Спорных моментов нет, все требования задания и критерии приёмки FND-CFG-24 выполнены в точности.
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/request-limits`
+- **Что проверено:**
+  1. **Экспорты и контракты (`packages/config/src/index.ts`, `packages/config/src/request-limits.ts`):**
+     - Экспорт функции `readRequestLimitsConfig`.
+     - Экспорт и структура карты `REQUEST_LIMITS_ENV` (`maxBodyBytes`, `maxUrlBytes`, `maxHeaders`, `bodyTimeoutMs`, `handlerTimeoutMs`), объект заморожен (`Object.isFrozen`).
+     - Экспорт и значения констант по умолчанию (`DEFAULT_REQUEST_MAX_BODY_BYTES = 1048576`, `DEFAULT_REQUEST_MAX_URL_BYTES = 8192`, `DEFAULT_REQUEST_MAX_HEADERS = 100`, `DEFAULT_REQUEST_BODY_TIMEOUT_MS = 10000`, `DEFAULT_REQUEST_HANDLER_TIMEOUT_MS = 30000`) и объекта `DEFAULT_REQUEST_LIMITS_CONFIG` (заморожен).
+     - Точное совпадение `DEFAULT_REQUEST_MAX_BODY_BYTES` (1048576) со значением константы `MAX_BODY_BYTES` в `apps/api/src/server.ts`.
+     - Экспорт констант диапазонов: `REQUEST_MAX_BODY_BYTES_MIN` (1024), `REQUEST_MAX_BODY_BYTES_MAX` (104857600), `REQUEST_MAX_URL_BYTES_MIN` (256), `REQUEST_MAX_URL_BYTES_MAX` (65536), `REQUEST_MAX_HEADERS_MIN` (8), `REQUEST_MAX_HEADERS_MAX` (1000), `REQUEST_BODY_TIMEOUT_MS_MIN` (100), `REQUEST_BODY_TIMEOUT_MS_MAX` (600000), `REQUEST_HANDLER_TIMEOUT_MS_MIN` (1000), `REQUEST_HANDLER_TIMEOUT_MS_MAX` (600000).
+  2. **Значения по умолчанию и тип результата:**
+     - Вызов `readRequestLimitsConfig()` без аргументов, с `undefined` и с пустым объектом `{}` возвращает объект конфигурации со значениями по умолчанию.
+     - Результирующий объект конфигурации заморожен (`Object.isFrozen`), все поля имеют числовой тип (`typeof === 'number'`).
+  3. **Обработка отсутствующих, null, пустых и пробельных значений:**
+     - Для каждой из 5 переменных окружения проверена изоляция при значении `null`, пустой строке `""` и строке из пробелов `"   "` — подставляется соответствующее дефолтное значение при валидности остальных параметров.
+  4. **Строгая валидация типов и целых чисел:**
+     - Передача нестроковых типов (`number`, `boolean`, `object`, `array`, `symbol`) вызывает ошибку `ValidationError` с соответствующим полем и причиной `invalid_value`.
+     - Отклонение отрицательных чисел (`"-1"`, `"-100"`), дробных чисел (`"1024.5"`, `"100.0"`), научной нотации (`"1e6"`), шестнадцатеричных (`"0x20"`), строк с суффиксами (`"1024bytes"`), пробелов внутри, спецсимволов.
+  5. **Точные границы диапазонов (проверка сдвига на ±1):**
+     - `REQUEST_MAX_BODY_BYTES`: 1023 (отклонён), 1024 (принят), 104857600 (принят), 104857601 (отклонён).
+     - `REQUEST_MAX_URL_BYTES`: 255 (отклонён), 256 (принят), 65536 (принят), 65537 (отклонён).
+     - `REQUEST_MAX_HEADERS`: 7 (отклонён), 8 (принят), 1000 (принят), 1001 (отклонён).
+     - `REQUEST_BODY_TIMEOUT_MS`: 99 (отклонён), 100 (принят), 600000 (принят при handlerTimeoutMs = 600000), 600001 (отклонён).
+     - `REQUEST_HANDLER_TIMEOUT_MS`: 999 (отклонён), 1000 (принят при bodyTimeoutMs = 100), 600000 (принят), 600001 (отклонён).
+  6. **Перекрёстное правило для сроков ожидания:**
+     - `bodyTimeoutMs > handlerTimeoutMs` отклоняется с ошибкой `{ field: 'REQUEST_BODY_TIMEOUT_MS', reason: 'invalid_value' }`.
+     - Равенство `bodyTimeoutMs === handlerTimeoutMs` разрешено и успешно проходит валидацию (протестировано на значениях 1000, 30000, 600000).
+     - `bodyTimeoutMs < handlerTimeoutMs` успешно проходит валидацию.
+  7. **Порядок валидации и приоритет ошибок:**
+     - Индивидуальные проверки полей выполняются строго в порядке: `REQUEST_MAX_BODY_BYTES` -> `REQUEST_MAX_URL_BYTES` -> `REQUEST_MAX_HEADERS` -> `REQUEST_BODY_TIMEOUT_MS` -> `REQUEST_HANDLER_TIMEOUT_MS`.
+     - Перекрёстное правило проверяется после валидации всех индивидуальных полей.
+  8. **Критерии устойчивости к мутациям:**
+     - Мутация любого значения по умолчанию ломает тесты.
+     - Мутация значения по умолчанию `maxBodyBytes` (отличие от 1048576 в `apps/api/src/server.ts`) ломает тесты.
+     - Сдвиг любой из 10 границ диапазонов на ±1 ломает тесты.
+     - Отключение перекрёстного правила ломает тесты.
+     - Замена проверки `null` на проверку только `undefined` ломает тесты.
+  9. **Дисциплина ролей ([`PAIRED-TESTING.md`](../../../agents/PAIRED-TESTING.md)):**
+     - Тесты разработаны строго в [`packages/config/tests/request-limits.test.ts`](../../../packages/config/tests/request-limits.test.ts) по тексту технического задания без изменения реализации `packages/config/src/**`.
+- **Гейт (полный прогон на ветке `pair2/request-limits`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок, `tsc --build` успешен).
+  - `npm test` — **ПРОЙДЕН** (204 файла тестов, 9791 тест успешно, 0 ошибок; 143/143 теста в `request-limits.test.ts` зелёные).
+  - `npm run build` — **ПРОЙДЕН** (15 пакетов собраны успешно через Turborepo).
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации FND-CFG-24 выполнены в точности, критерии приёмки соблюдены.
+- Задача перенесена в `agents/pair2/done/`.
+
