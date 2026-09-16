@@ -223,8 +223,8 @@ describe('entitySchemaAllowedFields (FND-CORE-57)', () => {
           if (res.ok) throw new Error('Expected failure for malformed field element');
           expect(res.error).toBeInstanceOf(ValidationError);
           expect(res.error.details).toEqual({
-            field: 'fields',
-            reason: 'invalid_definition',
+            field: 'key',
+            reason: 'invalid_key',
           });
         });
       }
@@ -587,8 +587,8 @@ describe('entitySchemaAllowedFields (FND-CORE-57)', () => {
       if (res.ok) throw new Error('Expected failure for missing key property in field');
       expect(res.error).toBeInstanceOf(ValidationError);
       expect(res.error.details).toEqual({
-        field: 'fields',
-        reason: 'invalid_definition',
+        field: 'key',
+        reason: 'invalid_key',
       });
     });
 
