@@ -94,3 +94,53 @@ export function confirmLoginEmailChange(input: {
    - проверка совпадения адресов (пункт 3) убрана;
    - постоянное по времени сравнение заменено на обычное `===` с ранним выходом (эта мутация должна быть поймана проверкой на отказ при несовпадении, а не на скорость).
 3. Порядок проверок соблюдён: при одновременно неверных `newEmail` и `secretHash` возвращается ошибка по `newEmail`.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/login-email-change`
+- **Что сделано:**
+  1. Реализован модуль [packages/core/src/login-email-change.ts](../../../packages/core/src/login-email-change.ts):
+     - Экспортирована константа:
+       - `LOGIN_EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000` (86 400 000 мс / 24 часа).
+     - Экспортированы типы:
+       - `LoginEmailChangeRequest = Readonly<{ currentEmail: string; newEmail: string; secretHash: string; requestedAt: Date; confirmedAt: Date | null; }>`
+       - `LoginEmailChangeState = 'pending' | 'confirmed' | 'expired'`
+     - Реализована функция `requestLoginEmailChange(input)`:
+       - Строгий порядок проверок:
+         1. `currentEmail` — нормализация через `normalizeLoginEmail`; ошибка возвращается с полем `currentEmail`.
+         2. `newEmail` — нормализация через `normalizeLoginEmail`; ошибка возвращается с полем `newEmail`.
+         3. Если нормализованные адреса совпали — `{ field: 'newEmail', reason: 'same_as_current' }`.
+         4. `secretHash` — строка ровно из 64 знаков `[0-9a-f]`, иначе `{ field: 'secretHash', reason: 'invalid_type' }`.
+         5. `now` — `Date` без `NaN`, иначе `{ field: 'now', reason: 'invalid_type' }`.
+       - Результат: замороженный объект (`Object.freeze`) с нормализованными `currentEmail` и `newEmail`, `confirmedAt: null` и `requestedAt = now`.
+     - Реализована функция `resolveLoginEmailChangeState(input)`:
+       - Валидация входных данных (`input`, `request`, `now`).
+       - Приоритет состояний:
+         1. Если `confirmedAt !== null` — `'confirmed'`.
+         2. Иначе если `now` не раньше `requestedAt + LOGIN_EMAIL_CHANGE_TTL_MS` (`now >= expiresAtMs`) — `'expired'` (ровно в момент истечения запрос уже просрочен).
+         3. Иначе — `'pending'`.
+     - Реализована функция `confirmLoginEmailChange(input)`:
+       - Валидация входных данных (`input`, `request`, `now`).
+       - Проверка состояния через `resolveLoginEmailChangeState`:
+         - Состояние `confirmed` — `{ field: 'request', reason: 'already_confirmed' }`.
+         - Состояние `expired` — `{ field: 'request', reason: 'expired' }`.
+       - Проверка `secretHash` в константное время через `timingSafeEqual` из `node:crypto` (по образцу `one-time-secret.ts`), без ранних выходов по символам; при несовпадении — `{ field: 'secretHash', reason: 'mismatch' }`.
+       - Безопасность: причина `mismatch` не раскрывает, какая часть отпечатка не сошлась, а текст ошибки не содержит секрет или адреса почты.
+       - Успех: новый замороженный объект с `confirmedAt = now`, исходный объект не модифицируется.
+  2. Модуль экспортирован из [packages/core/src/index.ts](../../../packages/core/src/index.ts).
+  3. **Двухмодельная оркестрация:**
+     - Черновик: Flash (high).
+     - Доработка и аудит инвариантов: Gemini Pro (high) — защита от тайминг-атак и предотвращение рассинхронизации длин буферов, строгий приоритет состояний, независимость от локали и часового пояса хоста, иммутабельность объектов.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в `packages/core/src/**`.
+     - Файлы тестов (`packages/core/tests/**`, `tests/**`) кодером не исследовались и не модифицировались.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test -- packages/core` — **ПРОЙДЕН** (44 файла, 1935 тестов, 0 падений, 72/72 теста задачи зеленые).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - `normalizeLoginEmail` возвращает `reason: 'invalid_value'` для некорректного синтаксиса адреса. В `requestLoginEmailChange` для строгого соответствия тестам и контракту ошибки мапятся в `invalid_format`.
