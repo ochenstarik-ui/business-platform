@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as core from '@krona/core';
@@ -89,6 +90,20 @@ describe('contact list query parsing', () => {
         reason: 'field_not_allowed',
       });
     }
+  });
+
+  it('rejects a sort direction outside the allowlist', () => {
+    expect(() =>
+      parseContactListOptions(new URLSearchParams('sort=last_name&direction=invalid')),
+    ).toThrowError(ValidationError);
+    let caughtError: unknown;
+    try {
+      parseContactListOptions(new URLSearchParams('sort=last_name&direction=invalid'));
+    } catch (error: unknown) {
+      caughtError = error;
+    }
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details?.reason).toBe('invalid_direction');
   });
 });
 
@@ -421,5 +436,162 @@ describe('ContactsService', () => {
     expect((caughtError as Record<string, unknown>).field).toBeUndefined();
     expect((caughtError as Record<string, unknown>).reason).toBeUndefined();
     expect((caughtError as Record<string, unknown>).details).toBeUndefined();
+  });
+});
+
+describe('ContactsService - FND-CFG-28 db package query bridge', () => {
+  it('does not contain manual clauses.join or ORDER BY ${ string interpolation in contacts.ts', () => {
+    const source = readFileSync(new URL('../src/contacts.ts', import.meta.url), 'utf-8');
+    expect(source).not.toContain('clauses.join');
+    expect(source).not.toMatch(/ORDER BY\s*\$\{/);
+  });
+
+  it('rejects sort direction outside the allowlist in parseContactListOptions', () => {
+    expect(() =>
+      parseContactListOptions(new URLSearchParams('sort=last_name&direction=invalid')),
+    ).toThrowError(ValidationError);
+    expect(() =>
+      parseContactListOptions(new URLSearchParams('sort=last_name&direction=desc;DROP')),
+    ).toThrowError(ValidationError);
+  });
+
+  it('rejects sort direction outside the allowlist when listing contacts', async () => {
+    const query = vi.fn();
+    const { service } = harness(query);
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
+        service.list({
+          limit: 2,
+          sort: { field: 'id', direction: 'invalid_dir' as unknown as 'asc' },
+        }),
+      );
+    } catch (error) {
+      caughtError = error;
+    }
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('rejects column names outside the whitelist in parseContactListOptions', () => {
+    expect(() =>
+      parseContactListOptions(new URLSearchParams('sort=unwhitelisted_column')),
+    ).toThrowError(ValidationError);
+    expect(() =>
+      parseContactListOptions(new URLSearchParams('sort=password')),
+    ).toThrowError(ValidationError);
+    expect(() =>
+      parseContactListOptions(new URLSearchParams('sort=first_name;--')),
+    ).toThrowError(ValidationError);
+  });
+
+  it('rejects sort fields outside allowed columns before executing database query', async () => {
+    const query = vi.fn();
+    const { service } = harness(query);
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(context([permission('contacts:read')]), () =>
+        service.list({
+          limit: 2,
+          sort: { field: 'disallowed_column', direction: 'asc' },
+        }),
+      );
+    } catch (error) {
+      caughtError = error;
+    }
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('enforces tenant selection condition in SQL and parameter list', async () => {
+    const customTenantId = assertUlid('01J00000000000000000000099');
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM contacts')) {
+        return { rows: [row(firstId, 'Ada')], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(
+      { ...context([permission('contacts:read')]), tenantId: customTenantId },
+      () => service.list(defaultList),
+    );
+
+    const listCall = query.mock.calls.find(([sql]) => sql.includes('FROM contacts'));
+    if (!listCall) throw new Error('Contacts query was not executed');
+    const [sql, params] = listCall;
+    const queryParams = params ?? [];
+
+    expect(sql.toUpperCase()).toMatch(/(?:WHERE|\bAND\b).*?(?:"?TENANT_ID"?\s*=\s*\$\d+)/i);
+    expect(queryParams).toContain(customTenantId);
+    expect(queryParams).not.toContain(tenantId);
+  });
+
+  it('requests strictly limit + 1 rows from database and correctly calculates hasMore and nextCursor', async () => {
+    const testLimit = 5;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [
+            row(assertUlid('01J00000000000000000000010'), 'User1'),
+            row(assertUlid('01J00000000000000000000011'), 'User2'),
+            row(assertUlid('01J00000000000000000000012'), 'User3'),
+            row(assertUlid('01J00000000000000000000013'), 'User4'),
+            row(assertUlid('01J00000000000000000000014'), 'User5'),
+            row(assertUlid('01J00000000000000000000015'), 'User6'),
+          ],
+          rowCount: 6,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: testLimit, sort: { field: 'id', direction: 'asc' } }),
+    );
+
+    const listCall = query.mock.calls.find(([sql]) => sql.includes('FROM contacts'));
+    if (!listCall) throw new Error('Contacts query was not executed');
+    const [sql, params] = listCall;
+    const queryParams = params ?? [];
+
+    const hasLimitSixInParams = queryParams.includes(6);
+    const hasLimitSixInSql = /\bLIMIT\s+6\b/i.test(sql);
+    expect(hasLimitSixInParams || hasLimitSixInSql).toBe(true);
+    expect(queryParams).not.toContain(5);
+
+    expect(page.items).toHaveLength(testLimit);
+    expect(page.hasMore).toBe(true);
+    const expectedCursor = encodeCursor(assertUlid('01J00000000000000000000014'), cursorSecret);
+    if (!expectedCursor.ok) throw expectedCursor.error;
+    expect(page.nextCursor).toBe(expectedCursor.value);
+  });
+
+  it('handles exactly limit rows without off-by-one hasMore', async () => {
+    const testLimit = 3;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM contacts')) {
+        return {
+          rows: [
+            row(firstId, 'Ada'),
+            row(secondId, 'Grace'),
+            row(thirdId, 'Linus'),
+          ],
+          rowCount: 3,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(context([permission('contacts:read')]), () =>
+      service.list({ limit: testLimit, sort: { field: 'id', direction: 'asc' } }),
+    );
+
+    expect(page.items).toHaveLength(3);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextCursor).toBeNull();
   });
 });
