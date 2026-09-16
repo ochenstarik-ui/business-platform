@@ -166,3 +166,66 @@ export function applyOwnershipTransfer(input: {
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны).
 - **Что спорно:**
   - Вопросов и разночтений нет, реализация строго соответствует спецификации.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/ownership-transfer`
+- **Что проверено:**
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [`packages/core/tests/ownership-transfer.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/ownership-transfer.test.ts) (140 тестов).
+  2. Проверены все требования спецификации и контракты:
+     - **Экспортируемые константы, типы и функции:**
+       - Константа `OWNERSHIP_TRANSFER_TTL_MS = 72 * 60 * 60 * 1000` (259_200_000 мс / 72 часа).
+       - Экспортированы типы `OrganizationMember`, `OwnershipTransfer`, `OwnershipTransferState`.
+       - Функции `requestOwnershipTransfer`, `resolveOwnershipTransferState`, `applyOwnershipTransfer` экспортированы из `@krona/core`.
+     - **Порядок проверок входных данных в `requestOwnershipTransfer` (строгий 1..10):**
+       - 1. `members` не массив — `{ field: 'members', reason: 'invalid_type' }`.
+       - 2. Любая запись `members` неверной формы (нет непустого `userId`, роль вне допустимых 4 значений, `active` или `mfaEnabled` не булевы) — `{ field: 'members', reason: 'invalid_type' }`.
+       - 3. `fromUserId` не непустая строка — `{ field: 'fromUserId', reason: 'invalid_type' }`; то же для `toUserId`.
+       - 4. `now` не `Date` либо `Date` с NaN — `{ field: 'now', reason: 'invalid_type' }`.
+       - 5. Передача самому себе (`fromUserId === toUserId`) — `{ field: 'toUserId', reason: 'same_as_current' }`.
+       - 6. Отправителя нет среди участников либо роль не `owner` — `{ field: 'fromUserId', reason: 'not_owner' }`.
+       - 7. Получателя нет среди участников — `{ field: 'toUserId', reason: 'not_found' }`.
+       - 8. Получатель не активен (`active: false`) — `{ field: 'toUserId', reason: 'inactive' }`.
+       - 9. Роль получателя `guest` — `{ field: 'toUserId', reason: 'role_not_allowed' }`.
+       - 10. У получателя не включён второй фактор (`mfaEnabled: false`) — `{ field: 'toUserId', reason: 'mfa_required' }`.
+       - Проверен строгий порядок и приоритет всех 10 валидаций.
+       - Результат заморожен (`Object.isFrozen`), `confirmedAt === null`, `cancelledAt === null`, `requestedAt` равен `now`.
+     - **Разрешение состояний в `resolveOwnershipTransferState`:**
+       - Проверка структуры `transfer` и валидности `now`.
+       - Строгий приоритет состояний:
+         1. `cancelledAt !== null` — `'cancelled'`.
+         2. `confirmedAt !== null` — `'confirmed'`.
+         3. `now` не раньше `requestedAt + OWNERSHIP_TRANSFER_TTL_MS` — `'expired'` (граница «не раньше»: ровно на границе TTL возвращается `'expired'`).
+         4. иначе — `'pending'` (включая 1 мс до границы TTL).
+     - **Применение передачи в `applyOwnershipTransfer`:**
+       - Состояние не `pending` — отказ с полем `'transfer'` и причиной, совпадающей с состоянием: `'cancelled'`, `'confirmed'` либо `'expired'`.
+       - Проверки участников при применении:
+         - Отправитель обязан оставаться владельцем — `{ field: 'transfer', reason: 'not_owner' }`.
+         - Получатель в списке, активен, не гость, MFA включён — соответствующие ошибки при нарушении.
+       - Результат: новый замороженный массив участников, получатель стал `owner`, прежний владелец стал `admin`. Порядок записей сохранён, исходный массив не мутирован.
+       - Инвариант: ровно один владелец в организации (`ownerCount === 1`), при попытке создания второго владельца — `{ field: 'members', reason: 'invalid_state' }`.
+     - **Мутационная устойчивость (все 6 обязательных мутаций роняют тесты):**
+       - 1. Срок жизни запроса уменьшен на час (71ч30м считается `pending`).
+       - 2. Требование второго фактора у получателя снято.
+       - 3. Запрет на передачу гостю снят.
+       - 4. Проверка активности получателя снята.
+       - 5. Граница просрочки «не раньше» заменена на «строго позже» (проверка в точный момент истечения TTL).
+       - 6. Прежний владелец после применения остаётся владельцем вместо понижения до управляющего.
+     - **Отдельные проверки:**
+       - Передача самому себе (`same_as_current`).
+       - Отправитель не владелец (`not_owner`).
+       - Получателя нет в списке (`not_found`).
+       - Применение к уже подтверждённой передаче (`confirmed`).
+  3. Все 140 тестов задачи в [`packages/core/tests/ownership-transfer.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/ownership-transfer.test.ts) успешно пройдены.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах отчётов `agents/pair/**`.
+     - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
+- **Гейт (полный прогон на ветке `pair/ownership-transfer`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (198 passed, 1 skipped; 9131 passed, 0 failed).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npx vitest run packages/core/tests/ownership-transfer.test.ts` — **ПРОЙДЕН** (140 из 140 тестов зелёные).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
