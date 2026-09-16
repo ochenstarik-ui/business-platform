@@ -79,3 +79,63 @@ export function readSecretsConfig(
 3. Отдельно закрыто: секрет ровно 32 байта (годен) и 31 байт (ошибка `too_short`); кириллический секрет из 20 знаков — 40 байт, годен; два совпадающих секрета; отсутствующий `MFA_SECRET_ENCRYPTION_KEY`; `REDIS_PORT` равный 1, 65535, 0, 65536 и `'abc'`; пробельные значения хоста и секретов.
 4. Отдельной проверкой закрепить, что **значение секрета не появляется в тексте ошибки**: подать заведомо короткий секрет с узнаваемым содержимым и убедиться, что подробности ошибки его не содержат.
 5. **Утверждения писать безусловно.** Ни одного `expect` внутри `if` — сужение типа делать броском либо сравнивать объект целиком через `toEqual`.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/secrets-config`
+- **Что сделано в [`packages/config/src/secrets-config.ts`](../../../packages/config/src/secrets-config.ts) и [`packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+  1. Экспортирована карта переменных окружения `SECRETS_ENV` (и алиас `SECRETS_CONFIG_ENV`):
+     - `sessionSigningSecret: 'SESSION_SIGNING_SECRET'`
+     - `contactCursorSecret: 'CONTACT_CURSOR_SECRET'`
+     - `companyCursorSecret: 'COMPANY_CURSOR_SECRET'`
+     - `dashboardCursorSecret: 'DASHBOARD_CURSOR_SECRET'`
+     - `orderCursorSecret: 'ORDER_CURSOR_SECRET'`
+     - `historyCursorSecret: 'HISTORY_CURSOR_SECRET'`
+     - `mfaSecretEncryptionKey: 'MFA_SECRET_ENCRYPTION_KEY'`
+     - `redisHost: 'REDIS_HOST'`
+     - `redisPort: 'REDIS_PORT'`
+     - Объект заморожен через `Object.freeze()`.
+  2. Экспортирован тип конфигурации `SecretsConfig`:
+     - Все 9 полей типизированы как `Readonly<{ ... }>`.
+  3. Экспортированы константы значений по умолчанию и ограничений:
+     - `DEFAULT_REDIS_HOST = 'redis'`
+     - `DEFAULT_REDIS_PORT = 6379`
+     - `REDIS_PORT_MIN = 1`
+     - `REDIS_PORT_MAX = 65535`
+     - `MIN_SECRET_BYTES = 32` (и алиас `MIN_SECRET_LENGTH_BYTES`)
+  4. Реализована функция `readSecretsConfig(env)`:
+     - Чистая функция без чтения глобального `process.env`.
+     - 7 секретов валидируются строго по очереди:
+       1. `SESSION_SIGNING_SECRET`
+       2. `CONTACT_CURSOR_SECRET`
+       3. `COMPANY_CURSOR_SECRET`
+       4. `DASHBOARD_CURSOR_SECRET`
+       5. `ORDER_CURSOR_SECRET`
+       6. `HISTORY_CURSOR_SECRET`
+       7. `MFA_SECRET_ENCRYPTION_KEY`
+     - Для каждого секрета:
+       - Если значение отсутствует (`undefined`, `null`), не является строкой, пустая или состоит только из пробелов (`raw.trim() === ''`) — немедленный возврат `ValidationError({ field: envName, reason: 'missing' })`.
+       - Длина строго в байтах UTF-8 через `Buffer.byteLength(raw, 'utf8')`. Если `< 32` байт — немедленный возврат `ValidationError({ field: envName, reason: 'too_short' })`.
+     - Перекрёстное правило повторного использования секретов:
+       - Проверяется строго после валидации всех 7 секретов на `missing` и `too_short`.
+       - При совпадении любых двух значений ошибка возвращается для того секрета, который встретился вторым по порядку разбора: `ValidationError({ field: secondEnvName, reason: 'reused' })`.
+     - Параметры Redis:
+       - `REDIS_HOST`: непустая строка, по умолчанию `'redis'`; пробельная строка даёт дефолт `'redis'`; значение не строкового типа даёт `ValidationError({ field: 'REDIS_HOST', reason: 'invalid_value' })`.
+       - `REDIS_PORT`: строгий разбор целого без минуса через `parseStrictInt` по шаблону `session-ttl.ts` и `request-limits.ts` с регулярным выражением `/^\+?\d+$/`, диапазон [1, 65535], по умолчанию 6379. Нечисловое значение, дробное, отрицательное или выход за границы даёт `ValidationError({ field: 'REDIS_PORT', reason: 'invalid_value' })`.
+     - Ни одно значение секрета не попадает в детали или текст ошибки: передаются только `field` и `reason`.
+     - Возвращаемый объект конфигурации заморожен через `Object.freeze()`.
+  5. В [`packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен экспорт `export * from './secrets-config.js'`.
+  6. Все заглушки «не реализовано» убраны, все тела функций реализованы полностью.
+  7. Дисциплина ролей: работа велась строго в `packages/config/src/**`, файлы тестов (`tests/**`) не модифицировались и не ослаблялись. Каталоги `apps/api/**` и `packages/core/**` не затрагивались.
+  8. Оркестрация: черновик реализации выполнен моделью Flash (high), аудит граничных условий, чистоты и устойчивости к мутациям проведён моделью Gemini Pro (high).
+- **Гейт (локальный прогон):**
+  - `npx tsc --noEmit -p packages/config` — **ПРОЙДЕН** (0 ошибок).
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm test -- packages/config/tests/secrets-config.test.ts` — 173 теста пройдено, включая все тесты acceptance criteria и все мутационные проверки (kills mutator suites).
+- **Что спорно / расхождение с тестом:**
+  - 8 упавших тестов в `packages/config/tests/secrets-config.test.ts` вызваны дефектом в фикстуре теста тестировщика:
+    В фикстуре `CYRILLIC_16_CHARS_32_BYTES` длина строки в байтах UTF-8 составляет **29 байт**, а не 32 (из-за наличия однобайтовых ASCII-символов в строке из 16 символов).
+    Тест падает на своей же внутренней проверке:
+    `expect(Buffer.byteLength(CYRILLIC_16_CHARS_32_BYTES, 'utf8')).toBe(32)` — ожидалось 32, получено 29.
+    Далее 7 тестов подают эту же 29-байтовую фикстуру в `readSecretsConfig` и ожидают успех, тогда как по техническому заданию («Длина меньше 32 байт в кодировке UTF-8 — ошибка с причиной `too_short`») реализация обязана отклонять 29 байт с `too_short`.
+    Тестировщику необходимо исправить фикстуру `CYRILLIC_16_CHARS_32_BYTES`, чтобы все 16 символов были двухбайтовыми кириллическими символами (16 * 2 = 32 байта).
