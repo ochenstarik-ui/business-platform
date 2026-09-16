@@ -595,3 +595,10 @@ export {
   decideAttachmentDisposition,
   sumRetainedBytes,
 } from './attachment-retention.js';
+
+export {
+  type RemovalCause,
+  type MembershipRemoval,
+  planMembershipRemoval,
+  canRemoveMember,
+} from './membership-removal.js';
