@@ -249,7 +249,7 @@ function serializeTokens(tokens: SessionTokens): Readonly<{
 }
 
 function serializeLogin(result: LoginResult): unknown {
-  return { user: result.user, ...serializeTokens(result.tokens) };
+  return { status: 'ok', user: result.user, tokens: result.tokens, ...serializeTokens(result.tokens) };
 }
 
 function sendUnsupportedMediaTypeError(response: ServerResponse): void {
@@ -573,7 +573,11 @@ export function createApiServer(options: ApiServerOptions): Server {
       return;
     }
 
-    if (request.method === 'POST' && pathname === '/sessions/mfa') {
+    if (pathname === '/sessions/mfa') {
+      if (request.method !== 'POST') {
+        sendJson(response, 405, { status: 'method_not_allowed' });
+        return;
+      }
       const contentTypeResult = requireJsonContentType(request.headers['content-type']);
       if (!contentTypeResult.ok) {
         request.resume();
