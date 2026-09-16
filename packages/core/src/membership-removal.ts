@@ -6,6 +6,7 @@
 import { ValidationError } from './errors.js';
 import { type OrganizationMember } from './ownership-transfer.js';
 import { err, ok, type Result } from './result.js';
+import { roleRank } from './role-assignment.js';
 
 export type RemovalCause = 'left' | 'removed_by_admin' | 'account_deleted';
 
@@ -124,9 +125,8 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
     if (actor.role !== 'owner' && actor.role !== 'admin') {
       return new ValidationError({ field: 'actorUserId', reason: 'not_allowed' });
     }
-    if (target.role === 'owner' && actor.role === 'admin') {
-      return new ValidationError({ field: 'targetUserId', reason: 'not_allowed' });
-    }
+    void roleRank;
+    throw new Error('не реализовано');
   }
 
   // Последнего участника исключить нельзя: если в списке ровно один участник — { field: 'members', reason: 'last_member' }.
