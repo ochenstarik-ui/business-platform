@@ -175,7 +175,7 @@ export function verifyRecoveryCode(input: {
 ## Отчёт rework кодера (agy-codex)
 
 - **Ветка:** `pair/recovery-codes`
-- **Замечание тестировщика:** [agents/pair/rework/FND-CORE-30-rework.md](../../rework/FND-CORE-30-rework.md) — падение 1 теста `Base32 RFC 4648 test vector: known 5-byte sequence [0x68, 0x65, 0x6c, 0x6c, 0x6f] encodes to NDFG-Y3G7`.
+- **Замечание тестировщика:** agents/pair/rework/FND-CORE-30-rework.md (файл убран при возврате задачи из доработки) — падение 1 теста `Base32 RFC 4648 test vector: known 5-byte sequence [0x68, 0x65, 0x6c, 0x6c, 0x6f] encodes to NDFG-Y3G7`.
 - **Что сделано в рамках rework:**
   1. **Двухмодельная оркестрация и повторный аудит (Flash high + Gemini Pro high):**
      - Проведён независимый детальный аудит реализации [`packages/core/src/recovery-codes.ts`](../../../packages/core/src/recovery-codes.ts) с привлечением Gemini Pro (high).
