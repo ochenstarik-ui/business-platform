@@ -101,6 +101,12 @@ export {
 } from './money-parse.js';
 
 export {
+  CURRENCY_MINOR_UNITS,
+  isKnownCurrency,
+  getCurrencyDecimals,
+} from './currency-registry.js';
+
+export {
   minMoney,
   maxMoney,
   clampMoney,

@@ -5,87 +5,7 @@
 import { ValidationError } from './errors.js';
 import { parseCurrencyCode, type MoneyTransport } from './money.js';
 import { err, ok, type Result } from './result.js';
-
-/**
- * Standard ISO-4217 currency scale (minor units exponent).
- * Currencies with 0 or 3 decimal places are listed explicitly;
- * standard currencies default to 2.
- */
-const CURRENCY_DECIMALS: Readonly<Record<string, number>> = {
-  // 0 decimal digits
-  BIF: 0,
-  CLP: 0,
-  DJF: 0,
-  GNF: 0,
-  ISK: 0,
-  JPY: 0,
-  KMF: 0,
-  KRW: 0,
-  PYG: 0,
-  RWF: 0,
-  UGX: 0,
-  VND: 0,
-  VUV: 0,
-  XAF: 0,
-  XOF: 0,
-  XPF: 0,
-
-  // 3 decimal digits
-  BHD: 3,
-  IQD: 3,
-  JOD: 3,
-  KWD: 3,
-  LYD: 3,
-  OMR: 3,
-  TND: 3,
-
-  // 4 decimal digits
-  CLF: 4,
-};
-
-function isKnownCurrency(code: string): boolean {
-  if (Object.prototype.hasOwnProperty.call(CURRENCY_DECIMALS, code)) {
-    return true;
-  }
-  if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
-    try {
-      return Intl.supportedValuesOf('currency').includes(code);
-    } catch {
-      // ignore
-    }
-  }
-  try {
-    if (typeof Intl !== 'undefined' && typeof Intl.NumberFormat === 'function') {
-      new Intl.NumberFormat('en-US', { style: 'currency', currency: code });
-      return true;
-    }
-    return false;
-  } catch (e) {
-    if (e instanceof RangeError) {
-      return false;
-    }
-    return false;
-  }
-}
-
-function getCurrencyDecimals(currencyCode: string): number {
-  if (Object.prototype.hasOwnProperty.call(CURRENCY_DECIMALS, currencyCode)) {
-    return CURRENCY_DECIMALS[currencyCode]!;
-  }
-  try {
-    const nf = new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currencyCode,
-    });
-    const digits = nf.resolvedOptions().maximumFractionDigits;
-    if (typeof digits === 'number' && digits >= 0) {
-      return digits;
-    }
-  } catch {
-    // Fallback if currency is unrecognized by host Intl runtime
-  }
-  return 2;
-}
+import { getCurrencyDecimals, isKnownCurrency } from './currency-registry.js';
 
 const AMOUNT_REGEX = /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/;
 
@@ -111,13 +31,13 @@ export function parseMoney(
     return err(new ValidationError({ field: 'currency_code', reason: 'invalid_currency_code' }));
   }
 
+  if (!isKnownCurrency(currencyCode)) {
+    return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
+  }
+
   const parsedCurrency = parseCurrencyCode(currencyCode);
   if (!parsedCurrency.ok) {
     return parsedCurrency;
-  }
-
-  if (!isKnownCurrency(currencyCode)) {
-    return err(new ValidationError({ field: 'currency_code', reason: 'unknown_currency' }));
   }
 
   if (typeof input !== 'string') {
@@ -206,7 +126,11 @@ export function parseMoney(
     return err(new ValidationError({ field: 'input', reason: 'invalid_format' }));
   }
 
-  const decimals = getCurrencyDecimals(currencyCode);
+  const decimalsResult = getCurrencyDecimals(currencyCode);
+  if (!decimalsResult.ok) {
+    return decimalsResult;
+  }
+  const decimals = decimalsResult.value;
   const dotIndex = s.indexOf('.');
 
   let integerPart: string;

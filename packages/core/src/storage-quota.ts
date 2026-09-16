@@ -104,7 +104,7 @@ export function checkStorageQuota(input: {
   const quotaFiles = STORAGE_QUOTA_FILES_BY_PLAN[plan];
 
   // Priority 1: File count exceeded
-  if (usage.fileCount >= quotaFiles) {
+  if (usage.fileCount > quotaFiles) {
     return ok(
       Object.freeze({
         status: 'exceeded' as const,
@@ -114,7 +114,7 @@ export function checkStorageQuota(input: {
   }
 
   // Priority 2: Bytes exceeded
-  if (usage.usedBytes >= quotaBytes) {
+  if (usage.usedBytes > quotaBytes) {
     return ok(
       Object.freeze({
         status: 'exceeded' as const,
