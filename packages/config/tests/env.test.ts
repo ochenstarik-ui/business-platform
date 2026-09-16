@@ -110,7 +110,7 @@ describe('PILOT-2B — readEnv validator', () => {
     });
 
     it('fails with not_a_number for invalid number strings', () => {
-      const testCases = ['abc', '', '   ', '123abc', 'Infinity', '-Infinity', 'NaN'];
+      const testCases = ['abc', '123abc', 'Infinity', '-Infinity', 'NaN'];
 
       for (const invalid of testCases) {
         const spec: readonly EnvField[] = [{ key: 'COUNT', kind: 'number' }];
@@ -158,7 +158,7 @@ describe('PILOT-2B — readEnv validator', () => {
     });
 
     it('fails with not_a_boolean for non-boolean strings', () => {
-      const invalidBooleans = ['1', '0', 'yes', 'no', 'on', 'off', '', 'true1', 'falsey'];
+      const invalidBooleans = ['1', '0', 'yes', 'no', 'on', 'off', 'true1', 'falsey'];
 
       for (const invalid of invalidBooleans) {
         const spec: readonly EnvField[] = [{ key: 'FLAG', kind: 'boolean' }];
@@ -200,7 +200,7 @@ describe('PILOT-2B — readEnv validator', () => {
     });
 
     it('fails with invalid_url for relative paths, bare domains, and malformed strings', () => {
-      const invalidUrls = ['/api/v1', 'example.com', 'ftp://', 'not a url', '', '://missing-scheme'];
+      const invalidUrls = ['/api/v1', 'example.com', 'ftp://', 'not a url', '://missing-scheme'];
 
       for (const invalid of invalidUrls) {
         const spec: readonly EnvField[] = [{ key: 'ENDPOINT', kind: 'url' }];
@@ -318,6 +318,185 @@ describe('PILOT-2B — readEnv validator', () => {
       expect(source).toEqual({
         NAME: 'test',
         PORT: '3000',
+      });
+    });
+  });
+});
+
+describe('FND-CFG-12 — readEnv: empty values and URLs', () => {
+  const TAB = String.fromCharCode(9);
+
+  describe('Empty and whitespace-only values treated as missing (all kinds)', () => {
+    const kinds: readonly EnvField['kind'][] = ['string', 'number', 'boolean', 'url'];
+    const whitespaceValues = ['', '   ', TAB, `  ${TAB}  `];
+
+    for (const kind of kinds) {
+      describe(`kind: ${kind}`, () => {
+        for (const ws of whitespaceValues) {
+          const label = ws === '' ? 'empty string' : ws === TAB ? 'tab character' : JSON.stringify(ws);
+
+          it(`returns missing error when required: true and value is ${label}`, () => {
+            const spec: readonly EnvField[] = [{ key: 'TEST_KEY', kind, required: true }];
+            const result = readEnv({ TEST_KEY: ws }, spec);
+            expect(result).toEqual({
+              ok: false,
+              errors: [{ key: 'TEST_KEY', reason: 'missing' }],
+            });
+          });
+
+          it(`omits key from value without error when optional and value is ${label}`, () => {
+            const spec: readonly EnvField[] = [{ key: 'TEST_KEY', kind, required: false }];
+            const result = readEnv({ TEST_KEY: ws }, spec);
+            expect(result).toEqual({
+              ok: true,
+              value: {},
+            });
+          });
+
+          it(`omits key from value when required is omitted (default optional) and value is ${label}`, () => {
+            const spec: readonly EnvField[] = [{ key: 'TEST_KEY', kind }];
+            const result = readEnv({ TEST_KEY: ws }, spec);
+            expect(result).toEqual({
+              ok: true,
+              value: {},
+            });
+          });
+        }
+      });
+    }
+  });
+
+  describe('kind: string preserves spaces if not whitespace-only', () => {
+    it('preserves leading and trailing spaces for non-empty string ("  a b  ")', () => {
+      const spec: readonly EnvField[] = [{ key: 'MSG', kind: 'string', required: true }];
+      const result = readEnv({ MSG: '  a b  ' }, spec);
+      expect(result).toEqual({
+        ok: true,
+        value: { MSG: '  a b  ' },
+      });
+    });
+
+    it('preserves internal spaces and leading/trailing whitespace with content', () => {
+      const spec: readonly EnvField[] = [
+        { key: 'S1', kind: 'string' },
+        { key: 'S2', kind: 'string' },
+      ];
+      const result = readEnv({ S1: '  leading', S2: 'trailing  ' }, spec);
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          S1: '  leading',
+          S2: 'trailing  ',
+        },
+      });
+    });
+  });
+
+  describe('kind: url trims surrounding spaces and validates allowed schemes', () => {
+    it('trims leading and trailing spaces and stores trimmed URL ("  https://example.com/x  ")', () => {
+      const spec: readonly EnvField[] = [{ key: 'URL_KEY', kind: 'url', required: true }];
+      const result = readEnv({ URL_KEY: '  https://example.com/x  ' }, spec);
+      expect(result).toEqual({
+        ok: true,
+        value: { URL_KEY: 'https://example.com/x' },
+      });
+    });
+
+    it('trims leading and trailing tabs and whitespace', () => {
+      const spec: readonly EnvField[] = [{ key: 'URL_KEY', kind: 'url' }];
+      const result = readEnv({ URL_KEY: `${TAB}https://example.com/api${TAB}` }, spec);
+      expect(result).toEqual({
+        ok: true,
+        value: { URL_KEY: 'https://example.com/api' },
+      });
+    });
+
+    it('accepts valid URLs with all permitted schemes and hosts', () => {
+      const allowedUrls = [
+        { key: 'HTTP_URL', val: 'http://localhost:3000' },
+        { key: 'HTTPS_URL', val: 'https://krona.local/api/v1' },
+        { key: 'WS_URL', val: 'ws://ws.krona.local/socket' },
+        { key: 'WSS_URL', val: 'wss://realtime.example.com/stream' },
+        { key: 'PG_URL', val: 'postgres://user:pass@localhost:5432/krona' },
+        { key: 'PGSQL_URL', val: 'postgresql://user:pass@remote:5432/krona_db' },
+        { key: 'REDIS_URL', val: 'redis://localhost:6379/0' },
+        { key: 'REDISS_URL', val: 'rediss://secure-redis.example.com:6380/1' },
+      ];
+
+      for (const item of allowedUrls) {
+        const spec: readonly EnvField[] = [{ key: item.key, kind: 'url', required: true }];
+        const result = readEnv({ [item.key]: item.val }, spec);
+        expect(result).toEqual({
+          ok: true,
+          value: { [item.key]: item.val },
+        });
+      }
+    });
+
+    it('rejects disallowed schemes with invalid_url', () => {
+      const disallowed = [
+        'mailto:a@b.c',
+        'tel:+100',
+        'urn:isbn:1',
+        'file:///etc/passwd',
+        'ftp://example.com',
+        'javascript:alert(1)',
+        'data:text/plain;base64,SGVsbG8=',
+        'gopher://gopher.example.com',
+      ];
+
+      for (const url of disallowed) {
+        const spec: readonly EnvField[] = [{ key: 'LINK', kind: 'url', required: true }];
+        const result = readEnv({ LINK: url }, spec);
+        expect(result).toEqual({
+          ok: false,
+          errors: [{ key: 'LINK', reason: 'invalid_url' }],
+        });
+      }
+    });
+
+    it('rejects disallowed schemes even with surrounding whitespace', () => {
+      const spec: readonly EnvField[] = [{ key: 'LINK', kind: 'url', required: true }];
+      const result = readEnv({ LINK: '  ftp://example.com/file  ' }, spec);
+      expect(result).toEqual({
+        ok: false,
+        errors: [{ key: 'LINK', reason: 'invalid_url' }],
+      });
+    });
+  });
+
+  describe('Aggregation of errors with empty and URL checks', () => {
+    it('aggregates missing errors for empty required fields and invalid_url for bad schemes', () => {
+      const spec: readonly EnvField[] = [
+        { key: 'REQ_STR', kind: 'string', required: true },
+        { key: 'REQ_NUM', kind: 'number', required: true },
+        { key: 'REQ_BOOL', kind: 'boolean', required: true },
+        { key: 'REQ_URL', kind: 'url', required: true },
+        { key: 'BAD_SCHEME_URL', kind: 'url', required: true },
+        { key: 'OPT_WS_STR', kind: 'string', required: false },
+        { key: 'OPT_WS_URL', kind: 'url', required: false },
+      ];
+
+      const source = {
+        REQ_STR: '',
+        REQ_NUM: '   ',
+        REQ_BOOL: TAB,
+        REQ_URL: `  ${TAB}  `,
+        BAD_SCHEME_URL: 'mailto:admin@krona.local',
+        OPT_WS_STR: '   ',
+        OPT_WS_URL: `${TAB}`,
+      };
+
+      const result = readEnv(source, spec);
+      expect(result).toEqual({
+        ok: false,
+        errors: [
+          { key: 'REQ_STR', reason: 'missing' },
+          { key: 'REQ_NUM', reason: 'missing' },
+          { key: 'REQ_BOOL', reason: 'missing' },
+          { key: 'REQ_URL', reason: 'missing' },
+          { key: 'BAD_SCHEME_URL', reason: 'invalid_url' },
+        ],
       });
     });
   });
