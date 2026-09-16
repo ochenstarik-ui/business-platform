@@ -100,6 +100,9 @@ export function tenantDomainLookupOptionsFromEnvironment(
       'AUTH_MIN_RESPONSE_MS',
     ),
   };
+  if (Buffer.byteLength(options.rateLimitSecret, 'utf8') < 32) {
+    throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
+  }
   if (options.maximumDelayMs < options.baseDelayMs) {
     throw new Error('AUTH_MAX_DELAY_MS must not be less than AUTH_BASE_DELAY_MS');
   }
@@ -118,6 +121,9 @@ export class TenantDomainLookupService {
     options: TenantDomainLookupOptions,
     deps?: TenantDomainLookupDeps,
   ) {
+    if (Buffer.byteLength(options.rateLimitSecret, 'utf8') < 32) {
+      throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
+    }
     this.pool = pool;
     this.options = options;
     this.now = deps?.now ?? Date.now;

@@ -258,6 +258,30 @@ try {
     throw new Error('resolve_tenant_by_domain returned rows for a non-existent domain');
   }
 
+  const loginPrincipalA = await pool.query(
+    'SELECT * FROM find_tenant_login_principal($1, $2)',
+    [domainA, 'a@example.test'],
+  );
+  if (loginPrincipalA.rows.length !== 1) {
+    throw new Error('find_tenant_login_principal for domain A and user A failed');
+  }
+
+  const loginPrincipalCross = await pool.query(
+    'SELECT * FROM find_tenant_login_principal($1, $2)',
+    [domainB, 'a@example.test'],
+  );
+  if (loginPrincipalCross.rows.length !== 0) {
+    throw new Error('find_tenant_login_principal exposed user across domains');
+  }
+
+  const loginPrincipalNonExistent = await pool.query(
+    'SELECT * FROM find_tenant_login_principal($1, $2)',
+    ['non-existent-domain', 'a@example.test'],
+  );
+  if (loginPrincipalNonExistent.rows.length !== 0) {
+    throw new Error('find_tenant_login_principal returned rows for non-existent domain');
+  }
+
   let secondPrimaryRejected = false;
   try {
     await runWithRequestContext(context, () =>
