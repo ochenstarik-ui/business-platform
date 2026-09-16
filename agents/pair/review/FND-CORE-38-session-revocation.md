@@ -90,3 +90,52 @@ export function isSessionRevoked(input: {
    - упорядочивание списков убрано.
 3. Отдельно закрыт случай пустого списка сеансов: оба списка пусты, ошибки нет.
 4. Отдельно закрыт случай, когда `keepSessionId` указывает на уже отозванный сеанс: он не попадает ни в один список.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/session-revocation`
+- **Что сделано:**
+  1. Реализован модуль [packages/core/src/session-revocation.ts](../../../packages/core/src/session-revocation.ts):
+     - Экспортированы типы:
+       - `RevocationCause = 'password_changed' | 'mfa_disabled' | 'mfa_reset' | 'user_request' | 'account_locked'`
+       - `RevocableSession = Readonly<{ id: string; issuedAt: Date; lastSeenAt: Date; revokedAt: Date | null; }>`
+       - `RevocationPlan = Readonly<{ revokeIds: readonly string[]; keptIds: readonly string[]; effectiveAt: Date; }>`
+     - Реализована функция `planSessionRevocation(input)`:
+       - Строгий порядок проверок (1..5):
+         1. `sessions` не массив — `{ field: 'sessions', reason: 'invalid_type' }`.
+         2. `cause` не одно из пяти допустимых значений `RevocationCause` — `{ field: 'cause', reason: 'invalid_value' }`.
+         3. `changedAt` не `Date` либо `Date` с `NaN` — `{ field: 'changedAt', reason: 'invalid_type' }`.
+         4. `keepSessionId` не строка и не `null` либо `undefined` — `{ field: 'keepSessionId', reason: 'invalid_type' }`.
+         5. Любая запись неверной формы (нет непустого `id`, нет валидных `issuedAt` и `lastSeenAt`, `revokedAt` не `null` и не валидная дата) — `{ field: 'sessions', reason: 'invalid_type' }`.
+       - Правила отбора:
+         - Уже отозванные сеансы (`revokedAt !== null`) пропускаются и не попадают ни в один список.
+         - Предохранитель `account_locked` отзывает все неотзванные сеансы (включая `keepSessionId` и сеансы после изменения).
+         - Для остальных причин сеансы, выданные строго позже момента изменения (`issuedAt.getTime() > changedAt.getTime()`), сохраняются (`keptIds`).
+         - Сеанс с опознавателем `keepSessionId` сохраняется, только если он есть в списке неотзванных сеансов.
+         - Все прочие сеансы отзываются (`revokeIds`).
+       - Списки `revokeIds` и `keptIds` упорядочены по возрастанию без `localeCompare` (по кодам знаков `(a < b ? -1 : a > b ? 1 : 0)`), без повторов и заморожены (`Object.freeze`).
+       - Возвращаемый план заморожен (`Object.freeze`), исходный массив не изменяется, `effectiveAt = changedAt`.
+     - Реализована функция `isSessionRevoked(input)`:
+       - Строгий порядок проверок:
+         1. `session` неверной формы — `{ field: 'session', reason: 'invalid_type' }`.
+         2. `plan` не объект с массивом `revokeIds` — `{ field: 'plan', reason: 'invalid_type' }`.
+       - Возвращает `ok(plan.revokeIds.includes(session.id))`.
+  2. Модуль экспортирован из [packages/core/src/index.ts](../../../packages/core/src/index.ts).
+  3. **Двухмодельная оркестрация:**
+     - Черновик: Flash (high).
+     - Доработка и аудит инвариантов: Gemini Pro (high) — защита от мутаций (`account_locked`, строгая граница `issuedAt > changedAt`, игнорирование уже отозванных сеансов, валидация `keepSessionId`, дедупликация и сортировка по кодам символов, иммутабельность).
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в `packages/core/src/**`.
+     - Файлы тестов (`packages/core/tests/**`, `tests/**`) кодером не исследовались и не модифицировались.
+- **Гейт (локальный прогон):**
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/core` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npx vitest run packages/core/tests/session-revocation.test.ts` — **ПРОЙДЕН** (110 из 110 тестов задачи зеленые).
+  - `npm test -- packages/core` — **ПРОЙДЕН** (45 файлов, 2007 тестов, 0 падений).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Никаких спорных моментов нет, все контрактные требования, порядок валидаций и мутационные защиты выполнены в строгом соответствии со спецификацией.
