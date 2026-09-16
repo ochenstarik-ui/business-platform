@@ -487,6 +487,195 @@ describe('FND-CORE-45 membership events', () => {
     });
   });
 
+  describe('buildMembershipEvent - Step 3b: payload field values validation', () => {
+    const kinds: EventKind[] = [
+      'invited',
+      'accepted',
+      'left',
+      'removed',
+      'ownershipTransferred',
+      'roleChanged',
+    ];
+
+    describe('empty string values in payload fields are rejected with invalid_value', () => {
+      it('kind "invited" rejects empty string in payload field with payload/invalid_value', () => {
+        const input = createValidInput('invited', { invitedBy: '' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "accepted" rejects empty string in payload field with payload/invalid_value', () => {
+        const input = createValidInput('accepted', { userId: '' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "left" rejects empty string in payload field with payload/invalid_value', () => {
+        const input = createValidInput('left', { userId: '' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "removed" rejects empty string in payload field with payload/invalid_value', () => {
+        const input = createValidInput('removed', { removedBy: '' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "ownershipTransferred" rejects empty string in payload field with payload/invalid_value', () => {
+        const input = createValidInput('ownershipTransferred', { fromUserId: '' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "roleChanged" rejects empty string in payload field with payload/invalid_value', () => {
+        const input = createValidInput('roleChanged', { userId: '' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it.each(kinds)('systematically rejects empty string for every field in kind %s', (kind) => {
+        const base = createValidInput(kind);
+        const keys = Object.keys(base.payload as Record<string, unknown>);
+        for (const key of keys) {
+          const input = createValidInput(kind, { [key]: '' });
+          const res = buildMembershipEvent(input);
+          expect(isErr(res), `Expected empty string for ${kind}.${key} to be rejected`).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+          }
+        }
+      });
+    });
+
+    describe('non-string values in payload fields are rejected with invalid_value', () => {
+      it('kind "invited" rejects number in payload field with payload/invalid_value', () => {
+        const input = createValidInput('invited', { invitedBy: 123 });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "accepted" rejects null in payload field with payload/invalid_value', () => {
+        const input = createValidInput('accepted', { inviteId: null });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "left" rejects object in payload field with payload/invalid_value', () => {
+        const input = createValidInput('left', { userId: {} });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "removed" rejects number in payload field with payload/invalid_value', () => {
+        const input = createValidInput('removed', { removedBy: 456 });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "ownershipTransferred" rejects null in payload field with payload/invalid_value', () => {
+        const input = createValidInput('ownershipTransferred', { fromUserId: null });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it('kind "roleChanged" rejects object in payload field with payload/invalid_value', () => {
+        const input = createValidInput('roleChanged', { userId: {} });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it.each(kinds)('systematically rejects non-string values across fields in kind %s', (kind) => {
+        const nonStringValues = [123, null, {}, [], true, false];
+        const base = createValidInput(kind);
+        const keys = Object.keys(base.payload as Record<string, unknown>);
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i];
+          const val = nonStringValues[i % nonStringValues.length];
+          const input = createValidInput(kind, { [key]: val });
+          const res = buildMembershipEvent(input);
+          expect(isErr(res), `Expected non-string for ${kind}.${key} to be rejected`).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+          }
+        }
+      });
+    });
+
+    describe('whitespace-only strings in payload fields are rejected with invalid_value', () => {
+      it('specifically rejects string of spaces "   " with field payload and reason invalid_value', () => {
+        const input = createValidInput('invited', { email: '   ' });
+        const res = buildMembershipEvent(input);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error).toBeInstanceOf(ValidationError);
+          expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+        }
+      });
+
+      it.each(kinds)('rejects whitespace-only string for every field in kind %s', (kind) => {
+        const base = createValidInput(kind);
+        const keys = Object.keys(base.payload as Record<string, unknown>);
+        for (const key of keys) {
+          const input = createValidInput(kind, { [key]: '   ' });
+          const res = buildMembershipEvent(input);
+          expect(isErr(res), `Expected whitespace string for ${kind}.${key} to be rejected`).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+          }
+        }
+      });
+    });
+  });
+
   describe('buildMembershipEvent - Step 4: role and removal cause validation', () => {
     describe('role validation (valid roles: owner, admin, member, guest)', () => {
       const validRoles = ['owner', 'admin', 'member', 'guest'] as const;
@@ -1078,6 +1267,36 @@ describe('FND-CORE-45 membership events', () => {
       if (isErr(res)) {
         expect(res.error).toBeInstanceOf(ValidationError);
         expect(res.error.details).toEqual({ field: 'id', reason: 'invalid_ulid' });
+      }
+    });
+
+    it('Mutation 7 caught: Empty string in payload fields is rejected with invalid_value', () => {
+      const input = createValidInput('invited', { email: '' });
+      const res = buildMembershipEvent(input);
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+      }
+    });
+
+    it('Mutation 8 caught: Non-string values in payload fields are rejected with invalid_value', () => {
+      const input = createValidInput('accepted', { inviteId: 12345 });
+      const res = buildMembershipEvent(input);
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
+      }
+    });
+
+    it('Mutation 9 caught: Whitespace-only string in payload fields is rejected with invalid_value', () => {
+      const input = createValidInput('ownershipTransferred', { fromUserId: '   ' });
+      const res = buildMembershipEvent(input);
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'payload', reason: 'invalid_value' });
       }
     });
   });

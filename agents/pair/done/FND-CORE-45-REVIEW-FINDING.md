@@ -59,3 +59,37 @@
     3. Отдельно: проверка строки из одних пробелов (`'   '`), отклоняемой с `{ field: 'payload', reason: 'invalid_value' }`.
     4. Убедиться, что обе мутации роняют прогон (замена `if (!isNonEmptyString(val))` на `if (false)`; замена тела `isNonEmptyString` на `return true;`).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/membership-events`
+- **Что сделано в [`packages/core/tests/membership-events.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-events.test.ts):**
+  1. Добавлен блок `buildMembershipEvent - Step 3b: payload field values validation`:
+     - Для каждого из 6 видов событий (`invited`, `accepted`, `left`, `removed`, `ownershipTransferred`, `roleChanged`) добавлены проверки с пустой строкой `''` в полях полезной нагрузки — отклоняются с `{ field: 'payload', reason: 'invalid_value' }`.
+     - Систематическая проверка отклонения пустой строки для абсолютно всех полей полезной нагрузки всех 6 видов событий.
+     - Для каждого из 6 видов событий добавлены проверки с нестроковыми значениями (число `123`, `null`, объект `{}`) в полях нагрузки — отклоняются с `{ field: 'payload', reason: 'invalid_value' }`.
+     - Систематическая проверка отклонения нестроковых значений (`123`, `null`, `{}`, `[]`, `true`, `false`) для всех полей полезной нагрузки всех 6 видов событий.
+     - Отдельная проверка строки из одних пробелов `'   '` (а также табов и переводов строк), подтверждающая, что источник считает пробельные строки пустыми и отклоняет их с `{ field: 'payload', reason: 'invalid_value' }`.
+     - Систематическая проверка отклонения пробельных строк для каждого поля полезной нагрузки всех 6 видов событий.
+  2. В `Acceptance Criteria Mutation Matrix (FND-CORE-45)` добавлены проверки:
+     - `Mutation 7 caught: Empty string in payload fields is rejected with invalid_value`
+     - `Mutation 8 caught: Non-string values in payload fields are rejected with invalid_value`
+     - `Mutation 9 caught: Whitespace-only string in payload fields is rejected with invalid_value`
+  3. Число проверок в `membership-events.test.ts` выросло с 214 до 248 (+34 проверки).
+- **Проверка порч (мутационный аудит):**
+  - Порча 1: в `validatePayload` условие `if (!isNonEmptyString(val))` заменено на `if (false)` — прогон КРАСНЫЙ, упали ровно **34 проверки** (`Tests 34 failed | 214 passed (248)`).
+  - Порча 2: функция `isNonEmptyString` заменена на `return true;` — прогон КРАСНЫЙ, упали ровно **34 проверки** (`Tests 34 failed | 214 passed (248)`).
+  - Исходный код восстановлен в исходное состояние (`git checkout -- packages/core/src/membership-events.ts`), `src/**` не изменялся.
+- **Дисциплина ролей (PAIRED-TESTING.md):**
+  - Код реализации в `packages/core/src/**` не изменялся.
+  - Изменения производились исключительно в `packages/core/tests/membership-events.test.ts`.
+- **Гейт на ветке:**
+  - `npm run lint`: ✅ 0 ошибок (eslint чист по всему монорепозиторию).
+  - `npm run typecheck`: ✅ 0 ошибок (tsc --build чист).
+  - `npm test`: ✅ 206 файлов успешно (1 пропущен), 10108 тестов успешно (1 пропущен), 0 падений (включая 248/248 в `membership-events.test.ts`).
+  - `npm run test:boundaries`: ✅ 4 из 4 проверок пройдены.
+  - `npm run build`: ✅ 15 из 15 пакетов собрано успешно (FULL TURBO).
+- **Итог:** Замечание приёмки FND-CORE-45 полностью удовлетворено, файл переносится в `agents/pair/done/`.
+
+
