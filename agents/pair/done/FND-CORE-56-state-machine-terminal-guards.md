@@ -85,3 +85,64 @@
 - `npx eslint .` — ОК (0 ошибок репозиторного линтера).
 - `npx tsc --noEmit -p packages/core` — ОК (0 ошибок).
 - `npx vitest run packages/core` — ОК (57/57 файлов, 3217/3217 тестов).
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Что сделано
+- В точном соответствии с заданием FND-CORE-56 и дисциплиной ролей (`agents/PAIRED-TESTING.md`):
+  - Добавлены недостающие проверки в `packages/core/tests/state-machine.test.ts`.
+  - Исходный код `packages/core/src/**` не модифицировался (0 строк изменений в `src/**`, `git status --porcelain packages/core/src/` пуст).
+  - Ни одна существующая проверка не была изменена или удалена: до правок было **12** проверок, после стало **17** проверок.
+  - Все новые утверждения написаны безусловно (ни одного `expect` внутри `if` без броска для сужения типа), проверка структуры ошибок выполняется целиком через `toEqual`.
+  - Сравнение строк реализовано без вызовов `localeCompare`.
+  - Покрыты все 5 пунктов раздела «Что сделать»:
+    1. **`canFire` для конечного состояния**: возвращает `false`, даже если в таблице переходов для этой пары «состояние + событие» есть ребро; для не-конечного состояния с тем же событием возвращает `true`.
+    2. **`fireTransition` из конечного состояния**: возвращает отказ `ConflictError`, детали сверены целиком через `toEqual` (`{ field: 'state', reason: 'terminal_state', from: 'shipped', event: 'cancel' }`).
+    3. **Дубль в списке конечных состояний**: `defineStateMachine` возвращает `ValidationError`, детали сверены целиком через `toEqual` (`{ field: 'terminals', reason: 'duplicate_terminal', state: 'b' }`).
+    4. **Дубль в списке состояний**: `defineStateMachine` возвращает отказ `duplicate_state` (`{ field: 'states', reason: 'duplicate_state' }`), что чётко отделяет его от `duplicate_terminal`.
+    5. **`isTerminal`**: возвращает `true` для терминальных состояний (`shipped`, `cancelled`), `false` для обычных состояний (`draft`, `reserved`) и `false` для не объявленного в машине состояния (`ghost`).
+
+### 2. Число проверок
+- До: **12** тестов в `packages/core/tests/state-machine.test.ts`.
+- После: **17** тестов в `packages/core/tests/state-machine.test.ts` (17 passed, 0 failed).
+
+### 3. Результаты мутационного тестирования (проверка порчей)
+Все 5 сценариев порчи были поочерёдно внесены в `packages/core/src/state-machine.ts`, лично проверены прогоном `npx vitest run packages/core/tests/state-machine.test.ts` (с фиксацией падений) и возвращены в исходное состояние через `git checkout -- packages/core/src/state-machine.ts`:
+
+1. **Порча в `canFire` (строка 283):** `if (machine.terminals.has(from)) return false;` заменено на `if (false)`:
+   - Итог: **1 failed | 16 passed (17)**.
+   - Упавший тест: `fireTransition > canFire returns false for terminal state even if transition exists in machine`.
+   - Ошибка: `AssertionError: expected true to be false` на шаге `expect(canFire(m, 'done', 'step')).toBe(false)`.
+2. **Порча дубля конечного состояния (строка 119):** `if (terminalSet.has(t))` заменено на `if (false)`:
+   - Итог: **1 failed | 16 passed (17)**.
+   - Упавший тест: `defineStateMachine > rejects duplicate terminal in terminals list`.
+   - Ошибка: `AssertionError: expected false to be true` на шаге `expect(isErr(bad)).toBe(true)`.
+3. **Подмена причины отказа (строка 120):** причина `duplicate_terminal` заменена на `duplicate_state`:
+   - Итог: **1 failed | 16 passed (17)**.
+   - Упавший тест: `defineStateMachine > rejects duplicate terminal in terminals list`.
+   - Ошибка: `AssertionError: expected { field: 'terminals', reason: 'duplicate_terminal', state: 'b' } to deeply equal { field: 'terminals', reason: 'duplicate_state', state: 'b' }`.
+4. **Порча `isTerminal` (строка 270):** возвращает `true` для любого состояния:
+   - Итог: **2 failed | 15 passed (17)**.
+   - Упавшие тесты:
+     - `defineStateMachine > accepts a valid machine` (`AssertionError: expected true to be false` на шаге проверки обычного состояния `'draft'`);
+     - `isTerminal > returns true for terminal, false for ordinary and non-existent state` (`AssertionError: expected true to be false` на шаге проверки обычного состояния `'draft'`).
+5. **Порча `fireTransition` из терминального состояния (строки 318-325):** возвращает успех `return ok({ to: from, effects: [] })` вместо отказа:
+   - Итог: **2 failed | 15 passed (17)**.
+   - Упавшие тесты:
+     - `fireTransition > forbids leaving a terminal state` (`AssertionError: expected false to be true` на `isErr(r)`);
+     - `fireTransition > rejects leaving terminal state with ConflictError and complete details` (`AssertionError: expected false to be true` на `isErr(r)`).
+
+- Состояние каталога реализации: подтверждаю, что `git status --porcelain packages/core/src/` строго пуст (0 изменённых файлов реализации).
+
+### 4. Статус прогона полного гейта
+- `npm run lint` — **ПРОЙДЕН** (0 ошибок репозиторного линтера).
+- `npm run typecheck` — **ПРОЙДЕН** (0 ошибок компиляции).
+- `npx vitest run packages/core/tests/state-machine.test.ts` — **ПРОЙДЕН** (17 из 17 тестов зелёные).
+- `npm test` — **ПРОЙДЕН** (214 файлов тестов passed, 1 skipped; 10760 passed, 0 failed, 1 skipped).
+- `npm run build` — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+
+### 5. Вердикт
+Все 5 обязательных запретов и поведений надёжно зафиксированы тестами, мутационная устойчивость подтверждена на всех контрольных точках порчи, полный гейт 100% зелёный. Задача перемещена в `agents/pair/done/`.
+
