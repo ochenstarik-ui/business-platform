@@ -61,3 +61,53 @@
    - множитель перевода суток в миллисекунды изменён;
    - проверка `null` как отсутствующего значения заменена на проверку только `undefined`.
 3. Отдельно закрыты: равенство срока в корзине и общего срока; значение `null` для каждой из трёх переменных; значения ровно на каждой границе и ровно за ней; проверка, что умолчания в миллисекундах совпадают с константами ядра по значению — числа выписать в тесте явно, константы ядра не импортировать.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/retention-config`
+- **Что сделано в [`packages/config/src/retention-config.ts`](../../../packages/config/src/retention-config.ts) и [`packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+  1. Экспортирована карта переменных окружения `RETENTION_ENV` (и алиас `ATTACHMENT_RETENTION_ENV`):
+     - `retentionDays: 'ATTACHMENT_RETENTION_DAYS'`
+     - `trashRetentionDays: 'ATTACHMENT_TRASH_RETENTION_DAYS'`
+     - `orphanGraceHours: 'ATTACHMENT_ORPHAN_GRACE_HOURS'`
+     - Объект заморожен через `Object.freeze()`.
+  2. Экспортирован тип конфигурации `RetentionConfig` (и алиас `AttachmentRetentionConfig`):
+     - `retentionMs: number`
+     - `trashRetentionMs: number`
+     - `orphanGraceMs: number`
+  3. Экспортированы константы значений по умолчанию, диапазонов и коэффициентов миллисекунд:
+     - Defaults:
+       - `DEFAULT_RETENTION_DAYS = 365` (в мс `31_536_000_000`, строго совпадает с `ATTACHMENT_RETENTION_MS` в `packages/core/src/attachment-retention.ts`)
+       - `DEFAULT_TRASH_RETENTION_DAYS = 30` (в мс `2_592_000_000`, строго совпадает с `ATTACHMENT_TRASH_RETENTION_MS`)
+       - `DEFAULT_ORPHAN_GRACE_HOURS = 24` (в мс `86_400_000`, строго совпадает с `ATTACHMENT_ORPHAN_GRACE_MS`)
+       - Экспортирован замороженный объект `DEFAULT_RETENTION_CONFIG`.
+     - Границы:
+       - `retentionDays`: [1 .. 3650] (`RETENTION_DAYS_MIN`, `RETENTION_DAYS_MAX`)
+       - `trashRetentionDays`: [1 .. 365] (`TRASH_RETENTION_DAYS_MIN`, `TRASH_RETENTION_DAYS_MAX`)
+       - `orphanGraceHours`: [1 .. 720] (`ORPHAN_GRACE_HOURS_MIN`, `ORPHAN_GRACE_HOURS_MAX`)
+     - Коэффициенты: `MS_PER_HOUR = 3_600_000`, `MS_PER_DAY = 86_400_000`.
+  4. Реализована функция `readRetentionConfig(env)` (и алиас `readAttachmentRetentionConfig`):
+     - Функция чистая, внешнее состояние не читается, разбор строго по аргументу `env`.
+     - Разбор числовых параметров (`parseStrictInt` по шаблону `session-ttl.ts`):
+       - Отсутствующее значение (`undefined`), `null`, пустая либо пробельная строка дают значение по умолчанию.
+       - Не строка (если передана) — ошибка `{ field, reason: 'invalid_value' }`.
+       - Строгий разбор целого без знака минус и без дробной части (`/^\+?\d+$/`), выход за границы диапазона или `!Number.isSafeInteger` — ошибка `{ field, reason: 'invalid_value' }`.
+     - Порядок валидации параметров:
+       1. Срок хранения вложения `ATTACHMENT_RETENTION_DAYS`.
+       2. Срок хранения в корзине `ATTACHMENT_TRASH_RETENTION_DAYS`.
+       3. Отсрочка для потерянных вложений `ATTACHMENT_ORPHAN_GRACE_HOURS`.
+     - Перекрёстное правило (проверяется строго после разбора всех значений):
+       - Срок хранения в корзине не может превышать общий срок хранения (`trashRetentionDays > retentionDays`) — ошибка `{ field: 'ATTACHMENT_TRASH_RETENTION_DAYS', reason: 'invalid_value' }`.
+       - Равенство (`trashRetentionDays === retentionDays`) допустимо.
+     - Перевод суток и часов в миллисекунды выполнен целочисленным умножением на целочисленные константы; `parseFloat` и `toFixed` не используются.
+     - Возвращаемый объект конфигурации заморожен через `Object.freeze()`.
+  5. В [`packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен экспорт `export * from './retention-config.js'`.
+  6. Все заглушки «не реализовано» убраны, код полностью рабочий.
+  7. Дисциплина ролей соблюдена строго: файлы тестов (`tests/**`) кодером не трогались и не читались, работа велась исключительно в `packages/config/src/**`. `packages/core/**` не модифицировался.
+  8. Оркестрация: черновик реализации выполнен на Flash (high), аудит граничных условий, инвариантов и устойчивости к мутациям проведён моделью Gemini Pro (high).
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/config` — **ПРОЙДЕН** (0 ошибок).
+  - Прогон тестов пакета `packages/config` — **ПРОЙДЕН** (38 файлов, 2761 тест зелёный).
+- **Что спорно:**
+  - Спорных моментов нет. Все требования спецификации FND-CFG-25 выполнены полностью.
