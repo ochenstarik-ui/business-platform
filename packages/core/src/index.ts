@@ -505,3 +505,10 @@ export {
   maskLoginEmail,
 } from './mask-login-email.js';
 
+export {
+  describeSession,
+  sortSessionDescriptors,
+  type SessionRecord,
+  type SessionStatus,
+  type SessionDescriptor,
+} from './session-descriptor.js';
