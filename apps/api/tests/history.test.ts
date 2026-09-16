@@ -67,10 +67,10 @@ describe('history list query parsing', () => {
 
 describe('HistoryService', () => {
   it('folds audit payloads through core and preserves absent versus redacted values', async () => {
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
     const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
-      if (sql.includes('ORDER BY occurred_at')) {
-        expect(sql).toContain('tenant_id = $1');
-        expect(parameters?.slice(0, 3)).toEqual([tenantId, 'contact', entityId]);
+      queries.push({ sql, parameters });
+      if (sql.includes('FROM audit_log')) {
         return {
           rows: [
             row(secondEventId, 'contact.updated', '2026-09-06T11:00:00.000Z', {
@@ -108,6 +108,14 @@ describe('HistoryService', () => {
       service.list('contact', entityId, { limit: 10 }),
     );
 
+    const auditQueries = queries.filter((q) => q.sql.includes('audit_log'));
+    expect(auditQueries).toHaveLength(1);
+    expect(auditQueries[0].sql).toContain('FROM audit_log');
+    expect(auditQueries[0].sql).toContain('tenant_id = $1');
+    expect(auditQueries[0].sql).toContain('target_type = $2');
+    expect(auditQueries[0].sql).toContain('ORDER BY occurred_at DESC, id DESC');
+    expect(auditQueries[0].parameters?.slice(0, 3)).toEqual([tenantId, 'contact', entityId]);
+
     expect(page).toMatchObject({ hasMore: false, nextCursor: null });
     expect(page.items.map((item) => [item.field, item.eventId])).toEqual([
       ['first_name', secondEventId],
@@ -141,9 +149,10 @@ describe('HistoryService', () => {
       },
       'company',
     );
+    const queries: { sql: string; parameters?: readonly unknown[] }[] = [];
     const query = vi.fn(async (sql: string, parameters?: readonly unknown[]) => {
-      if (sql.includes('ORDER BY occurred_at')) {
-        expect(parameters?.slice(0, 3)).toEqual([tenantId, 'company', entityId]);
+      queries.push({ sql, parameters });
+      if (sql.includes('FROM audit_log')) {
         return { rows: [overflow, { ...overflow, id: secondEventId }], rowCount: 2 };
       }
       return { rows: [], rowCount: null };
@@ -153,6 +162,15 @@ describe('HistoryService', () => {
     const page = await runWithRequestContext(context, () =>
       service.list('company', entityId, { limit: 1 }),
     );
+
+    const auditQueries = queries.filter((q) => q.sql.includes('audit_log'));
+    expect(auditQueries).toHaveLength(1);
+    expect(auditQueries[0].sql).toContain('FROM audit_log');
+    expect(auditQueries[0].sql).toContain('tenant_id = $1');
+    expect(auditQueries[0].sql).toContain('target_type = $2');
+    expect(auditQueries[0].sql).toContain('ORDER BY occurred_at DESC, id DESC');
+    expect(auditQueries[0].parameters?.slice(0, 3)).toEqual([tenantId, 'company', entityId]);
+
     expect(page.hasMore).toBe(true);
     const expectedCursor = encodeCursor(firstEventId, cursorSecret);
     expect(expectedCursor.ok).toBe(true);

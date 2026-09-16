@@ -117,13 +117,14 @@ describe('resolveModuleRequest unit tests (FND-API-4)', () => {
     it('returns ValidationError without reflecting raw inputs in error details', () => {
       const maliciousPayload = '<script>alert("xss")</script>';
       const badInput = {
-        pathname: maliciousPayload,
+        pathname: [maliciousPayload] as unknown as string,
         table: validTable,
         registry: validRegistry,
         grantedPermissions: [maliciousPayload],
       };
 
       const result = resolveModuleRequest(badInput);
+      expect(isErr(result)).toBe(true);
       if (isErr(result)) {
         expect(result.error).toBeInstanceOf(ValidationError);
         expect(result.error.code).toBe('VALIDATION_ERROR');
