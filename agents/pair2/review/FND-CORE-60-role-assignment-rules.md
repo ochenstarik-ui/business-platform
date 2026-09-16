@@ -94,3 +94,60 @@ export function canAssignRole(
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже четырежды: FND-CFG-28 (несуществующая связь пакетов), FND-CORE-57 (неназванные значения ошибок), FND-CORE-58 (проверки в чужой защите), FND-API-54 (связь владельца без привязки к арендатору). Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`. Это дешевле, чем встроенная в ядро ошибка.
+
+## Отчёт кодера
+
+### 1. Что сделано
+- **Ветка:** `pair2/role-assignment-rules`
+- **Опубликована поверхность (первый коммит `5953f72`):**
+  - Создан модуль `packages/core/src/role-assignment.ts` с типом `OrganizationRole` и сигнатурами `roleRank`, `canAssignRole`.
+  - Экспортированы тип и функции через `packages/core/src/index.ts`.
+  - Ветка запушена в origin как сигнал тестировщику.
+- **Оркестрация двумя моделями:**
+  - **Черновик реализации — Flash (high):** реализованы функции `roleRank` и `canAssignRole` по всем 6 правилам, выбрана шкала старшинства `ROLE_RANKS`.
+  - **Доработка и инварианты — Gemini Pro (high):** проверены краевые случаи (нестроковые/невалидные типы на входе), строгий порядок проверки входных ролей (actorRole -> targetCurrentRole -> targetNewRole), приоритеты правил назначения и сравнение с правилами в `membership-removal.ts`.
+- **Реализованная логика:**
+  - `roleRank(role: unknown)`: валидирует роль через type guard `isOrganizationRole`, возвращает `ok(number)` или `err(ValidationError({ field: 'role', reason: 'invalid_role' }))`.
+  - `canAssignRole(actorRole, targetCurrentRole, targetNewRole)`:
+    * Правило 6: строгая валидация входящих ролей (`actorRole`, затем `targetCurrentRole`, затем `targetNewRole`), отказ `{ field: '<field>', reason: 'invalid_role' }`.
+    * Правило 1: проверять право назначения — только `owner` или `admin`, иначе `{ field: 'actorRole', reason: 'not_allowed' }`.
+    * Правило 3: проверка старшинства текущей роли цели — `targetCurrentRank >= actorRank`, иначе `{ field: 'targetCurrentRole', reason: 'not_allowed' }`. Для админа запрещает трогать админа и владельца; для владельца запрещает менять роль самому себе (владельцу).
+    * Правило 2: запрет назначать роль старше собственной — `targetNewRank > actorRank`, иначе `{ field: 'targetNewRole', reason: 'not_allowed' }` (например, админ не может назначить владельца).
+    * Правило 4: запрет назначать роль `owner` через данную функцию — `{ field: 'targetNewRole', reason: 'use_ownership_transfer' }`.
+    * Правило 5: отказ при назначении той же роли, что уже есть — `{ field: 'targetNewRole', reason: 'same_role' }`.
+    * Успех: `ok(true)`.
+
+### 2. Числовые значения старшинства
+Выбраны натуральные целые числа в `ROLE_RANKS`:
+- `owner: 4`
+- `admin: 3`
+- `member: 2`
+- `guest: 1`
+
+**Почему:**
+Строгий естественный порядок убывания старшинства (`4 > 3 > 2 > 1`). Значения позволяют выполнять прямое числовое сравнение рангов, а единое условие `targetCurrentRank >= actorRank` строго удовлетворяет правилу 3: админ (3) не может менять админа (3) и владельца (4), а владелец (4) не может менять владельца (4) («кроме себя»).
+
+### 3. Число проверок и утверждений
+- Тестовый файл: `packages/core/tests/role-assignment.test.ts`.
+- Число тестов: 25 тестов (включая тест на исчерпывающую матрицу всех 64 перестановок ролей `actorRole` × `targetCurrentRole` × `targetNewRole`).
+- Результат: 25 passed, 0 failed, 0 skipped.
+
+### 4. Мутационная проверка (проверено лично красным)
+Каждая из 7 порций была внесена в исходный код `packages/core/src/role-assignment.ts`, проверена запуском тестов и возвращена в исходное состояние:
+1. **`admin` получил право назначать `owner`:** упало **2** теста (`canAssignRole: cannot assign role senior to own (Rule 2) > rejects admin assigning owner role with not_allowed`, `comprehensive exhaustive matrix of all 64 role combinations`).
+2. **`member` получил право назначать роли:** упало **2** теста (`canAssignRole: authorization (Rule 1) > rejects role assignment attempts by member`, `comprehensive exhaustive matrix of all 64 role combinations`).
+3. **`admin` получил право менять роль другому `admin`:** упало **3** теста (`canAssignRole: current role seniority protection (Rule 3) > rejects admin trying to change another admin role`, `canAssignRole: current role seniority protection (Rule 3) > rejects owner trying to change self/owner role`, `comprehensive exhaustive matrix of all 64 role combinations`).
+4. **Назначение той же роли перестало быть отказом:** упало **2** теста (`canAssignRole: same role rejection (Rule 5) > rejects assigning the identical role already held by target`, `comprehensive exhaustive matrix of all 64 role combinations`).
+5. **Назначение `owner` пошло обычным путём вместо отказа `use_ownership_transfer`:** упало **2** теста (`canAssignRole: prohibition of assigning owner role (Rule 4) > rejects owner assigning owner to any member with use_ownership_transfer`, `comprehensive exhaustive matrix of all 64 role combinations`).
+6. **Порядок старшинства перевёрнут (`guest` стал старше `owner`):** упало **11** тестов.
+7. **Негодная роль проезжает как успех:** упало **6** тестов.
+
+### 5. Расхождение с правилами в `membership-removal.ts`
+- В `membership-removal.ts` (причина `removed_by_admin`) администратор (`admin`) **вправе** удалить другого администратора (`admin`), так как проверка ограничивает только удаление владельца: `if (target.role === 'owner' && actor.role === 'admin')`.
+- В правилах назначения ролей `canAssignRole` администратор (`admin`) **не вправе** изменять роль равного ему администратора (`admin`) (срабатывает правило 3, `targetCurrentRank >= actorRank`, возвращая `{ field: 'targetCurrentRole', reason: 'not_allowed' }`).
+- Итог: `admin` может исключить равного себе коллегу-администратора из организации, но не может изменить его роль. Модуль `membership-removal.ts` оставлен без изменений согласно условию задачи.
+
+### 6. Гейт качества
+- `npx eslint .` — 0 ошибок (чисто).
+- `npm run typecheck` — 0 ошибок (чисто).
+- `npx vitest run packages/core/tests/role-assignment.test.ts` — 25/25 зелено.
