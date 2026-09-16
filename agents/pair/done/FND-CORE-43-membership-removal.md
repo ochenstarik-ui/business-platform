@@ -135,3 +135,69 @@ export function canRemoveMember(input: {
 - **Что спорно:**
   - Вопросов и разночтений нет, реализация строго соответствует спецификации.
 
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/membership-removal`
+- **Что проверено:**
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [`packages/core/tests/membership-removal.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-removal.test.ts) (63 теста).
+  2. Проверены все требования спецификации и контракты:
+     - **Экспортируемые типы и функции:**
+       - Экспортированы типы `RemovalCause`, `MembershipRemoval`.
+       - Функции `planMembershipRemoval`, `canRemoveMember` экспортированы из `@krona/core`.
+     - **Порядок проверок входных данных в `planMembershipRemoval` (строгий 1..5):**
+       - 1. `members` не массив, содержит недопустимые элементы, запись неверной формы либо дубликаты `userId` — `{ field: 'members', reason: 'invalid_type' }`.
+       - 2. `actorUserId` не непустая строка — `{ field: 'actorUserId', reason: 'invalid_type' }`; то же для `targetUserId`. Приоритет проверок соблюдён.
+       - 3. `cause` не входит в `'left' | 'removed_by_admin' | 'account_deleted'` — `{ field: 'cause', reason: 'invalid_value' }`.
+       - 4. Действующего нет среди участников — `{ field: 'actorUserId', reason: 'not_found' }`.
+       - 5. Исключаемого нет среди участников — `{ field: 'targetUserId', reason: 'not_found' }`.
+     - **Бизнес-правила выхода и исключения:**
+       - Защита последнего участника организации (длина списка 1) — `{ field: 'members', reason: 'last_member' }`.
+       - Причина `left`:
+         - Требует совпадения действующего и исключаемого (`actorUserId === targetUserId`), иначе `{ field: 'cause', reason: 'invalid_value' }`.
+         - Владелец не может уйти сам — `{ field: 'targetUserId', reason: 'owner_must_transfer' }`.
+         - Управляющий (`admin`), участник (`member`), гость (`guest`) успешно выходят при совпадении с действующим.
+       - Причина `removed_by_admin`:
+         - Запрещено исключать самого себя (`actorUserId === targetUserId`) — `{ field: 'cause', reason: 'invalid_value' }`.
+         - Роль действующего обязана быть `owner` либо `admin`, иначе `{ field: 'actorUserId', reason: 'not_allowed' }`.
+         - Управляющий (`admin`) не может исключить владельца (`owner`) — `{ field: 'targetUserId', reason: 'not_allowed' }`.
+         - Владелец может исключить администратора, участника, гостя.
+         - Администратор может исключить другого администратора, участника, гостя.
+       - Причина `account_deleted`:
+         - Разрешена при совпадении и несовпадении действующего и исключаемого.
+         - Разрешена при любой роли действующего (включая `guest` и `member`).
+         - Запрещает исключение владельца — `{ field: 'targetUserId', reason: 'owner_must_transfer' }`.
+     - **Иммутабельность и форма результата:**
+       - Возвращается замороженный объект `MembershipRemoval` (`Object.isFrozen`).
+       - Список `members` заморожен, все его элементы заморожены.
+       - Исходный массив участников не изменяется, порядок оставшихся участников строго сохраняется.
+       - Поле `reassignedOwnerId` всегда равно `null`.
+     - **Предикат `canRemoveMember`:**
+       - Ошибки входных данных (1..5) возвращаются как `ValidationError` (`isErr(result)`).
+       - Отказ по бизнес-правилам (роли, владелец, последний участник, несовпадение участников для `left`/`removed_by_admin`) возвращается как `ok(false)`.
+       - Разрешённое действие возвращается как `ok(true)`.
+     - **Мутационная устойчивость (все 6 мутаций критериев приёмки):**
+       - 1. Запрет на выход владельца снят (`owner_must_transfer`).
+       - 2. Управляющему разрешено исключать владельца (`targetUserId: not_allowed`).
+       - 3. Проверка роли действующего при исключении снята (`actorUserId: not_allowed`).
+       - 4. Защита последнего участника снята (`members: last_member`).
+       - 5. Причина `left` перестала требовать совпадения действующего и исключаемого (`cause: invalid_value`).
+       - 6. Причина `account_deleted` начала позволять исключение владельца (`targetUserId: owner_must_transfer`).
+     - **Отдельные проверки критериев приёмки:**
+       - Организация ровно из одного участника.
+       - Попытка исключить самого себя с причиной исключения.
+       - Попытка уйти с причиной исключения.
+       - Участник в списке дважды не встречается.
+  3. Все 63 теста задачи в [`packages/core/tests/membership-removal.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-removal.test.ts) успешно пройдены.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах отчётов `agents/pair/**`.
+     - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
+- **Гейт (полный прогон на ветке `pair/membership-removal`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (201 passed, 1 skipped; 9405 passed, 0 failed).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npx vitest run packages/core/tests/membership-removal.test.ts` — **ПРОЙДЕН** (63 из 63 тестов зелёные).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
