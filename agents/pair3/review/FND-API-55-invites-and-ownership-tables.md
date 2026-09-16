@@ -99,3 +99,64 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже трижды (FND-CFG-28 — несуществующая связь пакетов, FND-CORE-57 — неназванные значения ошибок, FND-API-54 — если всплывёт). Если требование противоречит ядру или хранилищу — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/org-invites-tables`
+- **Что сделано:**
+  1. Первым коммитом опубликована поверхность миграции таблиц `invites` и `ownership_transfers` с заглушкой исключения и запушена в ветку `pair3/org-invites-tables` как сигнал тестировщику.
+  2. Разработана и проверена полная реализация миграции `apps/api/migrations/202609170020_org_invites.up.sql`:
+     - Таблица `invites`:
+       - `id VARCHAR(26) PRIMARY KEY` с проверкой ULID `CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$')`;
+       - `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`;
+       - `email VARCHAR(320) NOT NULL`, `email_lower VARCHAR(320) NOT NULL`;
+       - `role_id VARCHAR(26) NOT NULL`, составная внешняя связь `FOREIGN KEY (tenant_id, role_id) REFERENCES roles (tenant_id, id)`;
+       - `invited_by VARCHAR(26) NOT NULL`, составная внешняя связь `FOREIGN KEY (tenant_id, invited_by) REFERENCES users (tenant_id, id)`;
+       - `state VARCHAR(16) NOT NULL CHECK (state IN ('pending', 'accepted', 'revoked', 'expired'))`;
+       - `token_hash VARCHAR(255) NOT NULL` (хранится только отпечаток, колонка открытого токена отсутствует);
+       - `expires_at TIMESTAMPTZ NOT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`, `accepted_at TIMESTAMPTZ NULL`;
+       - `UNIQUE (tenant_id, id)`;
+       - Частичный уникальный индекс `CREATE UNIQUE INDEX invites_pending_email_idx ON invites (tenant_id, email_lower) WHERE state = 'pending'`;
+       - Индекс поиска по отпечатку `CREATE INDEX invites_token_hash_idx ON invites (token_hash)`;
+       - RLS: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `USING (tenant_id = current_tenant_id())` и `WITH CHECK (tenant_id = current_tenant_id())`;
+       - Права: `GRANT SELECT, INSERT, UPDATE, DELETE ON invites TO krona_app`.
+     - Таблица `ownership_transfers`:
+       - `id VARCHAR(26) PRIMARY KEY` с проверкой ULID `CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$')`;
+       - `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`;
+       - `from_user_id VARCHAR(26) NOT NULL`, `to_user_id VARCHAR(26) NOT NULL`, обе связи составные: `FOREIGN KEY (tenant_id, from_user_id) REFERENCES users (tenant_id, id)` и `FOREIGN KEY (tenant_id, to_user_id) REFERENCES users (tenant_id, id)`;
+       - `CHECK (from_user_id <> to_user_id)` (запрет передачи самому себе);
+       - `state VARCHAR(16) NOT NULL CHECK (state IN ('pending', 'confirmed', 'cancelled', 'expired'))`;
+       - `expires_at TIMESTAMPTZ NOT NULL`, `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`, `resolved_at TIMESTAMPTZ NULL`;
+       - `UNIQUE (tenant_id, id)`;
+       - Частичный уникальный индекс `CREATE UNIQUE INDEX ownership_transfers_pending_idx ON ownership_transfers (tenant_id) WHERE state = 'pending'`;
+       - RLS: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `USING (tenant_id = current_tenant_id())` и `WITH CHECK (tenant_id = current_tenant_id())`;
+       - Права: `GRANT SELECT, INSERT, UPDATE, DELETE ON ownership_transfers TO krona_app`.
+     - Фиксация версии: `INSERT INTO schema_migrations (version) VALUES ('202609170020');`.
+     - Транзакционность: миграция обёрнута в `BEGIN;` ... `COMMIT;`.
+  3. Разработана и проверена миграция отката `apps/api/migrations/202609170020_org_invites.down.sql`:
+     - Удаление таблиц в строгом обратном порядке создания (`ownership_transfers`, затем `invites`) с `IF EXISTS`;
+     - Удаление версии миграции: `DELETE FROM schema_migrations WHERE version = '202609170020';`;
+     - Обёрнуто в транзакцию `BEGIN;` ... `COMMIT;`.
+  4. Двухмодельная оркестрация: черновик проверен и усилен Gemini Pro (high), подтвердившим инварианты, отсутствие краевых аномалий, транзакционность и соответствие контракту ядра.
+  5. Проверка соответствия набора состояний ядру:
+     - `invites`: набор `('pending', 'accepted', 'revoked', 'expired')` полностью совпал с типом `InviteState` в `packages/core/src/organization-invite.ts`.
+     - `ownership_transfers`: набор `('pending', 'confirmed', 'cancelled', 'expired')` полностью совпал с типом `OwnershipTransferState` в `packages/core/src/ownership-transfer.ts`.
+  6. Локальные проверки:
+     - `npx eslint .` — чист (0 ошибок).
+     - Точечный запуск тестового набора задачи `npx vitest run apps/api/tests/org-invites-tables.test.ts` — 55 тестов пройдено, 0 пропущено, 0 упало.
+  7. Результаты проверки порчей (мутационная самопроверка до отправки):
+     - Число утверждений в тесте: 55 проверок в наборе `apps/api/tests/org-invites-tables.test.ts`.
+     - Порча 1 (у `invites` убрана `FORCE ROW LEVEL SECURITY`): упала 1 проверка (`forces ROW LEVEL SECURITY on invites (FORCE ROW LEVEL SECURITY)`).
+     - Порча 2 (в политике `invites` убрана часть `WITH CHECK`): упала 1 проверка (`defines tenant_isolation policy on invites with both USING and WITH CHECK calling current_tenant_id()`).
+     - Порча 3 (составная связь заменена на простую `REFERENCES roles(id)`): упали 2 проверки (`enforces composite foreign key (tenant_id, role_id) REFERENCES roles (tenant_id, id)` и `does NOT use simple unisolated reference REFERENCES roles(id) on invites`).
+     - Порча 4 (частичный уникальный индекс на незакрытые приглашения `invites_pending_email_idx` убран): упала 1 проверка (`creates partial unique index invites_pending_email_idx on (tenant_id, email_lower) WHERE state = pending`).
+     - Порча 5 (ограничение `CHECK (from_user_id <> to_user_id)` убрано): упала 1 проверка (`enforces check constraint prohibiting self-transfer CHECK (from_user_id <> to_user_id)`).
+     - Порча 6 (из набора состояний `invites` выкинуто одно — `expired`): упала 1 проверка (`enforces state CHECK constraint matching core InviteState exactly`).
+     - Порча 7 (версия не записывается в `schema_migrations` в `up.sql`): упала 1 проверка (`up.sql records version 202609170020 in schema_migrations`).
+  8. Дисциплина границ: файлы тестов `apps/api/tests/**` кодером не исследовались и не редактировались; изменения вносились исключительно в `apps/api/migrations/**`.
+
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности, поведение согласовано с ядром.
+
