@@ -100,3 +100,47 @@ export function resolveTenantLifecycle(input: {
 
 Ссылки на файлы в отчёте — относительно каталога самого отчёта
 (`../../../packages/core/...`).
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/tenant-inactivity`
+- **Что сделано:**
+  1. Реализован модуль [packages/core/src/tenant-inactivity.ts](../../../packages/core/src/tenant-inactivity.ts):
+     - Экспортированы константы:
+       - `INACTIVITY_LIMIT_UNPAID_MS = 30 * 24 * 60 * 60 * 1000` (2 592 000 000 мс)
+       - `INACTIVITY_LIMIT_PAID_MS = 90 * 24 * 60 * 60 * 1000` (7 776 000 000 мс)
+       - `INACTIVITY_WARNING_BEFORE_MS = 7 * 24 * 60 * 60 * 1000` (604 800 000 мс)
+     - Экспортирован тип `TenantLifecycleStatus`:
+       - `{ readonly status: 'active'; readonly deleteAt: Date }`
+       - `{ readonly status: 'warning'; readonly deleteAt: Date; readonly remainingMs: number }`
+       - `{ readonly status: 'due_for_deletion'; readonly deleteAt: Date }`
+     - Реализована чистая функция `resolveTenantLifecycle(input)`:
+       - Проверка входных данных строго по спецификации:
+         1. `input` не объект (null, примитив или массив) → `ValidationError({ field: 'input', reason: 'invalid_type' })`.
+         2. `hasPaid` не `boolean` → `ValidationError({ field: 'hasPaid', reason: 'invalid_type' })`.
+         3. `lastActivityAt` не `Date` или `Date` с `NaN` → `ValidationError({ field: 'lastActivityAt', reason: 'invalid_type' })`.
+         4. `now` не `Date` или `Date` с `NaN` → `ValidationError({ field: 'now', reason: 'invalid_type' })`.
+       - Вычисление срока удаления: `deleteAtMs = lastActivityAt.getTime() + (hasPaid ? INACTIVITY_LIMIT_PAID_MS : INACTIVITY_LIMIT_UNPAID_MS)`.
+       - Определение статуса:
+         - `now >= deleteAt` → `status: 'due_for_deletion'`
+         - `now >= deleteAt - INACTIVITY_WARNING_BEFORE_MS` → `status: 'warning'`, `remainingMs = deleteAt - now`
+         - иначе → `status: 'active'` (включая случай даты активности в будущем относительно `now`)
+       - Чистота и иммутабельность: результат и вложенный `deleteAt` заморожены (`Object.freeze`), `Date.now()` внутри не вызывается, входные объекты `Date` не мутируются.
+       - JSDoc содержит обязательную строку: `due_for_deletion означает «пора удалять», а не «удалено»: сама чистка — дело вызывающего, и она обязана быть в одной транзакции с проверкой.`
+  2. Модуль экспортирован из [packages/core/src/index.ts](../../../packages/core/src/index.ts).
+  3. **Двухмодельная оркестрация:**
+     - Черновик: Flash (high).
+     - Доработка и верификация: Gemini Pro (high) — порядок отказов, границы времени (миллисекундная точность), иммутабельность (`deleteAt` и объект результата заморожены), независимость от часового пояса хоста (только `getTime()`), отсутствие скрытых обращений к системному времени.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Кодер работал строго в `packages/core/src/**`.
+     - Файлы тестов (`tests/**`, `packages/core/tests/**`) не исследовались и не изменялись.
+- **Гейт (локальный прогон):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test -- packages/core` — **ПРОЙДЕН** (42 файла, 1770 тестов, 0 падений).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+- **Что спорно:**
+  - Вопросов и спорных моментов нет, реализация строго соответствует спецификации.
