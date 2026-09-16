@@ -42,6 +42,12 @@ import {
 import { MfaSecretStore } from './mfa-secret-store.js';
 import { MfaEnrollmentService } from './mfa-enrollment.js';
 import { LoginChallengeService } from './login-challenge.js';
+import {
+  parseTrustedProxies,
+  resolveSourceAddress,
+  sourceAddress,
+  trustedProxiesFromEnvironment,
+} from './trusted-proxy.js';
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -109,14 +115,12 @@ function bearerToken(request: IncomingMessage): string | undefined {
   return token === '' ? undefined : token;
 }
 
-export function sourceAddress(
-  request: IncomingMessage,
-  trustedProxies?: ReadonlySet<string>,
-): string {
-  void request;
-  void trustedProxies;
-  throw new Error('не реализовано');
-}
+export {
+  parseTrustedProxies,
+  resolveSourceAddress,
+  sourceAddress,
+  trustedProxiesFromEnvironment,
+};
 
 export class PayloadTooLargeError extends Error {
   readonly statusCode = 413;
@@ -376,6 +380,9 @@ export const resolveModuleRequiredPermissions = resolveModuleRequiredPermission;
 
 
 export function createApiServer(options: ApiServerOptions): Server {
+  const trustedProxies =
+    options.trustedProxies ?? parseTrustedProxies(process.env.TRUSTED_PROXY_IPS);
+
   return createServer((request: IncomingMessage, response: ServerResponse) => {
     const requestId = resolveRequestId(request.headers['x-request-id']);
     response.setHeader('x-request-id', requestId);
@@ -445,7 +452,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               domain,
               email,
               password,
-              sourceAddress(request),
+              sourceAddress(request, trustedProxies),
               requestId,
             );
             if (result.kind === 'mfa_required') {
@@ -479,7 +486,12 @@ export function createApiServer(options: ApiServerOptions): Server {
             sendJson(response, 200, serializeLogin(result));
             return;
           }
-          const result = await login.login(email, password, sourceAddress(request), requestId);
+          const result = await login.login(
+            email,
+            password,
+            sourceAddress(request, trustedProxies),
+            requestId,
+          );
           sendJson(response, 200, serializeLogin(result));
         })
         .catch((error: unknown) => {
@@ -534,7 +546,7 @@ export function createApiServer(options: ApiServerOptions): Server {
           if (typeof domain !== 'string') {
             throw new TenantNotFoundError();
           }
-          return lookupService.lookup(domain, sourceAddress(request));
+          return lookupService.lookup(domain, sourceAddress(request, trustedProxies));
         })
         .then((result) =>
           sendJson(response, 200, {
@@ -609,7 +621,7 @@ export function createApiServer(options: ApiServerOptions): Server {
           const result = await completeMfa(
             challenge,
             code,
-            sourceAddress(request),
+            sourceAddress(request, trustedProxies),
             requestId,
           );
           sendJson(response, 200, serializeLogin(result));
