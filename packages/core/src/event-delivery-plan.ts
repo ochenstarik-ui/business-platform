@@ -42,6 +42,10 @@ export function planEventDelivery(
     return err(new ValidationError({ field: 'consumers', reason: 'invalid_type' }));
   }
 
+  if (typeof idFactory !== 'function') {
+    return err(new ValidationError({ field: 'idFactory', reason: 'invalid_type' }));
+  }
+
   if (consumers.length === 0) {
     return ok(Object.freeze([]));
   }
@@ -58,10 +62,6 @@ export function planEventDelivery(
     }
     seenConsumers.add(c);
     validatedConsumers.push(c);
-  }
-
-  if (typeof idFactory !== 'function') {
-    return err(new ValidationError({ field: 'idFactory', reason: 'invalid_type' }));
   }
 
   const records: DeliveryRecord[] = [];
