@@ -71,3 +71,29 @@ export function getCurrencyDecimals(code: string): Result<number, ValidationErro
    - `getCurrencyDecimals` на неизвестном коде возвращает 2 вместо ошибки.
 4. Отдельно закрыто: `parseMoney('10.00','ZZZ')` даёт `unknown_currency`; разбор суммы в валюте с нулём знаков (`JPY`) и с тремя (`BHD`) даёт правильное число минорных единиц.
 5. **Утверждения писать безусловно.** Ни одного `expect` внутри `if`: сужение типа делать броском (`if (!isOk(res)) throw new Error('ожидался ok')`) либо сравнивать объект целиком через `toEqual`. Проверка с утверждением под условием проходит вхолостую и приёмку не пройдёт.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/currency-icu`
+- **Что сделано:**
+  1. Создан модуль `packages/core/src/currency-registry.ts`:
+     - Экспортирован замороженный (`Object.freeze`) справочник масштабов минорных единиц `CURRENCY_MINOR_UNITS: Readonly<Record<string, number>>` с 18 валютами по ISO 4217:
+       `RUB` 2, `USD` 2, `EUR` 2, `GBP` 2, `CNY` 2, `KZT` 2, `BYN` 2, `TRY` 2, `AED` 2, `INR` 2, `JPY` 0, `KRW` 0, `BHD` 3, `KWD` 3, `OMR` 3, `TND` 3, `CLP` 0, `ISK` 0.
+     - Реализована функция `isKnownCurrency(code: unknown): boolean`: строгая проверка типа (`string`), формата (`/^[A-Z]{3}$/`, регистр строгий, без приведения регистра) и наличия собственного свойства в `CURRENCY_MINOR_UNITS` через `Object.prototype.hasOwnProperty.call`. Защита от prototype pollution.
+     - Реализована функция `getCurrencyDecimals(code: string): Result<number, ValidationError>`: для неизвестного кода возвращает `err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }))`, для известного — `ok(CURRENCY_MINOR_UNITS[code])`.
+  2. Переработан `packages/core/src/money-parse.ts`:
+     - Полностью удалены все обращения к `Intl` (`Intl.supportedValuesOf`, `Intl.NumberFormat`, `resolvedOptions()`). Поиском по файлу `Intl` не встречается ни разу.
+     - Удалены локальные `CURRENCY_DECIMALS`, `isKnownCurrency` и `getCurrencyDecimals`; теперь они импортируются из `./currency-registry.js`.
+     - `parseMoney` при неизвестной валюте возвращает `ValidationError` с `field: 'currency'`, `reason: 'unknown_currency'`.
+     - Разбор сумм для валют с 0 знаков (`JPY`) и с 3 знаками (`BHD`) корректно учитывает масштаб из реестра без чисел с плавающей точкой.
+  3. В `packages/core/src/index.ts` добавлены публичные экспорты: `CURRENCY_MINOR_UNITS`, `isKnownCurrency`, `getCurrencyDecimals` из `./currency-registry.js`.
+  4. Дисциплина и чистота:
+     - Без `any`, без новых зависимостей, без `localeCompare`.
+     - Ролевая граница соблюдена: файлы тестов `tests/**` не читались и не редактировались, работа строго в `src/**`.
+     - Двухмодельная оркестрация: черновик реализации — Flash (high), аудит граничных случаев, инвариантов и чистоты — Gemini Pro (high).
+- **Гейт (локальный прогон):**
+  - `npx tsc --noEmit -p packages/core` — чисто (0 ошибок).
+  - `npx eslint .` — чисто (0 ошибок по всему репозиторию).
+  - Прогон `packages/core/tests/currency-registry.test.ts` и `packages/core/tests/money-parse.test.ts` — 53 теста зелёных (25 + 28, 0 фейлов).
+- **Что спорно:**
+  - Спорных моментов нет. Все требования FND-CORE-47 выполнены.
