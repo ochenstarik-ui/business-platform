@@ -4,6 +4,7 @@ export {
   createApiServer,
   NotAcceptableError,
   sendNotAcceptableError,
+  sourceAddress,
   startApi,
   UnsupportedMediaTypeError,
 } from './server.js';
@@ -131,6 +132,11 @@ export {
 export {
   MfaEnrollmentService,
 } from './mfa-enrollment.js';
+export {
+  parseTrustedProxies,
+  trustedProxiesFromEnvironment,
+  TRUSTED_PROXY_IPS_ENV,
+} from './trusted-proxy.js';
 
 export const API_APP_NAME = 'krona-api';
 
