@@ -50,10 +50,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
     });
 
     it('rejects current array without any primary record (0 primary, only custom)', () => {
@@ -66,10 +64,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
     });
 
     it('rejects current array with multiple custom records and 0 primary records', () => {
@@ -83,10 +79,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
     });
 
     it('rejects current array with more than one primary record (exactly 2 primary)', () => {
@@ -100,10 +94,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
     });
 
     it('rejects current array with 3 primary records and mixed custom records', () => {
@@ -119,10 +111,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
     });
 
     it('rejects current array with non-record elements or unknown kinds', () => {
@@ -142,10 +132,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
       }
     });
 
@@ -156,9 +144,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'invalid_plan' as unknown as TenantPlan,
       });
       expect(isErr(res1)).toBe(true);
-      if (!res1.ok) {
-        expect(res1.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res1.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
 
       const res2 = planTenantDomainChange({
         current: null as unknown as readonly TenantDomainRecord[],
@@ -166,9 +152,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'free',
       });
       expect(isErr(res2)).toBe(true);
-      if (!res2.ok) {
-        expect(res2.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res2.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
 
       const res3 = planTenantDomainChange({
         current: [
@@ -179,9 +163,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'free',
       });
       expect(isErr(res3)).toBe(true);
-      if (!res3.ok) {
-        expect(res3.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
-      }
+      expect(res3.error.details).toEqual({ field: 'current', reason: 'invalid_value' });
     });
   });
 
@@ -213,10 +195,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: value,
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
     });
 
     it('precedence: plan invalid_value check happens before checking requested domain', () => {
@@ -226,9 +206,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'unknown_plan',
       });
       expect(isErr(res1)).toBe(true);
-      if (!res1.ok) {
-        expect(res1.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
-      }
+      expect(res1.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
 
       const res2 = planTenantDomainChange({
         current: baseCurrent,
@@ -236,9 +214,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: null,
       });
       expect(isErr(res2)).toBe(true);
-      if (!res2.ok) {
-        expect(res2.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
-      }
+      expect(res2.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
 
       const res3 = planTenantDomainChange({
         current: baseCurrent,
@@ -246,9 +222,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'pro',
       });
       expect(isErr(res3)).toBe(true);
-      if (!res3.ok) {
-        expect(res3.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
-      }
+      expect(res3.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
     });
   });
 
@@ -260,10 +234,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'free',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
     });
 
     it('core rule: plan check runs BEFORE requested check; "!!" on free plan gives plan not_allowed', () => {
@@ -273,10 +245,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'free',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
     });
 
     it('rejects on free plan with too short domain ("ab" or "кр")', () => {
@@ -287,10 +257,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
       }
     });
 
@@ -302,10 +270,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
       }
     });
 
@@ -317,10 +283,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'free',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
       }
     });
 
@@ -331,10 +295,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'free',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
     });
   });
 
@@ -351,10 +313,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -370,10 +330,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -389,10 +347,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -416,10 +372,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -434,10 +388,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok && !expected.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual(expected.error.details);
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual(expected.error.details);
     });
 
     it('returns exact ValidationError for invalid hyphen usage (leading, trailing, consecutive)', () => {
@@ -452,10 +404,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -471,11 +421,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'domain', reason: 'reserved' });
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'domain', reason: 'reserved' });
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -491,11 +439,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok && !expected.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'domain', reason: 'reserved' });
-          expect(res.error.details).toEqual(expected.error.details);
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'domain', reason: 'reserved' });
+        expect(res.error.details).toEqual(expected.error.details);
       }
     });
 
@@ -506,9 +452,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'domain', reason: 'invalid_character' });
-      }
+      expect(res.error.details).toEqual({ field: 'domain', reason: 'invalid_character' });
     });
   });
 
@@ -520,10 +464,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
     });
 
     it('rejects requested domain matching current primary domain after normalization (case / whitespace)', () => {
@@ -541,10 +483,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
           plan: 'max',
         });
         expect(isErr(res), `Expected "${v}" to fail with already_bound`).toBe(true);
-        if (!res.ok) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-        }
+        expect(res.error).toBeInstanceOf(ValidationError);
+        expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
       }
     });
 
@@ -561,10 +501,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res1)).toBe(true);
-      if (!res1.ok) {
-        expect(res1.error).toBeInstanceOf(ValidationError);
-        expect(res1.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-      }
+      expect(res1.error).toBeInstanceOf(ValidationError);
+      expect(res1.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
 
       const res2 = planTenantDomainChange({
         current: multiCurrent,
@@ -572,10 +510,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res2)).toBe(true);
-      if (!res2.ok) {
-        expect(res2.error).toBeInstanceOf(ValidationError);
-        expect(res2.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-      }
+      expect(res2.error).toBeInstanceOf(ValidationError);
+      expect(res2.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
     });
 
     it('rejects requested domain matching existing custom domain with case/trim normalization', () => {
@@ -590,10 +526,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
     });
   });
 
@@ -605,10 +539,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('sushi-i-gedza');
-        expect(res.value.retained).toEqual(['id6446755']);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('sushi-i-gedza');
+      expect(res.value.retained).toEqual(['id6446755']);
     });
 
     it('normalizes requested domain in primary result: "Sushi-I-Gedza" -> "sushi-i-gedza"', () => {
@@ -618,10 +551,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('sushi-i-gedza');
-        expect(res.value.retained).toEqual(['id6446755']);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('sushi-i-gedza');
+      expect(res.value.retained).toEqual(['id6446755']);
     });
 
     it('normalizes requested domain with leading/trailing whitespace: "  my-brand  " -> "my-brand"', () => {
@@ -631,10 +563,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('my-brand');
-        expect(res.value.retained).toEqual(['id6446755']);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('my-brand');
+      expect(res.value.retained).toEqual(['id6446755']);
     });
 
     it('core invariant: previous primary address is ALWAYS included in retained', () => {
@@ -647,10 +578,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.retained).toContain('auto-registered-domain');
-        expect(res.value.retained).toEqual(['auto-registered-domain']);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.retained).toContain('auto-registered-domain');
+      expect(res.value.retained).toEqual(['auto-registered-domain']);
     });
 
     it('retains ALL addresses from current in the exact same order', () => {
@@ -667,16 +597,15 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('fourth-historic-brand');
-        expect(res.value.retained).toEqual([
-          'initial-id-1234',
-          'first-historic-alias',
-          'second-historic-alias',
-          'third-historic-alias',
-        ]);
-        expect(res.value.retained.length).toBe(4);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('fourth-historic-brand');
+      expect(res.value.retained).toEqual([
+        'initial-id-1234',
+        'first-historic-alias',
+        'second-historic-alias',
+        'third-historic-alias',
+      ]);
+      expect(res.value.retained.length).toBe(4);
     });
 
     it('preserves exact order even when primary record is in the middle or end of current', () => {
@@ -692,14 +621,13 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('new-active-primary');
-        expect(res.value.retained).toEqual([
-          'first-custom',
-          'middle-primary',
-          'last-custom',
-        ]);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('new-active-primary');
+      expect(res.value.retained).toEqual([
+        'first-custom',
+        'middle-primary',
+        'last-custom',
+      ]);
     });
 
     it('preserves exact order when primary record is at the end of current', () => {
@@ -715,14 +643,13 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('next-brand');
-        expect(res.value.retained).toEqual([
-          'custom-alpha',
-          'custom-beta',
-          'end-primary',
-        ]);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('next-brand');
+      expect(res.value.retained).toEqual([
+        'custom-alpha',
+        'custom-beta',
+        'end-primary',
+      ]);
     });
 
     it('result object and retained array are frozen (immutable)', () => {
@@ -732,20 +659,19 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-        expect(Object.isFrozen(res.value.retained)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
+      expect(Object.isFrozen(res.value.retained)).toBe(true);
 
-        expect(() => {
-          // @ts-expect-error verifying runtime immutability
-          res.value.primary = 'mutated';
-        }).toThrow();
+      expect(() => {
+        // @ts-expect-error verifying runtime immutability
+        res.value.primary = 'mutated';
+      }).toThrow();
 
-        expect(() => {
-          // @ts-expect-error verifying runtime immutability
-          (res.value.retained as string[]).push('mutated');
-        }).toThrow();
-      }
+      expect(() => {
+        // @ts-expect-error verifying runtime immutability
+        (res.value.retained as string[]).push('mutated');
+      }).toThrow();
     });
 
     it('input current array and its objects are not mutated', () => {
@@ -762,6 +688,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
       });
 
       expect(isOk(res)).toBe(true);
+      if (!res.ok) throw new Error('expected ok');
       expect(current).toEqual(copyCurrent);
       expect(current.length).toBe(2);
       expect(current[0]).toBe(record1);
@@ -785,10 +712,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
       });
 
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('new-valid-org');
-        expect(res.value.retained).toEqual(['frozen-primary', 'frozen-custom']);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('new-valid-org');
+      expect(res.value.retained).toEqual(['frozen-primary', 'frozen-custom']);
     });
   });
 
@@ -803,10 +729,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.retained).toEqual(['old-primary', 'old-custom']);
-        expect(res.value.retained[0]).toBe('old-primary');
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.retained).toEqual(['old-primary', 'old-custom']);
+      expect(res.value.retained[0]).toBe('old-primary');
     });
 
     it('mutation catch: fails if retained sorts domains lexicographically instead of preserving input order', () => {
@@ -820,9 +745,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.retained).toEqual(['z-primary', 'a-custom', 'm-custom']);
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.retained).toEqual(['z-primary', 'a-custom', 'm-custom']);
     });
 
     it('mutation catch: fails if primary is not lowercased', () => {
@@ -832,10 +756,9 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.primary).toBe('uppercase-domain');
-        expect(res.value.primary).not.toBe('UPPERCASE-DOMAIN');
-      }
+      if (!res.ok) throw new Error('expected ok');
+      expect(res.value.primary).toBe('uppercase-domain');
+      expect(res.value.primary).not.toBe('UPPERCASE-DOMAIN');
     });
 
     it('mutation catch: fails if plan check is relaxed to allow case-insensitive "MAX"', () => {
@@ -845,9 +768,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'MAX',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
-      }
+      expect(res.error.details).toEqual({ field: 'plan', reason: 'invalid_value' });
     });
 
     it('mutation catch: fails if already_bound does not normalize requested before comparison', () => {
@@ -857,9 +778,7 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-      }
+      expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
     });
 
     it('mutation catch: fails if already_bound only checks primary and forgets custom', () => {
@@ -872,9 +791,20 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'max',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
-      }
+      expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
+    });
+
+    it('mutation catch: fails if already_bound does not normalize domains in current before comparison', () => {
+      const res = planTenantDomainChange({
+        current: [
+          { domain: 'UPPERCASE-PRIMARY', kind: 'primary' },
+          { domain: 'UPPERCASE-CUSTOM', kind: 'custom' },
+        ],
+        requested: 'uppercase-custom',
+        plan: 'max',
+      });
+      expect(isErr(res)).toBe(true);
+      expect(res.error.details).toEqual({ field: 'requested', reason: 'already_bound' });
     });
 
     it('mutation catch: fails if free plan is allowed with valid domain', () => {
@@ -884,10 +814,8 @@ describe('packages/core tenant domain change (FND-CORE-33)', () => {
         plan: 'free',
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error).toBeInstanceOf(ValidationError);
-        expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
-      }
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(res.error.details).toEqual({ field: 'plan', reason: 'not_allowed' });
     });
   });
 });
