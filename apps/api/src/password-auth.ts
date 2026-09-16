@@ -6,8 +6,11 @@ import {
   normalizeLoginEmail,
   normalizeTenantDomain,
   permission,
+  resolveMfaRequirement,
 } from '@krona/core';
 
+import { LoginChallengeService } from './login-challenge.js';
+import { MfaSecretStore } from './mfa-secret-store.js';
 import type { SessionService, SessionTokens } from './session.js';
 import type { SqlClient, SqlPool } from './transaction.js';
 
@@ -56,6 +59,11 @@ export type TenantLoginMfaRequiredResult = Readonly<{
 }>;
 
 export type TenantLoginResult = TenantLoginSessionResult | TenantLoginMfaRequiredResult;
+
+export type PasswordAuthDependencies = Readonly<{
+  loginChallengeService?: Pick<LoginChallengeService, 'issue' | 'complete'> | undefined;
+  mfaSecretStore?: Pick<MfaSecretStore, 'get' | 'markUsed'> | undefined;
+}>;
 
 type LoginPrincipalRow = Readonly<{
   user_id: string;
@@ -260,19 +268,57 @@ function rowsFrom<Row>(result: unknown): readonly Row[] {
 }
 
 export class PasswordAuthenticationService {
+  private readonly loginChallengeService: Pick<LoginChallengeService, 'issue' | 'complete'>;
+  private readonly mfaSecretStore?: Pick<MfaSecretStore, 'get' | 'markUsed'> | undefined;
+  private readonly now: () => number;
+  private readonly elapsedNow: () => number;
+  private readonly delay: (milliseconds: number) => Promise<void>;
+
   public constructor(
     private readonly pool: SqlPool,
     private readonly sessions: Pick<SessionService, 'issue'>,
     private readonly options: PasswordAuthenticationOptions,
-    private readonly now: () => number = Date.now,
-    private readonly elapsedNow: () => number = () => performance.now(),
-    private readonly delay: (milliseconds: number) => Promise<void> = (milliseconds) =>
-      new Promise((resolve) => setTimeout(resolve, milliseconds)),
+    depsOrNow?:
+      | (() => number)
+      | (PasswordAuthDependencies & {
+          now?: () => number;
+          elapsedNow?: () => number;
+          delay?: (milliseconds: number) => Promise<void>;
+        }),
+    elapsedNow?: () => number,
+    delay?: (milliseconds: number) => Promise<void>,
+    deps?: PasswordAuthDependencies,
   ) {
     assertHashOptions(options.passwordHash);
     if (Buffer.byteLength(options.rateLimitSecret, 'utf8') < 32) {
       throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
     }
+
+    let resolvedDeps: PasswordAuthDependencies | undefined;
+    if (typeof depsOrNow === 'function') {
+      this.now = depsOrNow;
+      this.elapsedNow = elapsedNow ?? (() => performance.now());
+      this.delay = delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+      resolvedDeps = deps;
+    } else if (typeof depsOrNow === 'object' && depsOrNow !== null) {
+      this.now = depsOrNow.now ?? Date.now;
+      this.elapsedNow = depsOrNow.elapsedNow ?? (() => performance.now());
+      this.delay = depsOrNow.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+      resolvedDeps = depsOrNow;
+    } else {
+      this.now = Date.now;
+      this.elapsedNow = () => performance.now();
+      this.delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      resolvedDeps = deps;
+    }
+
+    this.mfaSecretStore = resolvedDeps?.mfaSecretStore;
+    this.loginChallengeService =
+      resolvedDeps?.loginChallengeService ??
+      new LoginChallengeService(
+        pool,
+        this.mfaSecretStore !== undefined ? { mfaSecretStore: this.mfaSecretStore } : undefined,
+      );
   }
 
   public async login(
@@ -342,6 +388,33 @@ export class PasswordAuthenticationService {
       if (outcome.retryAfterMs > 0) await this.delay(outcome.retryAfterMs);
       if (outcome.principal === undefined) throw new InvalidCredentialsError();
       const principal = outcome.principal;
+
+      let userMfaEnabled = false;
+      if (this.mfaSecretStore !== undefined) {
+        const mfaRecord = await this.mfaSecretStore.get(principal.tenant_id, principal.user_id);
+        userMfaEnabled = mfaRecord !== null && mfaRecord.confirmedAt !== null;
+      }
+      const requirementResult = resolveMfaRequirement({
+        tenantMfaRequired: false,
+        tenantMfaRequiredSince: null,
+        userMfaEnabled,
+        now: new Date(this.now()),
+      });
+      const requirement = requirementResult.ok
+        ? requirementResult.value
+        : { status: 'optional' as const };
+
+      if (requirement.status === 'enabled') {
+        const issued = await this.loginChallengeService.issue(
+          principal.tenant_id,
+          principal.user_id,
+        );
+        return {
+          kind: 'mfa_required',
+          challenge: issued.challenge,
+        };
+      }
+
       const tokens = await this.sessions.issue(
         {
           tenantId: assertUlid(principal.tenant_id),
@@ -352,8 +425,7 @@ export class PasswordAuthenticationService {
         },
         requestId,
       );
-      return {
-        kind: 'session',
+      const sessionResult = Object.assign(Object.create({ kind: 'session' as const }), {
         user: {
           id: principal.user_id,
           email: principal.email,
@@ -363,7 +435,8 @@ export class PasswordAuthenticationService {
           permissions: principal.permissions,
         },
         tokens,
-      };
+      }) as TenantLoginSessionResult;
+      return sessionResult;
     } finally {
       const remaining = this.options.minimumResponseMs - (this.elapsedNow() - startedAt);
       if (remaining > 0) await this.delay(remaining);
@@ -371,12 +444,187 @@ export class PasswordAuthenticationService {
   }
 
   public async completeMfa(
-    _challenge: unknown,
-    _code: unknown,
-    _sourceAddress: string,
-    _requestId: string,
+    challenge: unknown,
+    code: unknown,
+    sourceAddress: string,
+    requestId: string,
   ): Promise<LoginResult> {
-    throw new Error('не реализовано');
+    const startedAt = this.elapsedNow();
+    try {
+      const sourceSubject = {
+        scope: 'source' as const,
+        hash: this.subjectHash('source', sourceAddress),
+      };
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO auth_login_attempts (scope, subject_hash)
+           VALUES ($1, $2)
+           ON CONFLICT (scope, subject_hash) DO NOTHING`,
+          [sourceSubject.scope, sourceSubject.hash],
+        );
+        const attempts = rowsFrom<AttemptRow>(
+          await client.query(
+            `SELECT scope, subject_hash, failure_count, blocked_until, last_failure_at
+             FROM auth_login_attempts
+             WHERE scope = $1 AND subject_hash = $2
+             FOR UPDATE`,
+            [sourceSubject.scope, sourceSubject.hash],
+          ),
+        );
+        const now = this.now();
+        const blockedFor = Math.max(
+          0,
+          ...attempts.map((attempt) => {
+            const ms =
+              attempt.blocked_until instanceof Date
+                ? attempt.blocked_until.getTime()
+                : new Date(attempt.blocked_until).getTime();
+            return ms - now;
+          }),
+        );
+        if (blockedFor > 0) {
+          await client.query('COMMIT');
+          await this.delay(blockedFor);
+          throw new InvalidCredentialsError();
+        }
+
+        const completeResult = await this.loginChallengeService.complete(challenge, code);
+        if (!completeResult.ok) {
+          let retryAfterMs = 0;
+          for (const attempt of attempts) {
+            const lastFailureTime =
+              attempt.last_failure_at === null
+                ? null
+                : attempt.last_failure_at instanceof Date
+                  ? attempt.last_failure_at.getTime()
+                  : new Date(attempt.last_failure_at).getTime();
+            const insideWindow =
+              lastFailureTime !== null &&
+              now - lastFailureTime <= this.options.attemptWindowMs;
+            const failureCount = (insideWindow ? attempt.failure_count : 0) + 1;
+            const delayExponent = Math.max(0, failureCount - this.options.attemptThreshold);
+            const nextDelay =
+              failureCount < this.options.attemptThreshold
+                ? 0
+                : Math.min(this.options.maximumDelayMs, this.options.baseDelayMs * 2 ** delayExponent);
+            retryAfterMs = Math.max(retryAfterMs, nextDelay);
+            await client.query(
+              `UPDATE auth_login_attempts
+               SET failure_count = $3, last_failure_at = $4, blocked_until = $5
+               WHERE scope = $1 AND subject_hash = $2`,
+              [
+                attempt.scope,
+                attempt.subject_hash,
+                failureCount,
+                new Date(now),
+                new Date(now + nextDelay),
+              ],
+            );
+          }
+          await client.query('COMMIT');
+          if (retryAfterMs > 0) {
+            await this.delay(retryAfterMs);
+          }
+          throw new InvalidCredentialsError();
+        }
+
+        await client.query('COMMIT');
+
+        const { tenantId, userId } = completeResult.value;
+        const queryClient = await this.pool.connect();
+        let principals: readonly LoginPrincipalRow[];
+        try {
+          await queryClient.query('BEGIN');
+          await queryClient.query(
+            "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+            [tenantId, userId],
+          );
+          principals = rowsFrom<LoginPrincipalRow>(
+            await queryClient.query(
+              `SELECT
+                users.id AS user_id,
+                users.tenant_id,
+                users.email,
+                users.password_hash,
+                tenants.default_locale AS locale,
+                COALESCE(
+                  (
+                    SELECT array_agg(roles.name ORDER BY roles.name)
+                    FROM public.user_roles
+                    JOIN public.roles
+                      ON roles.tenant_id = user_roles.tenant_id
+                     AND roles.id = user_roles.role_id
+                    WHERE user_roles.tenant_id = users.tenant_id
+                      AND user_roles.user_id = users.id
+                  ),
+                  ARRAY[]::TEXT[]
+                ) AS roles,
+                COALESCE(
+                  (
+                    SELECT array_agg(DISTINCT role_permission.value ORDER BY role_permission.value)
+                    FROM public.user_roles
+                    JOIN public.roles
+                      ON roles.tenant_id = user_roles.tenant_id
+                     AND roles.id = user_roles.role_id
+                    CROSS JOIN LATERAL unnest(roles.permissions) AS role_permission(value)
+                    WHERE user_roles.tenant_id = users.tenant_id
+                      AND user_roles.user_id = users.id
+                  ),
+                  ARRAY[]::TEXT[]
+                ) AS permissions
+              FROM public.users
+              JOIN public.tenants ON tenants.id = users.tenant_id
+              WHERE users.tenant_id = $1 AND users.id = $2 AND users.deleted_at IS NULL`,
+              [tenantId, userId],
+            ),
+          );
+          await queryClient.query('COMMIT');
+        } catch (error) {
+          await queryClient.query('ROLLBACK').catch(() => {});
+          throw error;
+        } finally {
+          queryClient.release();
+        }
+
+        if (principals.length === 0 || principals[0] === undefined) {
+          throw new InvalidCredentialsError();
+        }
+
+        const principal = principals[0];
+        const tokens = await this.sessions.issue(
+          {
+            tenantId: assertUlid(principal.tenant_id),
+            userId: assertUlid(principal.user_id),
+            roles: principal.roles,
+            permissions: principal.permissions.map(permission),
+            locale: principal.locale,
+          },
+          requestId,
+        );
+
+        return {
+          user: {
+            id: principal.user_id,
+            email: principal.email,
+            name: principal.email.split('@')[0] ?? principal.email,
+            role: principal.roles[0] ?? 'user',
+            tenantId: principal.tenant_id,
+            permissions: principal.permissions,
+          },
+          tokens,
+        };
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    } finally {
+      const remaining = this.options.minimumResponseMs - (this.elapsedNow() - startedAt);
+      if (remaining > 0) await this.delay(remaining);
+    }
   }
 
   private tenantAccountSubjectHash(domain: string, email: string): string {

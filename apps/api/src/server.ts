@@ -574,7 +574,66 @@ export function createApiServer(options: ApiServerOptions): Server {
     }
 
     if (request.method === 'POST' && pathname === '/sessions/mfa') {
-      throw new Error('не реализовано');
+      const contentTypeResult = requireJsonContentType(request.headers['content-type']);
+      if (!contentTypeResult.ok) {
+        request.resume();
+        sendUnsupportedMediaTypeError(response);
+        return;
+      }
+      const tenantLogin = options.tenantLoginService;
+      const completeMfa = tenantLogin?.completeMfa?.bind(tenantLogin);
+      if (completeMfa === undefined) {
+        sendJson(response, 503, { status: 'authentication_unavailable' });
+        return;
+      }
+      void readJsonBody(request)
+        .then(async (body) => {
+          if (
+            typeof body !== 'object' ||
+            body === null ||
+            !('challenge' in body) ||
+            !('code' in body)
+          ) {
+            throw new InvalidCredentialsError();
+          }
+          const challenge = (body as { challenge?: unknown }).challenge;
+          const code = (body as { code?: unknown }).code;
+          if (typeof challenge !== 'string' || typeof code !== 'string') {
+            throw new InvalidCredentialsError();
+          }
+          const result = await completeMfa(
+            challenge,
+            code,
+            sourceAddress(request),
+            requestId,
+          );
+          sendJson(response, 200, serializeLogin(result));
+        })
+        .catch((error: unknown) => {
+          if (
+            error instanceof UnsupportedMediaTypeError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason ===
+                'unsupported_media_type')
+          ) {
+            sendUnsupportedMediaTypeError(response);
+            return;
+          }
+          if (
+            error instanceof NotAcceptableError ||
+            (error instanceof ValidationError &&
+              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
+          ) {
+            sendNotAcceptableError(response);
+            return;
+          }
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
+          sendJson(response, 401, { status: 'invalid_credentials' });
+        });
+      return;
     }
 
     const sessions = options.sessionService;
@@ -1105,20 +1164,24 @@ export async function startApi(): Promise<void> {
   });
   const authOptions = passwordAuthenticationOptionsFromEnvironment();
   const sessionService = new SessionService(new ApplicationTransaction(pool), signingSecret);
-  const loginService = new PasswordAuthenticationService(
-    pool,
-    sessionService,
-    authOptions,
-  );
-  const tenantDomainLookupService = new TenantDomainLookupService(
-    pool,
-    tenantDomainLookupOptionsFromEnvironment(),
-  );
   const mfaSecretStore = new MfaSecretStore(
     new ApplicationTransaction(pool),
     mfaSecretEncryptionKey,
   );
   const mfaEnrollmentService = new MfaEnrollmentService(mfaSecretStore);
+  const loginChallengeService = new LoginChallengeService(pool, {
+    mfaSecretStore,
+  });
+  const loginService = new PasswordAuthenticationService(
+    pool,
+    sessionService,
+    authOptions,
+    { loginChallengeService, mfaSecretStore },
+  );
+  const tenantDomainLookupService = new TenantDomainLookupService(
+    pool,
+    tenantDomainLookupOptionsFromEnvironment(),
+  );
   const contactsService = new ContactsService(
     new ApplicationTransaction(pool),
     contactCursorSecret,
@@ -1139,6 +1202,7 @@ export async function startApi(): Promise<void> {
     sessionService,
     loginService,
     tenantLoginService: loginService,
+    loginChallengeService,
     tenantDomainLookupService,
     mfaSecretStore,
     mfaEnrollmentService,
