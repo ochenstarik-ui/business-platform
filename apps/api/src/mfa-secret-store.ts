@@ -36,10 +36,15 @@ export class MfaSecretStore {
     this.encryptionKey = createHash('sha256').update(secretBytes).digest();
   }
 
-  public async startEnrollment(tenantId: string, userId: string, secret: string): Promise<void> {
+  public async startEnrollment(
+    tenantId: string,
+    userId: string,
+    secret: string,
+    client?: SqlClient,
+  ): Promise<void> {
     const ciphertext = this.encrypt(secret);
-    await this.execute(tenantId, userId, async (client) => {
-      await client.query(
+    const insert = async (c: SqlClient): Promise<void> => {
+      await c.query(
         `INSERT INTO user_mfa (tenant_id, user_id, secret_ciphertext, confirmed_at, last_used_step)
          VALUES ($1, $2, $3, NULL, NULL)
          ON CONFLICT (tenant_id, user_id) DO UPDATE
@@ -48,20 +53,45 @@ export class MfaSecretStore {
              last_used_step = NULL`,
         [tenantId, userId, ciphertext],
       );
-    });
+    };
+
+    if (client !== undefined) {
+      return insert(client);
+    }
+    return this.execute(tenantId, userId, insert);
   }
 
-  public async confirmEnrollment(tenantId: string, userId: string, step: number): Promise<void> {
-    await this.execute(tenantId, userId, async (client) => {
-      await client.query(
+  public async confirmEnrollment(
+    tenantId: string,
+    userId: string,
+    step: number,
+    client?: SqlClient,
+  ): Promise<boolean> {
+    const update = async (c: SqlClient): Promise<boolean> => {
+      const result = (await c.query(
         `UPDATE user_mfa
          SET confirmed_at = CURRENT_TIMESTAMP,
-             last_used_step = $2
-         WHERE user_id = $1
+             last_used_step = $3
+         WHERE tenant_id = $1
+           AND user_id = $2
            AND confirmed_at IS NULL`,
-        [userId, step],
-      );
-    });
+        [tenantId, userId, step],
+      )) as { rowCount?: number | null; rows?: readonly unknown[] } | null | undefined;
+
+      const rowCount =
+        typeof result?.rowCount === 'number'
+          ? result.rowCount
+          : Array.isArray(result?.rows)
+            ? result.rows.length
+            : 0;
+
+      return rowCount > 0;
+    };
+
+    if (client !== undefined) {
+      return update(client);
+    }
+    return this.execute(tenantId, userId, update);
   }
 
   public async get(
@@ -73,8 +103,9 @@ export class MfaSecretStore {
       const result = (await c.query(
         `SELECT secret_ciphertext, confirmed_at, last_used_step
          FROM user_mfa
-         WHERE user_id = $1`,
-        [userId],
+         WHERE tenant_id = $1
+           AND user_id = $2`,
+        [tenantId, userId],
       )) as { rows: readonly UserMfaRow[] };
 
       if (result.rows.length === 0) {
@@ -118,24 +149,34 @@ export class MfaSecretStore {
     const update = async (c: SqlClient): Promise<void> => {
       await c.query(
         `UPDATE user_mfa
-         SET last_used_step = $2
-         WHERE user_id = $1
-           AND (last_used_step IS NULL OR last_used_step < $2)`,
-        [userId, step],
+         SET last_used_step = $3
+         WHERE tenant_id = $1
+           AND user_id = $2
+           AND (last_used_step IS NULL OR last_used_step < $3)`,
+        [tenantId, userId, step],
       );
     };
 
     if (client !== undefined) {
-      await update(client);
-    } else {
-      await this.execute(tenantId, userId, update);
+      return update(client);
     }
+    return this.execute(tenantId, userId, update);
   }
 
-  public async reset(tenantId: string, userId: string): Promise<void> {
-    await this.execute(tenantId, userId, async (client) => {
-      await client.query('DELETE FROM user_mfa WHERE user_id = $1', [userId]);
-    });
+  public async reset(tenantId: string, userId: string, client?: SqlClient): Promise<void> {
+    const del = async (c: SqlClient): Promise<void> => {
+      await c.query(
+        `DELETE FROM user_mfa
+         WHERE tenant_id = $1
+           AND user_id = $2`,
+        [tenantId, userId],
+      );
+    };
+
+    if (client !== undefined) {
+      return del(client);
+    }
+    return this.execute(tenantId, userId, del);
   }
 
   private encrypt(secret: string): string {
