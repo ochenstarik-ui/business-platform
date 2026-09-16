@@ -41,11 +41,11 @@
 - **Ветка:** `pair/membership-events`
 - **Что сделано:**
   1. Синхронизировал ветку с актуальным `origin/main` (коммит слияния `3a07ddf`).
-  2. Проверил реализацию в [`packages/core/src/membership-events.ts`](file:///home/agy-codex/business-platform/packages/core/src/membership-events.ts). Исходный код полностью соответствует спецификации FND-CORE-45 и замечанию приёмки:
+  2. Проверил реализацию в `packages/core/src/membership-events.ts`. Исходный код полностью соответствует спецификации FND-CORE-45 и замечанию приёмки:
      - Валидация значений полей полезной нагрузки реализована строго через `isNonEmptyString(val)` (`typeof value === 'string' && value.trim().length > 0`), что отклоняет пустые строки (`''`), пробельные строки (`'   '`) и любые нестроковые типы (`number`, `null`, `object`) с кодом ошибки `{ field: 'payload', reason: 'invalid_value' }`.
      - Все 6 видов событий (`invited`, `accepted`, `left`, `removed`, `ownershipTransferred`, `roleChanged`) проверяют обязательные поля полезной нагрузки.
      - Ревьюер подтвердил корректность реализации: «Источник написан верно и менять его не нужно. Переиспользовано всё, что требовалось... Пойманы порчи...».
-  3. Файлы в `packages/core/src/**` не требовали изменений. Файлы тестов согласно правилам ролей ([`PAIRED-TESTING.md`](file:///home/agy-codex/business-platform/agents/PAIRED-TESTING.md)) не исследовались и не изменялись.
+  3. Файлы в `packages/core/src/**` не требовали изменений. Файлы тестов согласно правилам ролей (`PAIRED-TESTING.md`) не исследовались и не изменялись.
   4. Проверки гейта:
      - `npx eslint packages/core/src` — 0 ошибок (зелёный);
      - `npx tsc --noEmit -p packages/core` — 0 ошибок (зелёный);
@@ -53,7 +53,7 @@
      - `npm run test:boundaries` — 4 из 4 проверок пройдены (зелёный);
      - `npm run build` — 15 из 15 пакетов монорепозитория собраны успешно (зелёный).
 - **Что передано тестеру (agy-test):**
-  - Замечание приёмки адресовано тестировщику для добавления необходимых проверок в [`packages/core/tests/membership-events.test.ts`](file:///home/agy-codex/business-platform/packages/core/tests/membership-events.test.ts):
+  - Замечание приёмки адресовано тестировщику для добавления необходимых проверок в `packages/core/tests/membership-events.test.ts`:
     1. Для каждого из 6 видов события — по одной проверке с пустой строкой в одном из полей (ожидается `{ field: 'payload', reason: 'invalid_value' }`).
     2. Для каждого из 6 видов события — по одной проверке с нестроковым значением (число, `null`, объект) в одном из полей (ожидается `{ field: 'payload', reason: 'invalid_value' }`).
     3. Отдельно: проверка строки из одних пробелов (`'   '`), отклоняемой с `{ field: 'payload', reason: 'invalid_value' }`.
@@ -64,7 +64,7 @@
 ## Отчёт тестировщика (agy-test)
 
 - **Ветка:** `pair/membership-events`
-- **Что сделано в [`packages/core/tests/membership-events.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-events.test.ts):**
+- **Что сделано в `packages/core/tests/membership-events.test.ts`:**
   1. Добавлен блок `buildMembershipEvent - Step 3b: payload field values validation`:
      - Для каждого из 6 видов событий (`invited`, `accepted`, `left`, `removed`, `ownershipTransferred`, `roleChanged`) добавлены проверки с пустой строкой `''` в полях полезной нагрузки — отклоняются с `{ field: 'payload', reason: 'invalid_value' }`.
      - Систематическая проверка отклонения пустой строки для абсолютно всех полей полезной нагрузки всех 6 видов событий.

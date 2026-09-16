@@ -153,7 +153,7 @@ export function describeMembershipEvent(event: unknown): Result<string, Validati
 
 - **Ветка:** `pair/membership-events`
 - **Что проверено:**
-  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [`packages/core/tests/membership-events.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-events.test.ts) (214 тестов).
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): `packages/core/tests/membership-events.test.ts` (214 тестов).
   2. Проверены все требования спецификации и контракты:
      - **Словарь типов событий `MEMBERSHIP_EVENT_TYPES`:**
        - Содержит все 6 видов: `invited`, `accepted`, `left`, `removed`, `ownershipTransferred`, `roleChanged`.
@@ -197,7 +197,7 @@ export function describeMembershipEvent(event: unknown): Result<string, Validati
        - Пустая нагрузка отклоняется.
        - Неверная роль отклоняется.
        - Неверная причина исключения отклоняется.
-  3. Все 214 тестов в [`packages/core/tests/membership-events.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-events.test.ts) зелёные.
+  3. Все 214 тестов в `packages/core/tests/membership-events.test.ts` зелёные.
   4. **Дисциплина ролей (PAIRED-TESTING):**
      - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах статуса `agents/pair/**`.
      - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
