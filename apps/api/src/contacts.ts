@@ -1,4 +1,3 @@
-
 import {
   assertUlid,
   buildPage,
@@ -24,147 +23,6 @@ import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
-import {
-  buildOrderByClause,
-  buildTenantScope,
-  buildWhereEquals,
-  quoteIdentifier,
-  quoteQualifiedIdentifier,
-} from '@krona/db';
-
-export interface ContactListQuery {
-  readonly sql: string;
-  readonly parameters: readonly unknown[];
-}
-
-function validateSortOptions(sort: SortSpec<ContactField>): void {
-  if (!isContactField(sort.field)) {
-    throw validation('sort', 'field_not_allowed');
-  }
-  const direction = sort.direction.toUpperCase();
-  if (direction !== 'ASC' && direction !== 'DESC') {
-    throw validation('direction', 'invalid_direction');
-  }
-  const orderResult = buildOrderByClause(
-    [
-      { field: sort.field, direction: direction as 'ASC' | 'DESC' },
-      { field: 'id', direction: direction as 'ASC' | 'DESC' },
-    ],
-    CONTACT_FIELDS,
-  );
-  if (!orderResult.ok) {
-    const details = orderResult.error.details;
-    throw validation(String(details?.field ?? 'sort'), String(details?.reason ?? 'field_not_allowed'));
-  }
-}
-
-export function buildContactListQuery(
-  options: ContactListOptions,
-  companyId?: Ulid,
-  cursorAnchor?: { value: unknown; id: string },
-  tenantId?: string,
-): ContactListQuery {
-  validateSortOptions(options.sort);
-
-  const direction = options.sort.direction.toUpperCase();
-  const orderResult = buildOrderByClause(
-    [
-      { field: options.sort.field, direction: direction as 'ASC' | 'DESC' },
-      { field: 'id', direction: direction as 'ASC' | 'DESC' },
-    ],
-    CONTACT_FIELDS,
-  );
-  if (!orderResult.ok) {
-    const details = orderResult.error.details;
-    throw validation(String(details?.field ?? 'sort'), String(details?.reason ?? 'field_not_allowed'));
-  }
-  const orderByClause = orderResult.value;
-
-  const conditions: string[] = [];
-  const parameters: unknown[] = [];
-
-  const deletedAtQuote = quoteIdentifier('deleted_at');
-  if (!deletedAtQuote.ok) {
-    throw validation('deleted_at', 'invalid_identifier');
-  }
-  conditions.push('deleted_at IS NULL');
-
-  let currentTenantId = tenantId;
-  if (currentTenantId === undefined) {
-    try {
-      currentTenantId = getRequestContext().tenantId;
-    } catch {
-      // not in request context
-    }
-  }
-
-  if (companyId === undefined && currentTenantId !== undefined) {
-    parameters.push(currentTenantId);
-    const tenantScopeResult = buildTenantScope({
-      column: 'tenant_id',
-      allowedColumns: ['tenant_id', ...CONTACT_FIELDS],
-      placeholderStart: parameters.length,
-    });
-    if (!tenantScopeResult.ok) {
-      throw validation('tenant_id', 'column_not_allowed');
-    }
-    conditions.push(tenantScopeResult.value.clause);
-  }
-
-  if (companyId !== undefined) {
-    parameters.push(companyId);
-    const companyWhere = buildWhereEquals(['company_id'], CONTACT_FIELDS, parameters.length);
-    if (!companyWhere.ok) {
-      const details = companyWhere.error.details;
-      throw validation(String(details?.field ?? 'company_id'), String(details?.reason ?? 'field_not_allowed'));
-    }
-    conditions.push(companyWhere.value.replace(/"/g, '').slice(6));
-  }
-
-  if (options.query !== undefined) {
-    parameters.push(`%${options.query.replace(/[\\%_]/g, '\\$&')}%`);
-    const searchParam = `$${parameters.length}`;
-    conditions.push(
-      `(first_name ILIKE ${searchParam} ESCAPE '\\' OR last_name ILIKE ${searchParam} ESCAPE '\\' OR email ILIKE ${searchParam} ESCAPE '\\' OR phone ILIKE ${searchParam} ESCAPE '\\')`,
-    );
-  }
-
-  if (options.filter !== undefined) {
-    appendFilter(conditions, parameters, options.filter);
-  }
-
-  const expression = sortExpression(options.sort.field);
-  if (cursorAnchor !== undefined) {
-    parameters.push(cursorAnchor.value);
-    const valueParameter = `$${parameters.length}`;
-    parameters.push(cursorAnchor.id);
-    const idParameter = `$${parameters.length}`;
-    const comparator = options.sort.direction === 'asc' ? '>' : '<';
-    const anchorExpression = NULLABLE_FIELDS.has(options.sort.field)
-      ? `COALESCE(${valueParameter}::text, '')`
-      : valueParameter;
-    conditions.push(`(${expression}, id) ${comparator} (${anchorExpression}, ${idParameter})`);
-  }
-
-  parameters.push(options.limit + 1);
-  const limitParam = `$${parameters.length}`;
-
-  const tableResult = quoteQualifiedIdentifier('contacts');
-  if (!tableResult.ok) {
-    throw validation('table', 'invalid_identifier');
-  }
-
-  const whereClause = `WHERE ${conditions.join(' AND ')}`;
-  const sql = `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
-                  created_at, updated_at
-           FROM contacts
-           ${whereClause}
-           ${orderByClause}
-           LIMIT ${limitParam}`;
-
-  return { sql, parameters };
-}
-
 
 const READ_CONTACTS = permission('contacts:read');
 const WRITE_CONTACTS = permission('contacts:write');
@@ -480,9 +338,10 @@ export class ContactsService {
   }
 
   private async listScoped(options: ContactListOptions, companyId?: Ulid): Promise<Page<Contact>> {
-    validateSortOptions(options.sort);
     const cursorId = decodeCursor(options.cursor, this.cursorSecret);
     return this.transaction.execute(async (client) => {
+      const clauses = ['deleted_at IS NULL'];
+      const parameters: unknown[] = [];
       if (companyId !== undefined) {
         const company = rowsFrom<{ id: string }>(
           await client.query('SELECT id FROM companies WHERE id = $1 AND deleted_at IS NULL', [
@@ -490,8 +349,17 @@ export class ContactsService {
           ]),
         )[0];
         if (company === undefined) throw new NotFoundError();
+        parameters.push(companyId);
+        clauses.push(`company_id = $${parameters.length}`);
       }
-      let cursorAnchor: { value: unknown; id: string } | undefined;
+      if (options.query !== undefined) {
+        parameters.push(`%${options.query.replace(/[\\%_]/g, '\\$&')}%`);
+        clauses.push(
+          `(first_name ILIKE $${parameters.length} ESCAPE '\\' OR last_name ILIKE $${parameters.length} ESCAPE '\\' OR email ILIKE $${parameters.length} ESCAPE '\\' OR phone ILIKE $${parameters.length} ESCAPE '\\')`,
+        );
+      }
+      if (options.filter !== undefined) appendFilter(clauses, parameters, options.filter);
+      const expression = sortExpression(options.sort.field);
       if (cursorId !== undefined) {
         const anchorParameters: unknown[] = [cursorId];
         const companyClause =
@@ -506,10 +374,29 @@ export class ContactsService {
         );
         const anchor = anchorRows[0];
         if (anchor === undefined) throw validation('cursor', 'missing_anchor');
-        cursorAnchor = { value: anchor[options.sort.field], id: cursorId };
+        const anchorValue = anchor[options.sort.field];
+        parameters.push(anchorValue);
+        const valueParameter = `$${parameters.length}`;
+        parameters.push(cursorId);
+        const idParameter = `$${parameters.length}`;
+        const comparator = options.sort.direction === 'asc' ? '>' : '<';
+        const anchorExpression = NULLABLE_FIELDS.has(options.sort.field)
+          ? `COALESCE(${valueParameter}::text, '')`
+          : valueParameter;
+        clauses.push(`(${expression}, id) ${comparator} (${anchorExpression}, ${idParameter})`);
       }
-      const { sql, parameters } = buildContactListQuery(options, companyId, cursorAnchor);
-      const rows = rowsFrom<ContactRow>(await client.query(sql, parameters));
+      parameters.push(options.limit + 1);
+      const rows = rowsFrom<ContactRow>(
+        await client.query(
+          `SELECT id, company_id, first_name, last_name, email, phone, custom_fields,
+                  created_at, updated_at
+           FROM contacts
+           WHERE ${clauses.join(' AND ')}
+           ORDER BY ${expression} ${options.sort.direction}, id ${options.sort.direction}
+           LIMIT $${parameters.length}`,
+          parameters,
+        ),
+      );
       return unwrapPage(
         buildPage(
           rows.map(contactFromRow),
