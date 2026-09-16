@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { isOk, isErr, ValidationError } from '@krona/core';
 import type { Result } from '@krona/core';
 import {
@@ -901,6 +902,84 @@ describe('FND-CFG-23 — notification configuration parsing and validation', () 
           expect(details.reason).toBe('invalid_value');
         });
 
+        it('rejects digestAt inside quiet hours in late evening with non-zero minutes (22:30)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '22:30',
+              NOTIFICATION_QUIET_FROM: '22:00',
+              NOTIFICATION_QUIET_TO: '07:00',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt outside quiet hours one minute before start (21:59)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '21:59',
+              NOTIFICATION_QUIET_FROM: '22:00',
+              NOTIFICATION_QUIET_TO: '07:00',
+            }),
+          );
+          expect(config.digestAt).toBe('21:59');
+        });
+
+        it('rejects digestAt inside quiet hours one minute after start (22:01)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '22:01',
+              NOTIFICATION_QUIET_FROM: '22:00',
+              NOTIFICATION_QUIET_TO: '07:00',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('rejects digestAt inside quiet hours one minute before end (06:59)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '06:59',
+              NOTIFICATION_QUIET_FROM: '22:00',
+              NOTIFICATION_QUIET_TO: '07:00',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt outside quiet hours exactly at end boundary (07:00)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '07:00',
+              NOTIFICATION_QUIET_FROM: '22:00',
+              NOTIFICATION_QUIET_TO: '07:00',
+            }),
+          );
+          expect(config.digestAt).toBe('07:00');
+        });
+
+        it('accepts digestAt outside quiet hours one minute after end (07:01)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '07:01',
+              NOTIFICATION_QUIET_FROM: '22:00',
+              NOTIFICATION_QUIET_TO: '07:00',
+            }),
+          );
+          expect(config.digestAt).toBe('07:01');
+        });
+
         it('rejects digestAt exactly at the start of quiet hours (22:00)', () => {
           const err = expectError(
             readNotificationConfig({
@@ -1040,6 +1119,232 @@ describe('FND-CFG-23 — notification configuration parsing and validation', () 
             );
             expect(config.digestAt).toBe(time);
           }
+        });
+      });
+
+      describe('Same-day quiet hours with minute precision (e.g. 09:15 to 09:45)', () => {
+        it('rejects digestAt inside quiet hours in the middle (09:30) with invalid_value on digestAt', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:30',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt outside quiet hours before quiet start in same hour (09:10)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:10',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          expect(config.digestAt).toBe('09:10');
+        });
+
+        it('accepts digestAt outside quiet hours after quiet end in same hour (09:50)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:50',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          expect(config.digestAt).toBe('09:50');
+        });
+
+        it('rejects digestAt exactly at start of quiet hours with non-zero minutes (09:15)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:15',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt exactly at end of quiet hours with non-zero minutes (09:45)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:45',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          expect(config.digestAt).toBe('09:45');
+        });
+
+        it('accepts digestAt one minute before quiet start (09:14)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:14',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          expect(config.digestAt).toBe('09:14');
+        });
+
+        it('rejects digestAt one minute before quiet end (09:44)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '09:44',
+              NOTIFICATION_QUIET_FROM: '09:15',
+              NOTIFICATION_QUIET_TO: '09:45',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+      });
+
+      describe('Midnight-crossing quiet hours with minute precision (e.g. 23:30 to 00:30)', () => {
+        it('rejects digestAt inside quiet hours before midnight (23:45) with invalid_value on digestAt', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '23:45',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt outside quiet hours before midnight in same hour (23:15)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '23:15',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          expect(config.digestAt).toBe('23:15');
+        });
+
+        it('rejects digestAt inside quiet hours after midnight (00:15) with invalid_value on digestAt', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '00:15',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt outside quiet hours after midnight in same hour (00:45)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '00:45',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          expect(config.digestAt).toBe('00:45');
+        });
+
+        it('rejects digestAt exactly at start of midnight-crossing quiet hours (23:30)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '23:30',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('accepts digestAt one minute before start of midnight-crossing quiet hours (23:29)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '23:29',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          expect(config.digestAt).toBe('23:29');
+        });
+
+        it('accepts digestAt exactly at end of midnight-crossing quiet hours (00:30)', () => {
+          const config = expectOk(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '00:30',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          expect(config.digestAt).toBe('00:30');
+        });
+
+        it('rejects digestAt one minute before end of midnight-crossing quiet hours (00:29)', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '00:29',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('rejects digestAt at midnight (00:00) during midnight-crossing quiet hours', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '00:00',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
+        });
+
+        it('rejects digestAt at 23:59 during midnight-crossing quiet hours', () => {
+          const err = expectError(
+            readNotificationConfig({
+              NOTIFICATION_MODE: 'digest',
+              NOTIFICATION_DIGEST_AT: '23:59',
+              NOTIFICATION_QUIET_FROM: '23:30',
+              NOTIFICATION_QUIET_TO: '00:30',
+            }),
+          );
+          const details = getDetails(err);
+          expect(details.field).toBe(NOTIFICATION_ENV.digestAt);
+          expect(details.reason).toBe('invalid_value');
         });
       });
 
@@ -1304,6 +1609,122 @@ describe('FND-CFG-23 — notification configuration parsing and validation', () 
         }),
       );
       expect(outsideDaytime.digestAt).toBe('12:00');
+    });
+
+    it('detects if minutes are discarded or shifted in quiet hours checks', () => {
+      // 1. Same-day quiet hours within single hour (09:15 to 09:45)
+      const insideSameHour = expectError(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '09:30',
+          NOTIFICATION_QUIET_FROM: '09:15',
+          NOTIFICATION_QUIET_TO: '09:45',
+        }),
+      );
+      expect(getDetails(insideSameHour).field).toBe('NOTIFICATION_DIGEST_AT');
+      expect(getDetails(insideSameHour).reason).toBe('invalid_value');
+
+      const beforeSameHour = expectOk(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '09:10',
+          NOTIFICATION_QUIET_FROM: '09:15',
+          NOTIFICATION_QUIET_TO: '09:45',
+        }),
+      );
+      expect(beforeSameHour.digestAt).toBe('09:10');
+
+      const afterSameHour = expectOk(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '09:50',
+          NOTIFICATION_QUIET_FROM: '09:15',
+          NOTIFICATION_QUIET_TO: '09:45',
+        }),
+      );
+      expect(afterSameHour.digestAt).toBe('09:50');
+
+      // 2. 22:00 to 07:00: 22:30 inside vs 21:30 outside
+      const insideLateEvening = expectError(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '22:30',
+          NOTIFICATION_QUIET_FROM: '22:00',
+          NOTIFICATION_QUIET_TO: '07:00',
+        }),
+      );
+      expect(getDetails(insideLateEvening).field).toBe('NOTIFICATION_DIGEST_AT');
+      expect(getDetails(insideLateEvening).reason).toBe('invalid_value');
+
+      const outsideBeforeStart = expectOk(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '21:30',
+          NOTIFICATION_QUIET_FROM: '22:00',
+          NOTIFICATION_QUIET_TO: '07:00',
+        }),
+      );
+      expect(outsideBeforeStart.digestAt).toBe('21:30');
+
+      // 3. Midnight-crossing with minutes (23:30 to 00:30)
+      const insideBeforeMidnight = expectError(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '23:45',
+          NOTIFICATION_QUIET_FROM: '23:30',
+          NOTIFICATION_QUIET_TO: '00:30',
+        }),
+      );
+      expect(getDetails(insideBeforeMidnight).field).toBe('NOTIFICATION_DIGEST_AT');
+      expect(getDetails(insideBeforeMidnight).reason).toBe('invalid_value');
+
+      const outsideBeforeMidnight = expectOk(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '23:15',
+          NOTIFICATION_QUIET_FROM: '23:30',
+          NOTIFICATION_QUIET_TO: '00:30',
+        }),
+      );
+      expect(outsideBeforeMidnight.digestAt).toBe('23:15');
+
+      const insideAfterMidnight = expectError(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '00:15',
+          NOTIFICATION_QUIET_FROM: '23:30',
+          NOTIFICATION_QUIET_TO: '00:30',
+        }),
+      );
+      expect(getDetails(insideAfterMidnight).field).toBe('NOTIFICATION_DIGEST_AT');
+      expect(getDetails(insideAfterMidnight).reason).toBe('invalid_value');
+
+      const outsideAfterMidnight = expectOk(
+        readNotificationConfig({
+          NOTIFICATION_MODE: 'digest',
+          NOTIFICATION_DIGEST_AT: '00:45',
+          NOTIFICATION_QUIET_FROM: '23:30',
+          NOTIFICATION_QUIET_TO: '00:30',
+        }),
+      );
+      expect(outsideAfterMidnight.digestAt).toBe('00:45');
+    });
+
+    it('detects if timeToMinutes calculation formula is mutated or shifted by an offset', () => {
+      const srcPath = new URL('../src/notification-config.ts', import.meta.url);
+      const src = readFileSync(srcPath, 'utf-8');
+      const fnMatch = src.match(/function timeToMinutes\s*\([^)]*\)[^{]*\{[\s\S]*?return\s+([^;]+);/);
+      expect(fnMatch).toBeTruthy();
+      const returnExpr = fnMatch![1].replace(/\s+/g, ' ').trim();
+      expect(returnExpr).toBe('hours * 60 + minutes');
+
+      const fn = new Function('hours', 'minutes', `return ${returnExpr};`) as (h: number, m: number) => number;
+      expect(fn(0, 0)).toBe(0);
+      expect(fn(0, 1)).toBe(1);
+      expect(fn(1, 0)).toBe(60);
+      expect(fn(1, 30)).toBe(90);
+      expect(fn(9, 15)).toBe(555);
+      expect(fn(22, 30)).toBe(1350);
     });
 
     it('detects boundary shifts by +/- 1 on NOTIFICATION_MAX_PER_HOUR [1..1000]', () => {
