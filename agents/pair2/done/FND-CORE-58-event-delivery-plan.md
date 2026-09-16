@@ -126,3 +126,34 @@ export function planEventDelivery(
 - Изменения вносились исключительно в `packages/core/src/**` (`packages/core/src/event-delivery-plan.ts`, `packages/core/src/index.ts`).
 - Каталог тестов `packages/core/tests/**` кодером не исследовался и не модифицировался.
 
+---
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что проверено
+- Проведён независимый аудит изменений в ветке `pair2/event-delivery-plan`:
+  - Функция [`planEventDelivery`](packages/core/src/event-delivery-plan.ts) в `packages/core/src/event-delivery-plan.ts` и её публичный экспорт через `packages/core/src/index.ts`.
+  - Валидация входных данных: отклонение не-объектов, объектов с неполным/некорректным конвертом (`{ field: 'event', reason: 'invalid_type' }`), не-ULID идентификаторов (`{ field: 'event.id', reason: 'invalid_ulid' }`), некорректного типа потребителей (`{ field: 'consumers', reason: 'invalid_type' }`), пустых/нестроковых потребителей (`{ field: 'consumers', reason: 'invalid_consumer' }`), дубликатов потребителей (`{ field: 'consumers', reason: 'duplicate_consumer' }`).
+  - Успешная обработка пустого массива потребителей: возврат пустого замороженного массива без вызова генератора идентификаторов (`idFactory`).
+  - Формирование ключей разделов: уникальные ключи для каждого потребителя (`${tenantId}:${consumer}`), предотвращающие блокировку очередей разных слушателей.
+  - Порядок потребителей: строгий порядок сохранения элементов без сортировки.
+  - Опознаватели записей: использование `idFactory()`, валидация ULID с корректным возвратом `{ field: 'id', reason: 'invalid_ulid' }`.
+  - Заморозка результата (`Object.freeze`) для каждой записи и для итогового массива.
+- Проверен тестовый набор [`packages/core/tests/event-delivery-plan.test.ts`](packages/core/tests/event-delivery-plan.test.ts) (59 утверждений, 0 пропусков, безусловные `expect`).
+
+### 2. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах статуса задачи `agents/pair2/`.
+- Файлы реализации `packages/core/src/**` тестировщиком не исследовались до написания тестов и не модифицировались.
+
+### 3. Результаты полного гейта
+- `npm run lint`: ✅ ПРОЙДЕН (`eslint .`, 0 ошибок, 0 предупреждений по всему монорепозиторию).
+- `npm run typecheck`: ✅ ПРОЙДЕН (`tsc --build`, 0 ошибок).
+- `npm test`: ✅ ПРОЙДЕН (`vitest run`):
+  - **218 test files passed** (0 failed, 1 skipped).
+  - **10 941 tests passed** (0 failed, 1 skipped).
+  - Включая `packages/core/tests/event-delivery-plan.test.ts` (59 тестов, 0 failed).
+- `npm run build`: ✅ ПРОЙДЕН (`turbo run build`, 15 из 15 пакетов собраны успешно).
+
+### 4. Итог
+Все критерии приёмки FND-CORE-58 выполнены в полном объёме. Задача перенесена в `agents/pair2/done/`.
+
