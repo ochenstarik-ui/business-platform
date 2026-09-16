@@ -139,3 +139,52 @@ export function isSessionRevoked(input: {
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
 - **Что спорно:**
   - Никаких спорных моментов нет, все контрактные требования, порядок валидаций и мутационные защиты выполнены в строгом соответствии со спецификацией.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/session-revocation`
+- **Что проверено:**
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [packages/core/tests/session-revocation.test.ts](../../../packages/core/tests/session-revocation.test.ts) (110 тестов).
+  2. Проверены все требования спецификации и контракты:
+     - **Экспортируемые типы и функции:**
+       - Типы `RevocationCause`, `RevocableSession`, `RevocationPlan`.
+       - Функции `planSessionRevocation` и `isSessionRevoked` экспортированы из `@krona/core`.
+     - **Порядок проверок входных данных `planSessionRevocation` (строгий 1..5):**
+       - 1. `sessions` не массив — `{ field: 'sessions', reason: 'invalid_type' }`.
+       - 2. `cause` не одно из 5 допустимых значений — `{ field: 'cause', reason: 'invalid_value' }`.
+       - 3. `changedAt` не `Date` либо `Date(NaN)` — `{ field: 'changedAt', reason: 'invalid_type' }`.
+       - 4. `keepSessionId` не строка и не `null`/`undefined` — `{ field: 'keepSessionId', reason: 'invalid_type' }`.
+       - 5. Любой элемент сеансов неверной структуры — `{ field: 'sessions', reason: 'invalid_type' }`.
+       - Приоритеты отказов строго соблюдены во всех комбинациях невалидных входных данных.
+     - **Правила отбора и формирования плана отзыва:**
+       - Уже отозванные сеансы (`revokedAt !== null`) исключаются и не попадают ни в `revokeIds`, ни в `keptIds`.
+       - Сеансы, выданные строго позже момента изменения (`issuedAt > changedAt`), сохраняются в `keptIds`.
+       - Предохранитель `account_locked`: отзывает абсолютно все активные сеансы, включая `keepSessionId` и сеансы, выданные после изменения.
+       - Стандартные причины (`password_changed`, `mfa_disabled`, `mfa_reset`, `user_request`): сеанс `keepSessionId` сохраняется, только если он присутствует в списке неотзванных сеансов.
+       - Пустой массив сеансов возвращает пустые списки `revokeIds` и `keptIds` без ошибки.
+       - Если `keepSessionId` указывает на уже отозванный сеанс — он не попадает ни в один список.
+       - Списки `revokeIds` и `keptIds` отсортированы по возрастанию по кодам символов (без `localeCompare`), дедуплицированы и заморожены (`Object.isFrozen === true`).
+       - Возвращаемый план и массивы заморожены, исходные объекты и входной массив не мутируют, `effectiveAt` равен `changedAt`.
+     - **Функция `isSessionRevoked`:**
+       - Приоритет валидации: невалидный `session` -> `{ field: 'session', reason: 'invalid_type' }`, невалидный `plan` -> `{ field: 'plan', reason: 'invalid_type' }`.
+       - Возвращает `ok(true)` если идентификатор сеанса есть в `revokeIds`, `ok(false)` если идентификатор в `keptIds` или отсутствует в плане.
+     - **Мутационная устойчивость (все 5 обязательных мутаций роняют тесты):**
+       - Ослабление `account_locked` (сохранение `keepSessionId`).
+       - Замена условия «строго позже» на «не раньше» (`issuedAt === changedAt` обязан отзываться).
+       - Попадание уже отозванных сеансов в `revokeIds`.
+       - Сохранение `keepSessionId` при его отсутствии в списке сеансов.
+       - Отключение или нарушение лексикографической сортировки по кодам символов.
+  3. Все 110 тестов задачи в [packages/core/tests/session-revocation.test.ts](../../../packages/core/tests/session-revocation.test.ts) успешно пройдены.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах отчётов.
+     - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
+- **Гейт (полный прогон на ветке `pair/session-revocation`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (192 passed, 1 skipped; 8099 passed, 0 failed).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npx vitest run packages/core/tests/session-revocation.test.ts` — **ПРОЙДЕН** (110 из 110 тестов зелёные).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+
