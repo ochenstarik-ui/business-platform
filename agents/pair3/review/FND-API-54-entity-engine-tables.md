@@ -100,3 +100,84 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и в двух прошлых случаях ошибался именно я (FND-CFG-28 — несуществующая связь пакетов, FND-CORE-57 — неназванные значения ошибок). Если увидите, что требование противоречит хранилищу или уже принятым решениям, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`. Это дешевле, чем встроенная в фундамент ошибка.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/entity-engine-tables`
+- **Что сделано:**
+  1. Опубликован сигнальный коммит с поверхностью миграций `apps/api/migrations/202609170010_entity_engine.{up,down}.sql` и ветка запушена на origin.
+  2. Разработана и проверена полная реализация миграции `apps/api/migrations/202609170010_entity_engine.up.sql` ([202609170010_entity_engine.up.sql](../../../apps/api/migrations/202609170010_entity_engine.up.sql)):
+     - Таблица **`entity_types`**:
+       - `id VARCHAR(26) PRIMARY KEY` (ULID);
+       - `tenant_id VARCHAR(26) NOT NULL REFERENCES tenants(id)`;
+       - `slug VARCHAR(63) NOT NULL CHECK (slug ~ '^[a-z][a-z0-9_]{0,62}$')`;
+       - `name VARCHAR(255) NOT NULL`;
+       - `is_system BOOLEAN NOT NULL DEFAULT false`;
+       - `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`;
+       - `updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`;
+       - `UNIQUE (tenant_id, slug)` (уникальность slug внутри арендатора);
+       - `UNIQUE (tenant_id, id)` (составной уникальный ключ для составных внешних связей);
+       - RLS: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `USING (tenant_id = current_tenant_id())` и `WITH CHECK (tenant_id = current_tenant_id())`;
+       - Права: `GRANT SELECT, INSERT, UPDATE, DELETE ON entity_types TO krona_app`.
+     - Таблица **`field_definitions`**:
+       - `id VARCHAR(26) PRIMARY KEY`;
+       - `tenant_id VARCHAR(26) NOT NULL`;
+       - `entity_type_id VARCHAR(26) NOT NULL`;
+       - Составная внешняя связь `FOREIGN KEY (tenant_id, entity_type_id) REFERENCES entity_types (tenant_id, id)` — исключает привязку поля к чужому арендатору;
+       - `key VARCHAR(63) NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,62}$')`;
+       - `field_type VARCHAR(16) NOT NULL CHECK (field_type IN ('text', 'integer', 'boolean', 'date', 'datetime', 'money', 'json'))` (ровно 7 допустимых типов ядра);
+       - `is_required BOOLEAN NOT NULL DEFAULT false`;
+       - `validation_rules JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(validation_rules) = 'object')`;
+       - `UNIQUE (tenant_id, entity_type_id, key)` (уникальность ключа внутри типа сущности);
+       - `CHECK (key NOT IN ('id', 'tenant_id', 'created_at', 'updated_at', 'deleted_at', 'version'))` (запрет 6 служебных ключей из `RESERVED_KEYS`);
+       - RLS: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `USING` и `WITH CHECK`;
+       - Права: `GRANT SELECT, INSERT, UPDATE, DELETE ON field_definitions TO krona_app`.
+     - Таблица **`entity_records`**:
+       - `id VARCHAR(26) PRIMARY KEY`;
+       - `tenant_id VARCHAR(26) NOT NULL`;
+       - `entity_type_id VARCHAR(26) NOT NULL`;
+       - Составная внешняя связь `FOREIGN KEY (tenant_id, entity_type_id) REFERENCES entity_types (tenant_id, id)`;
+       - `fields JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(fields) = 'object')`;
+       - `owner_id VARCHAR(26) NULL REFERENCES users(id)`;
+       - `created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`, `updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`, `deleted_at TIMESTAMPTZ NULL`;
+       - `UNIQUE (tenant_id, id)`;
+       - Индекс под выборку: `CREATE INDEX entity_records_tenant_type_id_idx ON entity_records (tenant_id, entity_type_id, id)`;
+       - GIN-индекс: `CREATE INDEX entity_records_fields_gin_idx ON entity_records USING gin (fields)`;
+       - RLS: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY`, политика `tenant_isolation` с `USING` и `WITH CHECK`;
+       - Права: `GRANT SELECT, INSERT, UPDATE, DELETE ON entity_records TO krona_app`.
+     - Запись версии: `INSERT INTO schema_migrations (version) VALUES ('202609170010');`.
+     - Обернуто в транзакцию `BEGIN;` ... `COMMIT;`.
+  3. Разработана и проверена миграция отката `apps/api/migrations/202609170010_entity_engine.down.sql` ([202609170010_entity_engine.down.sql](../../../apps/api/migrations/202609170010_entity_engine.down.sql)):
+     - Удаление таблиц в строгом обратном порядке создания:
+       ```sql
+       DROP TABLE IF EXISTS entity_records;
+       DROP TABLE IF EXISTS field_definitions;
+       DROP TABLE IF EXISTS entity_types;
+       ```
+     - Удаление версии: `DELETE FROM schema_migrations WHERE version = '202609170010';`.
+     - Обернуто в `BEGIN;` ... `COMMIT;`.
+  4. Проверка на живой базе данных PostgreSQL 17:
+     - Накат миграции `up.sql` выполнен успешно.
+     - Проверены и подтверждены отказы CHECK constraints:
+       - Неверный формат slug (`1invalid`) -> отклонен (`entity_types_slug_check`).
+       - Неверный `field_type` (`float`) -> отклонен (`field_definitions_field_type_check`).
+       - Служебный ключ (`created_at`) -> отклонен (`field_definitions_key_check1`).
+       - Нарушение формата `fields` не-объектом (`[]`) -> отклонено (`entity_records_fields_check`).
+       - Попытка связать запись с типом сущности другого арендатора -> отклонена (`entity_records_tenant_id_entity_type_id_fkey`).
+     - Проверена успешная вставка валидной записи и выборка по кастомному полю с оператором `@>` через GIN индекс.
+     - Проверен откат `down.sql` и повторный накат `up.sql` (идемпотентность и чистота обратного порядка).
+  5. Дисциплина ролей (PAIRED-TESTING.md):
+     - Изменения внесены исключительно в `apps/api/migrations/**`.
+     - Файлы тестов (`tests/**`) не исследовались и не открывались.
+     - `packages/core/**` и `packages/db/**` не изменялись.
+  6. Проверка локального гейта:
+     - `npx eslint .` — **ПРОЙДЕН** (0 ошибок).
+     - `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок).
+     - `npm test` (`vitest run`) — **ПРОЙДЕН** (217 passed, 1 skipped, 10 882 тестов пройдено, 0 ошибок).
+     - `npm run build` (`turbo run build`) — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+
+- **Спорные вопросы:**
+  - Отсутствуют. Все требования спецификации выполнены в точности.
+
