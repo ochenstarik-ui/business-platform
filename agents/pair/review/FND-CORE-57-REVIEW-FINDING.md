@@ -50,3 +50,17 @@
 4. `npx eslint .` чист.
 5. Каждая из этих порч обязана ронять прогон: служебный ключ попал в результат; кастомное поле потерялось; повтор ключа перестал быть отказом; порядок полей изменён; негодный элемент проезжает как успех.
 6. В отчёте — число утверждений и по каждой порче число упавших проверок.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/entity-schema-allowed-fields`
+- **Форма отказа:** Сохранена утверждённая форма `{ field: 'key', reason: 'invalid_key' }` в `packages/core/src/entity-schema-allowed-fields.ts`.
+- **Реэкспорт:** Избыточный реэкспорт из `packages/core/src/entity-schema.ts` убран; экспорт в `packages/core/src/index.ts` сохранён напрямую из `./entity-schema-allowed-fields.js`.
+- **Дисциплина границ:** Кодер не смотрел и не модифицировал файлы в `packages/core/tests/**`.
+- **Гейт:**
+  - `npm run lint` (`eslint .`) — 0 ошибок.
+  - `npm run typecheck` (`tsc --build`) — 0 ошибок.
+- **Передано тестировщику (`agy-test`):**
+  Согласно указанию ревьюера в `FND-CORE-57-REVIEW-FINDING.md`, скорректировать ожидания в `packages/core/tests/entity-schema-allowed-fields.test.ts` на `{ field: 'key', reason: 'invalid_key' }`, убедиться в различимости отказа `duplicate_key`, проверить устойчивость к порчам и перенести задачу в `done`.

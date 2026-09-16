@@ -103,3 +103,11 @@ export function entitySchemaAllowedFields(
 - `npx eslint .` — ОК (0 ошибок по всему репозиторию).
 - `npm run typecheck` — ОК (tsc --build завершён без ошибок).
 - `npx vitest run packages/core` — ОК (57/57 файлов, 3231/3231 тестов зелёные).
+
+### 5. Rework & Review Finding (2026-09-16)
+- **Решение по форме отказа:** Ревьюер подтвердил решение кодера (замечание `FND-CORE-57-REVIEW-FINDING.md`): остаётся `{ field: 'key', reason: 'invalid_key' }` для негодных элементов массива `fields`. В `src/entity-schema-allowed-fields.ts` данная форма сохранена без изменений.
+- **Устранение дублирующего экспорта:** Из `packages/core/src/entity-schema.ts` удалён избыточный реэкспорт `export { entitySchemaAllowedFields } from './entity-schema-allowed-fields.js';`. Публичный экспорт осуществляется непосредственно через `packages/core/src/index.ts`.
+- **Дисциплина ролей (PAIRED-TESTING):** Кодер не прикасался к `packages/core/tests/**`. Правки в проверочном файле возложены на тестировщика согласно замечанию ревьюера.
+- **Статус проверок:**
+  - `npm run lint` (`eslint .`) — 0 ошибок.
+  - `npm run typecheck` (`tsc --build`) — 0 ошибок.
