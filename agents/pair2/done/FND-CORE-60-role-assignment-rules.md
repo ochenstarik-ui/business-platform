@@ -151,3 +151,66 @@ export function canAssignRole(
 - `npx eslint .` — 0 ошибок (чисто).
 - `npm run typecheck` — 0 ошибок (чисто).
 - `npx vitest run packages/core/tests/role-assignment.test.ts` — 25/25 зелено.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что проверено
+- Проведён независимый аудит и тестирование изменений по задаче FND-CORE-60 в ветке `pair2/role-assignment-rules`:
+  - Функция `roleRank(role: unknown)` и функция `canAssignRole(actorRole: unknown, targetCurrentRole: unknown, targetNewRole: unknown)` в `packages/core/src/role-assignment.ts`.
+  - Публичный экспорт функций и типа `OrganizationRole` через `packages/core/src/index.ts`.
+  - Валидация входных ролей (Правило 6): строгая типизация и отклонение нестроковых типов и невалидных строк с указанием конкретного негодного поля (`actorRole`, `targetCurrentRole`, `targetNewRole` соответственно) и причиной `invalid_role`.
+  - Пределы полномочий инициатора (Правило 1): только `owner` и `admin` вправе назначать роли, для остальных (`member`, `guest`) — отказ `{ field: 'actorRole', reason: 'not_allowed' }`.
+  - Защита старшинства текущей роли (Правило 3): запрет изменять роль участнику с рангом `>=` ранга инициатора (`{ field: 'targetCurrentRole', reason: 'not_allowed' }`). Включает запрет для `admin` менять роли другому `admin` и `owner`, а для `owner` — менять роль самому себе (`owner`).
+  - Запрет назначения роли старше собственной (Правило 2): `admin` не может назначить роль `owner` (`{ field: 'targetNewRole', reason: 'not_allowed' }`).
+  - Запрет назначения роли `owner` через общую функцию (Правило 4): `owner` не может назначить роль `owner` через `canAssignRole`, так как смена владельца выполняется исключительно через процедуру передачи владения (`{ field: 'targetNewRole', reason: 'use_ownership_transfer' }`).
+  - Запрет назначения той же роли (Правило 5): если целевая роль совпадает с текущей — отказ `{ field: 'targetNewRole', reason: 'same_role' }`.
+  - Разрешённые переходы: все 10 валидных переходов (`owner` -> `admin`/`member`/`guest`, `admin` -> `member`/`guest`) завершаются успехом `ok(true)`.
+  - Полная матрица всех 64 комбинаций `(actorRole, targetCurrentRole, targetNewRole)` полностью покрыта и проверена.
+
+### 2. Числовые значения старшинства
+Кодером выбраны ранги:
+- `owner`: 4
+- `admin`: 3
+- `member`: 2
+- `guest`: 1
+Обоснование: натуральный нисходящий порядок (`4 > 3 > 2 > 1`), гарантирующий прямое числовое сравнение рангов и точное соответствие условию `targetCurrentRank >= actorRank` для защиты старшинства (Правило 3).
+
+### 3. Число проверок и утверждений
+- Тестовый файл: `packages/core/tests/role-assignment.test.ts`.
+- Число тестов: 25 тестов (включая исчерпывающую матрицу всех 64 комбинаций).
+- Результат: 25 passed, 0 failed, 0 skipped. Все утверждения безусловные (без `expect` внутри `if`), сравнение деталей ошибок строго через `toEqual`.
+
+### 4. Мутационная проверка порчей (проверено лично красным)
+Каждая из 7 контрольных порч была внесена в `packages/core/src/role-assignment.ts`, проверена запуском и откачена:
+1. **`admin` получил право назначать `owner`:** ❌ упало **2** теста (`canAssignRole: cannot assign role senior to own (Rule 2)`, `comprehensive exhaustive matrix of all 64 role combinations`).
+2. **`member` получил право назначать роли:** ❌ упало **2** теста (`canAssignRole: authorization (Rule 1) > rejects role assignment attempts by member`, `comprehensive exhaustive matrix of all 64 role combinations`).
+3. **`admin` получил право менять роль другому `admin`:** ❌ упало **3** теста (`canAssignRole: current role seniority protection (Rule 3) > rejects admin trying to change another admin role`, `canAssignRole: current role seniority protection (Rule 3) > rejects owner trying to change self/owner role`, `comprehensive exhaustive matrix of all 64 role combinations`).
+4. **Назначение той же роли перестало быть отказом:** ❌ упало **2** теста (`canAssignRole: same role rejection (Rule 5)`, `comprehensive exhaustive matrix of all 64 role combinations`).
+5. **Назначение `owner` пошло обычным путём вместо отказа `use_ownership_transfer`:** ❌ упало **2** теста (`canAssignRole: prohibition of assigning owner role (Rule 4)`, `comprehensive exhaustive matrix of all 64 role combinations`).
+6. **Порядок старшинства перевёрнут (`guest` стал старше `owner`):** ❌ упало **11** тестов.
+7. **Негодная роль проезжает как успех:** ❌ упало **6** тестов.
+
+### 5. Расхождение с правилами в `membership-removal.ts`
+- В `packages/core/src/membership-removal.ts` администратор (`admin`) может удалить другого администратора (`admin`), поскольку ограничение распространяется только на удаление владельца (`if (target.role === 'owner' && actor.role === 'admin')`).
+- В `canAssignRole` администратор (`admin`) не может сменить роль другому администратору (`admin`), так как действует единый инвариант защиты старшинства (`targetCurrentRank >= actorRank`).
+- Расхождение зафиксировано в отчёте; модуль `membership-removal.ts` не модифицировался в соответствии с границами задачи.
+
+### 6. Дисциплина ролей (PAIRED-TESTING.md)
+- Тесты написаны исключительно по тексту технического задания в `packages/core/tests/role-assignment.test.ts` до исследования реализации.
+- Тестировщик не вносил изменений в `packages/core/src/**`.
+- Все границы файлов соблюдены.
+
+### 7. Результаты полного гейта
+- `npm run lint`: ✅ ПРОЙДЕН (`eslint .`, 0 ошибок по всему монорепозиторию).
+- `npm run typecheck`: ✅ ПРОЙДЕН (`tsc --build`, 0 ошибок).
+- `npm test`: ✅ ПРОЙДЕН (`vitest run`):
+  - **220 test files passed** (0 failed, 1 skipped).
+  - **11 030 tests passed** (0 failed, 1 skipped).
+  - Включая `packages/core/tests/role-assignment.test.ts` (25 passed, 0 failed).
+- `npm run build`: ✅ ПРОЙДЕН (`turbo run build`, 15 из 15 пакетов успешно собраны).
+
+### 8. Итог
+Все требования задания и критерии приёмки FND-CORE-60 выполнены в полном объёме. Файл задачи перенесён в `agents/pair2/done/`.
+
