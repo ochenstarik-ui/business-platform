@@ -205,9 +205,11 @@ describe('migrateEntityRecord (FND-CORE-4)', () => {
 
     it('error details only contain field and reason without key or value', () => {
       const res = migrateEntityRecord(null as unknown as EntitySchema, validNext, validValues);
-      if (!res.ok) {
-        expect(Object.keys(res.error.details).sort()).toEqual(['field', 'reason']);
-      }
+      expect(isErr(res)).toBe(true);
+      if (!isErr(res)) throw new Error('ожидалась ошибка');
+      expect(res.error).toBeInstanceOf(ValidationError);
+      expect(Object.keys(res.error.details).sort()).toEqual(['field', 'reason']);
+      expect(res.error.details).toEqual({ field: 'previous', reason: 'invalid_type' });
     });
   });
 

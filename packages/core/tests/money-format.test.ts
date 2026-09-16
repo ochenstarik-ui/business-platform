@@ -146,12 +146,11 @@ describe('formatMoney specification requirements (PILOT-4)', () => {
         expect(norm).toMatch(/[¥￥]/);
       }
 
-      if (resKrw.ok) {
-        const norm = normalizeSpaces(resKrw.value);
-        expect(norm).toContain('50,000');
-        expect(norm).not.toMatch(/[.,]\d{2}(?:\s|$)/);
-        expect(norm).toContain('₩');
-      }
+      if (!isOk(resKrw)) throw new Error('ожидался ok');
+      const normKrw = normalizeSpaces(resKrw.value);
+      expect(normKrw).toContain('50,000');
+      expect(normKrw).not.toMatch(/[.,]\d{2}(?:\s|$)/);
+      expect(normKrw).toContain('₩');
     });
 
     it('uses 3 decimals for 3-decimal currencies (KWD, BHD, OMR)', () => {
@@ -213,10 +212,9 @@ describe('formatMoney specification requirements (PILOT-4)', () => {
         expect(resUsd.value).toContain('USD');
         expect(resUsd.value).not.toContain('$');
       }
-      if (resEur.ok) {
-        expect(resEur.value).toContain('EUR');
-        expect(resEur.value).not.toContain('€');
-      }
+      if (!isOk(resEur)) throw new Error('ожидался ok');
+      expect(resEur.value).toContain('EUR');
+      expect(resEur.value).not.toContain('€');
     });
 
     it('defaults to "symbol" when currencyDisplay is omitted', () => {
