@@ -564,3 +564,13 @@ export {
   checkPasswordHistory,
 } from './password-history.js';
 
+export {
+  OWNERSHIP_TRANSFER_TTL_MS,
+  type OrganizationMember,
+  type OwnershipTransfer,
+  type OwnershipTransferState,
+  requestOwnershipTransfer,
+  resolveOwnershipTransferState,
+  applyOwnershipTransfer,
+} from './ownership-transfer.js';
+
