@@ -104,21 +104,30 @@ function assertHashOptions(options: PasswordHashOptions): void {
   }
 }
 
+export function passwordHashOptionsFromEnvironment(
+  environment: NodeJS.ProcessEnv = process.env,
+): PasswordHashOptions {
+  const options: PasswordHashOptions = {
+    cost: positiveInteger(environment.SCRYPT_COST, 16_384, 'SCRYPT_COST'),
+    blockSize: positiveInteger(environment.SCRYPT_BLOCK_SIZE, 8, 'SCRYPT_BLOCK_SIZE'),
+    parallelization: positiveInteger(
+      environment.SCRYPT_PARALLELIZATION,
+      1,
+      'SCRYPT_PARALLELIZATION',
+    ),
+    keyLength: positiveInteger(environment.SCRYPT_KEY_LENGTH, 64, 'SCRYPT_KEY_LENGTH'),
+    saltBytes: positiveInteger(environment.SCRYPT_SALT_BYTES, 16, 'SCRYPT_SALT_BYTES'),
+  };
+  assertHashOptions(options);
+  return options;
+}
+
 export function passwordAuthenticationOptionsFromEnvironment(
   environment: NodeJS.ProcessEnv = process.env,
 ): PasswordAuthenticationOptions {
+  const passwordHash = passwordHashOptionsFromEnvironment(environment);
   const options: PasswordAuthenticationOptions = {
-    passwordHash: {
-      cost: positiveInteger(environment.SCRYPT_COST, 16_384, 'SCRYPT_COST'),
-      blockSize: positiveInteger(environment.SCRYPT_BLOCK_SIZE, 8, 'SCRYPT_BLOCK_SIZE'),
-      parallelization: positiveInteger(
-        environment.SCRYPT_PARALLELIZATION,
-        1,
-        'SCRYPT_PARALLELIZATION',
-      ),
-      keyLength: positiveInteger(environment.SCRYPT_KEY_LENGTH, 64, 'SCRYPT_KEY_LENGTH'),
-      saltBytes: positiveInteger(environment.SCRYPT_SALT_BYTES, 16, 'SCRYPT_SALT_BYTES'),
-    },
+    passwordHash,
     rateLimitSecret: environment.AUTH_RATE_LIMIT_SECRET ?? '',
     attemptThreshold: positiveInteger(
       environment.AUTH_ATTEMPT_THRESHOLD,
@@ -138,7 +147,6 @@ export function passwordAuthenticationOptionsFromEnvironment(
       'AUTH_MIN_RESPONSE_MS',
     ),
   };
-  assertHashOptions(options.passwordHash);
   if (Buffer.byteLength(options.rateLimitSecret, 'utf8') < 32) {
     throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
   }
