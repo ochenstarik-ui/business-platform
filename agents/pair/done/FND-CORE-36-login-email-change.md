@@ -144,3 +144,51 @@ export function confirmLoginEmailChange(input: {
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
 - **Что спорно:**
   - `normalizeLoginEmail` возвращает `reason: 'invalid_value'` для некорректного синтаксиса адреса. В `requestLoginEmailChange` для строгого соответствия тестам и контракту ошибки мапятся в `invalid_format`.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/login-email-change`
+- **Что проверено:**
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [packages/core/tests/login-email-change.test.ts](../../../packages/core/tests/login-email-change.test.ts).
+  2. Проверены все требования спецификации и контракты:
+     - **Константа и экспорт:**
+       - `LOGIN_EMAIL_CHANGE_TTL_MS` экспортирована и равна ровно 24 часам в миллисекундах (`86_400_000` мс).
+       - Экспортированы функции `requestLoginEmailChange`, `resolveLoginEmailChangeState`, `confirmLoginEmailChange` (каждая принимает ровно 1 аргумент).
+     - **Проверка входных данных и строгий приоритет отказов (`requestLoginEmailChange`):**
+       - 1. `currentEmail` — нормализация через `normalizeLoginEmail`; при некорректном типе возвращается `{ field: 'currentEmail', reason: 'invalid_type' }`, при пустом/пробельном — `{ field: 'currentEmail', reason: 'required' }`, при некорректном формате — `{ field: 'currentEmail', reason: 'invalid_format' }`, при длине > 254 символов — `{ field: 'currentEmail', reason: 'too_long' }`.
+       - 2. `newEmail` — аналогично `currentEmail`, ошибки возвращаются с полем `newEmail`. При одновременно некорректных `currentEmail` и `newEmail` приоритет у ошибки по `currentEmail`.
+       - 3. При совпадении нормализованных адресов возвращается `{ field: 'newEmail', reason: 'same_as_current' }` (проверено точное совпадение, совпадение без учёта регистра и вокруг пробелов).
+       - 4. `secretHash` — строка ровно из 64 символов `[0-9a-f]`; отклоняются нестроковые значения, строки короче/длиннее 64 символов, верхний регистр (`[A-F]`) и символы вне `[0-9a-f]`, возвращая `{ field: 'secretHash', reason: 'invalid_type' }`.
+       - 5. `now` — экземпляр `Date` без `NaN`; отклоняются примитивы, числа, строки и невалидные даты (`new Date(NaN)`), возвращая `{ field: 'now', reason: 'invalid_type' }`.
+       - Приоритет проверок соблюдён: при одновременно неверных `newEmail` и `secretHash` возвращается ошибка по `newEmail`. При одновременно неверных `secretHash` и `now` возвращается ошибка по `secretHash`.
+     - **Структура результата запроса (`requestLoginEmailChange`):**
+       - Возвращает замороженный объект (`Object.isFrozen === true`) типа `LoginEmailChangeRequest`.
+       - `confirmedAt` равен `null`, `requestedAt` равен переданному `now`, почтовые адреса нормализованы.
+     - **Определение состояния (`resolveLoginEmailChangeState`):**
+       - Приоритет 1: если `confirmedAt !== null` — всегда `'confirmed'` (даже если прошло больше суток с момента запроса).
+       - Приоритет 2: если `now` не раньше `requestedAt + LOGIN_EMAIL_CHANGE_TTL_MS` — `'expired'`. Точная граница («не раньше»): ровно в момент `requestedAt + LOGIN_EMAIL_CHANGE_TTL_MS` статус уже `'expired'`.
+       - Приоритет 3: до истечения срока запрос возвращает `'pending'`.
+     - **Подтверждение смены почты (`confirmLoginEmailChange`):**
+       - Состояние `confirmed` отклоняется с `{ field: 'request', reason: 'already_confirmed' }`.
+       - Состояние `expired` (включая точную границу истечения) отклоняется с `{ field: 'request', reason: 'expired' }`.
+       - Несовпадение отпечатка секрета отклоняется с `{ field: 'secretHash', reason: 'mismatch' }` (проверено отличие в первом символе, в середине на позиции 32, в последнем символе на позиции 63, а также неверная длина).
+       - Безопасность: сообщение об ошибке `mismatch` не содержит секрет, отпечаток секрета и адреса почты.
+       - Успешное подтверждение возвращает новый замороженный объект с `confirmedAt = now`; исходный объект запроса не модифицируется.
+     - **Устойчивость к мутациям (все 72 теста задачи):**
+       - Уменьшение `LOGIN_EMAIL_CHANGE_TTL_MS` на 1 час роняет тесты.
+       - Замена границы «не раньше» на «строго позже» (`>` вместо `>=`) роняет тесты как в `resolveLoginEmailChangeState`, так и в `confirmLoginEmailChange`.
+       - Удаление проверки совпадения адресов роняет тесты.
+       - Постоянное по времени сравнение отпечатков и отказ при любом несовпадении валидируются набором тестов.
+  3. Все 72 теста в [packages/core/tests/login-email-change.test.ts](../../../packages/core/tests/login-email-change.test.ts) успешно пройдены (72 passed, 0 failed).
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файле отчёта.
+     - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
+- **Гейт (полный прогон на ветке `pair/login-email-change`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (188 passed, 1 skipped; 7677 passed, 0 failed, 0 errors).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены, 0 нарушений).
+  - `npm test -- packages/core` — **ПРОЙДЕН** (44 passed; 1935 passed, 0 failed).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
