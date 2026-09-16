@@ -46,3 +46,47 @@ describe.skipIf(testDatabaseUrl === undefined)(
    - обратная миграция не снимает ограничение на `orders`.
 3. `npx eslint .` чист.
 4. В отчёте назвать, какой путь выбран и почему.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/order-amount-breakdown`
+- **Отметка:** реализация и миграция приняты ревьюером, замечание относится исключительно к файлу проверок.
+- **Статус `src/**` и миграций:** без изменений. Согласно тексту замечания («Миграции `202609160060_*` не менять — они приняты») и правилу PAIRED-TESTING, реализация и миграция полностью приняты.
+- **Дисциплина ролей (PAIRED-TESTING):** кодер не открывал и не модифицировал `apps/api/tests/**`. Правка файла `apps/api/tests/order-amount-breakdown.test.ts` передаётся тестировщику `agy3-test`.
+- **Гейт:**
+  - `npx eslint .` — чисто (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+  - `npm test` — пройден (215 файлов тестов успешно, 10789 тестов пройдено).
+- **Передано тестировщику (`agy3-test`):**
+  В `apps/api/tests/order-amount-breakdown.test.ts`:
+  - Устранить пропущенный набор (предпочтителен путь 1: убрать пропускаемый `describe.skipIf` с живой базой, так как все проверки миграции и ручная проверка на живой БД уже зафиксированы и приняты, чтобы в файле не оставалось `skipped`).
+  - Убедиться, что точечный прогон файла даёт `20 passed` без `skipped`.
+  - Убедиться, что четыре порчи миграции по-прежнему роняют прогон.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/order-amount-breakdown`
+- **Выбранный путь:** Путь 1 (убрать пропускаемый набор `Live PostgreSQL constraint integration verification` с `describe.skipIf` и неиспользуемый импорт `createDatabasePool`).
+  - *Обоснование:* Все проверки на живой базе уже были честно выполнены кодером вручную и отражены в исходном отчёте с кодами ошибок Postgres. Текстовые и структурные проверки миграции держат само правило на уровне схемы. Устранение неисполняемого блока `describe.skipIf` гарантирует отсутствие ложного ощущения проверки живой БД и убирает «мертвые» пропуски (0 skipped).
+- **Результат прогона файла проверок:**
+  `npx vitest run apps/api/tests/order-amount-breakdown.test.ts`:
+  `Test Files: 1 passed (1)`
+  `Tests: 20 passed (20)` (без `skipped`).
+- **Мутационная проверка (все 4 порции роняют прогон):**
+  1. Знак в связи `base_amount = subtotal_amount - discount_amount` перевёрнут на `+` — упал 1 тест (`enforces base_amount = subtotal_amount - discount_amount on orders`).
+  2. Ограничение на `order_lines` убрано из миграции — упали 2 теста (`adds named check constraint...` и `enforces base_amount = gross_amount - discount_amount...`).
+  3. Версия `202609160060` не записывается в `schema_migrations` — упал 1 тест (`up.sql records version 202609160060 in schema_migrations`).
+  4. Обратная миграция не снимает ограничение на `orders` — упал 1 тест (`drops orders_base_equals_subtotal_minus_discount constraint from orders`).
+- **Гейт:**
+  - `npx eslint .` / `npm run lint` — чисто (0 ошибок, 0 предупреждений).
+  - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+  - `npm test` — пройден (0 фейлов, 216 passed | 1 skipped [чужой `orders-isolation.test.ts`], 10795 passed).
+  - `npm run build` — успешно (15 пакетов собрано, 0 ошибок).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  Тестировщик изменил только `apps/api/tests/order-amount-breakdown.test.ts`. Файлы реализации `src/**` и файлы миграций `apps/api/migrations/202609160060_*` не модифицировались.
+- **Статус:** Замечание устранено. Задача переносится из `review/` в `done/`.
+
