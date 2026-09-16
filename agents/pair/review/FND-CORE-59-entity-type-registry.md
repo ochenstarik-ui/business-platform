@@ -148,4 +148,16 @@ export function buildSchemaFromFieldRows(
   - Тесты `works with empty systemFields and non-empty rows` и `works with both empty systemFields and empty rows` должны быть приведены тестировщиком в соответствие с требованием 3 задания и контрактом ядра FND-CORE-1: ожидать ошибку `{ field: 'systemFields', reason: 'empty' }`.
   - Задача возвращается в `agents/pair/review/` для приёмки / корректировки тестов тестировщиком по решению ревьюера.
 
+### 6. Решение ревьюера по замечанию FND-CORE-59-REVIEW-FINDING (2026-09-17)
+
+- **Вердикт ревьюера:** Ревьюер подтвердил правоту кодера: запрет на пустой набор системных полей — устоявшийся нормативный контракт ядра (`packages/core/src/entity-schema.ts:64-65`), отказ `{ field: 'systemFields', reason: 'empty' }` остаётся.
+- **Правки в реализации (`src/**`):** Согласно решению ревьюера (*«Кодеру — правок в src/** по этому замечанию не требуется: его решение принято»*), реализация чистой функции `buildSchemaFromFieldRows` в `packages/core/src/entity-type-registry.ts` оставлена без изменений.
+- **Дисциплина границ:** Кодер не смотрел и не модифицировал файлы в `packages/core/tests/**`.
+- **Гейт кодера:**
+  - `npx eslint .` — чисто (0 ошибок по всему монорепозиторию).
+  - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+- **Передано тестировщику (`agy-test`):**
+  Согласно указанию ревьюера в `FND-CORE-59-REVIEW-FINDING.md`, скорректировать ожидания двух тестов в `packages/core/tests/entity-type-registry.test.ts` на отказ `{ field: 'systemFields', reason: 'empty' }`, добавить проверку неподменяемости отказа `buildEntitySchema`, провести проверку мутационной устойчивости и перенести задачу в `done/`.
+
+
 
