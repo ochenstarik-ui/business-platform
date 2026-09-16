@@ -1,7 +1,9 @@
 /* eslint-disable boundaries/dependencies */
 import {
   type Result,
-  type ValidationError,
+  ValidationError,
+  err,
+  ok,
 } from '@krona/core';
 
 export const REQUEST_LIMITS_ENV: Readonly<{
@@ -74,8 +76,120 @@ export const DEFAULT_REQUEST_LIMITS_CONFIG: RequestLimitsConfig = Object.freeze(
   handlerTimeoutMs: DEFAULT_REQUEST_HANDLER_TIMEOUT_MS,
 });
 
+const STRICT_INT_REGEX = /^\+?\d+$/;
+
+function parseStrictInt(
+  raw: unknown,
+  fieldName: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+): Result<number, ValidationError> {
+  if (raw === undefined || raw === null) {
+    return ok(defaultValue);
+  }
+
+  if (typeof raw !== 'string') {
+    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return ok(defaultValue);
+  }
+
+  if (!STRICT_INT_REGEX.test(trimmed)) {
+    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
+  }
+
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < min || num > max) {
+    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
+  }
+
+  return ok(num);
+}
+
 export function readRequestLimitsConfig(
-  _env?: Readonly<Record<string, string | undefined>>,
+  env?: Readonly<Record<string, string | undefined>>,
 ): Result<RequestLimitsConfig, ValidationError> {
-  throw new Error('не реализовано');
+  const maxBodyBytesResult = parseStrictInt(
+    env?.[REQUEST_LIMITS_ENV.maxBodyBytes],
+    REQUEST_LIMITS_ENV.maxBodyBytes,
+    DEFAULT_REQUEST_MAX_BODY_BYTES,
+    REQUEST_MAX_BODY_BYTES_MIN,
+    REQUEST_MAX_BODY_BYTES_MAX,
+  );
+  if (!maxBodyBytesResult.ok) {
+    return maxBodyBytesResult;
+  }
+
+  const maxUrlBytesResult = parseStrictInt(
+    env?.[REQUEST_LIMITS_ENV.maxUrlBytes],
+    REQUEST_LIMITS_ENV.maxUrlBytes,
+    DEFAULT_REQUEST_MAX_URL_BYTES,
+    REQUEST_MAX_URL_BYTES_MIN,
+    REQUEST_MAX_URL_BYTES_MAX,
+  );
+  if (!maxUrlBytesResult.ok) {
+    return maxUrlBytesResult;
+  }
+
+  const maxHeadersResult = parseStrictInt(
+    env?.[REQUEST_LIMITS_ENV.maxHeaders],
+    REQUEST_LIMITS_ENV.maxHeaders,
+    DEFAULT_REQUEST_MAX_HEADERS,
+    REQUEST_MAX_HEADERS_MIN,
+    REQUEST_MAX_HEADERS_MAX,
+  );
+  if (!maxHeadersResult.ok) {
+    return maxHeadersResult;
+  }
+
+  const bodyTimeoutMsResult = parseStrictInt(
+    env?.[REQUEST_LIMITS_ENV.bodyTimeoutMs],
+    REQUEST_LIMITS_ENV.bodyTimeoutMs,
+    DEFAULT_REQUEST_BODY_TIMEOUT_MS,
+    REQUEST_BODY_TIMEOUT_MS_MIN,
+    REQUEST_BODY_TIMEOUT_MS_MAX,
+  );
+  if (!bodyTimeoutMsResult.ok) {
+    return bodyTimeoutMsResult;
+  }
+
+  const handlerTimeoutMsResult = parseStrictInt(
+    env?.[REQUEST_LIMITS_ENV.handlerTimeoutMs],
+    REQUEST_LIMITS_ENV.handlerTimeoutMs,
+    DEFAULT_REQUEST_HANDLER_TIMEOUT_MS,
+    REQUEST_HANDLER_TIMEOUT_MS_MIN,
+    REQUEST_HANDLER_TIMEOUT_MS_MAX,
+  );
+  if (!handlerTimeoutMsResult.ok) {
+    return handlerTimeoutMsResult;
+  }
+
+  const maxBodyBytes = maxBodyBytesResult.value;
+  const maxUrlBytes = maxUrlBytesResult.value;
+  const maxHeaders = maxHeadersResult.value;
+  const bodyTimeoutMs = bodyTimeoutMsResult.value;
+  const handlerTimeoutMs = handlerTimeoutMsResult.value;
+
+  if (bodyTimeoutMs > handlerTimeoutMs) {
+    return err(
+      new ValidationError({
+        field: REQUEST_LIMITS_ENV.bodyTimeoutMs,
+        reason: 'invalid_value',
+      }),
+    );
+  }
+
+  return ok(
+    Object.freeze({
+      maxBodyBytes,
+      maxUrlBytes,
+      maxHeaders,
+      bodyTimeoutMs,
+      handlerTimeoutMs,
+    }),
+  );
 }
