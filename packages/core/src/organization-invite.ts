@@ -250,3 +250,16 @@ export function acceptInvite(input: {
 
   return ok(acceptedInvite);
 }
+
+/**
+ * Revokes an existing invitation.
+ * FND-CORE-63
+ */
+export function revokeInvite(_input: {
+  readonly invite: unknown;
+  readonly actorRole: unknown;
+  readonly now: unknown;
+}): Result<InviteRecord, ValidationError> {
+  throw new Error('не реализовано');
+}
+

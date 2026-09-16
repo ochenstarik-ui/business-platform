@@ -593,6 +593,7 @@ export {
   issueInvite,
   resolveInviteState,
   acceptInvite,
+  revokeInvite,
 } from './organization-invite.js';
 
 export {
