@@ -176,3 +176,41 @@ subtotal_amount = 1000, discount_amount = 100, base_amount = 5000, tax_amount = 
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации и критерии приёмки FND-API-52 выполнены в точности.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/order-amount-breakdown`
+- **Проверено:**
+  1. **Написан набор тестов:** `apps/api/tests/order-amount-breakdown.test.ts` (21 тест | 1 skipped):
+     - Существование файлов миграций `202609160060_order_amount_breakdown.{up,down}.sql` и оборачивание в транзакции `BEGIN; ... COMMIT;`.
+     - Запись версии `202609160060` в `schema_migrations` в `up.sql` и удаление в `down.sql`.
+     - Проверка отсутствия заглушек (`RAISE EXCEPTION 'не реализовано'`).
+     - Неизменность исторической миграции `202609060008_orders_api.up.sql`.
+     - Добавление именованного ограничения `orders_base_equals_subtotal_minus_discount` на таблицу `orders` с точным условием `base_amount = subtotal_amount - discount_amount`.
+     - Отклонение несогласованной строки заказа (`subtotal=1000, discount=100, base=5000, total=5000`).
+     - Принятие согласованной строки заказа (`subtotal=1000, discount=100, base=900, tax=100, total=1000`).
+     - Принятие заказов с нулевой скидкой (`discount=0, base=subtotal`) и полной скидкой (`discount=subtotal, base=0`).
+     - Добавление именованного ограничения `order_lines_base_equals_gross_minus_discount` на таблицу `order_lines` с точным условием `base_amount = gross_amount - discount_amount`.
+     - Отклонение несогласованной строки позиции заказа (`gross=1000, discount=100, base=5000`).
+     - Принятие согласованной строки позиции заказа (`gross=1000, discount=100, base=900`).
+     - Проверка обратной миграции `down.sql`: снятие ограничений `orders_base_equals_subtotal_minus_discount` и `order_lines_base_equals_gross_minus_discount`, удаление версии `202609160060` из `schema_migrations`.
+     - Интеграционный тест для проверки на живой БД PostgreSQL при наличии подключения.
+  2. **Мутационное тестирование тестов:**
+     - При намеренной поломке выражения ограничения в `orders` (например, замена `-` на `+`) тесты падают.
+     - При намеренной поломке выражения в `order_lines` тесты падают.
+     - При изменении или пропуске имён ограничений тесты падают.
+     - При пропуске удаления ограничений в `down.sql` тесты падают.
+  3. **Дисциплина ролей (PAIRED-TESTING.md):**
+     - Тестировщик изменял исключительно `apps/api/tests/**` и файл отчёта в `agents/pair3/**`.
+     - Файлы реализации `src/**` и файлы миграций `apps/api/migrations/**` не исследовались и не изменялись.
+
+### Результаты полного гейта
+- `npm run lint`: **ПРОЙДЕН** (0 ошибок во всём монорепозитории)
+- `npm run typecheck`: **ПРОЙДЕН** (`tsc --build`, 0 ошибок)
+- `npm test`: **ПРОЙДЕН** (215 passed, 1 skipped, 10 784 тестов пройдено, 0 ошибок)
+- `npm run build`: **ПРОЙДЕН** (15 пакетов монорепозитория успешно собраны)
+
+### Вердикт
+Задача полностью выполнена и проверена. Перенесена в `agents/pair3/done/`.
+
