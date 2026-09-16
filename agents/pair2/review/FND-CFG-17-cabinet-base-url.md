@@ -187,3 +187,9 @@ export function buildCabinetLink(
 - **Спорные вопросы:**
   - Отсутствуют. Все требования спецификации FND-CFG-17 реализованы корректно.
 - Задача перенесена в `agents/pair2/done/`.
+
+### Доработка по замечаниям приёмки (FND-CFG-17-REVIEW-FINDING)
+
+- **Отметка:** устранены дублирующие проверки схемы, учётных данных, пути, query и hash; убран ручной поиск слэша `indexOf('/', 8)`.
+- **Статус кодера (agy2-codex):** изменения внесены исключительно в `packages/config/src/cabinet-url.ts`. Проверки `parsedUrl.protocol`, `parsedUrl.username/password`, `parsedUrl.search`, `parsedUrl.hash`, `parsedUrl.pathname` изолированы и ловят соответствующие мутации. Полный гейт пройден (`lint` 0 ошибок, `typecheck` 0 ошибок, `test` 7269/7269, `build` 15/15). Задача возвращена в `agents/pair2/review/` вместе с `FND-CFG-17-REVIEW-FINDING.md` для проверки тестировщиком `agy2-test`.
+
