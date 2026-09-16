@@ -6,6 +6,7 @@ import {
   issueInvite,
   resolveInviteState,
   acceptInvite,
+  revokeInvite,
   isOk,
   isErr,
   type InviteRecord,
@@ -1348,6 +1349,550 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
     it('aligns InviteRole with ORGANIZATION_ROLES values', () => {
       const roles: readonly InviteRole[] = ORGANIZATION_ROLES;
       expect(roles).toEqual(['owner', 'admin', 'member', 'guest']);
+    });
+  });
+
+  describe('FND-CORE-63 revokeInvite', () => {
+    const validInvite: InviteRecord = {
+      id: 'inv-1',
+      email: 'user@example.com',
+      role: 'member',
+      secretHash: VALID_HASH_1,
+      issuedAt: new Date(BASE_TIME),
+      acceptedAt: null,
+      revokedAt: null,
+    };
+
+    describe('constants and exports', () => {
+      it('exports revokeInvite as a function', () => {
+        expect(typeof revokeInvite).toBe('function');
+      });
+    });
+
+    describe('input validation', () => {
+      describe('1. invite validation', () => {
+        it('rejects null invite', () => {
+          const res = revokeInvite({
+            invite: null,
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects undefined invite', () => {
+          const res = revokeInvite({
+            invite: undefined,
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        const nonObjectInvites: unknown[] = [123, 'inv-1', true, false, Symbol('test')];
+        it.each(nonObjectInvites)('rejects non-object invite: %s', (badInvite) => {
+          const res = revokeInvite({
+            invite: badInvite,
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects empty object invite', () => {
+          const res = revokeInvite({
+            invite: {},
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects invite missing id', () => {
+          const res = revokeInvite({
+            invite: {
+              email: 'user@example.com',
+              role: 'member',
+              secretHash: VALID_HASH_1,
+              issuedAt: new Date(BASE_TIME),
+              acceptedAt: null,
+              revokedAt: null,
+            },
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects invite missing email', () => {
+          const res = revokeInvite({
+            invite: {
+              id: 'inv-1',
+              role: 'member',
+              secretHash: VALID_HASH_1,
+              issuedAt: new Date(BASE_TIME),
+              acceptedAt: null,
+              revokedAt: null,
+            },
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects invite with invalid role', () => {
+          const res = revokeInvite({
+            invite: {
+              ...validInvite,
+              role: 'invalid_role',
+            },
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects invite with non-string secretHash', () => {
+          const res = revokeInvite({
+            invite: {
+              ...validInvite,
+              secretHash: 123,
+            },
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+
+        it('rejects invite with invalid issuedAt Date', () => {
+          const res = revokeInvite({
+            invite: {
+              ...validInvite,
+              issuedAt: new Date(NaN),
+            },
+            actorRole: 'owner',
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+        });
+      });
+
+      describe('2. now validation', () => {
+        const invalidNowValues: unknown[] = [
+          null,
+          undefined,
+          123,
+          0,
+          '2026-09-16T12:00:00.000Z',
+          true,
+          false,
+          new Date(NaN),
+          {},
+          [],
+        ];
+
+        it.each(invalidNowValues)('rejects invalid now: %s', (badNow) => {
+          const res = revokeInvite({
+            invite: validInvite,
+            actorRole: 'owner',
+            now: badNow,
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
+        });
+      });
+
+      describe('3. actorRole validation', () => {
+        const invalidRoles: unknown[] = [
+          null,
+          undefined,
+          '',
+          '   ',
+          'superadmin',
+          'root',
+          'manager',
+          'user',
+          'OWNER',
+          'ADMIN',
+          'MEMBER',
+          'GUEST',
+          123,
+          true,
+          false,
+          {},
+          [],
+        ];
+
+        it.each(invalidRoles)('rejects invalid actorRole: %s', (badRole) => {
+          const res = revokeInvite({
+            invite: validInvite,
+            actorRole: badRole,
+            now: new Date(BASE_TIME + 1000),
+          });
+          expect(isErr(res)).toBe(true);
+          if (!isErr(res)) throw new Error('expected error');
+          expect(res.error.details).toEqual({ field: 'actorRole', reason: 'invalid_role' });
+        });
+      });
+    });
+
+    describe('authorization (actorRole rank)', () => {
+      it('allows owner to revoke invite', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+      });
+
+      it('allows admin to revoke invite', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'admin',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+      });
+
+      it('rejects member role with not_allowed', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'member',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'actorRole', reason: 'not_allowed' });
+      });
+
+      it('rejects guest role with not_allowed', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'guest',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'actorRole', reason: 'not_allowed' });
+      });
+    });
+
+    describe('time validation: now vs issuedAt', () => {
+      it('rejects now earlier than issuedAt by 1 ms', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME - 1),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_value' });
+      });
+
+      it('rejects now significantly earlier than issuedAt', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME - 100_000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_value' });
+      });
+
+      it('allows now exactly equal to issuedAt', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+        if (res.value.revokedAt === null) throw new Error('expected revokedAt not null');
+        expect(res.value.revokedAt.getTime()).toBe(BASE_TIME);
+      });
+
+      it('allows now later than issuedAt', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'admin',
+          now: new Date(BASE_TIME + 5000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+        if (res.value.revokedAt === null) throw new Error('expected revokedAt not null');
+        expect(res.value.revokedAt.getTime()).toBe(BASE_TIME + 5000);
+      });
+    });
+
+    describe('state validation via resolveInviteState', () => {
+      it('allows revoking pending invite', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+      });
+
+      it('allows revoking expired invite past TTL', () => {
+        const expiredNow = new Date(BASE_TIME + INVITE_TTL_MS + 10_000);
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: expiredNow,
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+        if (res.value.revokedAt === null) throw new Error('expected revokedAt not null');
+        expect(res.value.revokedAt.getTime()).toBe(expiredNow.getTime());
+      });
+
+      it('allows revoking expired invite exactly at TTL boundary', () => {
+        const boundaryNow = new Date(BASE_TIME + INVITE_TTL_MS);
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'admin',
+          now: boundaryNow,
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+        if (res.value.revokedAt === null) throw new Error('expected revokedAt not null');
+        expect(res.value.revokedAt.getTime()).toBe(boundaryNow.getTime());
+      });
+
+      it('rejects already accepted invite with already_accepted', () => {
+        const acceptedInvite: InviteRecord = {
+          ...validInvite,
+          acceptedAt: new Date(BASE_TIME + 1000),
+          revokedAt: null,
+        };
+        const res = revokeInvite({
+          invite: acceptedInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 2000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'already_accepted' });
+      });
+
+      it('rejects already accepted invite even if also past TTL', () => {
+        const acceptedInvite: InviteRecord = {
+          ...validInvite,
+          acceptedAt: new Date(BASE_TIME + 1000),
+          revokedAt: null,
+        };
+        const res = revokeInvite({
+          invite: acceptedInvite,
+          actorRole: 'admin',
+          now: new Date(BASE_TIME + INVITE_TTL_MS + 5000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'already_accepted' });
+      });
+
+      it('rejects already revoked invite with already_revoked', () => {
+        const revokedInvite: InviteRecord = {
+          ...validInvite,
+          revokedAt: new Date(BASE_TIME + 1000),
+        };
+        const res = revokeInvite({
+          invite: revokedInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 2000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'already_revoked' });
+      });
+
+      it('rejects already revoked invite even if also accepted and past TTL', () => {
+        const multiInvite: InviteRecord = {
+          ...validInvite,
+          acceptedAt: new Date(BASE_TIME + 1000),
+          revokedAt: new Date(BASE_TIME + 2000),
+        };
+        const res = revokeInvite({
+          invite: multiInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + INVITE_TTL_MS + 5000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'already_revoked' });
+      });
+
+      it('propagates resolveInviteState error unchanged when invite structure is invalid', () => {
+        const malformedInvite = {
+          id: 'inv-bad',
+        };
+        const res = revokeInvite({
+          invite: malformedInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+      });
+
+      it('propagates resolveInviteState error unchanged when now is invalid date', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(NaN),
+        });
+        expect(isErr(res)).toBe(true);
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
+      });
+    });
+
+    describe('immutability and result creation', () => {
+      it('returns a frozen invite record', () => {
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(Object.isFrozen(res.value)).toBe(true);
+      });
+
+      it('does not mutate original invite record', () => {
+        const originalInvite: InviteRecord = {
+          id: 'inv-orig',
+          email: 'orig@example.com',
+          role: 'member',
+          secretHash: VALID_HASH_2,
+          issuedAt: new Date(BASE_TIME),
+          acceptedAt: null,
+          revokedAt: null,
+        };
+        const res = revokeInvite({
+          invite: originalInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isOk(res)).toBe(true);
+        expect(originalInvite.revokedAt).toBeNull();
+        expect(originalInvite.acceptedAt).toBeNull();
+      });
+
+      it('returns a new object reference', () => {
+        const originalInvite: InviteRecord = {
+          id: 'inv-orig-2',
+          email: 'orig2@example.com',
+          role: 'member',
+          secretHash: VALID_HASH_2,
+          issuedAt: new Date(BASE_TIME),
+          acceptedAt: null,
+          revokedAt: null,
+        };
+        const res = revokeInvite({
+          invite: originalInvite,
+          actorRole: 'admin',
+          now: new Date(BASE_TIME + 1000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).not.toBe(originalInvite);
+      });
+
+      it('preserves all fields from original invite except revokedAt', () => {
+        const originalInvite: InviteRecord = {
+          id: 'inv-custom',
+          email: 'specific@example.com',
+          role: 'guest',
+          secretHash: VALID_HASH_MIXED,
+          issuedAt: new Date(BASE_TIME),
+          acceptedAt: null,
+          revokedAt: null,
+        };
+        const revokeTime = new Date(BASE_TIME + 2500);
+        const res = revokeInvite({
+          invite: originalInvite,
+          actorRole: 'owner',
+          now: revokeTime,
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.id).toBe('inv-custom');
+        expect(res.value.email).toBe('specific@example.com');
+        expect(res.value.role).toBe('guest');
+        expect(res.value.secretHash).toBe(VALID_HASH_MIXED);
+        expect(res.value.issuedAt.getTime()).toBe(BASE_TIME);
+        expect(res.value.acceptedAt).toBeNull();
+      });
+
+      it('sets revokedAt to exactly the provided now time', () => {
+        const revokeTime = new Date(BASE_TIME + 7777);
+        const res = revokeInvite({
+          invite: validInvite,
+          actorRole: 'admin',
+          now: revokeTime,
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+        if (res.value.revokedAt === null) throw new Error('expected revokedAt not null');
+        expect(res.value.revokedAt.getTime()).toBe(revokeTime.getTime());
+      });
+
+      it('works properly when input invite object is already frozen', () => {
+        const frozenInvite: InviteRecord = Object.freeze({
+          id: 'inv-frozen',
+          email: 'frozen@example.com',
+          role: 'member',
+          secretHash: VALID_HASH_1,
+          issuedAt: new Date(BASE_TIME),
+          acceptedAt: null,
+          revokedAt: null,
+        });
+        const res = revokeInvite({
+          invite: frozenInvite,
+          actorRole: 'owner',
+          now: new Date(BASE_TIME + 3000),
+        });
+        expect(isOk(res)).toBe(true);
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.revokedAt).not.toBeNull();
+        if (res.value.revokedAt === null) throw new Error('expected revokedAt not null');
+        expect(res.value.revokedAt.getTime()).toBe(BASE_TIME + 3000);
+      });
     });
   });
 });
