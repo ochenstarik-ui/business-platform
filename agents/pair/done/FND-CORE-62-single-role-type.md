@@ -105,3 +105,45 @@
   - Точечный запуск 4 файлов тестов затронутых модулей: 533 из 533 пройдены.
 - **Что спорно:**
   - Расхождений и спорных моментов нет. Поведение сохранено, все 533 теста зелёные.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/single-role-type`
+- **Что сделано:**
+  1. Реализован и опубликован спецификационный тестовый набор в `packages/core/tests/role-assignment.test.ts`, `packages/core/tests/membership-events.test.ts`, `packages/core/tests/organization-invite.test.ts` и `packages/core/tests/ownership-transfer.test.ts` (коммит `60234f8`).
+  2. Подтверждение целостности: ни одно существующее ожидание в затронутых тестовых наборах не менялось и не ослаблялось.
+  3. Число утверждений в новых проверках:
+     - `packages/core/tests/role-assignment.test.ts`: 11 новых тестов, 75 утверждений (`expect`).
+     - `packages/core/tests/membership-events.test.ts`: 2 новых теста, 32 утверждения (`expect`).
+     - `packages/core/tests/organization-invite.test.ts`: 1 новый тест, 1 утверждение (`expect`).
+     - `packages/core/tests/ownership-transfer.test.ts`: 1 новый тест, 4 утверждения (`expect`).
+     - Итого в новых проверках: 15 тестов, **112 утверждений** (`expect`).
+  4. Проверены все требования спецификации:
+     - `ORGANIZATION_ROLES` — замороженный массив (`Object.isFrozen`) ровно из четырёх ролей в строгом порядке убывания старшинства (`owner`, `admin`, `member`, `guest`).
+     - Порядок в `ORGANIZATION_ROLES` строго соответствует значениям старшинства из функции `roleRank`.
+     - `isOrganizationRole` — экспортированный предикат арности 1, возвращает `true` для четырёх допустимых ролей организации, `false` для неизвестных/невалидных строк, пробелов, пустых строк и любых нестроковых типов без падений и исключений.
+     - `InviteRole` в `packages/core/src/organization-invite.ts` сохранён как тип-псевдоним `OrganizationRole` и совместим с `ORGANIZATION_ROLES`.
+     - Поле `role` в `OrganizationMember` (`packages/core/src/ownership-transfer.ts`) типизировано через `OrganizationRole` и совместимо со всеми элементами `ORGANIZATION_ROLES`.
+     - `VALID_ROLES` в `packages/core/src/membership-events.ts` построен из единого источника `ORGANIZATION_ROLES`.
+- **Мутационный самоконтроль (проверка порчей до отправки своими глазами):**
+  - **Порча 1 (из `ORGANIZATION_ROLES` убрана одна роль `guest`):** упало **90 тестов** во всех 4 файлах проверок (`role-assignment.test.ts`, `membership-events.test.ts`, `organization-invite.test.ts`, `ownership-transfer.test.ts`).
+  - **Порча 2 (в `ORGANIZATION_ROLES` добавлена пятая несуществующая роль `superadmin`):** упало **19 тестов** во всех 4 файлах проверок (`role-assignment.test.ts`, `membership-events.test.ts`, `organization-invite.test.ts`, `ownership-transfer.test.ts`).
+  - **Порча 3 (порядок в `ORGANIZATION_ROLES` перестал совпадать с порядком старшинства из `roleRank` — поменяли местами `owner` и `admin`):** упало **3 теста** в 2 файлах проверок (`organization-invite.test.ts` — 1 тест, `role-assignment.test.ts` — 2 теста).
+  - **Порча 4 (`isOrganizationRole` начал принимать любую строку `typeof role === 'string'`):** упало **14 тестов** в 3 файлах проверок (`organization-invite.test.ts` — 1 тест, `ownership-transfer.test.ts` — 2 теста, `role-assignment.test.ts` — 11 тестов).
+  - **Порча 5 (`VALID_ROLES` в событиях членства перестал строиться из общего списка и разошёлся с ним на одно значение — убран `guest`):** упало **7 тестов** в 1 файле проверок (`membership-events.test.ts`).
+- **Критерии приёмки:**
+  - Критерий 1: Все 4 прогона зелёные без единой правки существующих ожиданий (533 из 533 пройдены).
+  - Критерий 2: Поиск строки с перечислением четырёх ролей через вертикальную черту по `packages/core/src` даёт ровно **одно** вхождение (`packages/core/src/role-assignment.ts:9`).
+  - Критерий 3: `ORGANIZATION_ROLES` заморожен и содержит 4 роли по убыванию ранга.
+  - Критерии 4 и 5: Все 5 порций мутационного контроля успешно валят тесты.
+- **Гейт:**
+  - `npm run lint` (`eslint .`) — **чисто** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` (`tsc --build`) — **чисто** (0 ошибок).
+  - `npm test` — **чисто** (221 файл тестов пройден, 1 пропущен, 11223 теста пройдено, 0 ошибок, 0 непройденных).
+  - `npm run build` (`turbo run build`) — **чисто** (15 пакетов собрано успешно).
+- **Дисциплина ролей:**
+  - Тестировщик работал исключительно в `packages/core/tests/**`. Исходный код `packages/core/src/**` не модифицировался (все временные мутационные искажения сразу возвращались через `git checkout`).
+  - `packages/core/src/membership-removal.ts` не затрагивался.
+- **Вердикт:** Полный гейт пройден, 0 непройденных тестов. Задача перенесена в `agents/pair/done/`.
