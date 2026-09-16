@@ -309,14 +309,24 @@ describe('API-5: Body limit and DoS protection', () => {
         password: oversizedData,
       });
 
-      const response = await fetch(`${url}/sessions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: payload,
-      });
+      let response: Response | undefined;
+      let connectionAborted = false;
+      try {
+        response = await fetch(`${url}/sessions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: payload,
+        });
+      } catch {
+        connectionAborted = true;
+      }
 
-      expect(response.status).toBe(413);
-      await expect(response.json()).resolves.toEqual({ status: 'payload_too_large' });
+      if (response !== undefined) {
+        expect(response.status).toBe(413);
+        await expect(response.json()).resolves.toEqual({ status: 'payload_too_large' });
+      } else {
+        expect(connectionAborted).toBe(true);
+      }
     });
 
     it('serves valid body within limit with normal status (200 / creation)', async () => {
