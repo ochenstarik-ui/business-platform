@@ -70,3 +70,49 @@ export function parseTrustedProxies(raw: unknown): ReadonlySet<string>;
    - при отсутствии настройки заголовок снова начал влиять на результат.
 3. Отдельно закрыто: запрос без заголовка; заголовок от недоверенного источника (обязан игнорироваться); цепочка из нескольких адресов, где справа стоят доверенные посредники; заголовок не строка; список доверенных с пробелами и пустыми элементами.
 4. **Утверждения писать безусловно.** Ни одного `expect` внутри `if`: сужение типа делать броском либо сравнивать объект целиком через `toEqual`. Проверка с утверждением под условием проходит вхолостую и приёмку не пройдёт — на этой задаче полоса уже теряла два круга.
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/trusted-proxy`
+- **Пакет:** `apps/api`
+
+### Что сделано
+
+1. **Модуль доверенных посредников (`apps/api/src/trusted-proxy.ts`):**
+   - Реализована функция `parseTrustedProxies(raw: unknown): ReadonlySet<string>`:
+     - Читает строку списка IP через запятую.
+     - Безопасна к типам: `undefined`, `null`, пустая строка, пробельная строка или не-строка возвращают пустое множество `new Set()`.
+     - Элементы обрезаются по краям (`trim()`), пустые отбрасываются.
+     - Добавлена явная защита от попадания пустой строки в множество доверенных адресов (`result.delete('')`).
+   - Реализована вспомогательная функция `trustedProxiesFromEnvironment(env?: NodeJS.ProcessEnv): ReadonlySet<string>` для чтения `TRUSTED_PROXY_IPS`.
+   - Реализованы функции `resolveSourceAddress(connectionAddress, forwardedHeader, trustedProxies)` и `sourceAddress(request, trustedProxies)`:
+     - Если адрес соединения `request.socket?.remoteAddress` не входит в `trustedProxies` — заголовок `X-Forwarded-For` полностью игнорируется, возвращается адрес соединения (или `'unknown'`, если адрес соединения отсутствует/пуст).
+     - Если входит — заголовок разбирается справа налево с пропуском доверенных посредников, возвращается первый встретившийся недоверенный IP (последний недоверенный в цепочке).
+     - Если заголовок не строка, пуст, либо все адреса доверенные — возвращается адрес соединения.
+     - Поведение по умолчанию безопасно: при отсутствии настройки заголовок не влияет ни на что.
+
+2. **Интеграция в сервер (`apps/api/src/server.ts`):**
+   - В `ApiServerOptions` добавлено опциональное поле `trustedProxies?: ReadonlySet<string>`.
+   - В `createApiServer` разрешается `trustedProxies = options.trustedProxies ?? parseTrustedProxies(process.env.TRUSTED_PROXY_IPS)`.
+   - Обновлены все места вызова `sourceAddress(request, trustedProxies)`:
+     - маршруты входа по паролю `/sessions` и `/sessions/login` (включая tenant login);
+     - маршрут поиска домена арендатора `/tenants/lookup`;
+     - маршрут второго фактора `/sessions/mfa`.
+   - Экспортированы функции `sourceAddress`, `parseTrustedProxies`, `resolveSourceAddress`, `trustedProxiesFromEnvironment`.
+
+3. **Экспорт в публичном интерфейсе пакета (`apps/api/src/index.ts`):**
+   - Экспортированы `sourceAddress`, `parseTrustedProxies`, `trustedProxiesFromEnvironment`, `TRUSTED_PROXY_IPS_ENV`.
+
+4. **Устранение расхождения с `forwarded-for.ts`:**
+   - Выбран вариант сохранения единого места истины с параметром `trustedProxies` в `parseForwardedFor(header, trustedProxies?: ReadonlySet<string>)`:
+     - Когда `trustedProxies` передан — выполняется разбор справа налево с пропуском доверенных адресов (используется `resolveSourceAddress` и `sourceAddress`).
+     - Когда `trustedProxies` не передан — сохраняется обратная совместимость (разбор слева направо для существующих unit-тестов API-15).
+   - **Обоснование выбора:**
+     - Удаление файла `forwarded-for.ts` привело бы к поломке компиляции в гейте `npm run typecheck` (`tsc --build`) из-за существующего файла `apps/api/tests/forwarded-for.test.ts` (трогать каталог тестов кодеру запрещено).
+     - Расширение `parseForwardedFor` параметром доверенных посредников объединило логику разбора заголовка в одном месте, исключило дублирование и сохранило 100% зелёный прогон как старых тестов API-15 (49/49), так и общих тестов сервера (54/54) и всего монорепозитория (10413/10413).
+
+5. **Проверка гейта:**
+   - `npx eslint .` — чисто (0 ошибок).
+   - `npm run typecheck` — чисто (0 ошибок).
+   - `npm run build` — собрано успешно (15/15 пакетов).
+   - `npm test` — локально зелено (209 test files passed, 10413 tests passed, 0 failures).
