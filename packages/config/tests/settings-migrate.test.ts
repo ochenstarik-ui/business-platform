@@ -954,12 +954,10 @@ describe('FND-CFG-7 — migrateSettingsValues', () => {
       expect(Object.isFrozen(res.defaulted)).toBe(true);
       expect(Object.isFrozen(res.conflicts)).toBe(true);
 
-      if (res.conflicts.length > 0) {
-        expect(Object.isFrozen(res.conflicts[0])).toBe(true);
-      }
-      if (Array.isArray(res.values.new_field)) {
-        expect(Object.isFrozen(res.values.new_field)).toBe(true);
-      }
+      expect(res.conflicts.length).toBeGreaterThan(0);
+      expect(Object.isFrozen(res.conflicts[0])).toBe(true);
+      expect(Array.isArray(res.values.new_field)).toBe(true);
+      expect(Object.isFrozen(res.values.new_field)).toBe(true);
     });
 
     it('does not mutate inputs (schema and previousValues are Object.freeze sealed)', () => {

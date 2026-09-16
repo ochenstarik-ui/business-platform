@@ -269,12 +269,10 @@ describe('CFG-11 — parseCorsOrigins', () => {
 
       for (const input of badInputs) {
         const result = parseCorsOrigins(input);
-        expect(isErr(result), `Expected error for invalid input: "${input}"`).toBe(true);
-        if (isErr(result)) {
-          const details = getDetails(result.error);
-          expect(details.field).toBe('cors');
-          expect(details.reason).toBe('invalid_origin');
-        }
+        const err = expectError(result);
+        const details = getDetails(err);
+        expect(details.field).toBe('cors');
+        expect(details.reason).toBe('invalid_origin');
       }
     });
 

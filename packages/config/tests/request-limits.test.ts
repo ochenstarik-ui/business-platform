@@ -56,80 +56,38 @@ describe('FND-CFG-24 — request limits configuration parsing and validation', (
       expect(typeof readRequestLimitsConfig).toBe('function');
     });
 
-    it('exports REQUEST_LIMITS_ENV mapping matching specification if defined', () => {
+    it('exports REQUEST_LIMITS_ENV mapping matching specification', () => {
       const exportedEnv = (configExports as Record<string, unknown>)['REQUEST_LIMITS_ENV'];
-      if (exportedEnv !== undefined) {
-        expect(exportedEnv).toEqual(EXPECTED_ENV_VARS);
-        expect(Object.isFrozen(exportedEnv)).toBe(true);
-      }
+      expect(exportedEnv).toEqual(EXPECTED_ENV_VARS);
+      expect(Object.isFrozen(exportedEnv)).toBe(true);
     });
 
-    it('exports default constants if defined', () => {
+    it('exports default constants', () => {
       const exp = configExports as Record<string, unknown>;
-      if (exp['DEFAULT_REQUEST_MAX_BODY_BYTES'] !== undefined) {
-        expect(exp['DEFAULT_REQUEST_MAX_BODY_BYTES']).toBe(DEFAULT_MAX_BODY_BYTES);
-      }
-      if (exp['DEFAULT_MAX_BODY_BYTES'] !== undefined) {
-        expect(exp['DEFAULT_MAX_BODY_BYTES']).toBe(DEFAULT_MAX_BODY_BYTES);
-      }
-      if (exp['DEFAULT_REQUEST_MAX_URL_BYTES'] !== undefined) {
-        expect(exp['DEFAULT_REQUEST_MAX_URL_BYTES']).toBe(DEFAULT_MAX_URL_BYTES);
-      }
-      if (exp['DEFAULT_MAX_URL_BYTES'] !== undefined) {
-        expect(exp['DEFAULT_MAX_URL_BYTES']).toBe(DEFAULT_MAX_URL_BYTES);
-      }
-      if (exp['DEFAULT_REQUEST_MAX_HEADERS'] !== undefined) {
-        expect(exp['DEFAULT_REQUEST_MAX_HEADERS']).toBe(DEFAULT_MAX_HEADERS);
-      }
-      if (exp['DEFAULT_MAX_HEADERS'] !== undefined) {
-        expect(exp['DEFAULT_MAX_HEADERS']).toBe(DEFAULT_MAX_HEADERS);
-      }
-      if (exp['DEFAULT_REQUEST_BODY_TIMEOUT_MS'] !== undefined) {
-        expect(exp['DEFAULT_REQUEST_BODY_TIMEOUT_MS']).toBe(DEFAULT_BODY_TIMEOUT_MS);
-      }
-      if (exp['DEFAULT_BODY_TIMEOUT_MS'] !== undefined) {
-        expect(exp['DEFAULT_BODY_TIMEOUT_MS']).toBe(DEFAULT_BODY_TIMEOUT_MS);
-      }
-      if (exp['DEFAULT_REQUEST_HANDLER_TIMEOUT_MS'] !== undefined) {
-        expect(exp['DEFAULT_REQUEST_HANDLER_TIMEOUT_MS']).toBe(DEFAULT_HANDLER_TIMEOUT_MS);
-      }
-      if (exp['DEFAULT_HANDLER_TIMEOUT_MS'] !== undefined) {
-        expect(exp['DEFAULT_HANDLER_TIMEOUT_MS']).toBe(DEFAULT_HANDLER_TIMEOUT_MS);
-      }
+      expect(exp['DEFAULT_REQUEST_MAX_BODY_BYTES']).toBe(DEFAULT_MAX_BODY_BYTES);
+      expect(exp['DEFAULT_MAX_BODY_BYTES']).toBe(DEFAULT_MAX_BODY_BYTES);
+      expect(exp['DEFAULT_REQUEST_MAX_URL_BYTES']).toBe(DEFAULT_MAX_URL_BYTES);
+      expect(exp['DEFAULT_MAX_URL_BYTES']).toBe(DEFAULT_MAX_URL_BYTES);
+      expect(exp['DEFAULT_REQUEST_MAX_HEADERS']).toBe(DEFAULT_MAX_HEADERS);
+      expect(exp['DEFAULT_MAX_HEADERS']).toBe(DEFAULT_MAX_HEADERS);
+      expect(exp['DEFAULT_REQUEST_BODY_TIMEOUT_MS']).toBe(DEFAULT_BODY_TIMEOUT_MS);
+      expect(exp['DEFAULT_BODY_TIMEOUT_MS']).toBe(DEFAULT_BODY_TIMEOUT_MS);
+      expect(exp['DEFAULT_REQUEST_HANDLER_TIMEOUT_MS']).toBe(DEFAULT_HANDLER_TIMEOUT_MS);
+      expect(exp['DEFAULT_HANDLER_TIMEOUT_MS']).toBe(DEFAULT_HANDLER_TIMEOUT_MS);
     });
 
-    it('exports boundary constants if defined', () => {
+    it('exports boundary constants', () => {
       const exp = configExports as Record<string, unknown>;
-      if (exp['REQUEST_MAX_BODY_BYTES_MIN'] !== undefined) {
-        expect(exp['REQUEST_MAX_BODY_BYTES_MIN']).toBe(1024);
-      }
-      if (exp['REQUEST_MAX_BODY_BYTES_MAX'] !== undefined) {
-        expect(exp['REQUEST_MAX_BODY_BYTES_MAX']).toBe(104857600);
-      }
-      if (exp['REQUEST_MAX_URL_BYTES_MIN'] !== undefined) {
-        expect(exp['REQUEST_MAX_URL_BYTES_MIN']).toBe(256);
-      }
-      if (exp['REQUEST_MAX_URL_BYTES_MAX'] !== undefined) {
-        expect(exp['REQUEST_MAX_URL_BYTES_MAX']).toBe(65536);
-      }
-      if (exp['REQUEST_MAX_HEADERS_MIN'] !== undefined) {
-        expect(exp['REQUEST_MAX_HEADERS_MIN']).toBe(8);
-      }
-      if (exp['REQUEST_MAX_HEADERS_MAX'] !== undefined) {
-        expect(exp['REQUEST_MAX_HEADERS_MAX']).toBe(1000);
-      }
-      if (exp['REQUEST_BODY_TIMEOUT_MS_MIN'] !== undefined) {
-        expect(exp['REQUEST_BODY_TIMEOUT_MS_MIN']).toBe(100);
-      }
-      if (exp['REQUEST_BODY_TIMEOUT_MS_MAX'] !== undefined) {
-        expect(exp['REQUEST_BODY_TIMEOUT_MS_MAX']).toBe(600000);
-      }
-      if (exp['REQUEST_HANDLER_TIMEOUT_MS_MIN'] !== undefined) {
-        expect(exp['REQUEST_HANDLER_TIMEOUT_MS_MIN']).toBe(1000);
-      }
-      if (exp['REQUEST_HANDLER_TIMEOUT_MS_MAX'] !== undefined) {
-        expect(exp['REQUEST_HANDLER_TIMEOUT_MS_MAX']).toBe(600000);
-      }
+      expect(exp['REQUEST_MAX_BODY_BYTES_MIN']).toBe(1024);
+      expect(exp['REQUEST_MAX_BODY_BYTES_MAX']).toBe(104857600);
+      expect(exp['REQUEST_MAX_URL_BYTES_MIN']).toBe(256);
+      expect(exp['REQUEST_MAX_URL_BYTES_MAX']).toBe(65536);
+      expect(exp['REQUEST_MAX_HEADERS_MIN']).toBe(8);
+      expect(exp['REQUEST_MAX_HEADERS_MAX']).toBe(1000);
+      expect(exp['REQUEST_BODY_TIMEOUT_MS_MIN']).toBe(100);
+      expect(exp['REQUEST_BODY_TIMEOUT_MS_MAX']).toBe(600000);
+      expect(exp['REQUEST_HANDLER_TIMEOUT_MS_MIN']).toBe(1000);
+      expect(exp['REQUEST_HANDLER_TIMEOUT_MS_MAX']).toBe(600000);
     });
 
     it('default maxBodyBytes strictly matches MAX_BODY_BYTES in apps/api/src/server.ts', () => {
