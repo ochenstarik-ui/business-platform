@@ -630,3 +630,11 @@ export {
   remainingQuota,
 } from './storage-quota.js';
 
+export {
+  PLAN_CHANGE_COOLDOWN_MS,
+  type PlanChangeKind,
+  type PlanChangeRefusal,
+  type PlanChangeVerdict,
+  evaluatePlanChange,
+  describePlanChangeRefusal,
+} from './plan-change.js';
