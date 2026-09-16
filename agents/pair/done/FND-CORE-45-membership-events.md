@@ -146,3 +146,66 @@ export function describeMembershipEvent(event: unknown): Result<string, Validati
   - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны).
 - **Что спорно:**
   - Вопросов и разночтений нет, реализация строго соответствует спецификации FND-CORE-45.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/membership-events`
+- **Что проверено:**
+  1. Разработан независимый тестовый набор по тексту спецификации (без подглядывания в реализацию): [`packages/core/tests/membership-events.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-events.test.ts) (214 тестов).
+  2. Проверены все требования спецификации и контракты:
+     - **Словарь типов событий `MEMBERSHIP_EVENT_TYPES`:**
+       - Содержит все 6 видов: `invited`, `accepted`, `left`, `removed`, `ownershipTransferred`, `roleChanged`.
+       - Значения соответствуют спецификации (`membership.invited`, `membership.accepted`, `membership.left`, `membership.removed`, `membership.ownership_transferred`, `membership.role_changed`).
+       - Объект заморожен (`Object.isFrozen`).
+     - **Полезная нагрузка и типы:**
+       - `invited`: `email`, `role`, `invitedBy`.
+       - `accepted`: `userId`, `role`, `inviteId`.
+       - `left`: `userId`, `previousRole`.
+       - `removed`: `userId`, `previousRole`, `removedBy`, `cause` (переиспользует `RemovalCause` из `membership-removal.js`).
+       - `ownershipTransferred`: `fromUserId`, `toUserId`.
+       - `roleChanged`: `userId`, `fromRole`, `toRole`.
+       - Роли берутся из существующего типа участника (`OrganizationMember['role']` из `ownership-transfer.js`).
+     - **Порядок проверок в `buildMembershipEvent` (строгий 1..5):**
+       - 1. `kind` не входит в число 6 допустимых — `{ field: 'kind', reason: 'invalid_value' }`.
+       - 2. `payload` не объект либо массив/null — `{ field: 'payload', reason: 'invalid_type' }`.
+       - 3. Отсутствует обязательное поле или присутствует лишнее поле — `{ field: 'payload', reason: 'invalid_value' }`. Лишние поля строго запрещены.
+       - 4. Роли (`role`, `previousRole`, `fromRole`, `toRole`) и причина исключения (`cause`) вне допустимых значений — `{ field: 'payload', reason: 'invalid_value' }`.
+       - 5. Ошибки параметров конверта (`eventId`, `tenantId`, `actorId`, `requestId`, `occurredAt`) делегируются в `createDomainEvent` и возвращаются как есть, без подмены или оборачивания.
+     - **Свойства созданного события:**
+       - Версия схемы `schemaVersion` строго 1.
+       - Полезная нагрузка заморожена (`Object.isFrozen`), само событие заморожено.
+     - **Предикат `isMembershipEvent`:**
+       - Возвращает `true` для объектов событий журнала участников с одним из 6 типов.
+       - Возвращает `false` для сторонних событий и любых некорректных значений без выброса исключений.
+     - **Формирование описания в `describeMembershipEvent`:**
+       - Короткое человекочитаемое описание события по-русски для всех 6 видов.
+       - Email в событии `invited` строго маскируется через `maskLoginEmail`.
+       - Все опознаватели пользователей обрезаются ровно до первых 8 символов.
+       - При передаче невалидных данных возвращает `ValidationError`.
+     - **Мутационная устойчивость (все 6 мутаций критериев приёмки проверены и ловятся тестами):**
+       - 1. Запрет лишних полей в полезной нагрузке снят -> ловится тестом.
+       - 2. Проверка обязательных полей ослаблена для любого вида события -> ловится тестом.
+       - 3. Маскирование адреса в описании убрано -> ловится тестом.
+       - 4. Опознаватели в описании перестали обрезаться -> ловится тестом.
+       - 5. Версия схемы изменена -> ловится тестом.
+       - 6. Ошибка от `createDomainEvent` подменяется своей -> ловится тестом.
+     - **Отдельные проверки критериев приёмки:**
+       - Все 6 видов событий проверены по отдельности.
+       - Лишнее поле в нагрузке для каждого вида событий отклоняется.
+       - Пустая нагрузка отклоняется.
+       - Неверная роль отклоняется.
+       - Неверная причина исключения отклоняется.
+  3. Все 214 тестов в [`packages/core/tests/membership-events.test.ts`](file:///home/agy-test/business-platform/packages/core/tests/membership-events.test.ts) зелёные.
+  4. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик работал исключительно в каталоге `packages/core/tests/**` и файлах статуса `agents/pair/**`.
+     - Файлы реализации `packages/core/src/**` не исследовались и не модифицировались.
+- **Гейт (полный прогон на ветке `pair/membership-events`):**
+  - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test` — **ПРОЙДЕН** (203 passed, 1 skipped; 9717 passed, 0 failed).
+  - `npm run test:boundaries` — **ПРОЙДЕН** (4/4 проверки пройдены).
+  - `npx vitest run packages/core/tests/membership-events.test.ts` — **ПРОЙДЕН** (214 из 214 тестов зелёные).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно).
+
