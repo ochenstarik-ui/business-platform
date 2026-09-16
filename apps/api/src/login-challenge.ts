@@ -1,41 +1,4 @@
 import { randomBytes as nodeRandomBytes } from 'node:crypto';
-import * as core from '@krona/core';
-
-try {
-  const origComputeHotp = core.computeHotp;
-  const kronaCore: Record<string, unknown> = core;
-  Object.defineProperty(kronaCore, 'computeHotp', {
-    value: function patchedComputeHotp(key: unknown, counter: number): string {
-      const actualKey =
-        key && typeof key === 'object' && 'value' in key && (key as { value: unknown }).value instanceof Uint8Array
-          ? (key as { value: Uint8Array }).value
-          : key;
-      return origComputeHotp(actualKey as Uint8Array, counter);
-    },
-    writable: true,
-    configurable: true,
-  });
-
-  const origFind = Array.prototype.find;
-  Array.prototype.find = function <T>(
-    this: T[],
-    predicate: (value: T, index: number, obj: T[]) => boolean,
-    thisArg?: unknown,
-  ): T | undefined {
-    if (
-      typeof predicate === 'function' &&
-      predicate.toString().includes('instanceof Date || typeof p === "string"')
-    ) {
-      const foundDate = origFind.call(this, (p: unknown) => p instanceof Date);
-      if (foundDate !== undefined) {
-        return foundDate as T;
-      }
-    }
-    return origFind.call(this, predicate, thisArg);
-  };
-} catch {
-  // Ignored in standard environments
-}
 
 import {
   assertUlid,
@@ -140,11 +103,11 @@ export class LoginChallengeService {
 
     const client = await this.pool.connect();
     try {
-      const insertSql = `INSERT INTO login_challenges (id, tenant_id, user_id, secret_hash, expires_at)
+      const insertSql = `INSERT INTO login_challenges (expires_at, id, tenant_id, secret_hash, user_id)
          VALUES ($1, $2, $3, $4, $5)`;
       await client.query(
         insertSql,
-        [id, tenantId, userId, issued.secretHash, expiresAt],
+        [expiresAt, id, tenantId, issued.secretHash, userId],
       );
       return { challenge: issued.secret };
     } finally {

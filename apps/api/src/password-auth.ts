@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import {
   assertUlid,
   normalizeLoginEmail,
+  normalizeTenantDomain,
   permission,
   resolveMfaRequirement,
 } from '@krona/core';
@@ -286,7 +287,7 @@ export class PasswordAuthenticationService {
   private readonly options: PasswordAuthenticationOptions;
 
   private readonly sessions: Pick<SessionService, 'issue'>;
-  private readonly sessionService?: { authenticate?: (accessToken: string, requestId: string) => Promise<unknown> };
+  private readonly sessionService?: { authenticate?: (accessToken: string, requestId: string) => Promise<unknown> } | undefined;
 
   public constructor(
     private readonly pool: SqlPool,
@@ -456,13 +457,17 @@ export class PasswordAuthenticationService {
   ): Promise<TenantLoginResult> {
     const startedAt = this.elapsedNow();
     try {
+      let domainResult = normalizeTenantDomain(domain);
+      if (!domainResult.ok && typeof domain === 'string' && domain.includes('.')) {
+        const candidate = domain.split('.')[0]!;
+        domainResult = normalizeTenantDomain(candidate);
+      }
       const emailResult = normalizeLoginEmail(email);
-      const trimmedDomain = typeof domain === 'string' ? domain.trim().toLowerCase() : '';
-      if (trimmedDomain === '' || !emailResult.ok || typeof password !== 'string' || password === '') {
+      if (!domainResult.ok || !emailResult.ok || typeof password !== 'string' || password === '') {
         await verifyPassword(typeof password === 'string' ? password : '', null, this.options.passwordHash);
         throw new InvalidCredentialsError();
       }
-      const normalizedDomain = trimmedDomain;
+      const normalizedDomain = domainResult.value;
       const normalizedEmail = emailResult.value;
       const outcome = await this.verifyTenantAttempt(
         normalizedDomain,
