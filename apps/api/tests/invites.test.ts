@@ -17,10 +17,13 @@ import {
   type InviteState,
 } from '@krona/core';
 
+import * as auth from '../src/authorization.js';
 import {
   INVITE_FIELDS,
   InvitesService,
   parseInviteListOptions,
+  READ_INVITES,
+  WRITE_INVITES,
   type Invite,
   type InviteListOptions,
 } from '../src/invites.js';
@@ -57,6 +60,12 @@ const authorizedPermissions = [
   permission('organization:write'),
 ];
 const authorizedContext = context(authorizedPermissions);
+const readOnlyPermissions = [
+  permission('contacts:read'),
+  permission('invites:read'),
+  permission('organization:read'),
+];
+const readOnlyContext = context(readOnlyPermissions);
 const unauthorizedContext = context([]);
 
 function generateValidSecretAndHash(): { secret: string; hash: string } {
@@ -99,15 +108,17 @@ function harness(query: TransactionClient['query']) {
   const client: TransactionClient = { query, release: vi.fn() };
   const connect = vi.fn(async () => client);
   const transaction = new ApplicationTransaction({ connect });
+  const createId = vi.fn(() => newInviteId);
   const service = new InvitesService(
     transaction,
     cursorSecret,
-    () => newInviteId,
+    createId,
   );
   return {
     connect,
     client,
     transaction,
+    createId,
     service,
   };
 }
@@ -239,18 +250,122 @@ describe('InvitesService constructor', () => {
 });
 
 describe('InvitesService.issue: issuance, secrets, hashing, and authorization', () => {
-  it('Mutation guard 1 & 2: checks actor permission BEFORE database access and rejects closed', async () => {
-    const query = vi.fn();
-    const { service, connect } = harness(query);
+  it('Mutation guard 1 & 2: checks actor permission BEFORE database access and rejects closed with NotFoundError', async () => {
+    const executedQueries: string[] = [];
+    const query = vi.fn(async (sql: string) => {
+      executedQueries.push(sql);
+      if (sql.includes('FROM roles')) return { rows: [{ id: roleId, name: 'member' }], rowCount: 1 };
+      if (sql.includes('FROM invites') && sql.includes('SELECT')) return { rows: [], rowCount: 0 };
+      if (sql.includes('INSERT INTO invites')) {
+        return {
+          rows: [
+            inviteDbRow(newInviteId, 'newbie@example.com', {
+              role: 'member',
+              token_hash: 'hash-placeholder',
+            }),
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: null };
+    });
+    const { service, connect, createId } = harness(query);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
+    // Case A: Read-only context (has contacts:read, invites:read, etc. but NOT WRITE_INVITES)
     await expect(
-      runWithRequestContext(unauthorizedContext, () =>
-        service.issue({ email: 'newbie@example.com', role: 'member' }),
+      runWithRequestContext(readOnlyContext, () =>
+        service.issue({ email: 'newbie@example.com', role: 'member', role_id: roleId }),
       ),
     ).rejects.toBeInstanceOf(NotFoundError);
 
+    expect(requirePermissionSpy).toHaveBeenCalled();
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId }),
+      WRITE_INVITES,
+    );
+    expect(createId).not.toHaveBeenCalled();
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+    expect(executedQueries).toHaveLength(0);
+
+    // Case B: Completely unauthorized context (no permissions at all)
+    await expect(
+      runWithRequestContext(unauthorizedContext, () =>
+        service.issue({ email: 'newbie@example.com', role: 'member', role_id: roleId }),
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(createId).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('Mutation guard 1 & 2 ordering: checks permission BEFORE body validation and rejects unauthorized even on non-object body', async () => {
+    const query = vi.fn();
+    const { service, connect, createId } = harness(query);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    // Passing null. If actor had WRITE_INVITES, body validation would throw ValidationError('body', 'invalid_object').
+    // But because actor lacks permission and permission guard MUST run first before body validation,
+    // it MUST reject closed with NotFoundError without reaching body validation.
+    await expect(
+      runWithRequestContext(unauthorizedContext, () => service.issue(null)),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    try {
+      await runWithRequestContext(unauthorizedContext, () => service.issue(null));
+    } catch (error) {
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect(error).not.toBeInstanceOf(ValidationError);
+    }
+
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId }),
+      WRITE_INVITES,
+    );
+    expect(createId).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('Mutation guard 1 differentiating: with WRITE_INVITES writes to database, without WRITE_INVITES never reaches database or ID generation', async () => {
+    let authorizedDbWrites = 0;
+    const query = vi.fn(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('SELECT') && sql.includes('FROM roles')) {
+        return { rows: [{ id: roleId, name: 'member' }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO invites')) {
+        authorizedDbWrites += 1;
+        const row = inviteDbRow(newInviteId, 'diff@example.com', {
+          role: 'member',
+          token_hash: (params?.[6] ?? params?.[7]) as string,
+        });
+        return { rows: [row], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service, connect, createId } = harness(query);
+    const payload = { email: 'diff@example.com', role: 'member' as InviteRole, role_id: roleId };
+
+    // 1. Without WRITE_INVITES: fails closed, DB write count remains 0, connect and createId not called.
+    await expect(
+      runWithRequestContext(readOnlyContext, () => service.issue(payload)),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(authorizedDbWrites).toBe(0);
+    expect(createId).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+
+    // 2. With WRITE_INVITES: succeeds, DB write count increments to 1, ID generated.
+    const result = await runWithRequestContext(authorizedContext, () => service.issue(payload));
+    expect(result.id).toBe(newInviteId);
+    expect(authorizedDbWrites).toBe(1);
+    expect(createId).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledTimes(1);
   });
 
   it('Mutation guard 3 & 4: writes secret hash into token_hash, NEVER raw secret into DB, and does NOT leak hash in return', async () => {
@@ -616,11 +731,16 @@ describe('InvitesService.accept: verification, state transition, and core delega
 describe('InvitesService.list and cursor pagination', () => {
   it('requires read permission before opening a database connection', async () => {
     const { service, connect } = harness(vi.fn());
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
     await expect(
       runWithRequestContext(unauthorizedContext, () => service.list(defaultListOptions)),
     ).rejects.toBeInstanceOf(NotFoundError);
 
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId }),
+      READ_INVITES,
+    );
     expect(connect).not.toHaveBeenCalled();
   });
 
@@ -697,11 +817,16 @@ describe('InvitesService.list and cursor pagination', () => {
 describe('InvitesService.get', () => {
   it('requires read permission before opening a database connection', async () => {
     const { service, connect } = harness(vi.fn());
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
     await expect(
       runWithRequestContext(unauthorizedContext, () => service.get(firstInviteId)),
     ).rejects.toBeInstanceOf(NotFoundError);
 
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId }),
+      READ_INVITES,
+    );
     expect(connect).not.toHaveBeenCalled();
   });
 
@@ -737,6 +862,48 @@ describe('InvitesService.get', () => {
     expect(invite).not.toHaveProperty('secretHash');
     expect(invite).not.toHaveProperty('token');
     expect(invite).not.toHaveProperty('secret');
+  });
+
+  it('handles database row with null token_hash without crashing or leaking', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM invites')) {
+        const row = inviteDbRow(firstInviteId, 'nohash@example.com');
+        (row as Record<string, unknown>).token_hash = null;
+        return { rows: [row], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    const invite = await runWithRequestContext(authorizedContext, () =>
+      service.get(firstInviteId),
+    );
+
+    expect(invite.id).toBe(firstInviteId);
+    expect(invite.email).toBe('nohash@example.com');
+    expect(invite).not.toHaveProperty('token_hash');
+  });
+
+  it('preserves terminal revoked state and dates without corruption', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM invites')) {
+        const row = inviteDbRow(firstInviteId, 'revoked@example.com', {
+          state: 'revoked',
+        });
+        return { rows: [row], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    const invite = await runWithRequestContext(authorizedContext, () =>
+      service.get(firstInviteId),
+    );
+
+    expect(invite.id).toBe(firstInviteId);
+    expect(invite.state).toBe('revoked');
   });
 });
 

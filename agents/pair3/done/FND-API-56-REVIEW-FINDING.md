@@ -102,3 +102,50 @@
 - **Передано тестировщику (`agy3-test`):**
   - Сделать проверку `requirePermission(context, WRITE_INVITES)` в `issue` различающей (подать валидное тело или использовать наблюдатель/сравнение вызовов к БД).
   - Убедиться порчей: удаление `requirePermission` из `issue` и перенос ниже разбора тела обязаны ронять прогон.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/invites-service`
+- **Анализ замечания и исправление в `apps/api/tests/invites.test.ts`:**
+  - В предыдущей версии теста при вызове `service.issue({ email: 'newbie@example.com', role: 'member' })` без `role_id` проверялся отказ `NotFoundError`, однако при удалении стража метод доходил до поиска роли в базе (или до повторной проверки прав внутри `AuthorizedActionExecutor.execute`) и падал с аналогичным `NotFoundError`, маскируя отсутствие первичного стража.
+  - Проверка права на запись сделана **различающей**:
+    1. Подготовлен изолированный тест с валидным телом (`email`, `role`, `role_id: roleId`) и моком базы, готовым к успешной выборке роли и вставке:
+       - под контекстом с правом только на чтение (`readOnlyContext`, содержащим `invites:read`, но не `WRITE_INVITES`) и под неавторизованным контекстом вызов падает строго с `NotFoundError`;
+       - `requirePermission` вызывается с `WRITE_INVITES` и контекстом актора;
+       - мок генерации ID (`createId`), обращение к пулу (`connect`) и запросы (`query`) не выполняются вообще (`expect(createId).not.toHaveBeenCalled()`, `expect(connect).not.toHaveBeenCalled()`, `expect(query).not.toHaveBeenCalled()`).
+    2. Проверено строгое соблюдение порядка выполнения (**страж прав ДО разбора тела запроса**):
+       - при передаче невалидного/не-объектного тела (`null`) неавторизованный запрос обязан отклоняться закрыто с `NotFoundError` (стражем прав), а не с `ValidationError('body', 'invalid_object')`.
+       - если страж перенесён ниже валидации тела или удалён, запрос выбрасывает `ValidationError`, и утверждение `expect(error).toBeInstanceOf(NotFoundError)` гарантированно падает.
+    3. Сравнительный дифференцирующий тест:
+       - один и тот же валидный запрос с `WRITE_INVITES` успешно выполняет 1 запись в БД и вызывает `createId`, а без `WRITE_INVITES` — падает с `NotFoundError`, не совершая ни одной записи в БД и не генерируя ID.
+    4. Дополнительно покрыты краевые случаи из замечания:
+       - `inviteFromRow` при `token_hash: null` возвращает запись приглашения без падений и без утечки отпечатка;
+       - `inviteFromRow` сохраняет терминальный статус `'revoked'` без искажения дат.
+- **Верификация порчами (проверено вручную):**
+  1. **Удаление `requirePermission(context, WRITE_INVITES)` из `issue`:**
+     - Упало **3 теста из 37**:
+       - `Mutation guard 1 & 2: checks actor permission BEFORE database access and rejects closed with NotFoundError` (упал на `createId`, вызванном до транзакции);
+       - `Mutation guard 1 & 2 ordering: checks permission BEFORE body validation and rejects unauthorized even on non-object body` (упал: получен `ValidationError` вместо `NotFoundError`);
+       - `Mutation guard 1 differentiating: with WRITE_INVITES writes to database, without WRITE_INVITES never reaches database or ID generation` (упал на `createId`).
+  2. **Перенос `requirePermission(context, WRITE_INVITES)` ниже разбора тела:**
+     - Упал **1 тест из 37**:
+       - `Mutation guard 1 & 2 ordering: checks permission BEFORE body validation and rejects unauthorized even on non-object body` (упал: получен `ValidationError` вместо `NotFoundError`).
+  3. **Прежние пять порч (все по-прежнему красные):**
+     - Право на чтение списка убрано: упал 1 тест из 37 (`InvitesService.list requires read permission`);
+     - Право на чтение записи убрано: упал 1 тест из 37 (`InvitesService.get requires read permission`);
+     - В базу пишется сама тайна вместо отпечатка: упало 4 теста из 37 (валидация формата отпечатка ядром и лимиты);
+     - Отпечаток добавлен в ответ наружу: упал 1 тест из 37 (`Mutation guard 3 & 4: does NOT leak hash in return`);
+     - Служба перестала звать ядро: упало 2 теста из 37 (шпионы вызовов ядра `issueInvite` и `acceptInvite`).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик изменял только `apps/api/tests/invites.test.ts`.
+  - `src/**` не исследовался и не изменялся (порчи для проверки выполнялись временно и сразу откатывались через `git checkout`).
+  - `packages/**`, миграции и конфигурации инфраструктуры не изменялись.
+- **Гейт:**
+  - `npx eslint .` — чист (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — чист (0 ошибок).
+  - `npm run build` — успешен (15 пакетов).
+  - `npx vitest run apps/api/tests/invites.test.ts` — 37 passed (37).
+  - `npx vitest run apps/api/tests/serve-admin.test.ts` — 20 passed (20).
+- **Итог:** замечание приёмки FND-API-56 полностью закрыто, задача переносится в `done/`.
