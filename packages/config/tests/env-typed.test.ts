@@ -228,6 +228,20 @@ describe('CFG-3: Typed env getters (readEnvInt, readEnvBool, readEnvList)', () =
         const res = readEnvInt(KEY, { default: 3000 });
         expectError(res);
       });
+
+      it('returns default value when variable is empty string or whitespace-only (FND-CFG-12)', () => {
+        setEnv(KEY, '');
+        const resEmpty = readEnvInt(KEY, { default: 3000 });
+        expect(expectOk(resEmpty)).toBe(3000);
+
+        setEnv(KEY, '   ');
+        const resWs = readEnvInt(KEY, { default: 3000 });
+        expect(expectOk(resWs)).toBe(3000);
+
+        setEnv(KEY, String.fromCharCode(9));
+        const resTab = readEnvInt(KEY, { default: 3000 });
+        expect(expectOk(resTab)).toBe(3000);
+      });
     });
 
     describe('safety', () => {
@@ -432,16 +446,16 @@ describe('CFG-3: Typed env getters (readEnvInt, readEnvBool, readEnvList)', () =
     });
 
     describe('empty string behavior', () => {
-      it('returns empty array for empty string without default', () => {
+      it('returns ValidationError for empty string without default (FND-CFG-12: treated as missing)', () => {
         setEnv(KEY, '');
         const res = readEnvList(KEY);
-        expect(expectOk(res)).toEqual([]);
+        expectError(res);
       });
 
-      it('returns empty array for whitespace-only string without default', () => {
+      it('returns ValidationError for whitespace-only string without default (FND-CFG-12: treated as missing)', () => {
         setEnv(KEY, '   ');
         const res = readEnvList(KEY);
-        expect(expectOk(res)).toEqual([]);
+        expectError(res);
       });
 
       it('returns empty array for separator-only string without default', () => {
