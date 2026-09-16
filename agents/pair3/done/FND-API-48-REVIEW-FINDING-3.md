@@ -54,3 +54,15 @@ expect(result.error.details).toEqual({ field: ..., reason: ... });
 1. В `apps/api/src/**` нет приведений вида `as unknown as { field` — проверяется поиском.
 2. Проверки ошибок читают `details`.
 3. Прогон `npx vitest run apps/api/tests/login-challenge.test.ts` зелёный, `npx eslint .` чистый.
+
+---
+
+## Отчёт тестировщика (agy3-test) — закрытие замечания 3
+
+- **Ветка:** `pair3/mfa-login-step`
+- **Статус:** **Закрыто**
+- `apps/api/src/login-challenge.ts`: приведения типов убраны, `as unknown as { field` отсутствует (0 вхождений).
+- `apps/api/tests/login-challenge.test.ts`: все проверки ошибок (строки 342, 355, 372, 389, 406) переписаны на чтение `details` (`expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' })`).
+- `npx vitest run apps/api/tests/login-challenge.test.ts` — 26 проверок зелёных (код 0).
+- `npx eslint .` — чистый (код 0).
+
