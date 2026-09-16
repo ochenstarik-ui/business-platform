@@ -82,3 +82,55 @@ expect(res.value).toEqual({ amountMinor: 1000n, currency: 'RUB' });
 - `npx eslint .` — ОК (0 ошибок репозиторного линтера).
 - `npx tsc --noEmit -p packages/core` — ОК (0 ошибок).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Что сделано
+- В соответствии с заданием FND-CORE-49 и дисциплиной ролей (`agents/PAIRED-TESTING.md`):
+  - Каталог `packages/core/src/**` не модифицировался (0 строк изменений).
+  - Все холостые проверки в `packages/core/tests/money-parse.test.ts` устранены:
+    - Проверки исхода (`isOk(res)` / `isErr(res)`) сделаны безусловными.
+    - Сужение типа выполнено через `throw new Error(...)` в guard-условиях вместо оборачивания `expect` в `if (res.ok)`.
+    - Сравнение успешных значений `res.value` переведено на полное сравнение объекта целиком через `toEqual({ amount_minor: ..., currency_code: ... })`.
+    - Сравнение ошибочных исходов переведено на безусловную проверку `expect(res.error).toBeInstanceOf(ValidationError)` и сравнение `res.error.details` целиком через `toEqual`.
+    - Проверки вспомогательной функции `parseCurrencyCode` также переведены на безусловные утверждения с полным сравнением объекта ошибки `details: { field: 'currency_code', reason: 'invalid_iso4217' }`.
+
+### 2. Подсчёт утверждений (до и после)
+- **Утверждений `expect` до:** 111
+- **Мест, где `expect` стоял под условием до:** 63 утверждения (включая 60 непосредственно под `if (res.ok)` / `if (!res.ok)` без предшествующего безусловного утверждения, и утверждения в `else`).
+- **Утверждений `expect` после:** 111
+- **Мест, где `expect` стоит под условием после:** 6 утверждений (в тесте `safely handles group separators without producing garbage data`).
+  - **Обоснование:** Согласно п. 3 требований PILOT-5 («Групповые разделители (пробел/запятая) можно не поддерживать — но тогда строка с ними → `ValidationError`, а не мусор»), оба исхода спецификационно допустимы. Проверка сначала безусловно проверяет `expect(typeof res.ok).toBe('boolean')`, а затем в ветке `if (res.ok)` проверяет точное совпадение объекта `{ amount_minor: '100050', currency_code: 'USD' }`, а в ветке `else` — безусловно требует `isErr(res)` и `ValidationError`. Ни при каком значении результат не проходит молча.
+
+### 3. Проверка порчей (мутационное тестирование до отправки)
+Каждая из 5 обязательных порч была проверена лично в `packages/core/src/money-parse.ts` с точечным запуском `npx vitest run packages/core/tests/money-parse.test.ts`, зафиксирована красной и затем отменена (`git checkout -- packages/core/src/money-parse.ts`):
+
+1. **Масштаб минорных единиц для валюты с двумя знаками изменён на три** (`decimals === 2 ? 3 : decimals`):
+   - Итог: **12 failed | 16 passed (28)**.
+   - Ошибка: `AssertionError: expected { amount_minor: '15550', currency_code: 'RUB' } to deeply equal { amount_minor: '1555', currency_code: 'RUB' }`.
+2. **Разбор строки с дробной частью большей длины, чем допускает валюта, перестал давать ошибку** (`if (false && fractionPart.length > decimals)`):
+   - Итог: **3 failed | 25 passed (28)**.
+   - Ошибка: `AssertionError: Expected 15.555 with RUB to return ValidationError: expected false to be true`.
+3. **Знак минус у отрицательной суммы теряется** (`const finalMinor = totalAbsMinor`):
+   - Итог: **7 failed | 21 passed (28)**.
+   - Ошибка: `AssertionError: expected { amount_minor: '10050', currency_code: 'USD' } to deeply equal { amount_minor: '-10050', currency_code: 'USD' }`.
+4. **Разбор `'10.00'` возвращает ошибку вместо успеха** (`if (input === '10.00') return err(...)`):
+   - Итог: **1 failed | 27 passed (28)**.
+   - Ошибка: `AssertionError: Expected "10.00" USD to parse successfully: expected false to be true`. В старой версии теста этот сбой проходил бы зелёным из-за `if (res.ok)`.
+5. **Причина ошибки на неизвестной валюте подменена на другую** (`reason: 'unrecognized_currency'` вместо `'unknown_currency'`):
+   - Итог: **1 failed | 27 passed (28)**.
+   - Ошибка: `AssertionError: expected { field: 'currency', reason: 'unrecognized_currency' } to deeply equal { field: 'currency', reason: 'unknown_currency' }`.
+
+### 4. Статус прогона полного гейта
+- `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+- `npm run typecheck` — **ПРОЙДЕН** (0 ошибок компиляции).
+- `npx vitest run packages/core/tests/money-parse.test.ts` — **ПРОЙДЕН** (28/28 passed).
+- `npm test` — **ПРОЙДЕН** (210 files passed, 1 skipped; 10456 passed, 0 failed).
+- `npm run test:boundaries` — **ПРОЙДЕН** (4/4 passed).
+- `npm run build` — **ПРОЙДЕН** (15 из 15 пакетов собраны успешно).
+
+### 5. Вердикт
+Всё зелёное, холостые проверки закрыты, мутационная устойчивость доказана. Задача перенесена в `agents/pair/done/`.
+
+
