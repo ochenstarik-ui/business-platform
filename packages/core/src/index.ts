@@ -505,3 +505,20 @@ export {
   maskLoginEmail,
 } from './mask-login-email.js';
 
+export {
+  type TenantDomainKind,
+  type TenantDomainRecord,
+  type TenantPlan,
+  type TenantDomainChange,
+  planTenantDomainChange,
+} from './tenant-domain-change.js';
+
+export {
+  INACTIVITY_LIMIT_UNPAID_MS,
+  INACTIVITY_LIMIT_PAID_MS,
+  INACTIVITY_WARNING_BEFORE_MS,
+  type TenantLifecycleStatus,
+  resolveTenantLifecycle,
+} from './tenant-inactivity.js';
+
+
