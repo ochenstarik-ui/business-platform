@@ -209,4 +209,10 @@ export class MfaSecretStore {
 
 - **Отметка:** реализация принята ревьюером, доработка только в проверках.
 - **Статус кодера (agy3-codex):** `src/**` не менялся. Миграция и реализация приняты ревьюером. Влита актуальная `origin/main`. Задача возвращена в `agents/pair3/review/` вместе с `FND-API-46-REVIEW-FINDING.md` для доработки проверок тестировщиком `agy3-test`.
+- **Статус тестировщика (agy3-test):**
+  - Добавлены проверки повторного подключения (`startEnrollment`) в [mfa-secret-store.test.ts](../../../apps/api/tests/mfa-secret-store.test.ts):
+    1. Текст SQL-запроса строго содержит обнуление обоих полей (`confirmed_at = NULL` и `last_used_step = NULL`).
+    2. Новый шифртекст в параметрах отличается от прежнего и не равен открытому секрету.
+  - Полный гейт `npm run lint && npm run typecheck && npm test && npm run build` пройден (177 файлов тестов, 6716 тестов, 0 фейлов).
+  - Задача возвращена в `agents/pair3/done/`.
 

@@ -56,6 +56,18 @@ function createMfaHarness(encryptionKey = VALID_KEY_32) {
       ) as string;
 
       const key = `${tenantId}:${userId}`;
+      const existing = storeMap.get(key);
+      if (existing !== undefined && sql.includes('ON CONFLICT')) {
+        existing.secret_ciphertext = ciphertext;
+        if (sql.match(/confirmed_at\s*=\s*NULL/i)) {
+          existing.confirmed_at = null;
+        }
+        if (sql.match(/last_used_step\s*=\s*NULL/i)) {
+          existing.last_used_step = null;
+        }
+        return { rows: [existing], rowCount: 1 };
+      }
+
       const row: StoredMfaRow = {
         tenant_id: tenantId,
         user_id: userId,
@@ -501,8 +513,8 @@ describe('FND-API-46: MFA Secret Store (MfaSecretStore)', () => {
   });
 
   describe('startEnrollment over confirmed secret', () => {
-    it('resets confirmed_at and last_used_step to null when re-enrolling over confirmed secret', async () => {
-      const { store } = createMfaHarness();
+    it('resets confirmed_at and last_used_step in query text and database, recording new distinct ciphertext', async () => {
+      const { store, queries } = createMfaHarness();
       const secret1 = 'FIRST_SECRET_MFA';
       const secret2 = 'SECOND_SECRET_MFA';
 
@@ -514,10 +526,35 @@ describe('FND-API-46: MFA Secret Store (MfaSecretStore)', () => {
         expect(confirmedRecord?.confirmedAt).not.toBeNull();
         expect(confirmedRecord?.lastUsedStep).toBe(25);
 
-        // Re-enrollment starts fresh and resets confirmed_at & last_used_step
-        await store.startEnrollment(TENANT_A, USER_A, secret2);
-        const reEnrolledRecord = await store.get(TENANT_A, USER_A);
+        const firstEnrollmentQuery = queries.find((q) => q.sql.includes('INSERT INTO user_mfa'));
+        expect(firstEnrollmentQuery).toBeDefined();
+        const firstCiphertext = firstEnrollmentQuery?.params.find(
+          (p) => typeof p === 'string' && p !== TENANT_A && p !== USER_A,
+        ) as string;
+        expect(firstCiphertext).toBeDefined();
 
+        // Re-enrollment starts fresh over confirmed secret
+        await store.startEnrollment(TENANT_A, USER_A, secret2);
+
+        // Find the second enrollment query
+        const enrollmentQueries = queries.filter((q) => q.sql.includes('INSERT INTO user_mfa'));
+        expect(enrollmentQueries.length).toBe(2);
+        const secondEnrollmentQuery = enrollmentQueries[1];
+
+        // 1. Text of the query must explicitly reset BOTH confirmed_at and last_used_step to NULL
+        expect(secondEnrollmentQuery.sql).toMatch(/confirmed_at\s*=\s*NULL/i);
+        expect(secondEnrollmentQuery.sql).toMatch(/last_used_step\s*=\s*NULL/i);
+
+        // 2. New ciphertext in parameters differs from previous and is not open plain text
+        const secondCiphertext = secondEnrollmentQuery.params.find(
+          (p) => typeof p === 'string' && p !== TENANT_A && p !== USER_A,
+        ) as string;
+        expect(secondCiphertext).toBeDefined();
+        expect(secondCiphertext).not.toBe(secret2);
+        expect(secondCiphertext).not.toBe(firstCiphertext);
+
+        // Verify the record through get is updated and reset
+        const reEnrolledRecord = await store.get(TENANT_A, USER_A);
         expect(reEnrolledRecord?.secret).toBe(secret2);
         expect(reEnrolledRecord?.confirmedAt).toBeNull();
         expect(reEnrolledRecord?.lastUsedStep).toBeNull();
