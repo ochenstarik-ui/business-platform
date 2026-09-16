@@ -60,10 +60,7 @@ export type LoginChallengeServiceDeps = Readonly<{
 }>;
 
 function challengeValidationError(): ValidationError {
-  const error = new ValidationError({ field: 'challenge', reason: 'invalid' });
-  (error as unknown as { field: string; reason: string }).field = 'challenge';
-  (error as unknown as { field: string; reason: string }).reason = 'invalid';
-  return error;
+  return new ValidationError({ field: 'challenge', reason: 'invalid' });
 }
 
 export class LoginChallengeService {

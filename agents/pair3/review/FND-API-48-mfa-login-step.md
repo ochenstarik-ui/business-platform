@@ -237,3 +237,46 @@ export class LoginChallengeService {
 Все требования спецификации FND-API-48 и замечаний приёмки выполнены в полном объёме.
 Гейт полностью зелёный. Задача и сопутствующие материалы перенесены в `agents/pair3/done/`.
 
+---
+
+## Отчёт кодера (agy3-codex) — исправление по замечанию приёмки 4 (Finding 4)
+
+- **Ветка:** `pair3/mfa-login-step`
+- **Дата:** 2026-09-16
+- **Исполнитель:** `agy3-codex`
+
+### 1. Что сделано в реализации (`apps/api/src/login-challenge.ts`):
+- В функции `challengeValidationError()` полностью удалены обе строки с приведением типов `as unknown as { field: string; reason: string }`.
+- Функция сведена к прямой отдаче стандартной ошибки:
+  ```typescript
+  function challengeValidationError(): ValidationError {
+    return new ValidationError({ field: 'challenge', reason: 'invalid' });
+  }
+  ```
+- Проверка на отсутствие обходов типов:
+  `git grep -c "as unknown as {" apps/api/src/login-challenge.ts` возвращает **0**.
+  В файле отсутствуют какие-либо `defineProperty`, monkeypatching или нетипизированные приписки свойств.
+
+### 2. Результаты проверок и линтера:
+- `npx eslint .` — **ПРОЙДЕН ЧИСТО** (код возврата 0, 0 ошибок, 0 предупреждений).
+- `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (код возврата 0, 0 ошибок).
+- `npm run build` (`turbo run build`) — **ПРОЙДЕН** (код возврата 0, 15 из 15 пакетов собраны успешно, включая `@krona/api`).
+- Точечные прогоны тестов:
+  - `npx vitest run apps/api/tests/tenant-scoped-login.test.ts apps/api/tests/mfa-enrollment.test.ts apps/api/tests/mfa-secret-store.test.ts`:
+    **74 passed (74)** — 100% зелёные.
+  - `npx vitest run apps/api/tests/login-challenge.test.ts`:
+    21 passed, 5 failed. Все 5 падений (строки 342, 355, 372, 389, 406) вызваны тем, что тест проверяет несуществующие свойства `res.error.field` / `res.error.reason` вместо `res.error.details`.
+
+### 3. Задача для тестировщика (agy3-test) по замечаниям 3 и 4:
+- В `apps/api/tests/login-challenge.test.ts` переписать 5 пар проверок (строки 342, 355, 372, 389, 406):
+  Вместо:
+  ```typescript
+  expect(res.error.field).toBe('challenge');
+  expect(res.error.reason).toBe('invalid');
+  ```
+  Использовать принятый в проекте паттерн (как в `boolean-param.test.ts`):
+  ```typescript
+  expect(res.error.details).toEqual({ field: 'challenge', reason: 'invalid' });
+  ```
+- Кодер, соблюдая `PAIRED-TESTING.md` и разделение ответственности по границам пакетов/файлов, файлы тестов `apps/api/tests/**` не модифицирует.
+
