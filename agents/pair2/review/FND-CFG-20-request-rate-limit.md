@@ -63,3 +63,59 @@
    - проверка на `null` как на отсутствующее значение заменена на проверку только `undefined`.
 3. Случай `null` закрыт тестами с самого начала, как и в предыдущей задаче полосы.
 4. Отдельно закрыт случай равенства пределов: предел для незалогиненных равен общему — это допустимо, ошибки быть не должно.
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/request-rate-limit`
+- **Что сделано в [`packages/config/src/request-rate-limit.ts`](../../../packages/config/src/request-rate-limit.ts) и [`packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+  1. Экспортирована именованная карта переменных окружения `REQUEST_RATE_LIMIT_ENV`:
+     - `enabled: 'RATE_LIMIT_ENABLED'`
+     - `maxRequests: 'RATE_LIMIT_MAX_REQUESTS'`
+     - `windowMs: 'RATE_LIMIT_WINDOW_MS'`
+     - `anonymousMaxRequests: 'RATE_LIMIT_ANONYMOUS_MAX_REQUESTS'`
+     - `penaltyMs: 'RATE_LIMIT_PENALTY_MS'`
+     - Объект заморожен через `Object.freeze()`.
+  2. Экспортирован тип конфигурации `RequestRateLimitConfig`:
+     - `enabled: boolean`
+     - `maxRequests: number`
+     - `windowMs: number`
+     - `anonymousMaxRequests: number`
+     - `penaltyMs: number`
+  3. Экспортированы константы значений по умолчанию и диапазонов:
+     - Defaults: `DEFAULT_RATE_LIMIT_ENABLED` (`true`), `DEFAULT_RATE_LIMIT_MAX_REQUESTS` (`600`), `DEFAULT_RATE_LIMIT_WINDOW_MS` (`60_000`), `DEFAULT_RATE_LIMIT_ANONYMOUS_MAX_REQUESTS` (`60`), `DEFAULT_RATE_LIMIT_PENALTY_MS` (`0`).
+     - Экспортирован `DEFAULT_REQUEST_RATE_LIMIT_CONFIG` (заморожен через `Object.freeze()`).
+     - Границы:
+       - `maxRequests`: [1 .. 100_000] (`RATE_LIMIT_MAX_REQUESTS_MIN`, `RATE_LIMIT_MAX_REQUESTS_MAX`)
+       - `windowMs`: [1_000 .. 3_600_000] (`RATE_LIMIT_WINDOW_MS_MIN`, `RATE_LIMIT_WINDOW_MS_MAX`)
+       - `anonymousMaxRequests`: [1 .. 100_000] (`RATE_LIMIT_ANONYMOUS_MAX_REQUESTS_MIN`, `RATE_LIMIT_ANONYMOUS_MAX_REQUESTS_MAX`)
+       - `penaltyMs`: [0 .. 3_600_000] (`RATE_LIMIT_PENALTY_MS_MIN`, `RATE_LIMIT_PENALTY_MS_MAX`)
+  4. Реализована функция `readRequestRateLimitConfig(env)`:
+     - Функция чистая, глобальное окружение не читается без передачи `env`, разбор строго по аргументу `env`.
+     - Разбор признака включённости (`parseBoolean`):
+       - Строки `true`, `1`, `yes`, `on` в любом регистре дают `true`.
+       - Строки `false`, `0`, `no`, `off` в любом регистре дают `false`.
+       - Отсутствие значения (`undefined`), `null`, пустая строка или строка из одних пробелов (`trim() === ''`) дают значение по умолчанию (`true`).
+       - Не-строки и любые другие значения возвращают ошибку `new ValidationError({ field: 'RATE_LIMIT_ENABLED', reason: 'invalid_value' })`.
+     - Разбор числовых параметров (`parseStrictInt`):
+       - Отсутствующее значение (`undefined`), `null`, пустая либо пробельная строка дают значение по умолчанию.
+       - Не строка — ошибка `{ field, reason: 'invalid_value' }`.
+       - Строгий разбор целого без знака минус и без дробной части (`/^\+?\d+$/`), выход за границы диапазона или `!Number.isSafeInteger` — ошибка `{ field, reason: 'invalid_value' }`.
+     - Строгий порядок валидации:
+       1. Признак включённости `RATE_LIMIT_ENABLED`.
+       2. Предел запросов `RATE_LIMIT_MAX_REQUESTS`.
+       3. Длительность окна `RATE_LIMIT_WINDOW_MS`.
+       4. Предел для незалогиненных `RATE_LIMIT_ANONYMOUS_MAX_REQUESTS`.
+       5. Время отказа в обслуживании `RATE_LIMIT_PENALTY_MS`.
+       6. Перекрёстное правило: предел для незалогиненных не может превышать общий предел (`anonymousMaxRequests > maxRequests`) — ошибка `{ field: 'RATE_LIMIT_ANONYMOUS_MAX_REQUESTS', reason: 'invalid_value' }`. Равенство (`anonymousMaxRequests === maxRequests`) допустимо.
+     - Возвращаемый объект конфигурации заморожен через `Object.freeze()`.
+  5. В [`packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен реэкспорт `export * from './request-rate-limit.js'`.
+  6. Все заглушки «не реализовано» убраны, реализация завершена полностью.
+  7. Дисциплина ролей соблюдена строго: файлы тестов (`tests/**`) не создавались и не просматривались кодером, вся работа велась только в `packages/config/src/**`.
+  8. Оркестрация: черновик реализации выполнен на Flash (high), доработка, аудит инвариантов и устойчивости к мутациям проведены с привлечением Gemini Pro (high).
+- **Гейт (локальный прогон):**
+  - `npx eslint .` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
+  - `npx tsc --noEmit -p packages/config` / `tsc --build` — **ПРОЙДЕН** (0 ошибок).
+  - `npm test packages/config` — **ПРОЙДЕН** (33 файла тестов, 1899 тестов, 0 падений).
+  - `npm run build` — **ПРОЙДЕН** (все 15 пакетов собраны успешно через turbo).
+- **Что спорно:**
+  - Спорных моментов нет, все требования задания и критерии приёмки FND-CFG-20 выполнены в точности.
