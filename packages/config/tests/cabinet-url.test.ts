@@ -213,6 +213,29 @@ describe('FND-CFG-17 — cabinet base url configuration and link builder', () =>
       }
     });
 
+    describe('review finding — isolated violations (path, query, anchor individually)', () => {
+      it('rejects base url with path only: https://krona.example/admin', () => {
+        const err = expectError(parseCabinetBaseUrl('https://krona.example/admin'));
+        const details = getDetails(err);
+        expect(details.field).toBe('cabinetBaseUrl');
+        expect(details.reason).toBe('invalid_value');
+      });
+
+      it('rejects base url with query only without slash: https://krona.example?token=1', () => {
+        const err = expectError(parseCabinetBaseUrl('https://krona.example?token=1'));
+        const details = getDetails(err);
+        expect(details.field).toBe('cabinetBaseUrl');
+        expect(details.reason).toBe('invalid_value');
+      });
+
+      it('rejects base url with anchor only without slash: https://krona.example#anchor', () => {
+        const err = expectError(parseCabinetBaseUrl('https://krona.example#anchor'));
+        const details = getDetails(err);
+        expect(details.field).toBe('cabinetBaseUrl');
+        expect(details.reason).toBe('invalid_value');
+      });
+    });
+
     describe('successful parsing and normalization', () => {
       it('normalizes https://krona.example without trailing slash', () => {
         expect(expectOk(parseCabinetBaseUrl('https://krona.example'))).toBe('https://krona.example');
