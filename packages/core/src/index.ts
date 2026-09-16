@@ -522,3 +522,11 @@ export {
 } from './tenant-inactivity.js';
 
 
+
+export {
+  describeSession,
+  sortSessionDescriptors,
+  type SessionRecord,
+  type SessionStatus,
+  type SessionDescriptor,
+} from './session-descriptor.js';
