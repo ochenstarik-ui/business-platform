@@ -36,3 +36,4 @@ export * from './reset-link.js';
 export * from './password-policy-config.js';
 export * from './cabinet-url.js';
 export * from './session-ttl.js';
+export * from './login-throttle-config.js';
