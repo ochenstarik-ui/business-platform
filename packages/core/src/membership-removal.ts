@@ -6,6 +6,7 @@
 import { ValidationError } from './errors.js';
 import { type OrganizationMember } from './ownership-transfer.js';
 import { err, ok, type Result } from './result.js';
+import { roleRank } from './role-assignment.js';
 
 export type RemovalCause = 'left' | 'removed_by_admin' | 'account_deleted';
 
@@ -116,7 +117,7 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
 
   // Причина removed_by_admin означает исключение: действующий и исключаемый совпадать не должны, иначе та же ошибка.
   // Роль действующего обязана быть owner либо admin, иначе { field: 'actorUserId', reason: 'not_allowed' }.
-  // Управляющий не может исключить владельца: если роль исключаемого owner, а действующего admin — { field: 'targetUserId', reason: 'not_allowed' }.
+  // Целевая роль должна иметь ранг ниже ранга действующего лица: если ранг исключаемого >= ранга действующего — { field: 'targetUserId', reason: 'not_allowed' }.
   if (cause === 'removed_by_admin') {
     if (actorUserId === targetUserId) {
       return new ValidationError({ field: 'cause', reason: 'invalid_value' });
@@ -124,7 +125,15 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
     if (actor.role !== 'owner' && actor.role !== 'admin') {
       return new ValidationError({ field: 'actorUserId', reason: 'not_allowed' });
     }
-    if (target.role === 'owner' && actor.role === 'admin') {
+    const actorRankRes = roleRank(actor.role);
+    const targetRankRes = roleRank(target.role);
+    if (!actorRankRes.ok) {
+      return actorRankRes.error;
+    }
+    if (!targetRankRes.ok) {
+      return targetRankRes.error;
+    }
+    if (targetRankRes.value >= actorRankRes.value) {
       return new ValidationError({ field: 'targetUserId', reason: 'not_allowed' });
     }
   }
