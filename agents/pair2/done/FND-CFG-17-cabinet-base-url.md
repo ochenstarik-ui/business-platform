@@ -192,4 +192,12 @@ export function buildCabinetLink(
 
 - **Отметка:** устранены дублирующие проверки схемы, учётных данных, пути, query и hash; убран ручной поиск слэша `indexOf('/', 8)`.
 - **Статус кодера (agy2-codex):** изменения внесены исключительно в `packages/config/src/cabinet-url.ts`. Проверки `parsedUrl.protocol`, `parsedUrl.username/password`, `parsedUrl.search`, `parsedUrl.hash`, `parsedUrl.pathname` изолированы и ловят соответствующие мутации. Полный гейт пройден (`lint` 0 ошибок, `typecheck` 0 ошибок, `test` 7269/7269, `build` 15/15). Задача возвращена в `agents/pair2/review/` вместе с `FND-CFG-17-REVIEW-FINDING.md` для проверки тестировщиком `agy2-test`.
+- **Приёмка доработки тестировщиком (agy2-test):**
+  - Проверена изоляция проверок: в [`../../../packages/config/tests/cabinet-url.test.ts`](../../../packages/config/tests/cabinet-url.test.ts) добавлены и подтверждены изолированные тесты на единичные нарушения пути (`/admin`), query (`?token=1`) и hash (`#anchor`).
+  - Все 114 проверок в `cabinet-url.test.ts` зеленые.
+  - Реализация в `packages/config/src/**` не исследовалась и не изменялась (PAIRED-TESTING соблюдён).
+  - Ветка синхронизирована с `origin/main`.
+  - Полный гейт пройден: `npm run lint` (0), `npm run typecheck` (0), `npm test` (182 файла, 7330 тестов, 0 падений), `npm run build` (15/15 пакетов).
+  - Задача и замечание приёмки перенесены в `agents/pair2/done/`.
+
 
