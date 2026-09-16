@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
+  ORGANIZATION_ROLES,
   type OrganizationRole,
   type Result,
   ValidationError,
   canAssignRole,
   isErr,
   isOk,
+  isOrganizationRole,
   roleRank,
 } from '../src/index';
 
@@ -399,4 +401,138 @@ describe('packages/core role assignment rules (FND-CORE-60)', () => {
       }
     });
   });
+
+  describe('FND-CORE-62 single role type (ORGANIZATION_ROLES and isOrganizationRole)', () => {
+    describe('ORGANIZATION_ROLES constant', () => {
+      it('exports ORGANIZATION_ROLES as a frozen array', () => {
+        expect(Array.isArray(ORGANIZATION_ROLES)).toBe(true);
+        expect(Object.isFrozen(ORGANIZATION_ROLES)).toBe(true);
+      });
+
+      it('contains exactly four roles in descending order of seniority: owner > admin > member > guest', () => {
+        expect(ORGANIZATION_ROLES).toHaveLength(4);
+        expect(ORGANIZATION_ROLES).toEqual(['owner', 'admin', 'member', 'guest']);
+        expect(new Set(ORGANIZATION_ROLES).size).toBe(4);
+      });
+
+      it('strictly matches seniority order defined by roleRank', () => {
+        for (let i = 0; i < ORGANIZATION_ROLES.length - 1; i++) {
+          const currentRank = assertOk(roleRank(ORGANIZATION_ROLES[i]));
+          const nextRank = assertOk(roleRank(ORGANIZATION_ROLES[i + 1]));
+          expect(currentRank).toBeGreaterThan(nextRank);
+        }
+      });
+
+      it('satisfies isOrganizationRole for every element in ORGANIZATION_ROLES', () => {
+        for (const role of ORGANIZATION_ROLES) {
+          expect(isOrganizationRole(role)).toBe(true);
+        }
+      });
+
+      it('prevents runtime mutation because the array is frozen', () => {
+        expect(() => {
+          (ORGANIZATION_ROLES as unknown as string[])[0] = 'guest';
+        }).toThrow();
+        expect(() => {
+          (ORGANIZATION_ROLES as unknown as string[]).push('superadmin');
+        }).toThrow();
+      });
+    });
+
+    describe('isOrganizationRole type guard', () => {
+      it('exports isOrganizationRole as a function of arity 1', () => {
+        expect(typeof isOrganizationRole).toBe('function');
+        expect(isOrganizationRole.length).toBe(1);
+      });
+
+      it('returns true for all four valid organization roles', () => {
+        expect(isOrganizationRole('owner')).toBe(true);
+        expect(isOrganizationRole('admin')).toBe(true);
+        expect(isOrganizationRole('member')).toBe(true);
+        expect(isOrganizationRole('guest')).toBe(true);
+      });
+
+      it('acts as a type guard for OrganizationRole', () => {
+        const val: unknown = 'admin';
+        if (isOrganizationRole(val)) {
+          const role: OrganizationRole = val;
+          expect(role).toBe('admin');
+        } else {
+          throw new Error('Type guard check failed unexpectedly');
+        }
+      });
+
+      it('returns false for unknown or invalid role strings', () => {
+        const invalidRoles = [
+          'superadmin',
+          'root',
+          'user',
+          'viewer',
+          'manager',
+          'moderator',
+          'auditor',
+          'operator',
+          'OWNER',
+          'Admin',
+          'Member',
+          'Guest',
+          '',
+          ' ',
+          '   ',
+          'owner ',
+          ' admin',
+          'member\n',
+          'guest\t',
+          'random_string',
+        ];
+
+        for (const invalid of invalidRoles) {
+          expect(isOrganizationRole(invalid)).toBe(false);
+        }
+      });
+
+      it('returns false for non-string values without throwing', () => {
+        const nonStrings: readonly unknown[] = [
+          null,
+          undefined,
+          0,
+          1,
+          -1,
+          NaN,
+          Infinity,
+          true,
+          false,
+          {},
+          { role: 'owner' },
+          [],
+          ['owner'],
+          Symbol('owner'),
+          () => 'owner',
+          BigInt(10),
+        ];
+
+        for (const val of nonStrings) {
+          expect(isOrganizationRole(val)).toBe(false);
+        }
+      });
+    });
+
+    describe('cross-module consistency and integrity', () => {
+      it('aligns isOrganizationRole with roleRank domain', () => {
+        for (const role of ORGANIZATION_ROLES) {
+          expect(isOrganizationRole(role)).toBe(true);
+          const rankResult = roleRank(role);
+          expect(isOk(rankResult)).toBe(true);
+        }
+
+        const candidateInvalid = ['superadmin', 'root', 'user', 'viewer', ''];
+        for (const bad of candidateInvalid) {
+          expect(isOrganizationRole(bad)).toBe(false);
+          const rankResult = roleRank(bad);
+          expect(isErr(rankResult)).toBe(true);
+        }
+      });
+    });
+  });
 });
+

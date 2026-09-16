@@ -9,11 +9,12 @@ import { timingSafeEqual } from 'node:crypto';
 import { ValidationError } from './errors.js';
 import { normalizeLoginEmail } from './login-email.js';
 import { err, isErr, ok, type Result } from './result.js';
+import { type OrganizationRole, isOrganizationRole } from './role-assignment.js';
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const INVITE_MAX_PENDING_PER_EMAIL = 3;
 
-export type InviteRole = 'owner' | 'admin' | 'member' | 'guest';
+export type InviteRole = OrganizationRole;
 
 export type InviteRecord = Readonly<{
   id: string;
@@ -28,12 +29,6 @@ export type InviteRecord = Readonly<{
 export type InviteState = 'pending' | 'accepted' | 'revoked' | 'expired';
 
 const SECRET_HASH_REGEX = /^[0-9a-f]{64}$/;
-const VALID_ROLES: Record<string, boolean> = {
-  owner: true,
-  admin: true,
-  member: true,
-  guest: true,
-};
 
 function isValidDate(value: unknown): value is Date {
   return value instanceof Date && !Number.isNaN(value.getTime());
@@ -48,7 +43,7 @@ function isValidInviteRecord(record: unknown): record is InviteRecord {
   return (
     typeof r.id === 'string' &&
     typeof r.email === 'string' &&
-    (r.role === 'owner' || r.role === 'admin' || r.role === 'member' || r.role === 'guest') &&
+    isOrganizationRole(r.role) &&
     typeof r.secretHash === 'string' &&
     isValidDate(r.issuedAt) &&
     (r.acceptedAt === null || isValidDate(r.acceptedAt)) &&
@@ -74,7 +69,7 @@ export function issueInvite(input: {
   }
 
   // 2. role одно из четырёх допустимых значений
-  if (!VALID_ROLES[input.role as string]) {
+  if (!isOrganizationRole(input.role)) {
     return err(new ValidationError({ field: 'role', reason: 'invalid_value' }));
   }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   OWNERSHIP_TRANSFER_TTL_MS,
+  ORGANIZATION_ROLES,
   type OrganizationMember,
   type OwnershipTransfer,
   requestOwnershipTransfer,
@@ -1314,4 +1315,19 @@ describe('packages/core ownership transfer rules (FND-CORE-41)', () => {
       }
     });
   });
+
+  describe('FND-CORE-62 OrganizationMember role alignment with ORGANIZATION_ROLES', () => {
+    it('allows all ORGANIZATION_ROLES as member role', () => {
+      for (const role of ORGANIZATION_ROLES) {
+        const member: OrganizationMember = {
+          userId: 'usr-owner-1',
+          role,
+          active: true,
+          mfaEnabled: true,
+        };
+        expect(member.role).toBe(role);
+      }
+    });
+  });
 });
+
