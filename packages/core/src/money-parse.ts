@@ -31,13 +31,13 @@ export function parseMoney(
     return err(new ValidationError({ field: 'currency_code', reason: 'invalid_currency_code' }));
   }
 
+  if (!isKnownCurrency(currencyCode)) {
+    return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
+  }
+
   const parsedCurrency = parseCurrencyCode(currencyCode);
   if (!parsedCurrency.ok) {
     return parsedCurrency;
-  }
-
-  if (!isKnownCurrency(currencyCode)) {
-    return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
   }
 
   if (typeof input !== 'string') {
