@@ -273,15 +273,15 @@ describe('packages/core mask login email (FND-CORE-32)', () => {
       const mathEmail = `${mathLetter}ser@example.com`;
       const normRes = normalizeLoginEmail(mathEmail);
 
-      if (isOk(normRes)) {
-        const res = maskLoginEmail(mathEmail);
-        expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.codePointAt(0)).toBe(mathLetter.codePointAt(0));
-          const [localMask] = res.value.split('@');
-          expect(Array.from(localMask).length).toBe(4);
-        }
-      }
+      expect(isOk(normRes)).toBe(true);
+      if (!isOk(normRes)) throw new Error('ожидался ok');
+
+      const res = maskLoginEmail(mathEmail);
+      expect(isOk(res)).toBe(true);
+      if (!isOk(res)) throw new Error('ожидался ok');
+      expect(res.value.codePointAt(0)).toBe(mathLetter.codePointAt(0));
+      const [localMask] = res.value.split('@');
+      expect(Array.from(localMask).length).toBe(4);
     });
   });
 
