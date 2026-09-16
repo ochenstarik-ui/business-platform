@@ -37,7 +37,7 @@ export function parseMoney(
   }
 
   if (!isKnownCurrency(currencyCode)) {
-    return err(new ValidationError({ field: 'currency_code', reason: 'unknown_currency' }));
+    return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
   }
 
   if (typeof input !== 'string') {
