@@ -71,9 +71,8 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('email');
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_type' });
       });
 
       it('rejects empty email string', () => {
@@ -85,9 +84,8 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('email');
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'email', reason: 'required' });
       });
 
       it('rejects email without @', () => {
@@ -99,9 +97,8 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('email');
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'email', reason: 'invalid_value' });
       });
 
       it('normalizes email with leading and trailing spaces', () => {
@@ -113,9 +110,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.email).toBe('user@example.com');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.email).toBe('user@example.com');
+
       });
 
       it('normalizes email to lowercase', () => {
@@ -127,9 +124,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.email).toBe('user@example.com');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.email).toBe('user@example.com');
+
       });
     });
 
@@ -155,9 +152,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'role', reason: 'invalid_value' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'role', reason: 'invalid_value' });
+
       });
 
       it('accepts valid role: admin', () => {
@@ -169,9 +166,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.role).toBe('admin');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.role).toBe('admin');
+
       });
 
       it('accepts valid role: member', () => {
@@ -183,9 +180,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.role).toBe('member');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.role).toBe('member');
+
       });
 
       it('accepts valid role: guest', () => {
@@ -197,9 +194,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value.role).toBe('guest');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value.role).toBe('guest');
+
       });
     });
 
@@ -213,9 +210,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'role', reason: 'not_allowed' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'role', reason: 'not_allowed' });
+
       });
     });
 
@@ -229,9 +226,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
+
       });
 
       it('rejects empty secretHash', () => {
@@ -243,9 +240,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
+
       });
 
       it('rejects secretHash shorter than 64 chars', () => {
@@ -257,9 +254,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
+
       });
 
       it('rejects secretHash longer than 64 chars', () => {
@@ -271,9 +268,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
+
       });
 
       it('rejects secretHash with non-hex characters', () => {
@@ -285,9 +282,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'invalid_type' });
+
       });
 
       it('accepts exactly 64 valid hex chars', () => {
@@ -333,9 +330,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
+
       });
 
       it('accepts valid Date instance', () => {
@@ -360,9 +357,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: 'not-an-array' as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
+
       });
 
       it('rejects null record in existing array', () => {
@@ -374,9 +371,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [null] as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
+
       });
 
       it('rejects record with missing id field', () => {
@@ -396,9 +393,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [record] as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
+
       });
 
       it('rejects record with non-string email', () => {
@@ -419,9 +416,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [record] as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
+
       });
 
       it('rejects record with invalid issuedAt Date', () => {
@@ -442,9 +439,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [record] as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'existing', reason: 'invalid_type' });
+
       });
 
       it('accepts valid existing array with no records', () => {
@@ -489,9 +486,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('email');
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details.field).toBe('email');
+
       });
 
       it('rejects role before secretHash when both invalid', () => {
@@ -503,9 +500,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           existing: [],
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details.field).toBe('role');
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details.field).toBe('role');
+
       });
     });
   });
@@ -545,9 +542,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.email).toBe('user@example.com');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.email).toBe('user@example.com');
+
     });
 
     it('allows issuance when INVITE_MAX_PENDING_PER_EMAIL pending invites exist for different email', () => {
@@ -564,9 +561,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.email).toBe('user@example.com');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.email).toBe('user@example.com');
+
     });
 
     it('rejects issuance when exactly INVITE_MAX_PENDING_PER_EMAIL pending invites already exist for email', () => {
@@ -583,9 +580,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing,
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'email', reason: 'too_many_pending' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'email', reason: 'too_many_pending' });
+
     });
 
     it('does not count accepted invites toward pending limit', () => {
@@ -602,9 +599,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.email).toBe('user@example.com');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.email).toBe('user@example.com');
+
     });
 
     it('does not count revoked invites toward pending limit', () => {
@@ -621,9 +618,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.email).toBe('user@example.com');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.email).toBe('user@example.com');
+
     });
 
     it('does not count expired invites toward pending limit', () => {
@@ -641,9 +638,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.email).toBe('user@example.com');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.email).toBe('user@example.com');
+
     });
   });
 
@@ -657,9 +654,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing: [],
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
+
     });
 
     it('sets id to empty string', () => {
@@ -671,9 +668,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing: [],
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.id).toBe('');
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.id).toBe('');
+
     });
 
     it('sets acceptedAt to null', () => {
@@ -685,9 +682,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing: [],
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.acceptedAt).toBeNull();
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.acceptedAt).toBeNull();
+
     });
 
     it('sets revokedAt to null', () => {
@@ -699,9 +696,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing: [],
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.revokedAt).toBeNull();
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.revokedAt).toBeNull();
+
     });
 
     it('sets issuedAt to the provided now value', () => {
@@ -714,9 +711,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         existing: [],
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.issuedAt.getTime()).toBe(BASE_TIME);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.issuedAt.getTime()).toBe(BASE_TIME);
+
     });
   });
 
@@ -728,9 +725,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+
       });
 
       it('rejects invalid invite record', () => {
@@ -739,9 +736,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+
       });
     });
 
@@ -770,9 +767,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: badNow as unknown,
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
+
       });
     });
   });
@@ -794,9 +791,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + 2000),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('revoked');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('revoked');
+
       });
 
       it('returns revoked even if simultaneously accepted and revoked', () => {
@@ -814,9 +811,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + 2000),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('revoked');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('revoked');
+
       });
 
       it('returns revoked even if expired and revoked', () => {
@@ -836,9 +833,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('revoked');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('revoked');
+
       });
     });
 
@@ -858,9 +855,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + 2000),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('accepted');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('accepted');
+
       });
 
       it('returns accepted even if also expired', () => {
@@ -878,9 +875,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + INVITE_TTL_MS + 100000),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('accepted');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('accepted');
+
       });
     });
 
@@ -901,9 +898,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(expiresAt),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('expired');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('expired');
+
       });
 
       it('returns pending exactly 1 ms before TTL boundary', () => {
@@ -922,9 +919,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(expiresAt - 1),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('pending');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('pending');
+
       });
 
       it('returns expired when now is far past TTL', () => {
@@ -942,9 +939,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + INVITE_TTL_MS + 10 * MS_PER_DAY),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('expired');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('expired');
+
       });
     });
 
@@ -964,9 +961,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('pending');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('pending');
+
       });
 
       it('returns pending at midpoint of TTL', () => {
@@ -984,9 +981,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + 3.5 * MS_PER_DAY),
         });
         expect(isOk(res)).toBe(true);
-        if (res.ok) {
-          expect(res.value).toBe('pending');
-        }
+        if (!isOk(res)) throw new Error('expected ok');
+        expect(res.value).toBe('pending');
+
       });
     });
   });
@@ -1010,9 +1007,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
+
     });
 
     it('rejects invalid now', () => {
@@ -1023,9 +1020,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(NaN),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'now', reason: 'invalid_type' });
+
     });
   });
 
@@ -1048,9 +1045,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + 2000),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'invite', reason: 'revoked' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'revoked' });
+
       });
     });
 
@@ -1072,9 +1069,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + 2000),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'invite', reason: 'already_accepted' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'already_accepted' });
+
       });
     });
 
@@ -1096,9 +1093,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           now: new Date(BASE_TIME + INVITE_TTL_MS + 1000),
         });
         expect(isErr(res)).toBe(true);
-        if (!res.ok) {
-          expect(res.error.details).toEqual({ field: 'invite', reason: 'expired' });
-        }
+        if (!isErr(res)) throw new Error('expected error');
+        expect(res.error.details).toEqual({ field: 'invite', reason: 'expired' });
+
       });
     });
   });
@@ -1122,9 +1119,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'email', reason: 'mismatch' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'email', reason: 'mismatch' });
+
     });
 
     it('rejects mismatched email address', () => {
@@ -1135,9 +1132,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'email', reason: 'mismatch' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'email', reason: 'mismatch' });
+
     });
 
     it('accepts email with leading and trailing spaces after normalization', () => {
@@ -1180,9 +1177,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'mismatch' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'secretHash', reason: 'mismatch' });
+
     });
 
     it('rejects secretHash with wrong length', () => {
@@ -1193,9 +1190,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'mismatch' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'secretHash', reason: 'mismatch' });
+
     });
 
     it('rejects mismatched secretHash', () => {
@@ -1206,9 +1203,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        expect(res.error.details).toEqual({ field: 'secretHash', reason: 'mismatch' });
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      expect(res.error.details).toEqual({ field: 'secretHash', reason: 'mismatch' });
+
     });
 
     it('accepts matching secretHash', () => {
@@ -1241,11 +1238,10 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        const details = JSON.stringify(res.error.details);
-        expect(details).not.toContain(VALID_HASH_1);
-        expect(details).not.toContain(VALID_HASH_2);
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      const details = JSON.stringify(res.error.details);
+      expect(details).not.toContain(VALID_HASH_1);
+      expect(details).not.toContain(VALID_HASH_2);
     });
 
     it('error message for email mismatch contains no email value', () => {
@@ -1256,11 +1252,10 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME),
       });
       expect(isErr(res)).toBe(true);
-      if (!res.ok) {
-        const details = JSON.stringify(res.error.details);
-        expect(details).not.toContain('attacker@evil.com');
-        expect(details).not.toContain('user@example.com');
-      }
+      if (!isErr(res)) throw new Error('expected error');
+      const details = JSON.stringify(res.error.details);
+      expect(details).not.toContain('attacker@evil.com');
+      expect(details).not.toContain('user@example.com');
     });
   });
 
@@ -1283,9 +1278,9 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME + 1000),
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(Object.isFrozen(res.value)).toBe(true);
+
     });
 
     it('does not mutate original invite record', () => {
@@ -1308,14 +1303,13 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now: new Date(BASE_TIME + 1000),
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.id).toBe('inv-1');
-        expect(res.value.email).toBe('user@example.com');
-        expect(res.value.role).toBe('member');
-        expect(res.value.secretHash).toBe(VALID_HASH_1);
-        expect(res.value.issuedAt.getTime()).toBe(BASE_TIME);
-        expect(res.value.revokedAt).toBeNull();
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.id).toBe('inv-1');
+      expect(res.value.email).toBe('user@example.com');
+      expect(res.value.role).toBe('member');
+      expect(res.value.secretHash).toBe(VALID_HASH_1);
+      expect(res.value.issuedAt.getTime()).toBe(BASE_TIME);
+      expect(res.value.revokedAt).toBeNull();
     });
 
     it('sets acceptedAt to the provided now value', () => {
@@ -1327,12 +1321,10 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok) {
-        expect(res.value.acceptedAt).not.toBeNull();
-        if (res.value.acceptedAt !== null) {
-          expect(res.value.acceptedAt.getTime()).toBe(BASE_TIME + 5000);
-        }
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.acceptedAt).not.toBeNull();
+      if (res.value.acceptedAt === null) throw new Error('expected acceptedAt not null');
+      expect(res.value.acceptedAt.getTime()).toBe(BASE_TIME + 5000);
     });
 
     it('returns result with acceptedAt having correct time value', () => {
@@ -1344,9 +1336,10 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
         now,
       });
       expect(isOk(res)).toBe(true);
-      if (res.ok && res.value.acceptedAt !== null) {
-        expect(res.value.acceptedAt.getTime()).toBe(now.getTime());
-      }
+      if (!isOk(res)) throw new Error('expected ok');
+      expect(res.value.acceptedAt).not.toBeNull();
+      if (res.value.acceptedAt === null) throw new Error('expected acceptedAt not null');
+      expect(res.value.acceptedAt.getTime()).toBe(now.getTime());
     });
   });
 });

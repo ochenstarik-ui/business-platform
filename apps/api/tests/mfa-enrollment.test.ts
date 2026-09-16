@@ -170,13 +170,12 @@ describe('FND-API-47: MfaEnrollmentService unit tests', () => {
       const result = await service.confirm(TENANT_ID, USER_ID, '123456');
 
       expect(isErr(result)).toBe(true);
-      if (isErr(result)) {
-        expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details).toEqual({
-          field: 'mfa',
-          reason: 'not_started',
-        });
-      }
+      if (!isErr(result)) throw new Error('Expected result to be Err');
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.details).toEqual({
+        field: 'mfa',
+        reason: 'not_started',
+      });
       expect(get).toHaveBeenCalledWith(TENANT_ID, USER_ID);
       expect(confirmEnrollment).not.toHaveBeenCalled();
     });
@@ -192,13 +191,12 @@ describe('FND-API-47: MfaEnrollmentService unit tests', () => {
       const result = await service.confirm(TENANT_ID, USER_ID, '123456');
 
       expect(isErr(result)).toBe(true);
-      if (isErr(result)) {
-        expect(result.error).toBeInstanceOf(ValidationError);
-        expect(result.error.details).toEqual({
-          field: 'mfa',
-          reason: 'already_confirmed',
-        });
-      }
+      if (!isErr(result)) throw new Error('Expected result to be Err');
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.details).toEqual({
+        field: 'mfa',
+        reason: 'already_confirmed',
+      });
       expect(confirmEnrollment).not.toHaveBeenCalled();
     });
 
@@ -219,12 +217,11 @@ describe('FND-API-47: MfaEnrollmentService unit tests', () => {
       const result = await service.confirm(TENANT_ID, USER_ID, wrongCode);
 
       expect(isErr(result)).toBe(true);
-      if (isErr(result)) {
-        expect(result.error.details).toEqual({
-          field: 'code',
-          reason: 'invalid',
-        });
-      }
+      if (!isErr(result)) throw new Error('Expected result to be Err');
+      expect(result.error.details).toEqual({
+        field: 'code',
+        reason: 'invalid',
+      });
       expect(confirmEnrollment).not.toHaveBeenCalled();
     });
 
@@ -241,13 +238,12 @@ describe('FND-API-47: MfaEnrollmentService unit tests', () => {
       for (const invalidCode of invalidTypes) {
         const result = await service.confirm(TENANT_ID, USER_ID, invalidCode);
         expect(isErr(result), `expected invalid error for type ${typeof invalidCode}`).toBe(true);
-        if (isErr(result)) {
-          // Must be unified to reason: 'invalid', not 'invalid_type'
-          expect(result.error.details).toEqual({
-            field: 'code',
-            reason: 'invalid',
-          });
-        }
+        if (!isErr(result)) throw new Error('Expected result to be Err');
+        // Must be unified to reason: 'invalid', not 'invalid_type'
+        expect(result.error.details).toEqual({
+          field: 'code',
+          reason: 'invalid',
+        });
       }
       expect(confirmEnrollment).not.toHaveBeenCalled();
     });
@@ -265,13 +261,12 @@ describe('FND-API-47: MfaEnrollmentService unit tests', () => {
       for (const badCode of badFormats) {
         const result = await service.confirm(TENANT_ID, USER_ID, badCode);
         expect(isErr(result), `expected invalid error for bad format "${badCode}"`).toBe(true);
-        if (isErr(result)) {
-          // Must be unified to reason: 'invalid', not 'invalid_format'
-          expect(result.error.details).toEqual({
-            field: 'code',
-            reason: 'invalid',
-          });
-        }
+        if (!isErr(result)) throw new Error('Expected result to be Err');
+        // Must be unified to reason: 'invalid', not 'invalid_format'
+        expect(result.error.details).toEqual({
+          field: 'code',
+          reason: 'invalid',
+        });
       }
       expect(confirmEnrollment).not.toHaveBeenCalled();
     });
@@ -292,13 +287,12 @@ describe('FND-API-47: MfaEnrollmentService unit tests', () => {
       const result = await service.confirm(TENANT_ID, USER_ID, validCode);
 
       expect(isErr(result)).toBe(true);
-      if (isErr(result)) {
-        // MUST NOT be 'replayed' — specification requires indistinguishable 'invalid'
-        expect(result.error.details).toEqual({
-          field: 'code',
-          reason: 'invalid',
-        });
-      }
+      if (!isErr(result)) throw new Error('Expected result to be Err');
+      // MUST NOT be 'replayed' — specification requires indistinguishable 'invalid'
+      expect(result.error.details).toEqual({
+        field: 'code',
+        reason: 'invalid',
+      });
       expect(confirmEnrollment).not.toHaveBeenCalled();
     });
 
