@@ -1466,11 +1466,11 @@ describe('packages/core organization invite (FND-CORE-40)', () => {
           expect(res.error.details).toEqual({ field: 'invite', reason: 'invalid_type' });
         });
 
-        it('rejects invite with invalid secretHash length', () => {
+        it('rejects invite with non-string secretHash', () => {
           const res = revokeInvite({
             invite: {
               ...validInvite,
-              secretHash: 'tooshort',
+              secretHash: 123,
             },
             actorRole: 'owner',
             now: new Date(BASE_TIME + 1000),
