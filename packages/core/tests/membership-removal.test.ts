@@ -541,19 +541,18 @@ describe('packages/core membership removal rules (FND-CORE-43)', () => {
         expect(isOk(resGuest)).toBe(true);
       });
 
-      it('allows admin to remove another admin', () => {
+      it('forbids admin to remove another admin (equal seniority: not_allowed)', () => {
         const result = planMembershipRemoval({
           members: validMembers,
           actorUserId: 'usr-admin-1',
           targetUserId: 'usr-admin-2',
           cause: 'removed_by_admin',
         });
-        expect(isOk(result)).toBe(true);
+        expect(isErr(result)).toBe(true);
         if (result.ok) {
-          expect(result.value.removedUserId).toBe('usr-admin-2');
-          expect(result.value.cause).toBe('removed_by_admin');
-          expect(result.value.members.some((m) => m.userId === 'usr-admin-2')).toBe(false);
+          throw new Error('Expected planMembershipRemoval to fail when admin removes another admin');
         }
+        expect(result.error.details).toEqual({ field: 'targetUserId', reason: 'not_allowed' });
       });
 
       it('allows admin to remove member or guest', () => {
@@ -856,6 +855,19 @@ describe('packages/core membership removal rules (FND-CORE-43)', () => {
         }
       });
 
+      it('returns ok(false) when admin tries to remove another admin (equal seniority)', () => {
+        const result = canRemoveMember({
+          members: validMembers,
+          actorUserId: 'usr-admin-1',
+          targetUserId: 'usr-admin-2',
+          cause: 'removed_by_admin',
+        });
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBe(false);
+        }
+      });
+
       it('returns ok(false) when target is owner for account_deleted', () => {
         const result = canRemoveMember({
           members: validMembers,
@@ -902,15 +914,24 @@ describe('packages/core membership removal rules (FND-CORE-43)', () => {
         if (result.ok) expect(result.value).toBe(true);
       });
 
-      it('returns ok(true) when admin removes member or guest or another admin', () => {
-        const result = canRemoveMember({
+      it('returns ok(true) when admin removes member or guest', () => {
+        const resMem = canRemoveMember({
           members: validMembers,
           actorUserId: 'usr-admin-1',
-          targetUserId: 'usr-admin-2',
+          targetUserId: 'usr-member-1',
           cause: 'removed_by_admin',
         });
-        expect(isOk(result)).toBe(true);
-        if (result.ok) expect(result.value).toBe(true);
+        expect(isOk(resMem)).toBe(true);
+        if (resMem.ok) expect(resMem.value).toBe(true);
+
+        const resGuest = canRemoveMember({
+          members: validMembers,
+          actorUserId: 'usr-admin-1',
+          targetUserId: 'usr-guest-1',
+          cause: 'removed_by_admin',
+        });
+        expect(isOk(resGuest)).toBe(true);
+        if (resGuest.ok) expect(resGuest.value).toBe(true);
       });
 
       it('returns ok(true) for account_deleted of a non-owner target', () => {
@@ -1082,6 +1103,197 @@ describe('packages/core membership removal rules (FND-CORE-43)', () => {
       if (canRes.ok) {
         expect(canRes.value).toBe(false);
       }
+    });
+
+    // FND-CORE-61: мутационные проверки правила старшинства при removed_by_admin
+    // Порча 1: запрет на равного снят (управляющий снова исключает управляющего)
+    it('mutation 7 (FND-CORE-61): admin cannot remove another admin (equal rank rejected with targetUserId: not_allowed)', () => {
+      const planRes = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-admin-2',
+        cause: 'removed_by_admin',
+      });
+      expect(isErr(planRes)).toBe(true);
+      if (planRes.ok) {
+        throw new Error('Expected planMembershipRemoval to fail when admin removes admin');
+      }
+      expect(planRes.error.details).toEqual({ field: 'targetUserId', reason: 'not_allowed' });
+
+      const canRes = canRemoveMember({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-admin-2',
+        cause: 'removed_by_admin',
+      });
+      expect(isOk(canRes)).toBe(true);
+      if (canRes.ok) {
+        expect(canRes.value).toBe(false);
+      }
+    });
+
+    // Порча 2: нестрогое сравнение вместо строгого (> вместо >=) — равный проезжает, старший отвергается
+    it('mutation 8 (FND-CORE-61): comparison must be non-strict (>=) so equal rank is rejected, not just senior', () => {
+      // 1. Равный ранг (admin -> admin) обязан отклоняться
+      const equalPlan = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-admin-2',
+        cause: 'removed_by_admin',
+      });
+      expect(isErr(equalPlan)).toBe(true);
+      if (equalPlan.ok) throw new Error('Expected equal rank removal to fail');
+      expect(equalPlan.error.details).toEqual({ field: 'targetUserId', reason: 'not_allowed' });
+
+      const equalCan = canRemoveMember({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-admin-2',
+        cause: 'removed_by_admin',
+      });
+      expect(isOk(equalCan)).toBe(true);
+      if (equalCan.ok) expect(equalCan.value).toBe(false);
+
+      // 2. Старший ранг (admin -> owner) обязан отклоняться
+      const seniorPlan = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-owner-1',
+        cause: 'removed_by_admin',
+      });
+      expect(isErr(seniorPlan)).toBe(true);
+      if (seniorPlan.ok) throw new Error('Expected senior rank removal to fail');
+      expect(seniorPlan.error.details).toEqual({ field: 'targetUserId', reason: 'not_allowed' });
+
+      const seniorCan = canRemoveMember({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-owner-1',
+        cause: 'removed_by_admin',
+      });
+      expect(isOk(seniorCan)).toBe(true);
+      if (seniorCan.ok) expect(seniorCan.value).toBe(false);
+
+      // 3. Младший ранг (admin -> member, admin -> guest) разрешён
+      const juniorMemPlan = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-member-1',
+        cause: 'removed_by_admin',
+      });
+      expect(isOk(juniorMemPlan)).toBe(true);
+
+      const juniorGuestPlan = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-guest-1',
+        cause: 'removed_by_admin',
+      });
+      expect(isOk(juniorGuestPlan)).toBe(true);
+    });
+
+    // Порча 3: старшинство перевёрнуто (owner < admin < member < guest)
+    it('mutation 9 (FND-CORE-61): seniority order is owner > admin > member > guest (natural rank)', () => {
+      // Владелец вправе исключить любого (admin, member, guest)
+      for (const targetId of ['usr-admin-1', 'usr-member-1', 'usr-guest-1']) {
+        const plan = planMembershipRemoval({
+          members: validMembers,
+          actorUserId: 'usr-owner-1',
+          targetUserId: targetId,
+          cause: 'removed_by_admin',
+        });
+        expect(isOk(plan)).toBe(true);
+
+        const can = canRemoveMember({
+          members: validMembers,
+          actorUserId: 'usr-owner-1',
+          targetUserId: targetId,
+          cause: 'removed_by_admin',
+        });
+        expect(isOk(can)).toBe(true);
+        if (can.ok) expect(can.value).toBe(true);
+      }
+
+      // Управляющий вправе исключить младших (member, guest)
+      for (const targetId of ['usr-member-1', 'usr-guest-1']) {
+        const plan = planMembershipRemoval({
+          members: validMembers,
+          actorUserId: 'usr-admin-1',
+          targetUserId: targetId,
+          cause: 'removed_by_admin',
+        });
+        expect(isOk(plan)).toBe(true);
+
+        const can = canRemoveMember({
+          members: validMembers,
+          actorUserId: 'usr-admin-1',
+          targetUserId: targetId,
+          cause: 'removed_by_admin',
+        });
+        expect(isOk(can)).toBe(true);
+        if (can.ok) expect(can.value).toBe(true);
+      }
+    });
+
+    // Порча 4: запрет распространён на причину left (уход по собственной воле сломан)
+    it('mutation 10 (FND-CORE-61): seniority rule does not apply to cause left', () => {
+      for (const userId of ['usr-admin-1', 'usr-member-1', 'usr-guest-1']) {
+        const plan = planMembershipRemoval({
+          members: validMembers,
+          actorUserId: userId,
+          targetUserId: userId,
+          cause: 'left',
+        });
+        expect(isOk(plan)).toBe(true);
+
+        const can = canRemoveMember({
+          members: validMembers,
+          actorUserId: userId,
+          targetUserId: userId,
+          cause: 'left',
+        });
+        expect(isOk(can)).toBe(true);
+        if (can.ok) expect(can.value).toBe(true);
+      }
+    });
+
+    // Порча 5: запрет распространён на account_deleted
+    it('mutation 11 (FND-CORE-61): seniority rule does not apply to cause account_deleted', () => {
+      // Инициатор с меньшим рангом (guest) удаляет учётную запись старшего (admin)
+      const planGuestOnAdmin = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-guest-1',
+        targetUserId: 'usr-admin-1',
+        cause: 'account_deleted',
+      });
+      expect(isOk(planGuestOnAdmin)).toBe(true);
+
+      const canGuestOnAdmin = canRemoveMember({
+        members: validMembers,
+        actorUserId: 'usr-guest-1',
+        targetUserId: 'usr-admin-1',
+        cause: 'account_deleted',
+      });
+      expect(isOk(canGuestOnAdmin)).toBe(true);
+      if (canGuestOnAdmin.ok) expect(canGuestOnAdmin.value).toBe(true);
+
+      // Равный ранг (admin удаляет учётную запись admin)
+      const planAdminOnAdmin = planMembershipRemoval({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-admin-2',
+        cause: 'account_deleted',
+      });
+      expect(isOk(planAdminOnAdmin)).toBe(true);
+
+      const canAdminOnAdmin = canRemoveMember({
+        members: validMembers,
+        actorUserId: 'usr-admin-1',
+        targetUserId: 'usr-admin-2',
+        cause: 'account_deleted',
+      });
+      expect(isOk(canAdminOnAdmin)).toBe(true);
+      if (canAdminOnAdmin.ok) expect(canAdminOnAdmin.value).toBe(true);
     });
 
     // Case 1: организация ровно из одного участника
