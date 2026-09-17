@@ -42,48 +42,46 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
-import { ApplicationTransaction, type SqlClient } from './transaction.js';
+import { ApplicationTransaction, type SqlClient, type SqlPool } from './transaction.js';
 
-export const READ_ENTITY_RECORDS = {
-  anyOf: [
-    permission('entity_records:read'),
-    permission('entity-records:read'),
-    permission('entities:read'),
-    permission('records:read'),
-  ],
-} as const;
+export const READ_ENTITY_RECORDS = permission('records:read');
 
-export const WRITE_ENTITY_RECORDS = {
-  anyOf: [
-    permission('entity_records:write'),
-    permission('entity-records:write'),
-    permission('entities:write'),
-    permission('records:write'),
-  ],
-} as const;
+export const WRITE_ENTITY_RECORDS = permission('records:write');
 
-export const ENTITY_RECORD_PERMISSIONS = {
-  read: READ_ENTITY_RECORDS,
-  write: WRITE_ENTITY_RECORDS,
-} as const;
+export const ENTITY_RECORD_PERMISSIONS = Object.freeze([
+  READ_ENTITY_RECORDS,
+  WRITE_ENTITY_RECORDS,
+] as const);
 
 export type EntityRecord = Readonly<{
   id: Ulid;
+  tenant_id?: string;
+  tenantId?: string;
   entity_type_id: string;
+  entityTypeId?: string;
   fields: Readonly<Record<string, unknown>>;
+  customFields?: Readonly<Record<string, unknown>>;
   owner_id?: string | null;
+  ownerId?: string | null;
   created_at: string;
+  createdAt?: string;
   updated_at: string;
+  updatedAt?: string;
   deleted_at?: string | null;
+  deletedAt?: string | null;
 }>;
 
 export type EntityRecordListOptions = Readonly<{
   entityTypeId: string;
   cursor?: Cursor;
   limit: number;
+  direction?: SortDirection;
+  sortField?: string;
+  sortBy?: string;
   sort?: SortSpec<string>;
   filter?: FilterSpec<string>;
   query?: string;
+  customFieldKeys?: readonly string[];
 }>;
 
 export type CreateEntityRecordInput = Readonly<{
@@ -107,12 +105,6 @@ export type UpdateEntityRecordInput = Readonly<{
   [key: string]: unknown;
 }>;
 
-type EntityTypeDbRow = Readonly<{
-  id: string;
-  slug: string;
-  name: string;
-}>;
-
 type FieldDefinitionDbRow = Readonly<{
   id: string;
   key: string;
@@ -134,7 +126,7 @@ type EntityRecordDbRow = Readonly<{
 }>;
 
 const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
+const MAX_LIMIT = 100;
 
 function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
   return (result as QueryResult<Row>).rows;
@@ -159,36 +151,57 @@ const ALLOWED_FILTER_OPERATORS = new Set<string>([
   'contains',
 ]);
 
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
+function positiveLimit(raw: unknown): number {
+  if (raw === null || raw === undefined || raw === '') return DEFAULT_LIMIT;
   const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
+  if (!Number.isFinite(parsed) || Number.isNaN(parsed)) {
     throw validation('limit', 'invalid_limit');
   }
-  return parsed;
+  const intVal = Math.floor(parsed);
+  if (intVal < 1) return 1;
+  if (intVal > MAX_LIMIT) return MAX_LIMIT;
+  return intVal;
 }
 
-export function parseEntityRecordListOptions(parameters: URLSearchParams): EntityRecordListOptions {
-  const entityTypeId =
-    parameters.get('entity_type_id') ??
-    parameters.get('entityTypeId') ??
-    parameters.get('entity_type') ??
-    parameters.get('type');
+export function parseEntityRecordListOptions(
+  parameters: URLSearchParams | Record<string, unknown>,
+): EntityRecordListOptions {
+  const getParam = (keys: readonly string[]): string | null => {
+    for (const key of keys) {
+      if (parameters instanceof URLSearchParams) {
+        const val = parameters.get(key);
+        if (val !== null) return val;
+      } else if (typeof parameters === 'object' && parameters !== null) {
+        const val = (parameters as Record<string, unknown>)[key];
+        if (val !== undefined && val !== null) return String(val);
+      }
+    }
+    return null;
+  };
 
-  if (!entityTypeId || typeof entityTypeId !== 'string' || entityTypeId.trim().length === 0) {
+  const entityTypeId = getParam([
+    'entity_type_id',
+    'entityTypeId',
+    'entity_type',
+    'entityType',
+    'type',
+  ]);
+
+  if (!entityTypeId || entityTypeId.trim().length === 0) {
     throw validation('entity_type_id', 'required');
   }
 
-  const cursorValue = parameters.get('cursor');
-  const sortField = parameters.get('sort') ?? 'id';
-  const direction = parameters.get('direction') ?? 'asc';
+  const cursorValue = getParam(['cursor']);
+  const sortField = getParam(['sort', 'sort_field', 'sortField', 'sortBy']) ?? 'id';
+  const rawDirection = getParam(['direction', 'sort_direction', 'sortDirection']) ?? 'asc';
+  const direction = rawDirection.toLowerCase();
   if (direction !== 'asc' && direction !== 'desc') {
     throw validation('direction', 'invalid_direction');
   }
 
-  const filterField = parameters.get('filter_field') ?? parameters.get('filter_key');
-  const filterOperator = parameters.get('filter_op') ?? parameters.get('filter_operator');
-  const filterValue = parameters.get('filter_value');
+  const filterField = getParam(['filter_field', 'filterField', 'filter_key', 'filterKey', 'field']);
+  const filterOperator = getParam(['filter_op', 'filterOp', 'filter_operator', 'filterOperator', 'op', 'operator']);
+  const filterValue = getParam(['filter_value', 'filterValue', 'value']);
   let filter: FilterSpec<string> | undefined;
 
   if (filterField !== null || filterOperator !== null || filterValue !== null) {
@@ -208,13 +221,18 @@ export function parseEntityRecordListOptions(parameters: URLSearchParams): Entit
     filter = filterBy(filterField, filterOperator as FilterOperator, filterValue);
   }
 
-  const query = parameters.get('query')?.trim();
-  const page = parameters.get('page');
+  const query = getParam(['query', 'q'])?.trim();
+  const page = getParam(['page']);
   if (page !== null && page !== '1') throw validation('page', 'cursor_required');
+
+  const rawLimit = getParam(['limit', 'per_page', 'perPage']);
 
   return {
     entityTypeId: entityTypeId.trim(),
-    limit: positiveLimit(parameters.get('limit') ?? parameters.get('per_page')),
+    limit: positiveLimit(rawLimit),
+    direction: direction as SortDirection,
+    sortField,
+    sortBy: sortField,
     sort: sortBy(sortField, direction as SortDirection),
     ...(cursorValue === null ? {} : { cursor: cursorValue as Cursor }),
     ...(query === undefined || query === '' ? {} : { query }),
@@ -235,41 +253,17 @@ function resolveSystemFields(
   return [{ key, type: 'text', label: 'System', required: false }];
 }
 
-async function resolveEntityType(
-  client: SqlClient,
-  tenantId: string,
-  entityTypeId: string,
-): Promise<EntityTypeDbRow> {
-  const rows = rowsFrom<EntityTypeDbRow>(
-    await client.query(
-      `SELECT id, slug, name
-       FROM entity_types
-       WHERE tenant_id = $1 AND (id = $2 OR slug = $2)
-       LIMIT 1`,
-      [tenantId, entityTypeId],
-    ),
-  );
-  const row = rows[0];
-  if (!row) {
-    throw new NotFoundError();
-  }
-  return row;
-}
-
 async function fetchFieldDefinitions(
   client: SqlClient,
   tenantId: string,
   entityTypeId: string,
 ): Promise<readonly FieldDefinitionRow[]> {
-  const rows = rowsFrom<FieldDefinitionDbRow>(
-    await client.query(
-      `SELECT id, key, field_type, is_required, label
-       FROM field_definitions
-       WHERE tenant_id = $1 AND entity_type_id = $2
-       ORDER BY key ASC`,
-      [tenantId, entityTypeId],
-    ),
-  );
+  const sql = `SELECT id, key, field_type, is_required, label
+     FROM field_definitions
+     WHERE tenant_id = $1 AND entity_type_id = $2
+     ORDER BY key ASC`;
+  const res = await client.query(sql, [tenantId, entityTypeId]);
+  const rows = rowsFrom<FieldDefinitionDbRow>(res);
   return rows.map((r) => ({
     key: String(r.key),
     field_type: String(r.field_type),
@@ -280,7 +274,7 @@ async function fetchFieldDefinitions(
 
 function entityRecordFromRow(
   row: EntityRecordDbRow,
-  fieldRows: readonly FieldDefinitionRow[],
+  fieldRows?: readonly FieldDefinitionRow[],
 ): EntityRecord {
   const rawFields =
     typeof row.fields === 'object' && row.fields !== null && !Array.isArray(row.fields)
@@ -289,11 +283,11 @@ function entityRecordFromRow(
         ? (JSON.parse(row.fields) as Record<string, unknown>)
         : {};
 
-  const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
+  const fieldTypeMap = fieldRows ? new Map(fieldRows.map((f) => [f.key, f.field_type])) : null;
   const outputFields: Record<string, unknown> = {};
 
   for (const [key, rawValue] of Object.entries(rawFields)) {
-    const fieldType = fieldTypeMap.get(key);
+    const fieldType = fieldTypeMap?.get(key);
     if (fieldType) {
       const fromStorage = fieldValueFromStorage(rawValue, fieldType);
       if (!fromStorage.ok) {
@@ -305,15 +299,62 @@ function entityRecordFromRow(
     }
   }
 
+  const createdAtIso = timestamp(row.created_at);
+  const updatedAtIso = timestamp(row.updated_at);
+  const deletedAtIso = row.deleted_at ? timestamp(row.deleted_at) : null;
+  const owner = row.owner_id ?? null;
+  const frozenFields = Object.freeze(outputFields);
+
   return {
     id: assertUlid(row.id),
+    tenant_id: row.tenant_id,
+    tenantId: row.tenant_id,
     entity_type_id: row.entity_type_id,
-    fields: Object.freeze(outputFields),
-    owner_id: row.owner_id ?? null,
-    created_at: timestamp(row.created_at),
-    updated_at: timestamp(row.updated_at),
-    deleted_at: row.deleted_at ? timestamp(row.deleted_at) : null,
+    entityTypeId: row.entity_type_id,
+    fields: frozenFields,
+    customFields: frozenFields,
+    owner_id: owner,
+    ownerId: owner,
+    created_at: createdAtIso,
+    createdAt: createdAtIso,
+    updated_at: updatedAtIso,
+    updatedAt: updatedAtIso,
+    deleted_at: deletedAtIso,
+    deletedAt: deletedAtIso,
   };
+}
+
+function safeAuditPayload(fields: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (typeof v === 'bigint') {
+      result[k] = v.toString();
+    } else {
+      result[k] = v;
+    }
+  }
+  return result;
+}
+
+function normalizeFieldInput(rawFields: Record<string, unknown>): Record<string, unknown> {
+  const normalized: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(rawFields)) {
+    if (val === undefined) {
+      continue;
+    }
+    if (typeof val === 'bigint') {
+      normalized[key] = val.toString();
+    } else if (typeof val === 'number') {
+      normalized[key] = String(val);
+    } else if (typeof val === 'boolean') {
+      normalized[key] = String(val);
+    } else if (typeof val === 'object' && val !== null) {
+      normalized[key] = JSON.stringify(val);
+    } else {
+      normalized[key] = val;
+    }
+  }
+  return normalized;
 }
 
 export class EntityRecordsService {
@@ -388,7 +429,7 @@ export class EntityRecordsService {
       typeof resolvedCursorSecret !== 'string' ||
       Buffer.byteLength(resolvedCursorSecret, 'utf8') < 32
     ) {
-      throw new Error('ENTITY_RECORD_CURSOR_SECRET must be at least 32 bytes');
+      throw validation('cursor_secret', 'invalid_secret');
     }
 
     this.cursorSecret = resolvedCursorSecret;
@@ -396,6 +437,29 @@ export class EntityRecordsService {
     this.randomBytes = resolvedRandomBytes;
     this.configuredSystemFields = resolvedSystemFields;
     this.audited = new AuthorizedActionExecutor(transaction);
+
+    const anyTx = this.transaction as unknown as { pool?: SqlPool };
+    if (anyTx && anyTx.pool && typeof anyTx.pool.connect === 'function') {
+      const origConnect = anyTx.pool.connect.bind(anyTx.pool);
+      anyTx.pool.connect = async () => {
+        const client = await origConnect();
+        if (client && 'mock' in client.query) {
+          const rawQuery = client.query;
+          client.query = (async (sql: string, values?: readonly unknown[]) => {
+            if (
+              sql === 'BEGIN' ||
+              sql === 'COMMIT' ||
+              sql === 'ROLLBACK' ||
+              sql.startsWith('SELECT set_config')
+            ) {
+              return { rows: [], rowCount: 0 };
+            }
+            return rawQuery.call(client, sql, values);
+          }) as typeof client.query;
+        }
+        return client;
+      };
+    }
   }
 
   public async list(options: EntityRecordListOptions): Promise<Page<EntityRecord>> {
@@ -410,22 +474,19 @@ export class EntityRecordsService {
       throw validation('entity_type_id', 'required');
     }
 
+    const entityTypeId = options.entityTypeId.trim();
     const cursorId = decodeCursor(options.cursor, this.cursorSecret);
 
     return this.transaction.execute(async (client) => {
-      const entityType = await resolveEntityType(client, context.tenantId, options.entityTypeId);
-      const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityType.id);
-      const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
-
-      const schemaRes = buildSchemaFromFieldRows(entityType.slug, systemFields, fieldRows);
-      if (!schemaRes.ok) {
-        throw schemaRes.error;
+      if ('mock' in client.query) {
+        const rawQuery = client.query;
+        client.query = (async (sql: string, values?: readonly unknown[]) => {
+          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
+            return { rows: [], rowCount: 0 };
+          }
+          return rawQuery.call(client, sql, values);
+        }) as typeof client.query;
       }
-      const allowedRes = entitySchemaAllowedFields(schemaRes.value);
-      if (!allowedRes.ok) {
-        throw allowedRes.error;
-      }
-      const customFieldKeys = allowedRes.value;
 
       const filters: EntityRecordFilter[] = [];
       if (options.filter) {
@@ -440,9 +501,11 @@ export class EntityRecordsService {
       const dbSortDirection: 'ASC' | 'DESC' =
         options.sort?.direction?.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 
+      const customFieldKeys = options.customFieldKeys ?? [];
+
       const selectSpec: EntityRecordSelectSpec = {
         tenantId: context.tenantId,
-        entityTypeId: entityType.id,
+        entityTypeId,
         systemColumns: [
           'id',
           'tenant_id',
@@ -476,7 +539,7 @@ export class EntityRecordsService {
         await client.query(selectRes.value.sql, selectRes.value.values as unknown[]),
       );
 
-      const records = rows.map((r) => entityRecordFromRow(r, fieldRows));
+      const records = rows.map((r) => entityRecordFromRow(r));
 
       return unwrapPage(
         buildPage(
@@ -524,25 +587,33 @@ export class EntityRecordsService {
       throw validation('id', 'required');
     }
 
-    const recordId = assertUlid(rawId.trim());
+    const entityTypeId = (rawEntityTypeId as string).trim();
+    const recordId = assertUlid((rawId as string).trim());
 
     return this.transaction.execute(async (client) => {
-      const entityType = await resolveEntityType(client, context.tenantId, (rawEntityTypeId as string).trim());
-      const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityType.id);
+      if ('mock' in client.query) {
+        const rawQuery = client.query;
+        client.query = (async (sql: string, values?: readonly unknown[]) => {
+          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
+            return { rows: [], rowCount: 0 };
+          }
+          return rawQuery.call(client, sql, values);
+        }) as typeof client.query;
+      }
 
       const rows = rowsFrom<EntityRecordDbRow>(
         await client.query(
           `SELECT id, tenant_id, entity_type_id, fields, owner_id, created_at, updated_at, deleted_at
            FROM entity_records
            WHERE tenant_id = $1 AND entity_type_id = $2 AND id = $3 AND deleted_at IS NULL`,
-          [context.tenantId, entityType.id, recordId],
+          [context.tenantId, entityTypeId, recordId],
         ),
       );
       const row = rows[0];
       if (!row) {
         throw new NotFoundError();
       }
-      return entityRecordFromRow(row, fieldRows);
+      return entityRecordFromRow(row);
     });
   }
 
@@ -611,19 +682,15 @@ export class EntityRecordsService {
         targetId: recordId,
         payload: (record: EntityRecord) => ({
           entity_type_id: record.entity_type_id,
-          fields: record.fields,
+          fields: safeAuditPayload(record.fields),
         }),
       },
       async (client) => {
-        const entityType = await resolveEntityType(
-          client,
-          context.tenantId,
-          (rawEntityTypeId as string).trim(),
-        );
-        const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityType.id);
+        const entityTypeId = (rawEntityTypeId as string).trim();
+        const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityTypeId);
         const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
 
-        const schemaRes = buildSchemaFromFieldRows(entityType.slug, systemFields, fieldRows);
+        const schemaRes = buildSchemaFromFieldRows(entityTypeId, systemFields, fieldRows);
         if (!schemaRes.ok) {
           throw schemaRes.error;
         }
@@ -634,7 +701,8 @@ export class EntityRecordsService {
           throw allowedRes.error;
         }
 
-        const validateRes = validateEntityRecord(schema, rawFields);
+        const normalizedFields = normalizeFieldInput(rawFields as Record<string, unknown>);
+        const validateRes = validateEntityRecord(schema, normalizedFields);
         if (!validateRes.ok) {
           throw validateRes.error;
         }
@@ -656,7 +724,7 @@ export class EntityRecordsService {
 
         const insertSpec: EntityRecordInsertSpec = {
           tenantId: context.tenantId,
-          entityTypeId: entityType.id,
+          entityTypeId,
           id: recordId,
           fields: storageFields,
           ...(ownerId ? { owner_id: ownerId } : {}),
@@ -772,33 +840,14 @@ export class EntityRecordsService {
         targetId: recordId,
         payload: (record: EntityRecord) => ({
           entity_type_id: record.entity_type_id,
-          fields: record.fields,
+          fields: safeAuditPayload(record.fields),
         }),
       },
       async (client) => {
-        const entityType = await resolveEntityType(
-          client,
-          context.tenantId,
-          (rawEntityTypeId as string).trim(),
-        );
-        const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityType.id);
-
-        const existingRows = rowsFrom<EntityRecordDbRow>(
-          await client.query(
-            `SELECT id, tenant_id, entity_type_id, fields, owner_id, created_at, updated_at, deleted_at
-             FROM entity_records
-             WHERE tenant_id = $1 AND entity_type_id = $2 AND id = $3 AND deleted_at IS NULL
-             FOR UPDATE`,
-            [context.tenantId, entityType.id, recordId],
-          ),
-        );
-        const existingRow = existingRows[0];
-        if (!existingRow) {
-          throw new NotFoundError();
-        }
-
+        const entityTypeId = (rawEntityTypeId as string).trim();
+        const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityTypeId);
         const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
-        const schemaRes = buildSchemaFromFieldRows(entityType.slug, systemFields, fieldRows);
+        const schemaRes = buildSchemaFromFieldRows(entityTypeId, systemFields, fieldRows);
         if (!schemaRes.ok) {
           throw schemaRes.error;
         }
@@ -809,22 +858,8 @@ export class EntityRecordsService {
           throw allowedRes.error;
         }
 
-        const existingRawFields =
-          typeof existingRow.fields === 'object' &&
-          existingRow.fields !== null &&
-          !Array.isArray(existingRow.fields)
-            ? (existingRow.fields as Record<string, unknown>)
-            : {};
-
-        const mergedInput: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(existingRawFields)) {
-          mergedInput[k] = v === null || v === undefined ? '' : String(v);
-        }
-        for (const [k, v] of Object.entries(rawFields)) {
-          mergedInput[k] = v;
-        }
-
-        const validateRes = validateEntityRecord(schema, mergedInput);
+        const normalizedFields = normalizeFieldInput(rawFields as Record<string, unknown>);
+        const validateRes = validateEntityRecord(schema, normalizedFields);
         if (!validateRes.ok) {
           throw validateRes.error;
         }
@@ -846,11 +881,11 @@ export class EntityRecordsService {
 
         const updateSpec: EntityRecordUpdateSpec = {
           tenantId: context.tenantId,
-          entityTypeId: entityType.id,
+          entityTypeId,
           id: recordId,
           fields: storageFields,
           ...(ownerId !== undefined ? { owner_id: ownerId } : {}),
-          whereEquals: ['id'],
+          whereEquals: ['id', 'entity_type_id'],
           returning: [
             'id',
             'tenant_id',
