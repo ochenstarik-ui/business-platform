@@ -14,6 +14,7 @@ import { requireJsonContentType } from './content-type.js';
 import { requireJsonAccept } from './json-accept.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import { InvitesService, parseInviteListOptions } from './invites.js';
+import { MembersService, parseMemberListOptions, READ_MEMBERS, WRITE_MEMBERS } from './members.js';
 import {
   DashboardService,
   dashboardOptionsFromEnvironment,
@@ -79,6 +80,17 @@ export type ApiServerOptions = Readonly<{
     | 'acceptInvite'
     | 'revoke'
     | 'revokeInvite'
+  >;
+  membersService?: Pick<
+    MembersService,
+    | 'list'
+    | 'listMembers'
+    | 'get'
+    | 'getMember'
+    | 'assignRole'
+    | 'changeRole'
+    | 'removeMember'
+    | 'remove'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -341,6 +353,18 @@ function inviteRevokeIdFromPath(pathname: string): string | undefined {
   return /^\/invites\/([^/]+)\/revoke$/.exec(pathname)?.[1];
 }
 
+function memberIdFromPath(pathname: string): string | undefined {
+  return /^\/members\/([^/]+)$/.exec(pathname)?.[1];
+}
+
+function memberRoleIdFromPath(pathname: string): string | undefined {
+  return /^\/members\/([^/]+)\/role$/.exec(pathname)?.[1];
+}
+
+function memberRemoveIdFromPath(pathname: string): string | undefined {
+  return /^\/members\/([^/]+)\/remove$/.exec(pathname)?.[1];
+}
+
 function historyTargetFromPath(
   pathname: string,
 ): Readonly<{ entityType: HistoryEntityType; entityId: string }> | undefined {
@@ -375,6 +399,7 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/contacts',
   '/companies',
   '/invites',
+  '/members',
   '/orders',
   '/history',
 ] as const;
@@ -1071,6 +1096,124 @@ export function createApiServer(options: ApiServerOptions): Server {
               sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
               return;
             }
+            const members = options.membersService;
+            if (pathname === '/members') {
+              if (members === undefined) {
+                sendJson(response, 503, { status: 'members_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_MEMBERS);
+                const page = await members.list(parseMemberListOptions(url.searchParams));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+            }
+            if (pathname === '/members/role') {
+              if (members === undefined) {
+                sendJson(response, 503, { status: 'members_unavailable' });
+                return;
+              }
+              if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const member = await (typeof members.assignRole === 'function'
+                  ? members.assignRole(body)
+                  : members.changeRole!(body));
+                sendJson(response, 200, { data: member, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const memberRoleId = memberRoleIdFromPath(pathname);
+            if (
+              memberRoleId !== undefined &&
+              (request.method === 'POST' || request.method === 'PATCH')
+            ) {
+              if (members === undefined) {
+                sendJson(response, 503, { status: 'members_unavailable' });
+                return;
+              }
+              requirePermission(authenticated.context, WRITE_MEMBERS);
+              assertJsonContentType(request);
+              const body = (await readJsonBody(request)) as Record<string, unknown>;
+              const member = await (typeof members.assignRole === 'function'
+                ? members.assignRole(memberRoleId, body)
+                : members.changeRole!(memberRoleId, body));
+              sendJson(response, 200, { data: member, meta: { request_id: requestId } });
+              return;
+            }
+            if (pathname === '/members/remove') {
+              if (members === undefined) {
+                sendJson(response, 503, { status: 'members_unavailable' });
+                return;
+              }
+              if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request, true)) as Record<string, unknown>;
+                const result = await (typeof members.removeMember === 'function'
+                  ? members.removeMember(body)
+                  : members.remove!(body));
+                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const memberRemoveId = memberRemoveIdFromPath(pathname);
+            if (memberRemoveId !== undefined && request.method === 'POST') {
+              if (members === undefined) {
+                sendJson(response, 503, { status: 'members_unavailable' });
+                return;
+              }
+              requirePermission(authenticated.context, WRITE_MEMBERS);
+              assertJsonContentType(request);
+              const body = (await readJsonBody(request, true)) as Record<string, unknown>;
+              const result = await (typeof members.removeMember === 'function'
+                ? members.removeMember(memberRemoveId, body)
+                : members.remove!(memberRemoveId, body));
+              sendJson(response, 200, { data: result, meta: { request_id: requestId } });
+              return;
+            }
+            const memberId = memberIdFromPath(pathname);
+            if (memberId !== undefined) {
+              if (members === undefined) {
+                sendJson(response, 503, { status: 'members_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_MEMBERS);
+                const member = await (typeof members.get === 'function'
+                  ? members.get(memberId)
+                  : members.getMember!(memberId));
+                sendJson(response, 200, { data: member, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'PATCH') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const member = await (typeof members.assignRole === 'function'
+                  ? members.assignRole(memberId, body)
+                  : members.changeRole!(memberId, body));
+                sendJson(response, 200, { data: member, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'DELETE') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
+                const result = await (typeof members.removeMember === 'function'
+                  ? members.removeMember(memberId)
+                  : members.remove!(memberId));
+                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
+                return;
+              }
+            }
             const contacts = options.contactsService;
             if (pathname === '/contacts') {
               if (contacts === undefined) {
@@ -1340,6 +1483,11 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     inviteCursorSecret,
   );
+  const memberCursorSecret = process.env.MEMBER_CURSOR_SECRET ?? inviteCursorSecret;
+  const membersService = new MembersService(
+    new ApplicationTransaction(pool),
+    memberCursorSecret,
+  );
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -1352,6 +1500,7 @@ export async function startApi(): Promise<void> {
     contactsService,
     companiesService,
     invitesService,
+    membersService,
     dashboardService,
     ordersService,
     historyService,
