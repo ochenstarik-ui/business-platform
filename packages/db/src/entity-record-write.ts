@@ -50,7 +50,10 @@ const CAMEL_TO_SNAKE_SYSTEM_COLUMNS: Readonly<Record<string, string>> = Object.f
   recordId: 'id',
 });
 
-function validatePlaceholders(sql: string, valuesLength: number): boolean {
+export function validatePlaceholders(sql: string, valuesLength: number): boolean {
+  if (!Number.isInteger(valuesLength) || valuesLength < 0) {
+    return false;
+  }
   const matches = sql.match(/\$(\d+)/g);
   if (!matches) {
     return valuesLength === 0;
