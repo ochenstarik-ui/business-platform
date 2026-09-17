@@ -105,3 +105,11 @@ export {
   type EntityRecordUpdateSpec,
 } from './entity-record-write.js';
 
+export {
+  buildEntityRecordCount,
+  buildEntityRecordDelete,
+  type EntityRecordCountSpec,
+  type EntityRecordDeleteSpec,
+} from './entity-record-count-delete.js';
+
+
