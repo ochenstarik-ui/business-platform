@@ -8,24 +8,6 @@ export * from './theme/types.js';
 export * from './theme/palette.js';
 export * from './theme/themes.js';
 export * from './theme/tokens.js';
-import type { ResolvedTheme, ThemePreference } from './theme/types.js';
-
-export const DEFAULT_THEME_STORAGE_KEY = 'krona-theme';
-
-export function resolveTheme(
-  preference: ThemePreference,
-  systemPrefersDark = false,
-): ResolvedTheme {
-  if (preference === 'system') {
-    return systemPrefersDark ? 'dark' : 'soft-light';
-  }
-  if (preference === 'light' || preference === 'dark' || preference === 'soft-light') {
-    return preference;
-  }
-  return 'soft-light';
-}
-
-export const ThemeContext: unknown = null;
 export * from './env.js';
 export * from './redact.js';
 export * from './database-url.js';
