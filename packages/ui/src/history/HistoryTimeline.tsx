@@ -69,8 +69,12 @@ export function groupTimelineEntriesByDay(
   const dateMap = new Map<string, Date>();
 
   for (const entry of entries) {
-    const d = entry.occurredAt instanceof Date ? entry.occurredAt : new Date(entry.occurredAt);
-    const key = getTimelineDayKey(d, timeZone);
+    const raw = entry.occurredAt;
+    const isValid = isValidDateValue(raw);
+    const key = isValid ? getTimelineDayKey(raw, timeZone) : INVALID_TIMELINE_DAY_KEY;
+    const d = isValid
+      ? (raw instanceof Date ? raw : new Date(raw))
+      : (raw instanceof Date ? raw : new Date(NaN));
     const list = groupsMap.get(key);
     if (list) {
       list.push(entry);
