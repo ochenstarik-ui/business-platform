@@ -606,7 +606,7 @@ export function createApiServer(options: ApiServerOptions): Server {
           }
 
           const domain = (body as { domain?: unknown }).domain;
-          if (domain === undefined || (typeof domain === 'string' && domain.trim() === '')) {
+          if (domain === null || domain === undefined || (typeof domain === 'string' && domain.trim() === '')) {
             sendJson(response, 400, { status: 'domain_required' });
             return;
           }

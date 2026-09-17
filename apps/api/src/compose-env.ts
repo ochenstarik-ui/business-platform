@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export { DomainRequiredError } from './server.js';
+
 export const REQUIRED_START_API_ENV_VARS = [
   'DATABASE_URL',
   'SESSION_SIGNING_SECRET',
