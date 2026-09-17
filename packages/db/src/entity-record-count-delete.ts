@@ -1,16 +1,29 @@
-import { type Result, type ValidationError } from '@krona/core';
-import { type EntityRecordWrite } from './entity-record-write.js';
-import { type EntityRecordFilter } from './entity-record-select.js';
+import { type Result, ok, err, ValidationError } from '@krona/core';
+import { buildCustomFieldColumns } from './custom-field-columns.js';
+import { buildJsonbFieldWhere } from './jsonb-field-where.js';
+import { buildScopedCountQuery } from './scoped-count.js';
+import { buildSoftDeleteQuery } from './soft-delete.js';
+import {
+  ENTITY_RECORDS_SYSTEM_COLUMNS,
+  ENTITY_RECORD_OPERATORS,
+  type EntityRecordFilter,
+} from './entity-record-select.js';
+import {
+  type EntityRecordWrite,
+  validatePlaceholders,
+} from './entity-record-write.js';
 
 export interface EntityRecordCountSpec {
   readonly entityTypeId: string;
   readonly tenantId: string;
   readonly customFieldKeys?: readonly string[];
+  readonly fieldKeys?: readonly string[];
   readonly filters?: readonly EntityRecordFilter[];
   readonly includeDeleted?: boolean;
   readonly allowedColumns?: readonly string[];
   readonly allowedSystemColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
+  readonly columns?: readonly string[];
   readonly [key: string]: unknown;
 }
 
@@ -20,20 +33,285 @@ export interface EntityRecordDeleteSpec {
   readonly id: string;
   readonly recordId?: string;
   readonly deletedAt?: unknown;
+  readonly deleted_at?: unknown;
   readonly allowedColumns?: readonly string[];
   readonly allowedSystemColumns?: readonly string[];
   readonly returning?: readonly string[];
   readonly [key: string]: unknown;
 }
 
+function hasOwn(obj: object, prop: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, prop);
+}
+
 export function buildEntityRecordCount(
-  _spec: unknown,
+  spec: unknown,
 ): Result<EntityRecordWrite, ValidationError> {
-  throw new Error('не реализовано');
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tenantId = hasOwn(s, 'tenantId')
+    ? s.tenantId
+    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
+    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
+  }
+
+  const entityTypeId = hasOwn(s, 'entityTypeId')
+    ? s.entityTypeId
+    : (hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
+  if (
+    typeof entityTypeId !== 'string' ||
+    entityTypeId.length === 0 ||
+    entityTypeId !== entityTypeId.trim()
+  ) {
+    return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
+  }
+
+  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+    ? s.systemColumns
+    : (hasOwn(s, 'columns') && s.columns !== undefined
+        ? s.columns
+        : ENTITY_RECORDS_SYSTEM_COLUMNS);
+
+  const rawFieldKeys = hasOwn(s, 'customFieldKeys')
+    ? s.customFieldKeys
+    : (hasOwn(s, 'fieldKeys') ? s.fieldKeys : undefined);
+
+  const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
+  if (!customColsRes.ok) {
+    return customColsRes;
+  }
+
+  const allowedCustomFieldKeys = new Set(customColsRes.value.mapping.map((m) => m.key));
+
+  type NormalizedFilter = {
+    readonly key: string;
+    readonly sqlOp: string;
+    readonly value: unknown;
+  };
+
+  const normalizedFilters: NormalizedFilter[] = [];
+
+  if (hasOwn(s, 'filters') && s.filters !== undefined) {
+    const rawFilters = s.filters;
+    if (!Array.isArray(rawFilters)) {
+      return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
+    }
+
+    for (let i = 0; i < rawFilters.length; i++) {
+      const f = rawFilters[i];
+      if (!f || typeof f !== 'object' || Array.isArray(f)) {
+        return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
+      }
+
+      const fRecord = f as Record<string, unknown>;
+
+      const rawKey = hasOwn(fRecord, 'key')
+        ? fRecord.key
+        : (hasOwn(fRecord, 'field')
+            ? fRecord.field
+            : (hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
+
+      if (typeof rawKey !== 'string' || !allowedCustomFieldKeys.has(rawKey)) {
+        return err(new ValidationError({ field: 'filters', reason: 'field_not_allowed' }));
+      }
+
+      const rawOp = hasOwn(fRecord, 'operator')
+        ? fRecord.operator
+        : (hasOwn(fRecord, 'op')
+            ? fRecord.op
+            : (hasOwn(fRecord, 'action') ? fRecord.action : undefined));
+
+      if (typeof rawOp !== 'string') {
+        return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
+      }
+
+      const trimmedOp = rawOp.trim();
+      const lowerOp = trimmedOp.toLowerCase();
+      let sqlOp: string | undefined;
+      if (hasOwn(ENTITY_RECORD_OPERATORS, trimmedOp)) {
+        sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[trimmedOp];
+      } else if (hasOwn(ENTITY_RECORD_OPERATORS, lowerOp)) {
+        sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[lowerOp];
+      }
+
+      if (!sqlOp) {
+        return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
+      }
+
+      if (!hasOwn(fRecord, 'value') || fRecord.value === undefined) {
+        return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
+      }
+
+      normalizedFilters.push({
+        key: rawKey,
+        sqlOp,
+        value: fRecord.value,
+      });
+    }
+  }
+
+  const allowedColumns = (
+    hasOwn(s, 'allowedColumns')
+      ? s.allowedColumns
+      : (hasOwn(s, 'allowedSystemColumns')
+          ? s.allowedSystemColumns
+          : ENTITY_RECORDS_SYSTEM_COLUMNS)
+  ) as readonly string[];
+
+  const scopedCountResult = buildScopedCountQuery({
+    table: 'entity_records',
+    allowedColumns,
+    tenantColumn: 'tenant_id',
+    deletedAtColumn: 'deleted_at',
+    includeDeleted: s.includeDeleted as boolean | undefined,
+    whereEquals: ['entity_type_id'],
+    ...(hasOwn(s, 'after') && { after: s.after }),
+  });
+
+  if (!scopedCountResult.ok) {
+    return scopedCountResult;
+  }
+
+  const values: unknown[] = [tenantId, entityTypeId];
+  const filterConditions: string[] = [];
+  let currentParamIndex = 3;
+
+  for (let i = 0; i < normalizedFilters.length; i++) {
+    const nf = normalizedFilters[i]!;
+    const jsonbRes = buildJsonbFieldWhere('fields', nf.key, currentParamIndex);
+    if (!jsonbRes.ok) {
+      return jsonbRes;
+    }
+
+    const valueParamPlaceholder = `$${currentParamIndex + 1}`;
+    filterConditions.push(`${jsonbRes.value.sql} ${nf.sqlOp} ${valueParamPlaceholder}`);
+    values.push(nf.key, nf.value);
+    currentParamIndex += 2;
+  }
+
+  let sql = scopedCountResult.value.sql;
+
+  if (filterConditions.length > 0) {
+    const target = '"entity_type_id" = $2';
+    const idx = sql.indexOf(target);
+    if (idx !== -1) {
+      const before = sql.slice(0, idx + target.length);
+      let after = sql.slice(idx + target.length);
+
+      const shift = 2 * filterConditions.length;
+      after = after.replace(/\$(\d+)/g, (_match, numStr) => {
+        const n = +numStr;
+        if (n >= 3) {
+          return `$${n + shift}`;
+        }
+        return `$${n}`;
+      });
+
+      const filterSql = ' AND ' + filterConditions.join(' AND ');
+      sql = before + filterSql + after;
+    }
+  }
+
+  if (!validatePlaceholders(sql, values.length)) {
+    return err(new ValidationError({ field: 'values', reason: 'placeholder_mismatch' }));
+  }
+
+  return ok(
+    Object.freeze({
+      sql,
+      values: Object.freeze(values),
+    }),
+  );
 }
 
 export function buildEntityRecordDelete(
-  _spec: unknown,
+  spec: unknown,
 ): Result<EntityRecordWrite, ValidationError> {
-  throw new Error('не реализовано');
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tenantId = hasOwn(s, 'tenantId')
+    ? s.tenantId
+    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
+    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
+  }
+
+  const entityTypeId = hasOwn(s, 'entityTypeId')
+    ? s.entityTypeId
+    : (hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
+  if (
+    typeof entityTypeId !== 'string' ||
+    entityTypeId.length === 0 ||
+    entityTypeId !== entityTypeId.trim()
+  ) {
+    return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
+  }
+
+  const recordId = hasOwn(s, 'id')
+    ? s.id
+    : (hasOwn(s, 'recordId') ? s.recordId : undefined);
+  if (typeof recordId !== 'string' || recordId.length === 0 || recordId !== recordId.trim()) {
+    return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
+  }
+
+  const rawDeletedAt = hasOwn(s, 'deletedAt')
+    ? s.deletedAt
+    : (hasOwn(s, 'deleted_at') ? s.deleted_at : undefined);
+  const deletedAt = rawDeletedAt !== undefined ? rawDeletedAt : new Date().toISOString();
+
+  const allowedColumns = (
+    hasOwn(s, 'allowedColumns')
+      ? s.allowedColumns
+      : (hasOwn(s, 'allowedSystemColumns')
+          ? s.allowedSystemColumns
+          : ENTITY_RECORDS_SYSTEM_COLUMNS)
+  ) as readonly string[];
+
+  const returning = hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
+
+  const softDeleteRes = buildSoftDeleteQuery({
+    table: 'entity_records',
+    tenantColumn: 'tenant_id',
+    deletedAtColumn: 'deleted_at',
+    whereEquals: ['id', 'entity_type_id'],
+    allowedColumns,
+    ...(returning !== undefined && { returning }),
+  });
+
+  if (!softDeleteRes.ok) {
+    return softDeleteRes;
+  }
+
+  const valuesMap: Record<string, unknown> = {
+    deleted_at: deletedAt,
+    tenant_id: tenantId,
+    id: recordId,
+    entity_type_id: entityTypeId,
+  };
+
+  const values: unknown[] = [];
+  for (let i = 0; i < softDeleteRes.value.parameterOrder.length; i++) {
+    const col = softDeleteRes.value.parameterOrder[i]!;
+    values.push(valuesMap[col]);
+  }
+
+  if (!validatePlaceholders(softDeleteRes.value.sql, values.length)) {
+    return err(new ValidationError({ field: 'values', reason: 'placeholder_mismatch' }));
+  }
+
+  return ok(
+    Object.freeze({
+      sql: softDeleteRes.value.sql,
+      values: Object.freeze(values),
+    }),
+  );
 }
