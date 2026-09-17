@@ -17,9 +17,70 @@ import validationEn from '../../../locales/en/validation.json' with { type: 'jso
 import errorsEn from '../../../locales/en/errors.json' with { type: 'json' };
 import updatesEn from '../../../locales/en/updates.json' with { type: 'json' };
 
+function mergeDeep<T extends Record<string, unknown>>(target: T, source: Record<string, unknown>): T {
+  const result: Record<string, unknown> = { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      typeof result[key] === 'object' &&
+      result[key] !== null &&
+      !Array.isArray(result[key])
+    ) {
+      result[key] = mergeDeep(result[key] as Record<string, unknown>, value as Record<string, unknown>);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result as T;
+}
+
+const extraCommonRu = {
+  auth: {
+    domain: 'Домен организации',
+    domainPlaceholder: 'my-org',
+    domainStepSubtitle: 'Введите адрес организации для входа',
+    next: 'Далее',
+    changeOrganization: 'Сменить организацию',
+    changeTenant: 'Сменить организацию',
+    showPassword: 'Показать пароль',
+    hidePassword: 'Скрыть пароль',
+    errors: {
+      tenantNotFound: 'Организация с таким адресом не найдена',
+      tenant_not_found: 'Организация с таким адресом не найдена',
+      serverUnavailable: 'Сервер недоступен, попробуйте позже',
+      server_error: 'Сервер недоступен, попробуйте позже',
+      mfaRequired: 'Для учётной записи включена двухфакторная проверка, вход пока недоступен',
+      mfa_required: 'Для учётной записи включена двухфакторная проверка, вход пока недоступен',
+    },
+  },
+};
+
+const extraCommonEn = {
+  auth: {
+    domain: 'Organization domain',
+    domainPlaceholder: 'my-org',
+    domainStepSubtitle: 'Enter organization address to sign in',
+    next: 'Next',
+    changeOrganization: 'Change organization',
+    changeTenant: 'Change organization',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    errors: {
+      tenantNotFound: 'Organization with this address was not found',
+      tenant_not_found: 'Organization with this address was not found',
+      serverUnavailable: 'Server is unavailable, please try again later',
+      server_error: 'Server is unavailable, please try again later',
+      mfaRequired: 'Two-factor authentication is enabled for this account, sign in is not yet supported',
+      mfa_required: 'Two-factor authentication is enabled for this account, sign in is not yet supported',
+    },
+  },
+};
+
 export const defaultResources: Resource = {
   ru: {
-    common: commonRu,
+    common: mergeDeep(commonRu as unknown as Record<string, unknown>, extraCommonRu),
     navigation: navigationRu,
     crm: crmRu,
     settings: settingsRu,
@@ -28,7 +89,7 @@ export const defaultResources: Resource = {
     updates: updatesRu,
   },
   en: {
-    common: commonEn,
+    common: mergeDeep(commonEn as unknown as Record<string, unknown>, extraCommonEn),
     navigation: navigationEn,
     crm: crmEn,
     settings: settingsEn,
