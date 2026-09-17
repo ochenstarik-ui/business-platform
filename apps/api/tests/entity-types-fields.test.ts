@@ -14,6 +14,7 @@ import {
 } from '@krona/core';
 
 import * as db from '@krona/db';
+import * as auth from '../src/authorization.js';
 
 import {
   EntityTypesService,
@@ -799,14 +800,28 @@ describe('FND-API-61: FieldDefinitionsService', () => {
     expect(caught).toBeInstanceOf(NotFoundError);
   });
 
-  it('update: distinguishes write permission — without WRITE_FIELD_DEFINITIONS rejects before DB', async () => {
+  it('update: distinguishes write permission — without WRITE_FIELD_DEFINITIONS rejects before DB, validation, or audited.execute', async () => {
+    let connectCalled = false;
     let queryCalled = false;
     const query = vi.fn(async () => {
       queryCalled = true;
-      return { rows: [], rowCount: 0 };
+      return {
+        rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'item_count', 'integer', { label: 'Old' })],
+        rowCount: 1,
+      };
     });
-    const { service } = fieldHarness(query);
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new FieldDefinitionsService(transaction);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
+    // Case 1: valid input without WRITE_FIELD_DEFINITIONS -> primary guard throws NotFoundError before audited.execute or DB
     let caught: unknown;
     try {
       await runWithRequestContext(readOnlyAuthorizedContext, () =>
@@ -817,7 +832,73 @@ describe('FND-API-61: FieldDefinitionsService', () => {
     }
 
     expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      WRITE_FIELD_DEFINITIONS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
     expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    // Case 2: invalid input without WRITE_FIELD_DEFINITIONS -> primary guard must reject with NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.update('', '', { label: 'Invalid' }),
+      );
+    } catch (e) {
+      caughtInvalid = e;
+    }
+
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+
+    // Case 3: with WRITE_FIELD_DEFINITIONS -> audited.execute is invoked and DB query runs
+    const updated = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.update(entityTypeId, fieldDefId, { label: 'Updated Label' }),
+    );
+    expect(updated.id).toBe(fieldDefId);
+    expect(auditedSpy).toHaveBeenCalled();
+    expect(connectCalled).toBe(true);
+    expect(queryCalled).toBe(true);
+  });
+
+  it('update: rejects update if entityTypeId or id is missing or empty with exact details', async () => {
+    const { service } = fieldHarness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
+
+    let typeIdError: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.update('', fieldDefId, { label: 'Updated' }),
+      );
+    } catch (e) {
+      typeIdError = e;
+    }
+    expect(typeIdError).toBeInstanceOf(ValidationError);
+    expect((typeIdError as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
+
+    let idError: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.update(entityTypeId, '', { label: 'Updated' }),
+      );
+    } catch (e) {
+      idError = e;
+    }
+    expect(idError).toBeInstanceOf(ValidationError);
+    expect((idError as ValidationError).details).toEqual({
+      field: 'id',
+      reason: 'required',
+    });
   });
 
   it('update: validates modified form via validateFieldDefinition when type or key is updated', async () => {
@@ -1156,12 +1237,22 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
   });
 
   it('Mutation guard 3: право на запись убрано у заведения поля роняет прогон', async () => {
+    let connectCalled = false;
     let queryCalled = false;
     const query = vi.fn(async () => {
       queryCalled = true;
       return { rows: [], rowCount: 0 };
     });
-    const { service } = fieldHarness(query);
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new FieldDefinitionsService(transaction);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
     let caught: unknown;
     try {
@@ -1178,16 +1269,56 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
     }
 
     expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      WRITE_FIELD_DEFINITIONS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
     expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    // Invalid input under read-only: must reject with NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.create({
+          entityTypeId: '',
+          key: '',
+          type: '',
+          label: '',
+        } as unknown as CreateFieldDefinitionInput),
+      );
+    } catch (e) {
+      caughtInvalid = e;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
   });
 
   it('Mutation guard 4: право на запись убрано у правки поля роняет прогон', async () => {
+    let connectCalled = false;
     let queryCalled = false;
     const query = vi.fn(async () => {
       queryCalled = true;
-      return { rows: [], rowCount: 0 };
+      return {
+        rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'item_count', 'integer')],
+        rowCount: 1,
+      };
     });
-    const { service } = fieldHarness(query);
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new FieldDefinitionsService(transaction);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
     let caught: unknown;
     try {
@@ -1199,7 +1330,71 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
     }
 
     expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      WRITE_FIELD_DEFINITIONS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
     expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    // Invalid input under read-only: must reject with NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.update('', '', { label: 'Invalid' }),
+      );
+    } catch (e) {
+      caughtInvalid = e;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
+  });
+
+  it('Mutation guard 4b: право на запись у правки перенесено ниже обращения к базе роняет прогон', async () => {
+    let connectCalled = false;
+    let queryCalled = false;
+    const query = vi.fn(async () => {
+      queryCalled = true;
+      return {
+        rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'item_count', 'integer')],
+        rowCount: 1,
+      };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new FieldDefinitionsService(transaction);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.update(entityTypeId, fieldDefId, { label: 'Order Check' }),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      WRITE_FIELD_DEFINITIONS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('Mutation guard 5: право на запись у заведения перенесено ниже обращения к базе роняет прогон', async () => {
@@ -1289,7 +1484,9 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
       }),
     );
 
-    expect(validateSpy).toHaveBeenCalled();
+    expect(validateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'field_val', type: 'text', label: 'Field Val' }),
+    );
   });
 
   it('Mutation guard 8: validateFieldDefinition обезврежен при правке роняет прогон', async () => {
@@ -1318,7 +1515,9 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
       }),
     );
 
-    expect(validateSpy).toHaveBeenCalled();
+    expect(validateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'integer', label: 'Updated' }),
+    );
   });
 
   it('Mutation guard 9: чтение определений пошло мимо сборщика (вернулся сырой запрос) роняет прогон', async () => {

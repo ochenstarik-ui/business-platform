@@ -129,3 +129,69 @@
    - Вернуть сочинение записи при создании (обязан покраснеть).
    - Перепроверить прежние сторожа (пять прав, `validateFieldDefinition` в обоих местах, арендатор из контекста, сырой запрос).
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Ветка
+`pair3/entity-types-service`
+
+### 2. Изменения в тестах (`tests/**`)
+- `apps/api/tests/entity-types-fields.test.ts`:
+  - В тесте `update: distinguishes write permission — without WRITE_FIELD_DEFINITIONS rejects before DB, validation, or audited.execute` реализован строгий различитель: через `vi.spyOn(auth, 'requirePermission')` и шпионаж за методом `audited.execute` проверяется, что при отсутствии права `WRITE_FIELD_DEFINITIONS` служба немедленно выбрасывает `NotFoundError`, а вызовы `audited.execute`, подключения к транзакции и запросы к базе данных гарантированно не происходят. Дополнительно проверяется, что невалидный вход (`entityTypeId: ''`, `id: ''`) при отсутствии права отклоняется именно как `NotFoundError`, а не `ValidationError` (закрытый отказ до валидации).
+  - Добавлен тест `update: rejects update if entityTypeId or id is missing or empty with exact details` с полным сравнением `details` ошибки валидации через `toEqual`.
+  - Усилен `Mutation guard 3` (для `create`): добавлены проверки шпиона `auth.requirePermission`, отсутствие вызова `audited.execute`, отсутствие подключений к транзакции и проверка закрытого отказа на невалидном входе без права записи.
+  - Усилен `Mutation guard 4` (для `update`): добавлены проверки шпиона `auth.requirePermission`, отсутствие вызова `audited.execute`, отсутствие подключений к транзакции и закрытый отказ на невалидном входе без права записи.
+  - Добавлен `Mutation guard 4b` (порядок стража для `update`): проверка, что при отсутствии права `WRITE_FIELD_DEFINITIONS` обращение к базе данных и открытие транзакции не происходит; перенос стража ниже первого запроса к базе данных роняет этот страж.
+  - Уточнены `Mutation guard 7` и `Mutation guard 8`: шпион `validateFieldDefinition` проверяет точные аргументы, переданные в валидатор при создании и правке.
+- `apps/api/tests/entity-records.test.ts`:
+  - Добавлен тест в секцию `create & createEntityRecord`: `throws NotFoundError if database insert does not return row (no fabricated record)` — проверяет, что при пустом ответе базы данных на вставку служба выбрасывает `NotFoundError`, а не возвращает выдуманную запись.
+  - Добавлен `Mutation guard 21: возврат сочинения записи при пустом ответе базы роняет прогон`.
+
+### 3. Результаты мутационных проверок (проверено своими глазами)
+Все мутации вносились вручную в `apps/api/src/field-definitions.ts` и `apps/api/src/entity-records.ts`, прогонялись команды Vitest, после фиксации результатов мутации полностью откатывались через `git checkout --`. Числа зафиксированы по факту прогонов:
+
+1. **Обезвреживание стража у правки поля** (`requirePermission(context, WRITE_FIELD_DEFINITIONS)` заменён на пустую функцию):
+   - Команда: `npx vitest run apps/api/tests/entity-types-fields.test.ts`
+   - Итог: **3 упавших теста** из 48 (45 прошли, 3 упали):
+     - `FieldDefinitionsService > update: distinguishes write permission — without WRITE_FIELD_DEFINITIONS rejects before DB, validation, or audited.execute`
+     - `FND-API-61: Acceptance Criteria Mutation Guards > Mutation guard 4: право на запись убрано у правки поля роняет прогон`
+     - `FND-API-61: Acceptance Criteria Mutation Guards > Mutation guard 4b: право на запись у правки перенесено ниже обращения к базе роняет прогон`
+2. **Перенос стража у правки поля ниже обращения к базе** (`requirePermission` перенесён за `readClient.query(...)`):
+   - Команда: `npx vitest run apps/api/tests/entity-types-fields.test.ts`
+   - Итог: **3 упавших теста** из 48 (45 прошли, 3 упали):
+     - `FieldDefinitionsService > update: distinguishes write permission — without WRITE_FIELD_DEFINITIONS rejects before DB, validation, or audited.execute`
+     - `FND-API-61: Acceptance Criteria Mutation Guards > Mutation guard 4: право на запись убрано у правки поля роняет прогон`
+     - `FND-API-61: Acceptance Criteria Mutation Guards > Mutation guard 4b: право на запись у правки перенесено ниже обращения к базе роняет прогон`
+3. **Возврат сочинения записи при создании** (в `create` возвращён fallback `rows[0] ?? ({ id: recordId, tenant_id: context.tenantId, entity_type_id: input.entityTypeId, fields: input.fields, created_at: now, updated_at: now })` при пустом ответе базы):
+   - Команда: `npx vitest run apps/api/tests/entity-records.test.ts`
+   - Итог: **2 упавших теста** из 83 (81 прошёл, 2 упали):
+     - `EntityRecordsService.create & createEntityRecord > throws NotFoundError if database insert does not return row (no fabricated record)`
+     - `Requirement 4: Ten Mutation Guards as specified in task criteria > Mutation guard 21: возврат сочинения записи при пустом ответе базы роняет прогон`
+4. **Повторная проверка прежних сторожей**:
+   - `READ_ENTITY_TYPES` в `list`: 2 упавших теста.
+   - `READ_ENTITY_TYPES` в `getById`: 1 упавший тест.
+   - `READ_FIELD_DEFINITIONS` в `list`: 2 упавших теста.
+   - `READ_FIELD_DEFINITIONS` в `getById`: 1 упавший тест.
+   - `WRITE_FIELD_DEFINITIONS` в `create`: 2 упавших теста.
+   - Порядок `WRITE_FIELD_DEFINITIONS` в `create` (перенос ниже базы): 1 упавший тест.
+   - `validateFieldDefinition` при создании: 2 упавших теста.
+   - `validateFieldDefinition` при правке: 2 упавших теста.
+   - Изоляция арендатора (подстановка арендатора из входных данных вместо контекста): 2 упавших теста.
+   - Сырой SQL-запрос мимо сборщика запросов: 1 упавший тест.
+
+### 4. Результаты полного гейта
+- `npx eslint .`: 0 ошибок, 0 предупреждений по всему репозиторию.
+- `npm run typecheck` (`tsc --build`): 0 ошибок, сборка типов успешна.
+- Прогоны тестов:
+  - `apps/api/tests/entity-records.test.ts`: 83 из 83 тестов зелёные (включая 81 существующий тест и 2 проверки отсутствия сочинения записей).
+  - `apps/api/tests/entity-types-fields.test.ts`: 48 из 48 тестов зелёные.
+  - `apps/api/tests/serve-admin.test.ts`: 20 из 20 тестов зелёные (синхронизация маршрутов Caddy и встроенных корней).
+  - Итого в затронутых наборах: 151 из 151 теста зелёные.
+- `npm run build`: 15 из 15 пакетов успешно собраны через Turborepo (full turbo cache).
+
+### 5. Дисциплина ролей (PAIRED-TESTING)
+- Тестировщик работал исключительно в `apps/api/tests/**` (`apps/api/tests/entity-types-fields.test.ts` и `apps/api/tests/entity-records.test.ts`).
+- Исходный код реализации (`apps/api/src/**`) не изменялся тестировщиком (все временные мутации были откачены без следа).
+- Пакеты `packages/**` и файлы миграций базы данных не затрагивались.
+- В тексте отчёта отсутствуют ссылки синтаксиса квадратных и круглых скобок; все пути и идентификаторы оформлены строгим текстом в обратных кавычках.

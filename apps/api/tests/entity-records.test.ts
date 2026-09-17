@@ -1167,6 +1167,33 @@ describe('EntityRecordsService.create & createEntityRecord', () => {
     );
     expect(record.id).toBe(targetRecordId);
   });
+
+  it('throws NotFoundError if database insert does not return row (no fabricated record)', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+      }
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
+        return { rows: [], rowCount: 0 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const { service } = harness(query);
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.create({
+          entityTypeId,
+          fields: { title: 'Test No Fabrication' },
+        }),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+  });
 });
 
 describe('EntityRecordsService.update & updateEntityRecord', () => {
@@ -2690,5 +2717,32 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
 
     expect(selectSql).toContain('deleted_at');
     expect(countSql).toContain('deleted_at');
+  });
+
+  it('Mutation guard 21: возврат сочинения записи при пустом ответе базы роняет прогон', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+      }
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
+        return { rows: [], rowCount: 0 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const { service } = harness(query);
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.create({
+          entityTypeId,
+          fields: { title: 'No Fabricated Item' },
+        }),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
   });
 });
