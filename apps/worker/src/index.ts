@@ -40,3 +40,15 @@ export {
   type InboxOutcome,
   type InboxProcessResult,
 } from './inbox-consumer.js';
+export {
+  WorkerLoop,
+  subscribeWorkerSignals,
+  type WorkerLoopOptions,
+  type WorkerPassResult,
+  type WorkerPassFn,
+  type WorkerStopStatus,
+  type WorkerStopResult,
+  type ProcessSignalSource,
+  type WorkerSignalTarget,
+} from './worker-loop.js';
+
