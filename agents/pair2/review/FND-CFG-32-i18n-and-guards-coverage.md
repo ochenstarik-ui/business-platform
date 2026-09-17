@@ -117,3 +117,43 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже девять раз. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy2-codex)
+
+### 1. Что сделано
+- В соответствии с заданием и требованиями agents/PAIRED-TESTING.md кодер выполнил двухэтапный аудит реализации в `packages/config`:
+  - **Черновой анализ — Flash (high):** экспресс-проверка всех 7 вывозных обозначений:
+    - `getCurrencyMinorUnits` (`packages/config/i18n/formatters.ts`)
+    - `getIntlLocale` (`packages/config/i18n/formatters.ts`)
+    - `getPersistedLocale` (`packages/config/i18n/locale-detector.ts`)
+    - `setPersistedLocale` (`packages/config/i18n/locale-detector.ts`)
+    - `clearPersistedLocale` (`packages/config/i18n/locale-detector.ts`)
+    - `getBrowserLocale` (`packages/config/i18n/locale-detector.ts`)
+    - `isUnsafeKey` (`packages/config/src/settings-defaults.ts`)
+    - Все 7 функций присутствуют в коде и экспортированы наружу через `packages/config/i18n/index.ts` и `packages/config/src/index.ts`.
+    - В пакете отсутствуют заглушки вида «не реализовано» или throw-заглушки.
+  - **Аудит архитектуры, инвариантов и чистоты — Gemini Pro (high):**
+    - Инвариант денег: подсчёт разрядов возвращает строго целые числа (0, 2, 3), работа с денежными суммами в модулях форматирования изолирована от float/toFixed/Number, суммы в рассматриваемых функциях не фигурируют.
+    - Инвариант детерминизма и независимости от окружения хоста: функции форматирования и выбора локали изолированы от настроек системы.
+    - Краевой случай в `getIntlLocale`: выявлена потенциальная уязвимость, когда строка, состоящая только из пробельных символов (например, `"   "`), после `trim()` становилась пустой строкой `""`, что могло приводить к фоллбеку на локаль среды выполнения. Внесено исправление: обрезка пробелов вынесена перед проверкой на пустоту (`const clean = locale?.trim(); if (!clean) return LOCALE_INTL_TAGS[DEFAULT_LOCALE];`), гарантируя строгий возврат тега по умолчанию `ru-RU`.
+    - Безопасность браузерного окружения и SSR: функции `getPersistedLocale`, `setPersistedLocale`, `clearPersistedLocale` и `getBrowserLocale` корректно обрабатывают отсутствие `window`/`localStorage`/`navigator`, а также исключения доступа к хранилищу (приватный режим, закрытый режим обозревателя). Мусорные значения из хранилища безопасно отсекаются нормализатором `normalizeLocale`. При выборе языка браузера список языков `navigator.languages` проверяется раньше одиночного `navigator.language`.
+    - Сторож ключей: `isUnsafeKey` надёжно блокирует `__proto__`, `constructor` и `prototype`.
+- Дисциплина ролей (agents/PAIRED-TESTING.md): кодер работал исключительно с исходным кодом пакета в `packages/config/src/**` и `packages/config/i18n/**`. Каталоги проверок `packages/config/tests/**` и `packages/config/i18n/tests/**` не открывались и не модифицировались.
+- Задача передаётся тестировщику (agy2-test) для закрепления поведения модулей проверочными сценариями в `tests/**` по критериям приёмки.
+
+### 2. Ветка
+`pair2/config-i18n-coverage`
+
+### 3. Что осталось спорным
+- Спорных вопросов нет. Реализация всех 7 вывозных обозначений полностью соответствует спецификации задачи.
+
+### 4. Статус проверок
+- `npx eslint .` — чисто (0 ошибок, 0 предупреждений по всему репозиторию).
+- `npm run typecheck` — чисто (`tsc --build` завершился успешно).
+- `npm run build` — успешно собраны все 15 пакетов монорепозитория.
+- Точечный прогон существующего файла проверок `packages/config/i18n/tests/i18n.test.ts` — все 26 проверок зелёные (26 passed).
+- Точечный прогон `packages/config/tests/settings-defaults.test.ts` — все 31 проверка зелёные (31 passed).
+- Прогон тестов пакета `npx vitest run packages/config` — 41 файл проверок, 3187 проверок пройдены успешно (100% pass).
+
