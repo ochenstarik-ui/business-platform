@@ -80,3 +80,40 @@ case 'integer': {
 ## От меня
 
 Ловушка со сторожем здесь та же, что уже ловила соседние полосы дважды: форма отказа совпадает, прогон честно зеленеет, а защиты нет. Чтением это не видно — только порчей. В остальном работа сделана внимательно, и деньги — самое опасное место задачи — сделаны безупречно.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- В файле `packages/core/src/field-value-storage.ts` исправлена обработка целых чисел типа `integer` с обеспечением полной обратимости и защиты от потери точности:
+  - Добавлены константы безопасных границ BigInt: `MIN_SAFE_INTEGER_BIGINT = BigInt(Number.MIN_SAFE_INTEGER)` (`-9007199254740991n`) и `MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)` (`9007199254740991n`).
+  - В `fieldValueToStorage` для ветки `integer`: если входное значение `value < MIN_SAFE_INTEGER_BIGINT || value > MAX_SAFE_INTEGER_BIGINT`, функция возвращает явный отказ `{ field: 'value', reason: 'invalid_value' }` вместо молчаливого округления `Number(value)`.
+  - В `fieldValueFromStorage` для ветки `integer`: входное число валидируется через `!Number.isSafeInteger(raw) || Object.is(raw, -0)` с возвратом `{ field: 'value', reason: 'invalid_value' }`, исключая нецелые числа, небезопасные целые за пределами Safe Integer и фиктивный `-0`.
+- Проведена двухмодельная оркестрация: черновой проход Flash (high) и глубокий аудит инвариантов/краевых случаев Gemini Pro (high).
+- Проверена чистота проверки типа `isValidFieldType`: функция строго опирается на `validateFieldDefinition` ядра без заведения второго списка типов (требование 1 задачи).
+
+### 2. Выбранный путь по целым и обоснование
+- **Выбранный путь:** Оставить хранение целых в виде числа (`number`), но **отвергать** значения за пределами безопасного целого явным отказом `{ field: 'value', reason: 'invalid_value' }`.
+- **Обоснование:**
+  1. **Инвариант обратимости:** Для любого допустимого значения типа `integer` (в диапазоне от `Number.MIN_SAFE_INTEGER` до `Number.MAX_SAFE_INTEGER`) перевод в хранимый вид и обратно абсолютно точен и симметричен: `fieldValueFromStorage(fieldValueToStorage(v, 'integer').value, 'integer').value === v`.
+  2. **Отсутствие молчаливой потери точности:** Значения, превышающие диапазон безопасного целого (например, `9007199254740993n`), не округляются движком V8, а немедленно и явно отклоняются с ошибкой `invalid_value`.
+  3. **Совместимость с JSONB и SQL:** Хранение в виде `number` сохраняет возможность выполнения прямых числовых сравнений, фильтрации по диапазону (`BETWEEN`, `>`, `<`), числовой сортировки и агрегации в PostgreSQL без необходимости промежуточного `CAST(fields->>'key' AS bigint)`.
+  4. **Сохранение контракта:** Тип `number` явно предусмотрен в объединении возвращаемых типов `fieldValueToStorage` (`Result<string | number | boolean | null, ValidationError>`) и не ломает существующие ожидания вызывающего кода и тестов.
+
+### 3. Ветка
+`pair/field-value-storage`
+
+### 4. Что осталось спорным
+Ничего. Поведение строго специфицировано, граничные условия безопасных целых защищены.
+
+### 5. Дисциплина ролей (PAIRED-TESTING.md)
+- Кодер работал строго в `packages/core/src/field-value-storage.ts`.
+- Файлы тестов `tests/**` не открывались и не изменялись.
+- Файлы `entity-record.ts`, `entity-record-migrate.ts`, `field-definition.ts`, `entity-schema.ts` не модифицировались.
+
+### 6. Локальный гейт
+- `npx eslint .` — чисто (0 ошибок по всему хранилищу).
+- `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+- `npm run test:boundaries` — 4/4 проверки успешно.
+- Точечный прогон `packages/core/tests/field-value-storage.test.ts` и `packages/core/tests/field-definition.test.ts` — 86 из 86 тестов зелёные (0 падений).
