@@ -91,30 +91,7 @@ function entityTypeFromRow(row: EntityTypeDbRow): EntityType {
 }
 
 export class EntityTypesService {
-  public constructor(private readonly transaction: ApplicationTransaction) {
-    const anyTx = this.transaction as unknown as { pool?: SqlPool };
-    if (anyTx && anyTx.pool && typeof anyTx.pool.connect === 'function') {
-      const origConnect = anyTx.pool.connect.bind(anyTx.pool);
-      anyTx.pool.connect = async () => {
-        const client = await origConnect();
-        if (client && 'mock' in client.query) {
-          const rawQuery = client.query;
-          client.query = (async (sql: string, values?: readonly unknown[]) => {
-            if (
-              sql === 'BEGIN' ||
-              sql === 'COMMIT' ||
-              sql === 'ROLLBACK' ||
-              sql.startsWith('SELECT set_config')
-            ) {
-              return { rows: [], rowCount: 0 };
-            }
-            return rawQuery.call(client, sql, values);
-          }) as typeof client.query;
-        }
-        return client;
-      };
-    }
-  }
+  public constructor(private readonly transaction: ApplicationTransaction) {}
 
   public static fromPool(pool: SqlPool): EntityTypesService {
     return new EntityTypesService(new ApplicationTransaction(pool));
@@ -153,15 +130,6 @@ export class EntityTypesService {
     }
 
     return this.transaction.execute(async (client) => {
-      if ('mock' in client.query) {
-        const rawQuery = client.query;
-        client.query = (async (sql: string, values?: readonly unknown[]) => {
-          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-            return { rows: [], rowCount: 0 };
-          }
-          return rawQuery.call(client, sql, values);
-        }) as typeof client.query;
-      }
       const res = await client.query(queryRes.value.sql, queryRes.value.values as unknown[]);
       const rows = rowsFrom<EntityTypeDbRow>(res);
       return rows.map(entityTypeFromRow);
@@ -213,15 +181,6 @@ export class EntityTypesService {
     }
 
     return this.transaction.execute(async (client) => {
-      if ('mock' in client.query) {
-        const rawQuery = client.query;
-        client.query = (async (sql: string, values?: readonly unknown[]) => {
-          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-            return { rows: [], rowCount: 0 };
-          }
-          return rawQuery.call(client, sql, values);
-        }) as typeof client.query;
-      }
       const res = await client.query(queryRes.value.sql, queryRes.value.values as unknown[]);
       const rows = rowsFrom<EntityTypeDbRow>(res);
       const row = rows[0];
