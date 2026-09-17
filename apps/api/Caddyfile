@@ -3,7 +3,7 @@
 }
 
 (krona_app) {
-	@api path /sessions /sessions/* /contacts /contacts/* /companies /companies/* /invites /invites/* /members /members/* /orders /orders/* /dashboard /dashboard/* /history /history/* /context /context/* /health /health/* /ready /ready/* /api/v1 /api/v1/*
+	@api path /sessions /sessions/* /contacts /contacts/* /companies /companies/* /invites /invites/* /members /members/* /entity-records /entity-records/* /orders /orders/* /dashboard /dashboard/* /history /history/* /context /context/* /health /health/* /ready /ready/* /api/v1 /api/v1/*
 	handle @api {
 		reverse_proxy api:3000
 	}

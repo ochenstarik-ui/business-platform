@@ -16,6 +16,12 @@ import { ContactsService, parseContactListOptions } from './contacts.js';
 import { InvitesService, parseInviteListOptions } from './invites.js';
 import { MembersService, parseMemberListOptions, READ_MEMBERS, WRITE_MEMBERS } from './members.js';
 import {
+  EntityRecordsService,
+  parseEntityRecordListOptions,
+  READ_ENTITY_RECORDS,
+  WRITE_ENTITY_RECORDS,
+} from './entity-records.js';
+import {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
@@ -91,6 +97,17 @@ export type ApiServerOptions = Readonly<{
     | 'changeRole'
     | 'removeMember'
     | 'remove'
+  >;
+  entityRecordsService?: Pick<
+    EntityRecordsService,
+    | 'list'
+    | 'listEntityRecords'
+    | 'get'
+    | 'getEntityRecord'
+    | 'create'
+    | 'createEntityRecord'
+    | 'update'
+    | 'updateEntityRecord'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -389,6 +406,20 @@ function commandBody(value: unknown, event: 'confirm' | 'cancel'): Record<string
   return { ...(value as Record<string, unknown>), event };
 }
 
+function entityRecordPathIds(
+  pathname: string,
+): Readonly<{ entityTypeId?: string; recordId: string }> | undefined {
+  const matchTwo = /^\/entity-records\/([^/]+)\/([^/]+)$/.exec(pathname);
+  if (matchTwo) {
+    return { entityTypeId: matchTwo[1]!, recordId: matchTwo[2]! };
+  }
+  const matchOne = /^\/entity-records\/([^/]+)$/.exec(pathname);
+  if (matchOne) {
+    return { recordId: matchOne[1]! };
+  }
+  return undefined;
+}
+
 /** Exact roots of built-in HTTP routes (single source for Caddy sync). */
 export const BUILTIN_ROUTE_ROOTS = [
   '/health',
@@ -402,6 +433,7 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/members',
   '/orders',
   '/history',
+  '/entity-records',
 ] as const;
 
 export function isBuiltinRoute(pathname: string): boolean {
@@ -1214,6 +1246,74 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            const entityRecords = options.entityRecordsService;
+            if (pathname === '/entity-records') {
+              if (entityRecords === undefined) {
+                sendJson(response, 503, { status: 'entity_records_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_ENTITY_RECORDS);
+                const page = await (typeof entityRecords.list === 'function'
+                  ? entityRecords.list(parseEntityRecordListOptions(url.searchParams))
+                  : entityRecords.listEntityRecords!(parseEntityRecordListOptions(url.searchParams)));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const record = await (typeof entityRecords.create === 'function'
+                  ? entityRecords.create(body)
+                  : entityRecords.createEntityRecord!(body));
+                sendJson(response, 201, { data: record, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const recordPath = entityRecordPathIds(pathname);
+            if (recordPath !== undefined) {
+              if (entityRecords === undefined) {
+                sendJson(response, 503, { status: 'entity_records_unavailable' });
+                return;
+              }
+              const entityTypeId =
+                recordPath.entityTypeId ??
+                url.searchParams.get('entity_type_id') ??
+                url.searchParams.get('entity_type') ??
+                url.searchParams.get('type') ??
+                '';
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_ENTITY_RECORDS);
+                const record = await (typeof entityRecords.get === 'function'
+                  ? entityRecords.get(entityTypeId, recordPath.recordId)
+                  : entityRecords.getEntityRecord!(entityTypeId, recordPath.recordId));
+                sendJson(response, 200, { data: record, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'PATCH' || request.method === 'PUT') {
+                requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const targetEntityTypeId =
+                  entityTypeId ||
+                  (body.entity_type_id as string) ||
+                  (body.entityTypeId as string) ||
+                  '';
+                const record = await (typeof entityRecords.update === 'function'
+                  ? entityRecords.update(targetEntityTypeId, recordPath.recordId, body)
+                  : entityRecords.updateEntityRecord!(targetEntityTypeId, recordPath.recordId, body));
+                sendJson(response, 200, { data: record, meta: { request_id: requestId } });
+                return;
+              }
+            }
             const contacts = options.contactsService;
             if (pathname === '/contacts') {
               if (contacts === undefined) {
@@ -1488,6 +1588,12 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     memberCursorSecret,
   );
+  const entityRecordCursorSecret =
+    process.env.ENTITY_RECORD_CURSOR_SECRET ?? memberCursorSecret;
+  const entityRecordsService = new EntityRecordsService(
+    new ApplicationTransaction(pool),
+    entityRecordCursorSecret,
+  );
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -1501,6 +1607,7 @@ export async function startApi(): Promise<void> {
     companiesService,
     invitesService,
     membersService,
+    entityRecordsService,
     dashboardService,
     ordersService,
     historyService,
