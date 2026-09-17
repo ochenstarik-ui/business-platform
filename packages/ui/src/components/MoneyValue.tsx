@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatMoneyTransport } from '../value/formatters.js';
+import { formatMoneyTransport, DEFAULT_EMPTY_PLACEHOLDER } from '../value/formatters.js';
 import type { MoneyValueProps } from '../value/types.js';
 import { EmptyValue } from './EmptyValue.js';
 
@@ -10,22 +10,30 @@ export function MoneyValue({
   locale,
   placeholder,
   className = '',
+  onError,
   ...rest
 }: MoneyValueProps): React.JSX.Element {
-  const resolvedAmount = value?.amount_minor ?? (amountMinor !== undefined && amountMinor !== null ? String(amountMinor) : undefined);
+  const rawAmount = value?.amount_minor ?? amountMinor;
   const resolvedCurrency = value?.currency_code ?? currencyCode ?? 'RUB';
 
-  if (resolvedAmount === undefined || resolvedAmount.trim() === '') {
+  if (rawAmount === undefined || rawAmount === null || (typeof rawAmount === 'string' && rawAmount.trim() === '')) {
     return <>{placeholder ?? <EmptyValue className={className} />}</>;
   }
 
   const formatted = formatMoneyTransport(
     {
-      amount_minor: resolvedAmount,
+      amount_minor: rawAmount,
       currency_code: resolvedCurrency,
     },
-    locale,
+    {
+      locale,
+      onError,
+    },
   );
+
+  if (formatted === DEFAULT_EMPTY_PLACEHOLDER) {
+    return <>{placeholder ?? <EmptyValue className={className} />}</>;
+  }
 
   const classes = ['krona-money-value', className].filter(Boolean).join(' ');
 
