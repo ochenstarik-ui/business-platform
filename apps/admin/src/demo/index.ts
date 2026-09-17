@@ -202,8 +202,12 @@ export function getDemoTokens(): AuthTokens {
 }
 
 export class DemoAuthClient implements AuthClientInterface {
-  async lookupDomain(_domain: string): Promise<DomainLookupResult> {
-    throw new Error('Not implemented');
+  async lookupDomain(domain: string): Promise<DomainLookupResult> {
+    const trimmed = (domain ?? '').trim();
+    return {
+      domain: trimmed || 'demo',
+      tenantName: 'Demo Organization',
+    };
   }
 
   async login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;

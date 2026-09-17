@@ -180,19 +180,31 @@ export function AuthProvider({
   }, [tokens?.accessExpiresAt, status, scheduleRefresh, clearTimer]);
 
   const login = useCallback(
-    async (emailOrCredentials?: string | AuthCredentials, maybePassword?: string): Promise<void> => {
+    async (
+      domainOrEmailOrCredentials?: string | AuthCredentials,
+      maybeEmailOrPassword?: string,
+      maybePassword?: string,
+    ): Promise<void> => {
       setStatus('authenticating');
       statusRef.current = 'authenticating';
       setError(null);
       errorRef.current = null;
 
       try {
-        const result =
-          typeof emailOrCredentials === 'string'
-            ? await authClient.login(emailOrCredentials, maybePassword ?? '')
-            : emailOrCredentials
-              ? await authClient.login(emailOrCredentials)
-              : await authClient.login();
+        let result: { user: SessionUser; tokens: AuthTokens };
+        if (typeof domainOrEmailOrCredentials === 'string' && maybePassword !== undefined) {
+          result = await authClient.login(
+            domainOrEmailOrCredentials,
+            maybeEmailOrPassword ?? '',
+            maybePassword,
+          );
+        } else if (typeof domainOrEmailOrCredentials === 'string') {
+          result = await authClient.login(domainOrEmailOrCredentials, maybeEmailOrPassword ?? '');
+        } else if (domainOrEmailOrCredentials) {
+          result = await authClient.login(domainOrEmailOrCredentials);
+        } else {
+          result = await authClient.login();
+        }
 
         setUser(result.user);
         userRef.current = result.user;
@@ -202,6 +214,24 @@ export function AuthProvider({
         statusRef.current = 'authenticated';
         setError(null);
         errorRef.current = null;
+
+        const effectiveDomain =
+          typeof domainOrEmailOrCredentials === 'string' && maybePassword !== undefined
+            ? domainOrEmailOrCredentials.trim()
+            : typeof domainOrEmailOrCredentials === 'object' && domainOrEmailOrCredentials !== null
+              ? domainOrEmailOrCredentials.domain?.trim()
+              : undefined;
+
+        if (effectiveDomain) {
+          try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+              window.localStorage.setItem('krona_last_domain', effectiveDomain);
+            }
+          } catch {
+            // Ignore storage error
+          }
+        }
+
         scheduleRefresh(result.tokens.accessExpiresAt);
       } catch (err) {
         setUser(null);
@@ -216,6 +246,14 @@ export function AuthProvider({
             errCode = 'compromised';
           } else if (err.code === 'too_many_requests') {
             errCode = 'too_many_requests';
+          } else if (err.code === 'tenant_not_found') {
+            errCode = 'tenant_not_found';
+          } else if (err.code === 'mfa_required') {
+            errCode = 'mfa_required';
+          } else if (err.code === 'server_error') {
+            errCode = 'server_error';
+          } else if (err.code === 'network_error') {
+            errCode = 'network_error';
           } else {
             errCode = err.code;
           }
@@ -256,9 +294,15 @@ export function AuthProvider({
     errorRef.current = null;
   }, []);
 
-  const lookupDomain = useCallback(async (_domain: string): Promise<DomainLookupResult> => {
-    throw new Error('Not implemented');
-  }, []);
+  const lookupDomain = useCallback(
+    async (domain: string): Promise<DomainLookupResult> => {
+      if (typeof authClient.lookupDomain === 'function') {
+        return await authClient.lookupDomain(domain);
+      }
+      return await defaultAuthClient.lookupDomain(domain);
+    },
+    [authClient],
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({
