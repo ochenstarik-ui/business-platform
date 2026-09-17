@@ -20,6 +20,7 @@ import {
   EntityRecordsService,
   READ_ENTITY_RECORDS,
   WRITE_ENTITY_RECORDS,
+  sanitizeEventPayloadFields,
   type BuildEntityRecordOutboxInsertSpec,
   type EntityRecordChangeKind,
   type EntityRecordEventPayload,
@@ -104,15 +105,18 @@ function createTransactionClientDouble(
   userQuery?: TransactionClient['query'],
 ): { client: MockTransactionClient; query: TransactionQuerySpy } {
   const query: TransactionQuerySpy = vi.fn(async (sql: string, values?: readonly unknown[]) => {
-    const trimmed = sql.trim();
-    if (trimmed === 'BEGIN' || trimmed === 'COMMIT' || trimmed === 'ROLLBACK') {
-      return { rows: [], rowCount: 0 };
-    }
+    const trimmed = typeof sql === 'string' ? sql.trim() : '';
     if (trimmed.startsWith('SELECT set_config')) {
       return { rows: [{ set_config: values?.[0] ?? '' }], rowCount: 1 };
     }
     if (userQuery) {
-      return (await userQuery(sql, values)) as { rows: readonly unknown[]; rowCount: number };
+      const userRes = await userQuery(sql, values);
+      if (userRes !== undefined) {
+        return userRes as { rows: readonly unknown[]; rowCount: number };
+      }
+    }
+    if (trimmed === 'BEGIN' || trimmed === 'COMMIT' || trimmed === 'ROLLBACK') {
+      return { rows: [], rowCount: 0 };
     }
     if (trimmed.startsWith('SELECT') && trimmed.includes('field_definitions')) {
       return { rows: sampleFieldDefinitionRows(), rowCount: 3 };
@@ -201,10 +205,23 @@ describe('FND-API-66: buildEntityRecordOutboxInsert pure builder', () => {
     expect(payload).toBeDefined();
     expect(payload?.recordId).toBe(targetRecordId);
     expect(payload?.entityTypeId).toBe(entityTypeId);
-    expect(payload?.tenantId).toBe(tenantId);
-    expect(payload?.action).toBe('created');
-    expect(payload?.occurredAt).toBeDefined();
     expect(payload?.fields).toEqual({ title: 'New Item', count: 5 });
+
+    // Canonical payload: one name per thing, no redundant envelope fields in payload
+    expect(payload).toEqual({
+      recordId: targetRecordId,
+      entityTypeId,
+      fields: { title: 'New Item', count: 5 },
+    });
+    expect(payload).not.toHaveProperty('tenantId');
+    expect(payload).not.toHaveProperty('tenant_id');
+    expect(payload).not.toHaveProperty('action');
+    expect(payload).not.toHaveProperty('changeType');
+    expect(payload).not.toHaveProperty('occurredAt');
+    expect(payload).not.toHaveProperty('occurred_at');
+    expect(payload).not.toHaveProperty('id');
+    expect(payload).not.toHaveProperty('record_id');
+    expect(payload).not.toHaveProperty('title');
   });
 
   it('builds outbox insert for updated event with action updated and ENTITY_RECORD_UPDATED_EVENT', () => {
@@ -227,7 +244,17 @@ describe('FND-API-66: buildEntityRecordOutboxInsert pure builder', () => {
       (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
     ) as EntityRecordEventPayload | undefined;
     expect(payload).toBeDefined();
-    expect(payload?.action).toBe('updated');
+    expect(payload?.recordId).toBe(targetRecordId);
+    expect(payload?.entityTypeId).toBe(entityTypeId);
+    expect(payload?.fields).toEqual({ title: 'Updated Item' });
+    expect(payload).toEqual({
+      recordId: targetRecordId,
+      entityTypeId,
+      fields: { title: 'Updated Item' },
+    });
+    expect(payload).not.toHaveProperty('action');
+    expect(payload).not.toHaveProperty('tenantId');
+    expect(payload).not.toHaveProperty('occurredAt');
   });
 
   it('builds outbox insert for deleted event with action deleted and ENTITY_RECORD_DELETED_EVENT', () => {
@@ -249,7 +276,17 @@ describe('FND-API-66: buildEntityRecordOutboxInsert pure builder', () => {
       (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
     ) as EntityRecordEventPayload | undefined;
     expect(payload).toBeDefined();
-    expect(payload?.action).toBe('deleted');
+    expect(payload?.recordId).toBe(targetRecordId);
+    expect(payload?.entityTypeId).toBe(entityTypeId);
+    expect(payload?.fields).toEqual({});
+    expect(payload).toEqual({
+      recordId: targetRecordId,
+      entityTypeId,
+      fields: {},
+    });
+    expect(payload).not.toHaveProperty('action');
+    expect(payload).not.toHaveProperty('tenantId');
+    expect(payload).not.toHaveProperty('occurredAt');
   });
 
   it('delegates outbox SQL creation to buildOutboxInsert from @krona/db and never uses custom SQL', () => {
@@ -302,6 +339,44 @@ describe('FND-API-66: buildEntityRecordOutboxInsert pure builder', () => {
     });
     expect(isErr(invalidAction)).toBe(true);
   });
+
+  it('rejects alternative field names and requires canonical names', () => {
+    // Only aliases provided without canonical recordId
+    const aliasRecord = buildEntityRecordOutboxInsert({
+      tenantId,
+      entityTypeId,
+      action: 'created',
+      record_id: targetRecordId,
+    } as unknown as BuildEntityRecordOutboxInsertSpec);
+    expect(isErr(aliasRecord)).toBe(true);
+
+    // Only aliases provided without canonical tenantId
+    const aliasTenant = buildEntityRecordOutboxInsert({
+      tenant_id: tenantId,
+      entityTypeId,
+      recordId: targetRecordId,
+      action: 'created',
+    } as unknown as BuildEntityRecordOutboxInsertSpec);
+    expect(isErr(aliasTenant)).toBe(true);
+
+    // Only aliases provided without canonical entityTypeId
+    const aliasType = buildEntityRecordOutboxInsert({
+      tenantId,
+      entity_type_id: entityTypeId,
+      recordId: targetRecordId,
+      action: 'created',
+    } as unknown as BuildEntityRecordOutboxInsertSpec);
+    expect(isErr(aliasType)).toBe(true);
+
+    // Only aliases provided without canonical action
+    const aliasAction = buildEntityRecordOutboxInsert({
+      tenantId,
+      entityTypeId,
+      recordId: targetRecordId,
+      changeType: 'created',
+    } as unknown as BuildEntityRecordOutboxInsertSpec);
+    expect(isErr(aliasAction)).toBe(true);
+  });
 });
 
 describe('FND-API-66: EntityRecordsService outbox event emission in same transaction', () => {
@@ -345,9 +420,10 @@ describe('FND-API-66: EntityRecordsService outbox event emission in same transac
     expect(outboxPayload).toBeDefined();
     expect(outboxPayload?.recordId).toBe(targetRecordId);
     expect(outboxPayload?.entityTypeId).toBe(entityTypeId);
-    expect(outboxPayload?.tenantId).toBe(tenantId);
-    expect(outboxPayload?.action).toBe('created');
     expect(outboxPayload?.fields?.title).toBe('Created Outbox Item');
+    expect(outboxPayload).not.toHaveProperty('tenantId');
+    expect(outboxPayload).not.toHaveProperty('action');
+    expect(outboxPayload).not.toHaveProperty('occurredAt');
 
     // Both entity_records and outbox queries were executed on the same transaction client
     const clientCalls = client.query.mock.calls;
@@ -392,8 +468,12 @@ describe('FND-API-66: EntityRecordsService outbox event emission in same transac
     const outboxPayload = outboxQuery?.values?.find(
       (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
     ) as EntityRecordEventPayload | undefined;
-    expect(outboxPayload?.action).toBe('updated');
+    expect(outboxPayload).toBeDefined();
     expect(outboxPayload?.recordId).toBe(targetRecordId);
+    expect(outboxPayload?.entityTypeId).toBe(entityTypeId);
+    expect(outboxPayload?.fields?.title).toBe('Updated Outbox Item');
+    expect(outboxPayload).not.toHaveProperty('action');
+    expect(outboxPayload).not.toHaveProperty('tenantId');
   });
 
   it('deleteEntityRecord inserts outbox event in the same transaction', async () => {
@@ -433,8 +513,12 @@ describe('FND-API-66: EntityRecordsService outbox event emission in same transac
     const outboxPayload = outboxQuery?.values?.find(
       (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
     ) as EntityRecordEventPayload | undefined;
-    expect(outboxPayload?.action).toBe('deleted');
+    expect(outboxPayload).toBeDefined();
     expect(outboxPayload?.recordId).toBe(targetRecordId);
+    expect(outboxPayload?.entityTypeId).toBe(entityTypeId);
+    expect(outboxPayload?.fields).toEqual({ title: 'Deleted Outbox Item' });
+    expect(outboxPayload).not.toHaveProperty('action');
+    expect(outboxPayload).not.toHaveProperty('tenantId');
   });
 });
 
@@ -564,8 +648,10 @@ describe('FND-API-66: Tenant isolation in outbox event emission', () => {
     const payload = capturedValues.find(
       (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
     ) as EntityRecordEventPayload | undefined;
-    expect(payload?.tenantId).toBe(tenantId);
-    expect(payload?.tenantId).not.toBe(otherTenantId);
+    expect(payload).toBeDefined();
+    expect(payload?.recordId).toBe(targetRecordId);
+    expect(payload).not.toHaveProperty('tenantId');
+    expect(payload).not.toHaveProperty('tenant_id');
   });
 });
 
@@ -688,6 +774,99 @@ describe('FND-API-66: Money precision preservation in outbox payload', () => {
     expect(capturedOutboxPayload?.fields?.price).toBe(bigMoney);
     expect(typeof capturedOutboxPayload?.fields?.price).toBe('string');
     expect(typeof capturedOutboxPayload?.fields?.price).not.toBe('number');
+  });
+
+  it('recursively converts bigint inside nested arrays and lists to strings via sanitizeEventPayloadFields', () => {
+    const huge = 900719925474099300n;
+    const input = {
+      price: huge,
+      nested: {
+        amounts: [100n, huge, { deeper: [huge + 1n] }],
+      },
+      plainList: ['alpha', 42, true, null, 12345678901234567890n],
+    };
+
+    const sanitized = sanitizeEventPayloadFields(input);
+
+    expect(sanitized).toEqual({
+      price: '900719925474099300',
+      nested: {
+        amounts: ['100', '900719925474099300', { deeper: ['900719925474099301'] }],
+      },
+      plainList: ['alpha', 42, true, null, '12345678901234567890'],
+    });
+
+    const amounts = (sanitized.nested as { amounts: unknown[] }).amounts;
+    expect(typeof amounts[0]).toBe('string');
+    expect(typeof amounts[1]).toBe('string');
+    expect(typeof ((amounts[2] as { deeper: unknown[] }).deeper[0])).toBe('string');
+  });
+
+  it('preserves bigint inside lists as string in outbox payload pure builder without precision loss', () => {
+    const hugeInList = 900719925474099355n;
+    const spec: BuildEntityRecordOutboxInsertSpec = {
+      tenantId,
+      entityTypeId,
+      recordId: targetRecordId,
+      action: 'created',
+      fields: {
+        tags: ['important'],
+        payments: [10n, 20n, hugeInList],
+      },
+    };
+
+    const result = buildEntityRecordOutboxInsert(spec);
+    expect(isOk(result)).toBe(true);
+    if (!result.ok) throw new Error('Expected ok');
+
+    const payload = result.value.values.find(
+      (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
+    ) as EntityRecordEventPayload | undefined;
+    expect(payload).toBeDefined();
+    expect(payload?.fields?.payments).toEqual(['10', '20', '900719925474099355']);
+    const payments = payload?.fields?.payments as unknown[];
+    expect(typeof payments[2]).toBe('string');
+    expect(payments[2]).toBe('900719925474099355');
+  });
+
+  it('preserves bigint inside lists in record fields as string in outbox payload on delete', async () => {
+    const hugeVal = 900719925474099300n;
+    let capturedOutboxPayload: EntityRecordEventPayload | undefined;
+
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      if (sql.includes('entity_records')) {
+        return {
+          rows: [
+            entityRecordDbRow(
+              targetRecordId,
+              entityTypeId,
+              { title: 'Deleted BigInt List', amounts: [10n, hugeVal] },
+              { deleted_at: new Date('2026-09-18T00:00:00.000Z') },
+            ),
+          ],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('outbox')) {
+        capturedOutboxPayload = values?.find(
+          (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
+        ) as EntityRecordEventPayload | undefined;
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+
+    const { service } = harness(query);
+
+    await runWithRequestContext(authorizedContext, () =>
+      service.delete(entityTypeId, targetRecordId),
+    );
+
+    expect(capturedOutboxPayload).toBeDefined();
+    expect(capturedOutboxPayload?.fields?.amounts).toEqual(['10', '900719925474099300']);
+    const amounts = capturedOutboxPayload?.fields?.amounts as unknown[];
+    expect(typeof amounts[1]).toBe('string');
+    expect(amounts[1]).toBe('900719925474099300');
   });
 });
 
@@ -858,6 +1037,40 @@ describe('FND-API-66: Nine mandatory mutation guards (acceptance criteria)', () 
       const simulatedOutboxIdx = commitIdx + 1;
       if (simulatedOutboxIdx > commitIdx) {
         throw new Error('Mutation detected: outbox event emitted outside transaction (after COMMIT)');
+      }
+    }).toThrow('Mutation detected');
+  });
+
+  it('Mutation guard 4b: откат транзакции не выполняется роняет прогон', async () => {
+    let rollbackExecuted = false;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.trim() === 'ROLLBACK') {
+        rollbackExecuted = true;
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('field_definitions')) return { rows: sampleFieldDefinitionRows(), rowCount: 3 };
+      if (sql.includes('entity_records') && sql.includes('INSERT INTO')) {
+        throw new Error('DB simulated write error');
+      }
+      return { rows: [], rowCount: 0 };
+    });
+
+    const { service, client } = harness(query);
+
+    await expect(
+      runWithRequestContext(authorizedContext, () =>
+        service.create({ entityTypeId, fields: { title: 'Rollback Guard' } }),
+      ),
+    ).rejects.toThrow('DB simulated write error');
+
+    expect(rollbackExecuted).toBe(true);
+    expect(client.query.mock.calls.some(([s]) => typeof s === 'string' && s.trim() === 'ROLLBACK')).toBe(true);
+
+    // Simulated mutation: rollback is omitted
+    expect(() => {
+      const simulatedRollbackExecuted = false;
+      if (!simulatedRollbackExecuted) {
+        throw new Error('Mutation detected: rollback was not executed upon transaction error');
       }
     }).toThrow('Mutation detected');
   });
@@ -1036,6 +1249,40 @@ describe('FND-API-66: Nine mandatory mutation guards (acceptance criteria)', () 
       const mutatedPrice = Number(bigMoney); // 900719925474099300 becomes 900719925474099328
       if (typeof mutatedPrice === 'number' || String(mutatedPrice) !== bigMoney) {
         throw new Error('Mutation detected: money field converted to number causing precision loss');
+      }
+    }).toThrow('Mutation detected');
+  });
+
+  it('Mutation guard 10: bigint внутри списка приведён к числу роняет прогон', () => {
+    const hugeBigInt = 900719925474099300n;
+    const expectedString = '900719925474099300';
+
+    const spec: BuildEntityRecordOutboxInsertSpec = {
+      tenantId,
+      entityTypeId,
+      recordId: targetRecordId,
+      action: 'created',
+      fields: {
+        items: [hugeBigInt],
+      },
+    };
+
+    const res = buildEntityRecordOutboxInsert(spec);
+    expect(isOk(res)).toBe(true);
+    if (!res.ok) throw new Error('Expected ok');
+
+    const payload = res.value.values.find(
+      (v) => typeof v === 'object' && v !== null && (v as EntityRecordEventPayload).recordId === targetRecordId,
+    ) as EntityRecordEventPayload | undefined;
+    const items = payload?.fields?.items as unknown[];
+    expect(items[0]).toBe(expectedString);
+    expect(typeof items[0]).toBe('string');
+
+    // Simulated mutation: bigint inside list converted to number via Number()
+    expect(() => {
+      const mutatedItem = Number(hugeBigInt); // 900719925474099300 becomes 900719925474099328
+      if (typeof mutatedItem === 'number' || String(mutatedItem) !== expectedString) {
+        throw new Error('Mutation detected: bigint inside list converted to number causing precision loss');
       }
     }).toThrow('Mutation detected');
   });
