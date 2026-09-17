@@ -1,0 +1,17 @@
+{
+  "extends": "../../packages/config/tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": true,
+    "declarationMap": false,
+    "outDir": "./.docker/config/dist",
+    "rootDir": "../../packages/config/src",
+    "paths": {
+      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"],
+      "react": ["apps/api/react-docker-shim.d.ts"],
+      "react/*": ["apps/api/react-docker-shim.d.ts"]
+    },
+    "typeRoots": ["./runtime/node_modules/@types"]
+  },
+  "references": []
+}

@@ -7,7 +7,8 @@
     "paths": {
       "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"],
       "@krona/contracts": ["apps/api/.docker/contracts/dist/index.d.ts"],
-      "@krona/db": ["apps/api/.docker/db/dist/index.d.ts"]
+      "@krona/db": ["apps/api/.docker/db/dist/index.d.ts"],
+      "@krona/config": ["apps/api/.docker/config/dist/index.d.ts"]
     },
     "typeRoots": ["./runtime/node_modules/@types"]
   },
