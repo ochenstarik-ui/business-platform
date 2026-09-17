@@ -80,3 +80,54 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже восемь раз: FND-CFG-28, FND-CORE-57, FND-CORE-58, FND-API-54, FND-CORE-59, FND-CORE-64, FND-DB-23, FND-DB-24. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/entity-records-count-delete`
+- **Пакет:** `apps/api`
+- **Реализация:** `apps/api/src/entity-records.ts`, `apps/api/src/server.ts`, `apps/api/src/index.ts`.
+
+### Что сделано
+
+1. **Счёт в списке (`buildEntityRecordCount`):**
+   - В метод `EntityRecordsService.list` добавлен подсчёт общего числа записей через `buildEntityRecordCount` со строго теми же условиями отбора (`tenantId`, `entityTypeId`, `customFieldKeys`, `filters`), что и в выборке строк.
+   - Метод возвращает `EntityRecordPage` с полями `total` и `totalCount`.
+   - В маршруте `GET /entity-records` в объекте ответа и в `meta` возвращается общее количество (`total` и `total_count`).
+   - Добавлены публичные методы `count` и `countEntityRecords` в `EntityRecordsService` с первичной проверкой права `READ_ENTITY_RECORDS`.
+
+2. **Мягкое удаление записи (`buildEntityRecordDelete`):**
+   - Реализованы методы `delete` и `deleteEntityRecord` в `EntityRecordsService`.
+   - Удаление строго мягкое через кирпич `buildEntityRecordDelete` ядра (обновляет `deleted_at`, никакого жёсткого `DELETE FROM`).
+   - Первым действием метода, до любого обращения к базе данных или валидации аргументов, вызывается различающий страж `requirePermission(context, WRITE_ENTITY_RECORDS)`.
+   - Действие удаление записывается в журнал аудита через `AuthorizedActionExecutor` (`entity_record.deleted`).
+   - Маршрут `DELETE` подключён в `server.ts` под корнем `/entity-records` (для путей `/entity-records`, `/entity-records/:recordId`, `/entity-records/:entityTypeId/:recordId`).
+
+3. **Правила проверки значений (`applyFieldValidationRules`):**
+   - В функции `fetchFieldDefinitions` в выборку добавлена колонка `validation_rules` из таблицы `field_definitions`.
+   - В методах `create` и `update` после вызова `validateEntityRecord` и до вызова `fieldValueToStorage` выполняется проверка каждого поля через `applyFieldValidationRules(value, fieldType, rules)`.
+   - При отказе любого правила запрос немедленно прерывается с ошибкой `ValidationError`, значение в хранилище не пишется.
+   - Если правила проверки у поля отсутствуют или пусты, возвращается успех.
+
+4. **Инварианты и дисциплина ролей:**
+   - Деньги и количества: ни одного `number`/`parseFloat`/`toFixed` на денежном пути, чистый `bigint`.
+   - Изоляция арендатора: `tenantId` берётся строго из `context.tenantId`, игнорируя любые параметры запроса или тела.
+   - Границы: изменения внесены исключительно в `apps/api/src/**`. Файлы тестов `tests/**` и пакеты `packages/**` не исследовались и не изменялись.
+   - В отчёте пути оформлены строго в обратных кавычках, без ссылочных скобок.
+
+### Различающая проверка права у удаления
+
+В методе `delete` вызов `requirePermission(context, WRITE_ENTITY_RECORDS)` расположен первой строкой:
+- До разбора параметров и валидации обязательности `entity_type_id` и `id`.
+- До запуска транзакции аудита `this.audited.execute`.
+- До любого обращения к базе данных или пулу соединений.
+При отсутствии права метод немедленно выбрасывает `NotFoundError` без вызова БД или валидатора. При наличии права метод доходит до транзакции и выполнения SQL-запроса.
+
+### Результаты проверок
+
+- `npx eslint .`: 0 ошибок, 0 предупреждений (чисто по всему репозиторию).
+- `npm run typecheck` (`tsc --build`): 0 ошибок.
+- `npx vitest run apps/api/tests/entity-records.test.ts`: 50 passed (50 тестов, 0 failed).
+- `npx vitest run apps/api/tests/serve-admin.test.ts`: 20 passed (20 тестов, 0 failed).
+
