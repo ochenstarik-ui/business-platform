@@ -12,7 +12,7 @@ import {
   normalizeSettingsSchema,
   parseSettingsValues,
   validateSettingsValues,
-} from '@krona/config';
+} from '@krona/config/server';
 import { type BlockManifest } from '@krona/contracts';
 import {
   buildModuleSettingsDelete,
