@@ -20,26 +20,8 @@ export type MoneyErrorHandler = (
 ) => void;
 
 export interface FormatMoneyTransportOptions {
-  locale?: string;
-  onError?: MoneyErrorHandler;
-  onInvalid?: MoneyErrorHandler;
-  onInvalidAmount?: MoneyErrorHandler;
-}
-
-export function isValidMoneyValue(value: unknown): boolean {
-  if (value === null || value === undefined) return false;
-  if (typeof value === 'bigint') return true;
-  if (typeof value === 'number') {
-    return !Number.isNaN(value) && Number.isFinite(value) && Number.isSafeInteger(value);
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return false;
-    if (trimmed.includes('.') || trimmed.includes(',')) return false;
-    if (/\s/.test(trimmed)) return false;
-    return /^-?\d+$/.test(trimmed);
-  }
-  return false;
+  locale?: string | undefined;
+  onError?: MoneyErrorHandler | undefined;
 }
 
 /**
@@ -47,92 +29,12 @@ export function isValidMoneyValue(value: unknown): boolean {
  * with strict preservation of arbitrary-precision integers.
  */
 export function formatMoneyTransport(
-  transport: MoneyTransport | { amount_minor: string | bigint | number | unknown; currency_code?: string | unknown },
-  localeOrOptionsOrHandler?: string | MoneyErrorHandler | FormatMoneyTransportOptions,
-  maybeHandler?: MoneyErrorHandler,
+  _transport: MoneyTransport | { amount_minor: string | bigint | number | unknown; currency_code?: string | unknown },
+  _options?: FormatMoneyTransportOptions,
 ): string {
-  let locale: string | undefined;
-  let handler: MoneyErrorHandler | undefined;
-
-  if (typeof localeOrOptionsOrHandler === 'function') {
-    handler = localeOrOptionsOrHandler;
-  } else if (localeOrOptionsOrHandler && typeof localeOrOptionsOrHandler === 'object') {
-    locale = localeOrOptionsOrHandler.locale;
-    handler =
-      localeOrOptionsOrHandler.onError ??
-      localeOrOptionsOrHandler.onInvalid ??
-      localeOrOptionsOrHandler.onInvalidAmount;
-  } else if (typeof localeOrOptionsOrHandler === 'string') {
-    locale = localeOrOptionsOrHandler;
-    handler = maybeHandler;
-  } else {
-    handler = maybeHandler;
-  }
-
-  if (!handler && transport && typeof transport === 'object') {
-    handler =
-      (transport as { onError?: MoneyErrorHandler; onInvalid?: MoneyErrorHandler }).onError ??
-      (transport as { onError?: MoneyErrorHandler; onInvalid?: MoneyErrorHandler }).onInvalid;
-  }
-
-  let rawAmount: unknown;
-  let currency = 'RUB';
-
-  try {
-    if (transport === null || transport === undefined || typeof transport !== 'object') {
-      throw new RangeError('formatMoneyTransport: transport must be an object');
-    }
-
-    const rawTransport = transport as {
-      amount_minor?: unknown;
-      currency_code?: unknown;
-    };
-
-    rawAmount = rawTransport.amount_minor;
-
-    const rawCurrency =
-      typeof rawTransport.currency_code === 'string'
-        ? rawTransport.currency_code.trim()
-        : rawTransport.currency_code;
-    currency = (rawCurrency || 'RUB').toString().toUpperCase();
-    const digits = getCurrencyMinorUnits(currency);
-
-    const decimalStr = minorToDecimalString(
-      rawAmount as string | bigint | number,
-      digits,
-    );
-    const intlLocale = getIntlLocale(locale || getCurrentLocale());
-
-    const formatter = new Intl.NumberFormat(intlLocale, {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
-
-    return formatter.format(decimalStr as unknown as bigint);
-  } catch (caughtError) {
-    if (typeof handler === 'function') {
-      const err =
-        caughtError instanceof Error
-          ? caughtError
-          : new RangeError(String(caughtError));
-      if (err && typeof err === 'object') {
-        try {
-          const errObj = err as unknown as Record<string, unknown>;
-          errObj.amount = rawAmount;
-          errObj.amount_minor = rawAmount;
-          errObj.amountMinor = rawAmount;
-          errObj.currency = currency;
-          errObj.currency_code = currency;
-        } catch {
-          // ignore if non-extensible
-        }
-      }
-      handler(err, rawAmount, { amount_minor: rawAmount, currency_code: currency });
-    }
-    return DEFAULT_EMPTY_PLACEHOLDER;
-  }
+  void minorToDecimalString;
+  void getCurrencyMinorUnits;
+  throw new Error('not implemented: formatMoneyTransport');
 }
 
 export function isValidDateValue(value: unknown): boolean {

@@ -4,10 +4,8 @@ import type { MoneyErrorHandler } from '../value/formatters.js';
 import type { MoneyValueProps as BaseMoneyValueProps } from '../value/types.js';
 import { EmptyValue } from './EmptyValue.js';
 
-export interface MoneyValueProps extends Omit<BaseMoneyValueProps, 'onError'> {
+export interface MoneyValueProps extends BaseMoneyValueProps {
   onError?: MoneyErrorHandler | undefined;
-  onInvalid?: MoneyErrorHandler | undefined;
-  onInvalidAmount?: MoneyErrorHandler | undefined;
 }
 
 export function MoneyValue({
@@ -18,11 +16,11 @@ export function MoneyValue({
   placeholder,
   className = '',
   onError,
-  onInvalid,
-  onInvalidAmount,
   ...rest
 }: MoneyValueProps): React.JSX.Element {
-  const handler = onError ?? onInvalid ?? onInvalidAmount;
+  if (onError !== undefined) {
+    throw new Error('not implemented: onError in MoneyValue');
+  }
 
   const rawAmount = value?.amount_minor ?? amountMinor;
   const resolvedCurrency = value?.currency_code ?? currencyCode ?? 'RUB';
@@ -31,22 +29,16 @@ export function MoneyValue({
     return <>{placeholder ?? <EmptyValue className={className} />}</>;
   }
 
-  let formatted: string;
-  try {
-    formatted = formatMoneyTransport(
-      {
-        amount_minor: rawAmount,
-        currency_code: resolvedCurrency,
-      },
+  const formatted = formatMoneyTransport(
+    {
+      amount_minor: rawAmount,
+      currency_code: resolvedCurrency,
+    },
+    {
       locale,
-      handler,
-    );
-  } catch (err) {
-    if (typeof handler === 'function') {
-      handler(err, rawAmount);
-    }
-    return <>{placeholder ?? <EmptyValue className={className} />}</>;
-  }
+      onError,
+    },
+  );
 
   if (formatted === DEFAULT_EMPTY_PLACEHOLDER) {
     return <>{placeholder ?? <EmptyValue className={className} />}</>;
