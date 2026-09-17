@@ -1,0 +1,7 @@
+BEGIN;
+
+ALTER TABLE invites
+  ADD COLUMN revoked_at TIMESTAMPTZ NULL;
+
+INSERT INTO schema_migrations (version) VALUES ('202609170040');
+COMMIT;

@@ -97,6 +97,11 @@ export type AcceptInviteInput = Readonly<{
   email: string;
 }>;
 
+export type RevokeInviteInput = Readonly<{
+  id: string;
+  [key: string]: unknown;
+}>;
+
 export type InviteListOptions = Readonly<{
   cursor?: Cursor;
   limit: number;
@@ -640,5 +645,13 @@ export class InvitesService {
 
   public async acceptInvite(value: unknown): Promise<Invite> {
     return this.accept(value);
+  }
+
+  public async revoke(_idOrInput: unknown): Promise<Invite> {
+    throw new Error('Not implemented');
+  }
+
+  public async revokeInvite(idOrInput: unknown): Promise<Invite> {
+    return this.revoke(idOrInput);
   }
 }
