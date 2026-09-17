@@ -28,12 +28,54 @@ export interface FormatMoneyTransportOptions {
  * with strict preservation of arbitrary-precision integers.
  */
 export function formatMoneyTransport(
-  _transport: MoneyTransport | { amount_minor: string | bigint | unknown; currency_code?: string | unknown },
-  _options?: FormatMoneyTransportOptions,
+  transport: MoneyTransport | { amount_minor: string | bigint | unknown; currency_code?: string | unknown },
+  options?: FormatMoneyTransportOptions,
 ): string {
-  void minorToDecimalString;
-  void getCurrencyMinorUnits;
-  throw new Error('not implemented: formatMoneyTransport');
+  const locale = options?.locale;
+  const handler = options?.onError;
+
+  let rawAmount: unknown;
+  let currency = 'RUB';
+
+  try {
+    if (transport === null || transport === undefined || typeof transport !== 'object') {
+      throw new RangeError('formatMoneyTransport: transport must be an object');
+    }
+
+    const rawTransport = transport as {
+      amount_minor?: unknown;
+      currency_code?: unknown;
+    };
+
+    rawAmount = rawTransport.amount_minor;
+
+    const rawCurrency =
+      typeof rawTransport.currency_code === 'string'
+        ? rawTransport.currency_code.trim()
+        : rawTransport.currency_code;
+    currency = (rawCurrency || 'RUB').toString().toUpperCase();
+    const digits = getCurrencyMinorUnits(currency);
+
+    const decimalStr = minorToDecimalString(
+      rawAmount as string | bigint,
+      digits,
+    );
+    const intlLocale = getIntlLocale(locale || getCurrentLocale());
+
+    const formatter = new Intl.NumberFormat(intlLocale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+
+    return formatter.format(decimalStr as unknown as bigint);
+  } catch (caughtError) {
+    if (typeof handler === 'function') {
+      handler(caughtError, { amount_minor: rawAmount, currency_code: currency });
+    }
+    return DEFAULT_EMPTY_PLACEHOLDER;
+  }
 }
 
 export function isValidDateValue(value: unknown): boolean {

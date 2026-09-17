@@ -3,9 +3,43 @@ import { formatMoneyTransport, DEFAULT_EMPTY_PLACEHOLDER } from '../value/format
 import type { MoneyValueProps } from '../value/types.js';
 import { EmptyValue } from './EmptyValue.js';
 
-export function MoneyValue(_props: MoneyValueProps): React.JSX.Element {
-  void formatMoneyTransport;
-  void DEFAULT_EMPTY_PLACEHOLDER;
-  void EmptyValue;
-  throw new Error('not implemented: MoneyValue');
+export function MoneyValue({
+  value,
+  amountMinor,
+  currencyCode,
+  locale,
+  placeholder,
+  className = '',
+  onError,
+  ...rest
+}: MoneyValueProps): React.JSX.Element {
+  const rawAmount = value?.amount_minor ?? amountMinor;
+  const resolvedCurrency = value?.currency_code ?? currencyCode ?? 'RUB';
+
+  if (rawAmount === undefined || rawAmount === null || (typeof rawAmount === 'string' && rawAmount.trim() === '')) {
+    return <>{placeholder ?? <EmptyValue className={className} />}</>;
+  }
+
+  const formatted = formatMoneyTransport(
+    {
+      amount_minor: rawAmount,
+      currency_code: resolvedCurrency,
+    },
+    {
+      locale,
+      onError,
+    },
+  );
+
+  if (formatted === DEFAULT_EMPTY_PLACEHOLDER) {
+    return <>{placeholder ?? <EmptyValue className={className} />}</>;
+  }
+
+  const classes = ['krona-money-value', className].filter(Boolean).join(' ');
+
+  return (
+    <span className={classes} {...rest}>
+      {formatted}
+    </span>
+  );
 }
