@@ -35,3 +35,15 @@ export interface OrdersServiceInterface {
 }
 
 export type OrderSortField = 'orderNumber' | 'customerName' | 'date' | 'status' | 'amount';
+
+export function calculateOrderTotalMinor(items: readonly OrderItemDto[]): string {
+  let total = 0n;
+  for (const item of items) {
+    if (item.totalMinor !== undefined && item.totalMinor !== null && item.totalMinor !== '') {
+      total += BigInt(item.totalMinor);
+    } else if (item.priceMinor !== undefined && item.quantity !== undefined) {
+      total += BigInt(item.priceMinor) * BigInt(item.quantity.toString());
+    }
+  }
+  return total.toString();
+}

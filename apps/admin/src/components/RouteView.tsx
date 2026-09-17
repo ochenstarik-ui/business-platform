@@ -13,6 +13,7 @@ import type { CompaniesApiClient } from '../crm/companies-api-client.js';
 import type { ContactsApiClient } from '../crm/contacts-api-client.js';
 import { OrdersScreen } from '../orders/OrdersScreen.js';
 import type { OrdersApiClient, OrdersServiceInterface } from '../orders/index.js';
+import { isDemoMode } from '../demo/index.js';
 
 export interface RouteViewProps {
   activeRoute: RouteId;
@@ -66,12 +67,14 @@ export function RouteView({
   }
 
   if (activeRoute === 'orders') {
-    return (
-      <OrdersScreen
-        ordersService={ordersService}
-        className={className}
-      />
-    );
+    if (ordersService || isDemoMode()) {
+      return (
+        <OrdersScreen
+          ordersService={ordersService}
+          className={className}
+        />
+      );
+    }
   }
 
   if (activeRoute === 'settings' || activeRoute === 'settings/profile') {
