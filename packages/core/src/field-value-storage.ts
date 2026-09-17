@@ -14,8 +14,7 @@ import { err, ok, type Result } from './result.js';
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-const MONEY_STORAGE_RE = /^[+-]?\d+$/;
-const INTEGER_STORAGE_RE = /^[+-]?\d+$/;
+const MONEY_STORAGE_RE = /^(?:0|-?[1-9]\d*)$/;
 
 function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
@@ -243,23 +242,13 @@ export function fieldValueFromStorage(
     }
 
     case 'integer': {
-      if (typeof raw !== 'number' && typeof raw !== 'string') {
+      if (typeof raw !== 'number') {
         return fail('value', 'invalid_type');
       }
-      if (typeof raw === 'number') {
-        if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
-          return fail('value', 'invalid_value');
-        }
-        return ok(BigInt(raw));
-      }
-      if (!INTEGER_STORAGE_RE.test(raw)) {
+      if (!Number.isFinite(raw) || !Number.isInteger(raw) || Object.is(raw, -0)) {
         return fail('value', 'invalid_value');
       }
-      try {
-        return ok(BigInt(raw));
-      } catch {
-        return fail('value', 'invalid_value');
-      }
+      return ok(BigInt(raw));
     }
 
     case 'boolean': {
