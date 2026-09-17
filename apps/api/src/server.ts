@@ -1261,13 +1261,17 @@ export function createApiServer(options: ApiServerOptions): Server {
                 const page = await (typeof entityRecords.list === 'function'
                   ? entityRecords.list(parseEntityRecordListOptions(url.searchParams))
                   : entityRecords.listEntityRecords!(parseEntityRecordListOptions(url.searchParams)));
+                const pageWithTotal = page as unknown as { total?: number; totalCount?: number };
+                const totalVal = pageWithTotal.total ?? pageWithTotal.totalCount;
                 sendJson(response, 200, {
                   data: page.items,
                   meta: {
                     request_id: requestId,
                     next_cursor: page.nextCursor,
                     has_more: page.hasMore,
+                    ...(totalVal !== undefined ? { total: totalVal, total_count: totalVal } : {}),
                   },
+                  ...(totalVal !== undefined ? { total: totalVal, total_count: totalVal } : {}),
                 });
                 return;
               }
