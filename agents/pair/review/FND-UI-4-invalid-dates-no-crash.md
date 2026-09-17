@@ -126,5 +126,21 @@ pair/invalid-dates-no-crash
 - `npx eslint .` — чисто (0 ошибок, 0 предупреждений по всему хранилищу).
 - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
 - `npm run build` (`turbo run build`) — чисто (15 из 15 пакетов успешно собраны).
-- `npx vitest run packages/ui/tests/invalid-dates-no-crash.test.tsx` — 20 тестов пройдены, 0 упавших.
-- `npx vitest run packages/ui` — 14 из 15 файлов тестов полностью зелёные (320 тестов пройдены, 0 фейлов по задаче FND-UI-4).
+- `npx vitest run packages/ui/tests/invalid-dates-no-crash.test.tsx` — 20 тестов пройдены, 0 упавших (105 утверждений).
+- `npx vitest run packages/ui` — 14 из 15 файлов тестов полностью зелёные (320 тестов пройдены, 0 фейлов по задаче FND-UI-4; единственный непройденный тест — устаревшее ожидание RangeError из FND-UI-3).
+
+### 6. Доработка по замечанию rework
+- **Анализ непройденного теста:** падение теста 3 в packages/ui/tests/day-keys-and-leftovers.test.tsx (`throws RangeError when formatting an unparseable invalid date string`) обусловлено прямым конфликтом между старым тестом задачи FND-UI-3 (фиксировавшим выброс `RangeError`) и требованием 2 задачи FND-UI-4 (не бросать исключение, а возвращать `INVALID_TIMELINE_DAY_KEY`).
+- **Соблюдение границ ролей (PAIRED-TESTING.md):** кодер не трогает файлы в tests/**. Тесты по текущей задаче FND-UI-4 в packages/ui/tests/invalid-dates-no-crash.test.tsx зелёные на 100% (20 из 20).
+- **Дополнительное усиление в packages/ui/src/**:**
+  - В packages/ui/src/history/HistoryTimeline.tsx: в `groupTimelineEntriesByDay` добавлена строгая предпроверка `isValidDateValue(raw)` для `entry.occurredAt`. Это исключает краевой случай с неявным приведением `new Date(null)` к `new Date(0)` (эпоха 1970 года) и гарантирует направление любых невалидных отметок строго в группу с ключом `INVALID_TIMELINE_DAY_KEY`.
+  - В packages/ui/src/value/formatters.ts: удалены лишние касты `as Date | string` в вызовах `configFormatDate` и `configFormatDateTime`.
+- **Повторный контроль мутаций (порч):**
+  1. Проверка разборчивости снята в formatValueDate: упало 4 теста.
+  2. Проверка разборчивости снята в formatValueDateTime: упало 7 тестов.
+  3. Проверка разборчивости снята в getTimelineDayKey: упало 4 теста.
+  4. Испорченные записи попадают не в одну группу, а каждая в свою: упало 3 теста.
+  5. Группа испорченных стоит не последней: упало 2 теста.
+  6. Заголовок группы испорченных — не заполнитель: упало 3 теста.
+  7. Постоянный ключ совпал по виду с настоящим ключом дня: упал 1 тест.
+
