@@ -110,3 +110,61 @@
 - В файле `packages/config/tests/server-entry.test.ts` переписать проверку полноты по новому условию задания: получать исключаемые имена динамически во время прогона из модулей `ThemeProvider` и `useTheme` (ожидается 238 имён).
 - Добавить проверку отсутствия имени `ThemeContext` в серверном входе.
 - Прогнать гейт и перенести задачу в `done`.
+
+---
+
+## Отчёт тестировщика (agy2-test) по замечанию приёмки
+
+### Ветка
+`pair2/config-server-entry`
+
+### Что сделано тестировщиком
+1. В файле `packages/config/tests/server-entry.test.ts` переписана проверка полноты экспортов: список исключаемых сущностей теперь вычисляется динамически во время прогона путём импорта модулей `packages/config/src/theme/ThemeProvider.js` и `packages/config/src/theme/useTheme.js` и сбора их экспортируемых ключей.
+2. Сохранены проверки контрольной изоляции React:
+   - Контрольный тест падения главного входа при блокировке загрузки `react`.
+   - Успешная загрузка серверного входа при блокировке загрузки `react`.
+3. Добавлена отдельная проверка: серверный вход не содержит свойства `ThemeContext`.
+4. Дисциплина ролей (PAIRED-TESTING): тестировщик работал исключительно в `packages/config/tests/**`. Файлы реализации `src/**` не модифицировались в финальных коммитах.
+
+### Проверка критериев приёмки замечания
+1. **Чистота определений в `server.ts`:**
+   - Поиск `export const` и `export function` в файле `packages/config/src/server.ts` находит исключительно `export const KRONA_CONFIG_VERSION = '0.1.0';`. Других определений нет — только реэкспорты из других модулей пакета.
+2. **Число имён в экспортах:**
+   - Число имён в главном входе (`packages/config/src/index.ts`): 243
+   - Число имён в серверном входе (`packages/config/src/server.ts`): 238
+   - Число исключённых имён (динамически получены из `ThemeProvider` и `useTheme`): 5 (`ThemeContext`, `DEFAULT_THEME_STORAGE_KEY`, `resolveTheme`, `ThemeProvider`, `useTheme`)
+   - Разница: 243 - 5 = 238 имён. Списки экспортов совпадают полностью.
+3. **Проверка устойчивости к порчам (мутационное тестирование):**
+   - **Порча 1 (серверный вход вывозит `theme/ThemeProvider.js`):**
+     Упало тестов: 3
+     - `server entry loads successfully when react is mocked to throw an exception` (ошибка блокировки React)
+     - `completeness check: server entry exports match main entry exports minus exports of ThemeProvider and useTheme modules` (242 имени вместо 238)
+     - `server entry does not export ThemeContext` (обнаружен объект контекста React)
+   - **Порча 2 (серверный вход вывозит `theme/useTheme.js`):**
+     Упало тестов: 2
+     - `server entry loads successfully when react is mocked to throw an exception` (ошибка блокировки React)
+     - `completeness check: server entry exports match main entry exports minus exports of ThemeProvider and useTheme modules` (239 имён вместо 238)
+   - **Порча 3 (из серверного входа пропал вывоз одного из модулей настроек, например `database-url.js`):**
+     Упало тестов: 1
+     - `completeness check: server entry exports match main entry exports minus exports of ThemeProvider and useTheme modules` (237 имён вместо 238, отсутствует `parseDatabaseUrl`)
+   - **Порча 4 (в серверный вход вернули поддельный `ThemeContext`):**
+     Упало тестов: 2
+     - `completeness check: server entry exports match main entry exports minus exports of ThemeProvider and useTheme modules` (239 имён вместо 238)
+     - `server entry does not export ThemeContext` (обнаружено свойство `ThemeContext` со значением `null`)
+   - **Порча 5 (подмена `react` в проверке перестала бросать исключение):**
+     Упало тестов: 1
+     - `control check: main entry cannot load when react throws an exception` (промис завершился успешно вместо ожидаемого выброса ошибки)
+
+### Результаты проверочного гейта
+- `npm run lint` (`eslint .`): чисто (0 ошибок, 0 предупреждений по всему монорепозиторию).
+- `npm run typecheck` (`tsc --build`): чисто (код выхода 0).
+- `npx vitest run packages/config/tests/server-entry.test.ts`: 5 тестов пройдено, 0 упавших.
+- `npx vitest run packages/config`: 44 тестовых файла, 3225 тестов пройдено, 0 упавших.
+- `npx vitest run tests/boundaries.test.ts`: 4 теста границ архитектуры пройдены успешно.
+- `npm test` (`vitest run`): 243 тестовых файла пройдено, 1 пропущен, 12281 тест пройден, 0 упавших.
+- `npm run build` (`turbo run build`): 15 пакетов собрано успешно.
+- `node scripts/check-docs.mjs`: OK (667 Markdown-файлов, замечаний нет).
+- `node scripts/tasks.mjs validate`: OK (доска согласована, 118 в плане, 55 записей).
+
+### Статус
+Все проверки и критерии приёмки пройдены. Задача перенесена в `agents/pair2/done/FND-CFG-33-REVIEW-FINDING.md`.

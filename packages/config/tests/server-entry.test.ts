@@ -41,12 +41,19 @@ describe('FND-CFG-33: server entry without React', () => {
     expect(serverModule).toBeDefined();
   });
 
-  it('completeness check: server entry exports match main entry exports minus exactly ThemeProvider and useTheme', async () => {
+  it('completeness check: server entry exports match main entry exports minus exports of ThemeProvider and useTheme modules', async () => {
     vi.doUnmock('react');
     vi.resetModules();
 
     const mainModule = (await import('../src/index.js')) as Record<string, unknown>;
     const serverModule = (await import('../src/server.js')) as Record<string, unknown>;
+    const themeProviderModule = (await import('../src/theme/ThemeProvider.js')) as Record<string, unknown>;
+    const useThemeModule = (await import('../src/theme/useTheme.js')) as Record<string, unknown>;
+
+    const excludedKeys = new Set([
+      ...Object.keys(themeProviderModule),
+      ...Object.keys(useThemeModule),
+    ]);
 
     const mainExports = Object.keys(mainModule);
     const serverExports = Object.keys(serverModule);
@@ -55,9 +62,18 @@ describe('FND-CFG-33: server entry without React', () => {
 
     const sortedServerExports = serverExports.slice().sort(stringSort);
     const expectedExports = mainExports
-      .filter((name) => name !== 'ThemeProvider' && name !== 'useTheme')
+      .filter((name) => !excludedKeys.has(name))
       .sort(stringSort);
 
     expect(sortedServerExports).toEqual(expectedExports);
+  });
+
+  it('server entry does not export ThemeContext', async () => {
+    vi.doUnmock('react');
+    vi.resetModules();
+
+    const serverModule = (await import('../src/server.js')) as Record<string, unknown>;
+    expect(serverModule).not.toHaveProperty('ThemeContext');
+    expect('ThemeContext' in serverModule).toBe(false);
   });
 });
