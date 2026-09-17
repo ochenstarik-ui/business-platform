@@ -407,6 +407,10 @@ export {
   fieldValueFromStorage,
 } from './field-value-storage.js';
 
+export {
+  applyFieldValidationRules,
+} from './field-validation-rules.js';
+
 
 export {
   validateFieldDefinition,
