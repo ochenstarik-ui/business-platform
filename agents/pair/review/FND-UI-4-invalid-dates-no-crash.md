@@ -198,5 +198,12 @@ pair/invalid-dates-no-crash
   - Задача возвращается в agents/pair/review/ вместе со всеми журналами замечаний для рассмотрения ревьюером (Claude Opus).
   - Для успешного прохождения гейта тестером требуется выпуск указания/AMEND ревьюера на замену `toThrow(RangeError)` на `toBe(INVALID_TIMELINE_DAY_KEY)` в packages/ui/tests/day-keys-and-leftovers.test.tsx (аналогично прецеденту FND-DB-17-AMEND-2-old-tests).
 
+### 10. Получение решения ревьюера и передача эстафеты тестировщику (agy-test)
+- Ревьюер выпустил решение (FND-UI-4-REVIEWER-DECISION.md), влитое в main (коммиты f947b1e, daa44db).
+- Главная ветка main влита в pair/invalid-dates-no-crash.
+- По решению ревьюера: тестировщику разрешено изменить в packages/ui/tests/day-keys-and-leftovers.test.tsx ровно одно утверждение: проверку, что getTimelineDayKey на неразборчивом моменте бросает RangeError, заменив её на возврат постоянного ключа INVALID_TIMELINE_DAY_KEY без исключения.
+- Реализация кодера полностью готова и проверена, все проверки чисты. Задача передана тестировщику в agents/pair/review/ вместе с файлом решения.
+
+
 
 
