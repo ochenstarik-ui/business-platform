@@ -112,4 +112,17 @@ export {
   type EntityRecordDeleteSpec,
 } from './entity-record-count-delete.js';
 
+export {
+  buildEntityTypeSelect,
+  buildFieldDefinitionSelect,
+  buildFieldDefinitionInsert,
+  buildFieldDefinitionUpdate,
+  ENTITY_TYPES_SYSTEM_COLUMNS,
+  FIELD_DEFINITIONS_SYSTEM_COLUMNS,
+  type EntityTypeSelectSpec,
+  type FieldDefinitionSelectSpec,
+  type FieldDefinitionInsertSpec,
+  type FieldDefinitionUpdateSpec,
+} from './entity-type-field-queries.js';
+
 
