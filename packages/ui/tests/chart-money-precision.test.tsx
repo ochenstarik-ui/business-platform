@@ -51,9 +51,9 @@ function getTableDataCells(html: string): Array<{ date: string; revenue: string;
     const tdMatches = [...row[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)];
     if (tdMatches.length >= 3) {
       rows.push({
-        date: normalizeSpaces(tdMatches[0]!.trim()),
-        revenue: normalizeSpaces(tdMatches[1]!.trim()),
-        orders: normalizeSpaces(tdMatches[2]!.trim()),
+        date: normalizeSpaces(tdMatches[0]![1]!.trim()),
+        revenue: normalizeSpaces(tdMatches[1]![1]!.trim()),
+        orders: normalizeSpaces(tdMatches[2]![1]!.trim()),
       });
     }
   }
@@ -251,6 +251,21 @@ describe('FND-UI-7: Revenue in RevenueOrdersChart preserves precision without bi
       const topLabel = axisLabels[0] ?? '';
       expect(topLabel).not.toMatch(/^1\s*(?:млн|M|₽)?$/i);
       expect(topLabel).not.toMatch(/^2\s*(?:млн|M|₽)?$/i);
+
+      // Verify without currencyCode (short format via formatRevenueAxis preserves decimal remainder)
+      const htmlShort = renderToStaticMarkup(
+        <RevenueOrdersChart
+          data={[{ date: '01.09', revenueMinor: '1500000', ordersCount: 5 }]}
+        />,
+      );
+      const axisLabelsShort = getAxisLabels(htmlShort);
+      const hasShortFraction = axisLabelsShort.some(
+        (lbl) => lbl.includes('1.5') || lbl.includes('1,5'),
+      );
+      expect(
+        hasShortFraction,
+        `Expected short axis label to preserve decimal fraction like 1.5M, got: ${axisLabelsShort.join(', ')}`,
+      ).toBe(true);
     });
 
     it('builds axis labels for large amounts beyond MAX_SAFE_INTEGER without binary float artifacts', () => {
