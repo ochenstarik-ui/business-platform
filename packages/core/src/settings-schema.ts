@@ -7,6 +7,8 @@ export interface SettingsField {
   readonly key: string;
   readonly type: CoreFieldType;
   readonly label: string;
+  readonly required?: boolean;
+  readonly default?: string;
 }
 
 export interface SettingsGroup {
@@ -116,7 +118,13 @@ export function validateSettingsSchema(
       const fieldObj = rawField as Record<string, unknown>;
 
       for (const prop of Object.keys(fieldObj)) {
-        if (prop !== 'key' && prop !== 'type' && prop !== 'label') {
+        if (
+          prop !== 'key' &&
+          prop !== 'type' &&
+          prop !== 'label' &&
+          prop !== 'required' &&
+          prop !== 'default'
+        ) {
           return fail(prop, 'unknown_property');
         }
       }
@@ -142,13 +150,52 @@ export function validateSettingsSchema(
         return fail('label', 'invalid_label');
       }
 
-      validatedFields.push(
-        Object.freeze({
-          key: fieldObj.key,
-          type: fieldObj.type as CoreFieldType,
-          label: fieldObj.label.trim(),
-        }),
-      );
+      let required: boolean | undefined;
+      if (hasOwn(fieldObj, 'required')) {
+        const rawRequired = fieldObj.required;
+        if (rawRequired !== undefined) {
+          if (typeof rawRequired !== 'boolean') {
+            return fail('required', 'invalid_type');
+          }
+          required = rawRequired;
+        }
+      }
+
+      let defaultValue: string | undefined;
+      if (hasOwn(fieldObj, 'default')) {
+        const rawDefault = fieldObj.default;
+        if (rawDefault !== undefined) {
+          if (typeof rawDefault !== 'string') {
+            return fail('default', 'invalid_value');
+          }
+          const coerced = coerceFieldValue(rawDefault, fieldObj.type as CoreFieldType);
+          if (!coerced.ok) {
+            return fail('default', 'invalid_value');
+          }
+          defaultValue = rawDefault;
+        }
+      }
+
+      const fieldResult: {
+        key: string;
+        type: CoreFieldType;
+        label: string;
+        required?: boolean;
+        default?: string;
+      } = {
+        key: fieldObj.key,
+        type: fieldObj.type as CoreFieldType,
+        label: fieldObj.label.trim(),
+      };
+
+      if (required !== undefined) {
+        fieldResult.required = required;
+      }
+      if (defaultValue !== undefined) {
+        fieldResult.default = defaultValue;
+      }
+
+      validatedFields.push(Object.freeze(fieldResult));
     }
 
     validatedGroups.push(
@@ -166,3 +213,82 @@ export function validateSettingsSchema(
     }),
   );
 }
+
+export function validateSettingsValues(
+  schema: unknown,
+  values: unknown,
+): Result<Readonly<Record<string, string | bigint | boolean>>, ValidationError> {
+  let validSchema: SettingsSchema;
+  if (
+    schema !== null &&
+    typeof schema === 'object' &&
+    'ok' in schema &&
+    typeof (schema as { ok: unknown }).ok === 'boolean'
+  ) {
+    const res = schema as Result<SettingsSchema, ValidationError>;
+    if (!res.ok) {
+      return res;
+    }
+    const validated = validateSettingsSchema(res.value);
+    if (!validated.ok) {
+      return validated;
+    }
+    validSchema = validated.value;
+  } else {
+    const validated = validateSettingsSchema(schema);
+    if (!validated.ok) {
+      return validated;
+    }
+    validSchema = validated.value;
+  }
+
+  if (values === null || typeof values !== 'object' || Array.isArray(values)) {
+    return fail('values', 'invalid_type');
+  }
+
+  const schemaFieldMap = new Map<string, SettingsField>();
+  for (const group of validSchema.groups) {
+    for (const field of group.fields) {
+      schemaFieldMap.set(`${group.key}.${field.key}`, field);
+    }
+  }
+
+  const valuesObj = values as Record<string, unknown>;
+  for (const key of Reflect.ownKeys(valuesObj)) {
+    if (typeof key !== 'string' || !schemaFieldMap.has(key)) {
+      return fail('values', 'unknown_key');
+    }
+  }
+
+  const result: Record<string, string | bigint | boolean> = {};
+
+  for (const group of validSchema.groups) {
+    for (const field of group.fields) {
+      const fullKey = `${group.key}.${field.key}`;
+      const hasValue = hasOwn(valuesObj, fullKey) && valuesObj[fullKey] !== undefined;
+
+      if (!hasValue) {
+        if (field.default !== undefined) {
+          const coercedDefault = coerceFieldValue(field.default, field.type);
+          if (!coercedDefault.ok) {
+            return coercedDefault;
+          }
+          result[fullKey] = coercedDefault.value;
+        } else if (field.required === true) {
+          return fail(fullKey, 'required');
+        }
+        continue;
+      }
+
+      const rawVal = valuesObj[fullKey];
+      const coerced = coerceFieldValue(rawVal as string, field.type);
+      if (!coerced.ok) {
+        return coerced;
+      }
+      result[fullKey] = coerced.value;
+    }
+  }
+
+  return ok(Object.freeze(result));
+}
+
