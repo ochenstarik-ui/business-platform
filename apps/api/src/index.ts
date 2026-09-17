@@ -53,6 +53,7 @@ export {
   type InviteListOptions,
   type InviteWithSecret,
   type InviteWrite,
+  type RevokeInviteInput,
 } from './invites.js';
 export {
   DashboardService,
