@@ -16,3 +16,15 @@ if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.arg
 
 export { parseDuration } from './parse-duration.js';
 export { loadWorkerConfig, type WorkerConfig } from './worker-config.js';
+export {
+  dispatchOutboxPass,
+  runOutboxPass,
+  dispatchOutboxBatch,
+  type OutboxDbClient,
+  type OutboxDeliveryResult,
+  type OutboxDispatchedEvent,
+  type OutboxDeliveryHandler,
+  type OutboxDispatcherOptions,
+  type ProcessedOutboxRecord,
+  type OutboxPassSummary,
+} from './outbox-dispatcher.js';
