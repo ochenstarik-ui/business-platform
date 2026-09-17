@@ -6,13 +6,16 @@ import {
   assertUlid,
   buildPage,
   buildSchemaFromFieldRows,
+  derivePartitionKey,
   entitySchemaAllowedFields,
   fieldValueFromStorage,
   fieldValueToStorage,
   filterBy,
   generateUlid,
+  idempotencyKey,
   isUlid,
   NotFoundError,
+  partitionKey,
   permission,
   sortBy,
   validateEntityRecord,
@@ -22,8 +25,11 @@ import {
   type FieldDefinitionRow,
   type FilterOperator,
   type FilterSpec,
+  type IdempotencyKey,
   type Page,
+  type PartitionKey,
   type RandomBytes,
+  type Result,
   type SortDirection,
   type SortSpec,
   type Ulid,
@@ -36,12 +42,15 @@ import {
   buildEntityRecordSelect,
   buildEntityRecordUpdate,
   buildFieldDefinitionSelect,
+  buildOutboxInsert,
   type EntityRecordCountSpec,
   type EntityRecordDeleteSpec,
   type EntityRecordFilter,
   type EntityRecordInsertSpec,
   type EntityRecordSelectSpec,
   type EntityRecordUpdateSpec,
+  type EntityRecordWrite,
+  type OutboxInsertSpec,
 } from '@krona/db';
 
 import { AuthorizedActionExecutor } from './audit.js';
@@ -50,6 +59,56 @@ import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
+
+export const ENTITY_RECORD_CREATED_EVENT = 'entity.record.created.v1' as const;
+export const ENTITY_RECORD_UPDATED_EVENT = 'entity.record.updated.v1' as const;
+export const ENTITY_RECORD_DELETED_EVENT = 'entity.record.deleted.v1' as const;
+
+export type EntityRecordEventType =
+  | typeof ENTITY_RECORD_CREATED_EVENT
+  | typeof ENTITY_RECORD_UPDATED_EVENT
+  | typeof ENTITY_RECORD_DELETED_EVENT;
+
+export type EntityRecordChangeKind = 'created' | 'updated' | 'deleted';
+
+export interface EntityRecordEventPayload {
+  readonly id: string;
+  readonly recordId: string;
+  readonly record_id?: string;
+  readonly entityTypeId: string;
+  readonly entity_type_id?: string;
+  readonly tenantId: string;
+  readonly tenant_id?: string;
+  readonly action: EntityRecordChangeKind;
+  readonly changeType?: EntityRecordChangeKind;
+  readonly change_type?: EntityRecordChangeKind;
+  readonly occurredAt: string;
+  readonly occurred_at?: string;
+  readonly fields?: Readonly<Record<string, unknown>>;
+  readonly [key: string]: unknown;
+}
+
+export interface BuildEntityRecordOutboxInsertSpec {
+  readonly tenantId: string;
+  readonly entityTypeId: string;
+  readonly recordId: string;
+  readonly action: EntityRecordChangeKind;
+  readonly fields?: Readonly<Record<string, unknown>>;
+  readonly occurredAt?: string;
+  readonly idempotencyKey?: string;
+}
+
+export type { IdempotencyKey, PartitionKey, OutboxInsertSpec };
+
+export function buildEntityRecordOutboxInsert(
+  _spec: BuildEntityRecordOutboxInsertSpec,
+): Result<EntityRecordWrite, ValidationError> {
+  void derivePartitionKey;
+  void idempotencyKey;
+  void partitionKey;
+  void buildOutboxInsert;
+  throw new Error('не реализовано: buildEntityRecordOutboxInsert');
+}
 
 export const READ_ENTITY_RECORDS = permission('records:read');
 
