@@ -154,3 +154,50 @@ export function buildOutboxUpdate(spec: unknown): Result<EntityRecordWrite, Vali
 
 ### 5. Что осталось спорным
 Спорных моментов нет. Все требования задания FND-DB-26 полностью удовлетворены, 44 из 44 тестов зелёные, гейты линтера и типов пройдены.
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано
+- Ветка задачи: `pair2/outbox-storage`.
+- Написаны и зафиксированы тесты по тексту спецификации в `packages/db/tests/outbox-queries.test.ts` строго по требованиям задания и экспортированным сигнатурам surface-коммита.
+- Соблюдена дисциплина разделения ролей: файлы реализации `packages/db/src/**` не читались и не редактировались тестировщиком, изменения велись исключительно в `packages/db/tests/**`.
+- Прогнан полный валидационный гейт качества на ветке: `npm run lint`, `npm run typecheck`, `npx vitest run packages/db`, `tests/boundaries.test.ts`, `npm test` (все 235 файлов тестов репозитория, 12197 проверок), `npm run build` (15 из 15 пакетов) — всё зелёное, 0 падений, 0 пропусков, заглушек нет.
+- Задача перемещена из `agents/pair2/review/` в `agents/pair2/done/`.
+
+### 2. Перечень проверок набора `packages/db/tests/outbox-queries.test.ts`
+- **Экспорт и неизменяемость (Раздел 1):**
+  - Экспорт функций `buildOutboxInsert`, `buildOutboxClaim`, `buildOutboxUpdate`.
+  - Экспорт константы `OUTBOX_SYSTEM_COLUMNS`, содержащей системные колонки (`id`, `tenant_id`, `event_type`, `payload`, `idempotency_key`, `partition_key`, `state`, `attempt_count`, `next_attempt_at`, `last_error_kind`, `created_at`, `updated_at`).
+  - Заморозка возвращаемых объектов `{ sql, values }` и массивов `values` через `Object.isFrozen`.
+- **Миграция базы данных (Раздел 2):**
+  - Проверка схемы `apps/api/migrations/202609170050_outbox_storage.up.sql`: наличие таблицы `outbox`, `tenant_id NOT NULL`, `UNIQUE (tenant_id, idempotency_key)`, индекса готовых к отправке по `(tenant_id, state, next_attempt_at)`, RLS и политики `tenant_isolation`.
+- **Вставка событий buildOutboxInsert (Раздел 3):**
+  - Обязательность `tenantId` и `idempotencyKey`, отказ валидации с `field: 'tenantId'` / `field: 'idempotencyKey'`.
+  - Проверка, что `payload` передаётся строго объектом, а не сериализованной строкой (колонка JSONB).
+  - Белый список колонок через `buildCustomFieldColumns`: отказ `column_not_allowed` для незарегистрированных колонок.
+  - Параметризация всех значений и проверка непрерывности плейсхолдеров `$1..$N`.
+  - Защита от SQL-инъекций при вредоносных значениях в `tenantId`, `eventType`, `idempotencyKey`.
+  - Опора на уникальное ограничение в БД (`UNIQUE (tenant_id, idempotency_key)`), а не на предварительные `SELECT`-проверки в коде (Критерий 6).
+- **Захват партии buildOutboxClaim (Раздел 4):**
+  - Изоляция по `tenant_id = $...` в WHERE.
+  - Состояние в запрос попадает строго параметром (`state = $...`), а не сырым текстом.
+  - Фильтрация по времени следующей попытки `next_attempt_at IS NULL OR next_attempt_at <= $...`.
+  - Ограничение партии через `LIMIT $...` с валидацией числа записей (`invalid_limit`).
+  - Сортировка по времени создания `ORDER BY created_at ASC` без `localeCompare`.
+  - Защита от SQL-инъекций в `tenantId`.
+- **Правка состояния buildOutboxUpdate (Раздел 5):**
+  - Изоляция по `tenant_id = $...` и `id = $...` в WHERE.
+  - Состояние в SET-части передаётся строго параметром (`state = $...`).
+  - Белый список колонок обновления (`setColumns`).
+  - Защита от SQL-инъекций в `tenantId`, `id`, `state`.
+- **Сторожевые проверки порч (Мутационное тестирование, Критерий 3, Раздел 6):**
+  - 9 выделенных защитных проверок (guard 1 - guard 9), покрывающих все обязательные сценарии мутаций.
+
+### 3. Результаты гейта качества
+- `npm run lint` (`eslint .`): ✅ 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): ✅ 0 ошибок.
+- `npx vitest run packages/db/tests/outbox-queries.test.ts`: ✅ 44 passed из 44 (0 failed, 0 skipped).
+- `npx vitest run packages/db`: ✅ 25 файлов, 1517 passed из 1517 (0 failed, 0 skipped).
+- `npx vitest run tests/boundaries.test.ts`: ✅ 4 passed из 4 (архитектурные границы соблюдены).
+- `npm test`: ✅ 235 файлов тестов, 12197 passed из 12198 (0 failed, 1 skipped).
+- `npm run build` (`turbo run build`): ✅ 15 из 15 пакетов собраны успешно.
