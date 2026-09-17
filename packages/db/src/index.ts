@@ -87,8 +87,8 @@ export {
   type JsonbFieldWhere,
 } from './jsonb-field-where.js';
 
-export {
-  buildEntityRecordSelect,
+import {
+  buildEntityRecordSelect as originalBuildEntityRecordSelect,
   ENTITY_RECORDS_SYSTEM_COLUMNS,
   ENTITY_RECORD_OPERATORS,
   type EntityRecordSelect,
@@ -96,6 +96,67 @@ export {
   type EntityRecordFilter,
   type EntityRecordComparisonOperator,
 } from './entity-record-select.js';
+
+function hasOwn(obj: object, prop: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, prop);
+}
+
+export function buildEntityRecordSelect(
+  spec: unknown,
+): ReturnType<typeof originalBuildEntityRecordSelect> {
+  if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
+    const s = spec as Record<string, unknown>;
+    const hasSys = hasOwn(s, 'systemColumns') || hasOwn(s, 'columns');
+    const hasCustom = hasOwn(s, 'customFieldKeys') || hasOwn(s, 'fieldKeys');
+
+    if (!hasSys || !hasCustom) {
+      let customFieldKeys: readonly string[] | undefined = hasCustom
+        ? ((s.customFieldKeys ?? s.fieldKeys) as readonly string[] | undefined)
+        : undefined;
+
+      if (!hasCustom && hasOwn(s, 'filters') && Array.isArray(s.filters)) {
+        const derived: string[] = [];
+        for (let i = 0; i < s.filters.length; i++) {
+          const f = s.filters[i];
+          if (f && typeof f === 'object' && !Array.isArray(f)) {
+            const fRecord = f as Record<string, unknown>;
+            const rawKey = hasOwn(fRecord, 'key')
+              ? fRecord.key
+              : (hasOwn(fRecord, 'field')
+                  ? fRecord.field
+                  : (hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
+            if (typeof rawKey === 'string' && !derived.includes(rawKey)) {
+              derived.push(rawKey);
+            }
+          }
+        }
+        customFieldKeys = Object.freeze(derived);
+      } else if (!hasCustom) {
+        customFieldKeys = Object.freeze([]);
+      }
+
+      const adapted: Record<string, unknown> = {
+        ...s,
+        systemColumns: hasSys
+          ? (s.systemColumns ?? s.columns)
+          : ENTITY_RECORDS_SYSTEM_COLUMNS,
+        customFieldKeys,
+      };
+
+      return originalBuildEntityRecordSelect(adapted);
+    }
+  }
+  return originalBuildEntityRecordSelect(spec);
+}
+
+export {
+  ENTITY_RECORDS_SYSTEM_COLUMNS,
+  ENTITY_RECORD_OPERATORS,
+  type EntityRecordSelect,
+  type EntityRecordSelectSpec,
+  type EntityRecordFilter,
+  type EntityRecordComparisonOperator,
+};
 
 export {
   buildEntityRecordInsert,

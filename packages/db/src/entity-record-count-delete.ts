@@ -24,6 +24,10 @@ export interface EntityRecordCountSpec {
   readonly allowedSystemColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
   readonly columns?: readonly string[];
+  readonly table?: string;
+  readonly tenantColumn?: string;
+  readonly deletedAtColumn?: string;
+  readonly whereEquals?: readonly string[];
   readonly [key: string]: unknown;
 }
 
@@ -37,6 +41,9 @@ export interface EntityRecordDeleteSpec {
   readonly allowedColumns?: readonly string[];
   readonly allowedSystemColumns?: readonly string[];
   readonly returning?: readonly string[];
+  readonly table?: string;
+  readonly tenantColumn?: string;
+  readonly deletedAtColumn?: string;
   readonly [key: string]: unknown;
 }
 
@@ -77,16 +84,22 @@ export function buildEntityRecordCount(
         ? s.columns
         : ENTITY_RECORDS_SYSTEM_COLUMNS);
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys')
-    ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') ? s.fieldKeys : undefined);
+  const hasCustomFieldKeys = hasOwn(s, 'customFieldKeys') || hasOwn(s, 'fieldKeys');
+  let allowedCustomFieldKeys: Set<string> | null = null;
 
-  const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
-  if (!customColsRes.ok) {
-    return customColsRes;
+  if (hasCustomFieldKeys) {
+    const rawFieldKeys = hasOwn(s, 'customFieldKeys') ? s.customFieldKeys : s.fieldKeys;
+    const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
+    if (!customColsRes.ok) {
+      return customColsRes;
+    }
+    allowedCustomFieldKeys = new Set(customColsRes.value.mapping.map((m) => m.key));
+  } else if (hasOwn(s, 'systemColumns') || hasOwn(s, 'columns')) {
+    const customColsRes = buildCustomFieldColumns(rawSystemCols, []);
+    if (!customColsRes.ok) {
+      return customColsRes;
+    }
   }
-
-  const allowedCustomFieldKeys = new Set(customColsRes.value.mapping.map((m) => m.key));
 
   type NormalizedFilter = {
     readonly key: string;
@@ -116,7 +129,11 @@ export function buildEntityRecordCount(
             ? fRecord.field
             : (hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
 
-      if (typeof rawKey !== 'string' || !allowedCustomFieldKeys.has(rawKey)) {
+      if (typeof rawKey !== 'string') {
+        return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
+      }
+
+      if (allowedCustomFieldKeys !== null && !allowedCustomFieldKeys.has(rawKey)) {
         return err(new ValidationError({ field: 'filters', reason: 'field_not_allowed' }));
       }
 
@@ -163,13 +180,18 @@ export function buildEntityRecordCount(
           : ENTITY_RECORDS_SYSTEM_COLUMNS)
   ) as readonly string[];
 
+  const table = hasOwn(s, 'table') ? (s.table as string) : 'entity_records';
+  const tenantColumn = hasOwn(s, 'tenantColumn') ? (s.tenantColumn as string) : 'tenant_id';
+  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? (s.deletedAtColumn as string) : 'deleted_at';
+  const whereEquals = hasOwn(s, 'whereEquals') ? (s.whereEquals as readonly string[]) : ['entity_type_id'];
+
   const scopedCountResult = buildScopedCountQuery({
-    table: 'entity_records',
+    table,
     allowedColumns,
-    tenantColumn: 'tenant_id',
-    deletedAtColumn: 'deleted_at',
+    tenantColumn,
+    deletedAtColumn,
     includeDeleted: s.includeDeleted as boolean | undefined,
-    whereEquals: ['entity_type_id'],
+    whereEquals,
     ...(hasOwn(s, 'after') && { after: s.after }),
   });
 
@@ -278,10 +300,14 @@ export function buildEntityRecordDelete(
 
   const returning = hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
 
+  const table = hasOwn(s, 'table') ? (s.table as string) : 'entity_records';
+  const tenantColumn = hasOwn(s, 'tenantColumn') ? (s.tenantColumn as string) : 'tenant_id';
+  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? (s.deletedAtColumn as string) : 'deleted_at';
+
   const softDeleteRes = buildSoftDeleteQuery({
-    table: 'entity_records',
-    tenantColumn: 'tenant_id',
-    deletedAtColumn: 'deleted_at',
+    table,
+    tenantColumn,
+    deletedAtColumn,
     whereEquals: ['id', 'entity_type_id'],
     allowedColumns,
     ...(returning !== undefined && { returning }),
@@ -292,8 +318,8 @@ export function buildEntityRecordDelete(
   }
 
   const valuesMap: Record<string, unknown> = {
-    deleted_at: deletedAt,
-    tenant_id: tenantId,
+    [deletedAtColumn]: deletedAt,
+    [tenantColumn]: tenantId,
     id: recordId,
     entity_type_id: entityTypeId,
   };
