@@ -165,10 +165,7 @@ export class ModuleSettingsService {
     return undefined;
   }
 
-  public async getSchema(moduleId: string): Promise<NormalizedSettingsSchema> {
-    const context = getRequestContext();
-    requirePermission(context, READ_MODULE_SETTINGS);
-
+  private resolveSchema(moduleId: string): NormalizedSettingsSchema {
     if (typeof moduleId !== 'string' || moduleId.trim().length === 0) {
       throw new ValidationError({ field: 'module_id', reason: 'required' });
     }
@@ -195,6 +192,13 @@ export class ModuleSettingsService {
     return normResult.value;
   }
 
+  public async getSchema(moduleId: string): Promise<NormalizedSettingsSchema> {
+    const context = getRequestContext();
+    requirePermission(context, READ_MODULE_SETTINGS);
+
+    return this.resolveSchema(moduleId);
+  }
+
   public async getSettingsSchema(moduleId: string): Promise<NormalizedSettingsSchema> {
     return this.getSchema(moduleId);
   }
@@ -208,7 +212,7 @@ export class ModuleSettingsService {
     }
     const cleanModuleId = moduleId.trim();
 
-    const schema = await this.getSchema(cleanModuleId);
+    const schema = this.resolveSchema(cleanModuleId);
 
     let rawVal: unknown = undefined;
     await this.transaction.execute(async (client) => {
@@ -285,7 +289,7 @@ export class ModuleSettingsService {
     }
     const cleanModuleId = moduleId.trim();
 
-    const schema = await this.getSchema(cleanModuleId);
+    const schema = this.resolveSchema(cleanModuleId);
 
     const valResult = validateSettingsValues(schema, values);
     if (!valResult.ok) {
@@ -364,7 +368,7 @@ export class ModuleSettingsService {
     }
     const cleanModuleId = moduleId.trim();
 
-    const schema = await this.getSchema(cleanModuleId);
+    const schema = this.resolveSchema(cleanModuleId);
 
     const auditId = this.createAuditId();
     await this.audited.execute(
