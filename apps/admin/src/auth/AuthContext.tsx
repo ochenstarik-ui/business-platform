@@ -12,6 +12,8 @@ import type {
   SessionUser,
 } from './types.js';
 
+export const LAST_DOMAIN_KEY = 'krona_last_domain';
+
 export interface AuthContextValue extends AuthState {
   isAuthenticated: boolean;
   lookupDomain: (domain: string) => Promise<DomainLookupResult>;
@@ -225,7 +227,7 @@ export function AuthProvider({
         if (effectiveDomain) {
           try {
             if (typeof window !== 'undefined' && window.localStorage) {
-              window.localStorage.setItem('krona_last_domain', effectiveDomain);
+              window.localStorage.setItem(LAST_DOMAIN_KEY, effectiveDomain);
             }
           } catch {
             // Ignore storage error
