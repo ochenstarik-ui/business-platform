@@ -145,6 +145,20 @@ describe('FND-WRK-4: startWorker entrypoint', () => {
       await expect(startWorker({ env: {}, pass, signalSource: 'invalid' as unknown as ProcessSignalSource, logger: mockLogger })).rejects.toThrow(/signalSource/i);
     });
 
+    it('guard (FND-WRK-5 debt): startWorker without signalSource rejects and does not run pass', async () => {
+      let passRun = false;
+      const pass = () => {
+        passRun = true;
+        return 0;
+      };
+      const mockLogger = createMockLogger();
+
+      // @ts-expect-error missing signalSource
+      await expect(startWorker({ env: {}, pass, logger: mockLogger })).rejects.toThrow(/signalSource/i);
+      expect(passRun).toBe(false);
+    });
+
+
     it('guard: fails with TypeError mentioning "logger" if logger field is missing or undefined', async () => {
       const mockSignals = createMockSignalEmitter();
       const pass = () => 0;

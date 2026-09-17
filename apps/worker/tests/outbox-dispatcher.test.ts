@@ -1150,4 +1150,383 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       expect(db.updateCalls.length).toBe(0);
     });
   });
+
+  // ===========================================================================
+  // 15. FND-WRK-5 — Parallel Partition Dispatching (concurrency)
+  // ===========================================================================
+  describe('FND-WRK-5 — Parallel Partition Dispatching (concurrency)', () => {
+    it('guard: deliveries of different partitions overlap when concurrency > 1 (две доставки начинаются раньше, чем завершается первая)', async () => {
+      const db = new MockOutboxDb();
+      const eventPart1 = '01J80000000000000000000001';
+      const eventPart2 = '01J80000000000000000000002';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: eventPart1, partition_key: 'partition-alpha' }),
+        makeSampleOutboxRow({ id: eventPart2, partition_key: 'partition-beta' }),
+      ];
+
+      let delivery1Started = false;
+      let delivery1Finished = false;
+      let delivery2Started = false;
+      let overlapConfirmed = false;
+
+      let resolve1!: () => void;
+      const p1 = new Promise<void>((resolve) => {
+        resolve1 = resolve;
+      });
+
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        if (event.id === eventPart1) {
+          delivery1Started = true;
+          queueMicrotask(() => {
+            queueMicrotask(() => {
+              queueMicrotask(() => {
+                if (!delivery2Started) {
+                  resolve1();
+                }
+              });
+            });
+          });
+          await p1;
+          delivery1Finished = true;
+          return { success: true };
+        }
+        if (event.id === eventPart2) {
+          delivery2Started = true;
+          if (delivery1Started && !delivery1Finished) {
+            overlapConfirmed = true;
+          }
+          resolve1();
+          return { success: true };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 2,
+      });
+
+      const summary = assertOk(res);
+      expect(delivery1Started).toBe(true);
+      expect(delivery2Started).toBe(true);
+      expect(overlapConfirmed).toBe(true);
+      expect(summary.deliveredCount).toBe(2);
+    });
+
+    it('guard: strictly caps maximum concurrent deliveries at concurrency limit (считать максимум одновременных)', async () => {
+      const db = new MockOutboxDb();
+      const partitions = ['p-1', 'p-2', 'p-3', 'p-4', 'p-5', 'p-6'];
+      db.rowsToClaim = partitions.map((pk, idx) =>
+        makeSampleOutboxRow({
+          id: `01J8000000000000000000000${idx + 1}`,
+          partition_key: pk,
+        }),
+      );
+
+      let activeDeliveries = 0;
+      let maxConcurrentDeliveries = 0;
+      let exceededLimit = false;
+      const concurrencyLimit = 3;
+
+      const releaseQueue: Array<() => void> = [];
+
+      const deliver: OutboxDeliveryHandler = async () => {
+        activeDeliveries++;
+        if (activeDeliveries > maxConcurrentDeliveries) {
+          maxConcurrentDeliveries = activeDeliveries;
+        }
+        if (activeDeliveries > concurrencyLimit) {
+          exceededLimit = true;
+        }
+
+        await new Promise<void>((resolve) => {
+          releaseQueue.push(resolve);
+          queueMicrotask(() => {
+            const next = releaseQueue.shift();
+            next?.();
+          });
+        });
+
+        activeDeliveries--;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: concurrencyLimit,
+      });
+
+      const summary = assertOk(res);
+      expect(exceededLimit).toBe(false);
+      expect(maxConcurrentDeliveries).toBeLessThanOrEqual(concurrencyLimit);
+      expect(maxConcurrentDeliveries).toBe(concurrencyLimit);
+      expect(summary.deliveredCount).toBe(6);
+    });
+
+    it('guard: deliveries within the same partition never overlap even under high concurrency (внутри раздела доставки не накладываются)', async () => {
+      const db = new MockOutboxDb();
+      const samePartition = 'single-shared-partition';
+      const eventIds = [
+        '01J80000000000000000000011',
+        '01J80000000000000000000012',
+        '01J80000000000000000000013',
+        '01J80000000000000000000014',
+      ];
+
+      db.rowsToClaim = eventIds.map((id) =>
+        makeSampleOutboxRow({ id, partition_key: samePartition }),
+      );
+
+      let activeInPartition = 0;
+      let maxActiveInPartition = 0;
+      let intraPartitionOverlap = false;
+
+      const deliver: OutboxDeliveryHandler = async () => {
+        activeInPartition++;
+        if (activeInPartition > maxActiveInPartition) {
+          maxActiveInPartition = activeInPartition;
+        }
+        if (activeInPartition > 1) {
+          intraPartitionOverlap = true;
+        }
+
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+
+        activeInPartition--;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 4,
+      });
+
+      const summary = assertOk(res);
+      expect(intraPartitionOverlap).toBe(false);
+      expect(maxActiveInPartition).toBe(1);
+      expect(summary.deliveredCount).toBe(4);
+    });
+
+    it('guard: deliveries within partition strictly follow ascending identifier order even when rows arrive scrambled (порядок внутри раздела)', async () => {
+      const db = new MockOutboxDb();
+      const id1 = '01J80000000000000000000001';
+      const id2 = '01J80000000000000000000002';
+      const id3 = '01J80000000000000000000003';
+      const id4 = '01J80000000000000000000004';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: id3, partition_key: 'partition-krona' }),
+        makeSampleOutboxRow({ id: id1, partition_key: 'partition-krona' }),
+        makeSampleOutboxRow({ id: id4, partition_key: 'partition-krona' }),
+        makeSampleOutboxRow({ id: id2, partition_key: 'partition-krona' }),
+      ];
+
+      const deliveryOrder: string[] = [];
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        deliveryOrder.push(event.id);
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 3,
+      });
+
+      const summary = assertOk(res);
+      expect(summary.deliveredCount).toBe(4);
+      expect(deliveryOrder).toEqual([id1, id2, id3, id4]);
+      expect(summary.records.map((r) => r.id)).toEqual([id1, id2, id3, id4]);
+    });
+
+    it('guard: concurrency: 1 delivers all events sequentially without cross-partition overlap', async () => {
+      const db = new MockOutboxDb();
+      const eventPart1 = '01J80000000000000000000001';
+      const eventPart2 = '01J80000000000000000000002';
+      const eventPart3 = '01J80000000000000000000003';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: eventPart1, partition_key: 'part-x' }),
+        makeSampleOutboxRow({ id: eventPart2, partition_key: 'part-y' }),
+        makeSampleOutboxRow({ id: eventPart3, partition_key: 'part-z' }),
+      ];
+
+      let activeCount = 0;
+      let maxActive = 0;
+
+      const deliver: OutboxDeliveryHandler = async () => {
+        activeCount++;
+        if (activeCount > maxActive) {
+          maxActive = activeCount;
+        }
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        activeCount--;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      const summary = assertOk(res);
+      expect(maxActive).toBe(1);
+      expect(summary.deliveredCount).toBe(3);
+    });
+
+    it('guard: defaults to sequential delivery (concurrency = 1) when concurrency is undefined', async () => {
+      const db = new MockOutboxDb();
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: '01J80000000000000000000001', partition_key: 'part-u' }),
+        makeSampleOutboxRow({ id: '01J80000000000000000000002', partition_key: 'part-v' }),
+      ];
+
+      let activeCount = 0;
+      let maxActive = 0;
+
+      const deliver: OutboxDeliveryHandler = async () => {
+        activeCount++;
+        if (activeCount > maxActive) {
+          maxActive = activeCount;
+        }
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        activeCount--;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      const summary = assertOk(res);
+      expect(maxActive).toBe(1);
+      expect(summary.deliveredCount).toBe(2);
+    });
+
+    it('guard: failure in one partition halts only that partition while other partitions continue (отказ одной доставки не отменяет остальные разделы)', async () => {
+      const db = new MockOutboxDb();
+      const failPartId1 = '01J80000000000000000000001';
+      const failPartId2 = '01J80000000000000000000002';
+      const succPartId1 = '01J80000000000000000000003';
+      const succPartId2 = '01J80000000000000000000004';
+      const succPartId3 = '01J80000000000000000000005';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: failPartId1, partition_key: 'part-with-failure' }),
+        makeSampleOutboxRow({ id: failPartId2, partition_key: 'part-with-failure' }),
+        makeSampleOutboxRow({ id: succPartId1, partition_key: 'part-success-a' }),
+        makeSampleOutboxRow({ id: succPartId2, partition_key: 'part-success-a' }),
+        makeSampleOutboxRow({ id: succPartId3, partition_key: 'part-success-b' }),
+      ];
+
+      const attemptedIds: string[] = [];
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        attemptedIds.push(event.id);
+        if (event.id === failPartId1) {
+          return { success: false, errorKind: 'transient', error: 'Simulated network timeout' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 2,
+      });
+
+      const summary = assertOk(res);
+      expect(attemptedIds).toContain(failPartId1);
+      expect(attemptedIds).not.toContain(failPartId2);
+
+      expect(attemptedIds).toContain(succPartId1);
+      expect(attemptedIds).toContain(succPartId2);
+      expect(attemptedIds).toContain(succPartId3);
+
+      expect(summary.deliveredCount).toBe(3);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.claimedCount).toBe(5);
+
+      const failRec = summary.records.find((r) => r.id === failPartId1);
+      expect(failRec?.newState).toBe('delayed');
+      const succRec1 = summary.records.find((r) => r.id === succPartId1);
+      expect(succRec1?.newState).toBe('delivered');
+      const succRec2 = summary.records.find((r) => r.id === succPartId2);
+      expect(succRec2?.newState).toBe('delivered');
+      const succRec3 = summary.records.find((r) => r.id === succPartId3);
+      expect(succRec3?.newState).toBe('delivered');
+    });
+
+    it('guard: accurately aggregates summary counts and records during concurrent multi-partition dispatch (число доставленных считается верно)', async () => {
+      const db = new MockOutboxDb();
+
+      const p1_e1 = '01J80000000000000000000011';
+      const p1_e2 = '01J80000000000000000000012';
+      const p2_e1 = '01J80000000000000000000021';
+      const p3_e1 = '01J80000000000000000000031';
+      const p4_e1 = '01J80000000000000000000041';
+      const p4_e2 = '01J80000000000000000000042';
+      const p4_e3 = '01J80000000000000000000043';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: p1_e1, partition_key: 'part-1' }),
+        makeSampleOutboxRow({ id: p1_e2, partition_key: 'part-1' }),
+        makeSampleOutboxRow({ id: p2_e1, partition_key: 'part-2' }),
+        makeSampleOutboxRow({ id: p3_e1, partition_key: 'part-3' }),
+        makeSampleOutboxRow({ id: p4_e1, partition_key: 'part-4' }),
+        makeSampleOutboxRow({ id: p4_e2, partition_key: 'part-4' }),
+        makeSampleOutboxRow({ id: p4_e3, partition_key: 'part-4' }),
+      ];
+
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        if (event.id === p2_e1) {
+          return { success: false, errorKind: 'transient', error: 'Temporary network failure' };
+        }
+        if (event.id === p3_e1) {
+          return { success: false, errorKind: 'permanent', error: 'Invalid schema' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 3,
+      });
+
+      const summary = assertOk(res);
+      expect(summary.claimedCount).toBe(7);
+      expect(summary.deliveredCount).toBe(5);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.poisonedCount).toBe(1);
+      expect(summary.skippedCount).toBe(0);
+      expect(summary.records.length).toBe(7);
+
+      const deliveredRecords = summary.records.filter((r) => r.newState === 'delivered');
+      const delayedRecords = summary.records.filter((r) => r.newState === 'delayed');
+      const poisonedRecords = summary.records.filter((r) => r.newState === 'poisoned');
+
+      expect(deliveredRecords.length).toBe(5);
+      expect(delayedRecords.length).toBe(1);
+      expect(poisonedRecords.length).toBe(1);
+      expect(delayedRecords[0].id).toBe(p2_e1);
+      expect(poisonedRecords[0].id).toBe(p3_e1);
+    });
+  });
 });
+
