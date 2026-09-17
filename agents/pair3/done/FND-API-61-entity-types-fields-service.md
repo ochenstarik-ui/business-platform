@@ -141,3 +141,63 @@
 10. **Новый корень не добавлен в настройку Caddy (удалены маршруты из `apps/api/Caddyfile`)**:
     - Результат: **2 теста упало** (`Mutation Guard 10: новый корень не добавлен в настройку Caddy`, а также тест валидации маршрутов в `apps/api/tests/serve-admin.test.ts`).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка**: `pair3/entity-types-service`
+- **Пакет**: `apps/api`
+- **Файл проверок**: `apps/api/tests/entity-types-fields.test.ts`
+- **Число проверок и утверждений**:
+  - `apps/api/tests/entity-types-fields.test.ts`: 46 тестов, 139 утверждений (`expect`), все 46 пройдены успешно (100%).
+  - `apps/api/tests/entity-records.test.ts`: 81 тест, 326 утверждений, все 81 пройдены успешно (100%). Подтверждено требование 6 критериев приёмки: после замены сырого запроса на `buildFieldDefinitionSelect` чтение определений полей даёт тот же результат, тесты записей сущностей зелёные без правок.
+  - `apps/api/tests/serve-admin.test.ts`: 20 тестов, все 20 пройдены успешно (100%). Подтверждена регистрация путей `/entity-types` и `/field-definitions` в настройке Caddy (`apps/api/Caddyfile`) и синхронизация с `isBuiltinRoute`.
+
+### Какое право взято для правки схемы и почему
+
+- Для чтения схемы (`READ_ENTITY_TYPES`, `READ_FIELD_DEFINITIONS`) использовано право `records:read`.
+- Для правки схемы (`WRITE_FIELD_DEFINITIONS`: заведение и обновление определений полей) использовано право записи `records:write`.
+- **Обоснование**: В пакете `@krona/core` (`packages/core/src/permissions.ts`) отсутствуют отдельные права `schema:read` и `schema:write`. Согласно прямому требованию 2 («Если подходящего права в наборе нет, не выдумывайте своё — возьмите право записи и напишите в отчёте, что нужно отдельное»), было взято право записи `records:write`. Рекомендуется добавить в перечень ядра отдельные гранулярные права `schema:read` и `schema:write`.
+
+### Результаты мутационной проверки (10 обязательных порч)
+
+Все 10 обязательных мутационных сценариев покрыты отдельными утверждениями в `apps/api/tests/entity-types-fields.test.ts`:
+
+1. **Право на чтение убрано у списка типов:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 1: право на чтение убрано у списка типов роняет прогон`) и 1 функциональный тест (`list: distinguishes read permission — rejects without READ_ENTITY_TYPES before calling DB`).
+2. **Право на чтение убрано у списка определений:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 2: право на чтение убрано у списка определений роняет прогон`) и 1 функциональный тест (`list: distinguishes read permission — rejects without READ_FIELD_DEFINITIONS before calling DB`).
+3. **Право на запись убрано у заведения поля:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 3: право на запись убрано у заведения поля роняет прогон`) и 2 функциональных теста (`create: distinguishes write permission`, `create: permission check strictly precedes input validation`).
+4. **Право на запись убрано у правки поля:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 4: право на запись убрано у правки поля роняет прогон`) и 1 функциональный тест (`update: distinguishes write permission`).
+5. **Право на запись у заведения перенесено ниже обращения к базе:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 5: право на запись у заведения перенесено ниже обращения к базе роняет прогон`) и 1 функциональный тест очерёдности.
+6. **Арендатор взят из тела запроса вместо контекста:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 6: арендатор взят из тела запроса вместо контекста роняет прогон`) и 2 функциональных теста изоляции арендатора (`create: enforces tenant isolation`, `update: enforces tenant isolation`).
+7. **`validateFieldDefinition` обезврежен при заведении:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 7: validateFieldDefinition обезврежен при заведении роняет прогон`) и 1 функциональный тест валидации формы поля (`create: validates field definition via validateFieldDefinition, rejecting invalid key or type with exact toEqual`).
+8. **`validateFieldDefinition` обезврежен при правке:**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 8: validateFieldDefinition обезврежен при правке роняет прогон`) и 1 функциональный тест валидации формы поля (`update: validates modified form via validateFieldDefinition when type or key is updated`).
+9. **Чтение определений пошло мимо сборщика (вернулся сырой запрос):**
+   - Падает 1 тест в мутационном гарде (`Mutation guard 9: чтение определений пошло мимо сборщика (вернулся сырой запрос) роняет прогон`) и 1 тест делегации в `entity-records.ts` (`fetchFieldDefinitions in entity-records.ts delegates to buildFieldDefinitionSelect from db`).
+10. **Новый корень не добавлен в настройку Caddy:**
+    - Падает 1 тест в мутационном гарде (`Mutation guard 10: новый корень не добавлен в настройку Caddy роняет прогон`) и 1 интеграционный тест проверки конфигурации прокси в `apps/api/tests/serve-admin.test.ts`.
+
+### Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик изменял исключительно файлы тестов в `apps/api/tests/**` (`apps/api/tests/entity-types-fields.test.ts`).
+- Исходный код реализации в `apps/api/src/**`, пакеты `packages/**` и миграции не изменялись тестировщиком.
+- В отчёте отсутствуют ссылки вида `[текст](путь)`; все пути к файлам и пакетам оформлены исключительно в обратных кавычках.
+
+### Результаты полного гейта
+
+- `npx eslint .`: 0 ошибок, 0 предупреждений (чисто по всему хранилищу).
+- `npm run typecheck` (`tsc --build`): 0 ошибок компиляции TypeScript.
+- Точечный прогон тестов:
+  - `apps/api/tests/entity-types-fields.test.ts`: 46 passed (139 утверждений).
+  - `apps/api/tests/entity-records.test.ts`: 81 passed (326 утверждений).
+  - `apps/api/tests/serve-admin.test.ts`: 20 passed.
+- `npm run build` (`turbo run build`): успешно собраны все 15 пакетов (15 successful, 0 failed).
+
+**Итог**: Все критерии приёмки FND-API-61 выполнены, гейт 100% зелёный. Задача перемещена в `agents/pair3/done/`.
