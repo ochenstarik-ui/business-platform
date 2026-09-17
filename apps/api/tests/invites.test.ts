@@ -1660,7 +1660,8 @@ describe('InvitesService.revoke: core delegation and business rules', () => {
       service.revokeInvite(firstInviteId),
     );
     expect(result.state).toBe('revoked');
-    expect(revokeSpy).toHaveBeenCalledWith(firstInviteId);
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy.mock.calls[0]?.[0]).toBe(firstInviteId);
   });
 });
 
