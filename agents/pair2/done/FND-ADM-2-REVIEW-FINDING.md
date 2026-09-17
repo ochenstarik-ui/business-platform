@@ -98,3 +98,53 @@
 
 - **Что спорно:**
   Спорных моментов нет. Исходники кабинета и файлы проверок не изменялись. Все требования замечания приёмки выполнены.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** pair2/admin-interaction-tests
+- **Что сделано:**
+  1. Тестировщик строго соблюдал границы ролей: реализация в apps/admin/src/** и тесты в apps/admin/tests/** не модифицировались, так как они были приняты ревьюером в предыдущем раунде.
+  2. Проверено объявление обязательного соседа @testing-library/dom в apps/admin/package.json в devDependencies версией ^10.4.0 (семейство 10) и наличие соответствующей записи в package-lock.json (node_modules/@testing-library/dom, версия 10.4.2).
+  3. Проведена воспроизводимая проверка чистой установки зависимостей с предварительным удалением каталогов модулей.
+  4. Прогнаны целевые тесты интерфейса кабинета, все тесты пакета apps/admin, линтер и полный проверочный гейт репозитория (typecheck, vitest run, turbo run build).
+
+- **Как проверяли чистую установку и какие числа получили:**
+  1. Чистая установка зависимостей:
+     Выполнено полное удаление каталогов зависимостей и чистая установка:
+     rm -rf node_modules apps/admin/node_modules && npm ci --no-audit --no-fund
+     Установка завершилась успешно (код выхода 0), добавлено 636 пакетов за 14 секунд.
+  2. Поиск по package-lock.json подтверждает наличие обязательного соседа:
+     grep -n '"node_modules/@testing-library/dom"' package-lock.json
+     Найдена запись: строка 3589, node_modules/@testing-library/dom, версия 10.4.2.
+  3. Прогон трёх целевых файлов проверок кабинета после чистой установки:
+     npx vitest run apps/admin/tests/LoginByDomain.test.tsx apps/admin/tests/LoginInteractions.test.tsx apps/admin/tests/Auth.test.ts
+     - apps/admin/tests/LoginByDomain.test.tsx: 31 проверка пройдена (31 passed);
+     - apps/admin/tests/LoginInteractions.test.tsx: 21 проверка пройдена (21 passed);
+     - apps/admin/tests/Auth.test.ts: 28 проверок пройдена (28 passed);
+     - Итог по целевым файлам: Test Files 3 passed (3), Tests 80 passed (80), 0 упавших, 0 пропущенных.
+  4. Прогон всех проверок кабинета (apps/admin):
+     npx vitest run apps/admin
+     - Test Files: 14 passed (14);
+     - Tests: 296 passed (296), 0 упавших, 0 пропущенных.
+  5. Прогон линтера:
+     npx eslint .
+     Вывод чист, код выхода 0, 0 ошибок, 0 предупреждений.
+  6. Проверка типов:
+     npm run typecheck (tsc --build)
+     Код выхода 0, компиляция чистая.
+  7. Полный прогон всех тестов репозитория:
+     npm test (vitest run)
+     Test Files 252 passed, 1 skipped (253); Tests 12515 passed, 1 skipped (12516), 0 упавших.
+  8. Сборка всех пакетов репозитория:
+     npm run build (turbo run build)
+     15 пакетов собрано успешно (15 successful, 15 total).
+
+- **Проверка шести порч (устойчивость к мутациям):**
+  - Файлы тестов apps/admin/tests/LoginInteractions.test.tsx и исходников кабинета apps/admin/src/** идентичны утверждённым ревьюером в основном круге (git diff c9252c9..HEAD по apps/admin/tests и apps/admin/src пуст).
+  - Все 6 тестовых защитников мутаций (MUTATION GUARD 1 — обход шага домена, MUTATION GUARD 2 — видимость пароля, MUTATION GUARD 3 — подпись кнопки-глазика, MUTATION GUARD 4 — сохранение домена в localStorage экрана, MUTATION GUARD 5 — сохранение домена в localStorage контекста, MUTATION GUARD 6 — передача домена в запрос) присутствуют в наборе и успешно прошли валидацию.
+
+- **Итог:**
+  Все критерии приёмки замечания выполнены. Задача принята тестировщиком и перенесена в agents/pair2/done/FND-ADM-2-REVIEW-FINDING.md.
+
