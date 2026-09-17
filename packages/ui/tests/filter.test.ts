@@ -8,8 +8,11 @@ import {
   deserializeFilterValues,
   toFilterSpecs,
   countActiveFilters,
+  isFilterValueEmpty,
   type FilterDef,
   type FilterValues,
+  type DateRangeValue,
+  type NumberRangeValue,
 } from '../src/index.js';
 
 type ContactFilterFields = 'search' | 'status' | 'role' | 'created' | 'revenue';
@@ -282,4 +285,166 @@ describe('KRONA-DEV-26 FilterBar with Serializable State & A11y Announcements (W
       expect(html).toContain('aria-label="Remove filter Поиск по имени или email"');
     });
   });
+
+  // =========================================================================
+  // 6. Filter Value Emptiness Predicate & Neighbor Integration (FND-UI-1)
+  // =========================================================================
+  describe('Filter Value Emptiness Predicate & Neighbor Integration (isFilterValueEmpty)', () => {
+    describe('Category 1: Empty by definition (null, undefined, empty string)', () => {
+      it('treats null, undefined, and empty string as empty values', () => {
+        expect(isFilterValueEmpty(null)).toEqual(true);
+        expect(isFilterValueEmpty(undefined)).toEqual(true);
+        expect(isFilterValueEmpty('')).toEqual(true);
+      });
+    });
+
+    describe('Category 2: Lists (arrays)', () => {
+      it('treats empty array as empty and non-empty array as non-empty', () => {
+        expect(isFilterValueEmpty([])).toEqual(true);
+        expect(isFilterValueEmpty(['lead'])).toEqual(false);
+        expect(isFilterValueEmpty(['admin', 'buyer'])).toEqual(false);
+        expect(isFilterValueEmpty([''])).toEqual(false);
+      });
+    });
+
+    describe('Category 3: Date ranges', () => {
+      it('treats date range as empty when both bounds are empty or undefined', () => {
+        expect(isFilterValueEmpty({ from: undefined, to: undefined })).toEqual(true);
+        expect(isFilterValueEmpty({ from: '', to: '' })).toEqual(true);
+        expect(isFilterValueEmpty({ from: undefined, to: '' })).toEqual(true);
+        expect(isFilterValueEmpty({ from: '', to: undefined })).toEqual(true);
+        expect(isFilterValueEmpty({} as DateRangeValue)).toEqual(true);
+      });
+
+      it('treats date range as non-empty when at least one bound is specified', () => {
+        expect(isFilterValueEmpty({ from: '2026-01-01', to: undefined })).toEqual(false);
+        expect(isFilterValueEmpty({ from: '2026-01-01', to: '' })).toEqual(false);
+        expect(isFilterValueEmpty({ from: '2026-01-01' })).toEqual(false);
+        expect(isFilterValueEmpty({ from: undefined, to: '2026-12-31' })).toEqual(false);
+        expect(isFilterValueEmpty({ from: '', to: '2026-12-31' })).toEqual(false);
+        expect(isFilterValueEmpty({ to: '2026-12-31' })).toEqual(false);
+        expect(isFilterValueEmpty({ from: '2026-01-01', to: '2026-12-31' })).toEqual(false);
+      });
+    });
+
+    describe('Category 4: Number ranges', () => {
+      it('treats number range as empty when both bounds are undefined', () => {
+        expect(isFilterValueEmpty({ min: undefined, max: undefined })).toEqual(true);
+        expect(isFilterValueEmpty({} as NumberRangeValue)).toEqual(true);
+      });
+
+      it('treats number range as non-empty when min is 0 (zero is a valid value)', () => {
+        expect(isFilterValueEmpty({ min: 0 })).toEqual(false);
+        expect(isFilterValueEmpty({ min: 0, max: undefined })).toEqual(false);
+        expect(isFilterValueEmpty({ min: 0, max: 100 })).toEqual(false);
+        expect(isFilterValueEmpty({ min: 0, max: 0 })).toEqual(false);
+      });
+
+      it('treats number range as non-empty when max is 0 or bounds are non-zero numbers', () => {
+        expect(isFilterValueEmpty({ max: 0 })).toEqual(false);
+        expect(isFilterValueEmpty({ min: undefined, max: 0 })).toEqual(false);
+        expect(isFilterValueEmpty({ min: 10, max: 50 })).toEqual(false);
+        expect(isFilterValueEmpty({ min: undefined, max: 50 })).toEqual(false);
+        expect(isFilterValueEmpty({ min: 50, max: undefined })).toEqual(false);
+        expect(isFilterValueEmpty({ min: -100, max: -10 })).toEqual(false);
+      });
+    });
+
+    describe('Category 5: Everything else (numbers, booleans, strings)', () => {
+      it('treats numbers including zero as non-empty', () => {
+        expect(isFilterValueEmpty(0)).toEqual(false);
+        expect(isFilterValueEmpty(42)).toEqual(false);
+        expect(isFilterValueEmpty(-1)).toEqual(false);
+      });
+
+      it('treats booleans including false as non-empty', () => {
+        expect(isFilterValueEmpty(false)).toEqual(false);
+        expect(isFilterValueEmpty(true)).toEqual(false);
+      });
+
+      it('treats non-empty strings as non-empty', () => {
+        expect(isFilterValueEmpty('active')).toEqual(false);
+        expect(isFilterValueEmpty('0')).toEqual(false);
+        expect(isFilterValueEmpty(' ')).toEqual(false);
+      });
+    });
+
+    describe('Category 6: Neighbor integration with countActiveFilters', () => {
+      it('counts zero active filters when all values are empty according to isFilterValueEmpty', () => {
+        const values: FilterValues<ContactFilterFields> = {
+          search: '',
+          status: '',
+          role: [],
+          created: { from: '', to: '' },
+          revenue: { min: undefined, max: undefined },
+        };
+        const count = countActiveFilters(values, testFilters);
+        expect(count).toEqual(0);
+      });
+
+      it('counts active filters accurately relying on isFilterValueEmpty for zero bounds, to-only dates, and non-empty values', () => {
+        expect(countActiveFilters({ revenue: { min: 0 } }, testFilters)).toEqual(1);
+        expect(countActiveFilters({ revenue: { max: 0 } }, testFilters)).toEqual(1);
+        expect(countActiveFilters({ created: { to: '2026-12-31' } }, testFilters)).toEqual(1);
+        expect(countActiveFilters({ created: { from: '2026-01-01', to: '' } }, testFilters)).toEqual(1);
+        expect(countActiveFilters({ search: 'query' }, testFilters)).toEqual(1);
+        expect(countActiveFilters({ role: ['admin'] }, testFilters)).toEqual(1);
+
+        const combinedValues: FilterValues<ContactFilterFields> = {
+          search: 'alice',
+          status: '',
+          role: ['admin', 'buyer'],
+          created: { from: '', to: '2026-12-31' },
+          revenue: { min: 0 },
+        };
+        expect(countActiveFilters(combinedValues, testFilters)).toEqual(4);
+      });
+    });
+
+    describe('Category 7: Neighbor integration with serializeFilterValues', () => {
+      it('omits all empty filter values from serialized URL query parameters', () => {
+        const emptyValues: FilterValues<ContactFilterFields> = {
+          search: '',
+          status: '',
+          role: [],
+          created: { from: '', to: '' },
+          revenue: { min: undefined, max: undefined },
+        };
+        const params = serializeFilterValues(emptyValues);
+
+        expect(params.has('search')).toEqual(false);
+        expect(params.has('status')).toEqual(false);
+        expect(params.has('role')).toEqual(false);
+        expect(params.has('created_from')).toEqual(false);
+        expect(params.has('created_to')).toEqual(false);
+        expect(params.has('revenue_min')).toEqual(false);
+        expect(params.has('revenue_max')).toEqual(false);
+        expect(Array.from(params.keys())).toEqual([]);
+      });
+
+      it('serializes non-empty filter values including zero-bound number ranges and to-only date ranges', () => {
+        const zeroRangeValues: FilterValues<ContactFilterFields> = {
+          revenue: { min: 0 },
+        };
+        const paramsZero = serializeFilterValues(zeroRangeValues);
+        expect(paramsZero.get('revenue_min')).toEqual('0');
+        expect(paramsZero.has('revenue_max')).toEqual(false);
+
+        const zeroMaxValues: FilterValues<ContactFilterFields> = {
+          revenue: { max: 0 },
+        };
+        const paramsZeroMax = serializeFilterValues(zeroMaxValues);
+        expect(paramsZeroMax.has('revenue_min')).toEqual(false);
+        expect(paramsZeroMax.get('revenue_max')).toEqual('0');
+
+        const toOnlyValues: FilterValues<ContactFilterFields> = {
+          created: { to: '2026-12-31' },
+        };
+        const paramsToOnly = serializeFilterValues(toOnlyValues);
+        expect(paramsToOnly.has('created_from')).toEqual(false);
+        expect(paramsToOnly.get('created_to')).toEqual('2026-12-31');
+      });
+    });
+  });
 });
+
