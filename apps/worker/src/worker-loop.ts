@@ -169,6 +169,14 @@ export class WorkerLoop {
     return this.isStarted && !this.isStoppedState;
   }
 
+  public wake(): void {
+    throw new Error('не реализовано');
+  }
+
+  public wakeup(): void {
+    throw new Error('не реализовано');
+  }
+
   public async start(): Promise<void> {
     if (this.isStarted && !this.isStoppedState) {
       return this.loopPromise ?? Promise.resolve();
