@@ -6,6 +6,7 @@ import {
   type CustomFieldColumns,
   type SelectQuerySpec,
 } from '../src/index.js';
+import { FIELD_KEY_REGEX, isValidFieldKey } from '../src/custom-field-columns.js';
 
 describe('FND-DB-4 — buildCustomFieldColumns: custom fields to query builder bridge', () => {
   function getFieldAndReason(error: ValidationError): { field?: unknown; reason?: unknown } {
@@ -519,6 +520,61 @@ describe('FND-DB-4 — buildCustomFieldColumns: custom fields to query builder b
 
       const selectResult = buildSelectQuery(querySpec);
       expect(isErr(selectResult)).toBe(true);
+    });
+  });
+
+  describe('Public exports: FIELD_KEY_REGEX and isValidFieldKey (FND-DB-23 requirement)', () => {
+    it('FIELD_KEY_REGEX is a RegExp matching valid lowercase snake_case keys up to 60 chars', () => {
+      expect(FIELD_KEY_REGEX).toBeInstanceOf(RegExp);
+      expect(FIELD_KEY_REGEX.test('status')).toBe(true);
+      expect(FIELD_KEY_REGEX.test('contract_number')).toBe(true);
+      expect(FIELD_KEY_REGEX.test('ext_ref_1')).toBe(true);
+      expect(FIELD_KEY_REGEX.test('a')).toBe(true);
+      expect(FIELD_KEY_REGEX.test('z')).toBe(true);
+      expect(FIELD_KEY_REGEX.test('a' + 'x'.repeat(59))).toBe(true);
+
+      // Rejections
+      expect(FIELD_KEY_REGEX.test('')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('Status')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('A')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('1key')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('_key')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('key-name')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('key.name')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('key name')).toBe(false);
+      expect(FIELD_KEY_REGEX.test('a' + 'x'.repeat(60))).toBe(false);
+    });
+
+    it('isValidFieldKey correctly validates string keys and rejects uppercase / invalid inputs', () => {
+      expect(isValidFieldKey('status')).toBe(true);
+      expect(isValidFieldKey('lead_source')).toBe(true);
+      expect(isValidFieldKey('field_123')).toBe(true);
+      expect(isValidFieldKey('x')).toBe(true);
+      expect(isValidFieldKey('a' + 'b'.repeat(59))).toBe(true);
+
+      // Must reject keys with uppercase (mutation check: isValidFieldKey начал принимать ключ с заглавной буквы)
+      expect(isValidFieldKey('Status')).toBe(false);
+      expect(isValidFieldKey('Title')).toBe(false);
+      expect(isValidFieldKey('fieldKey')).toBe(false);
+      expect(isValidFieldKey('UPPER')).toBe(false);
+
+      // Must reject empty and malformed keys
+      expect(isValidFieldKey('')).toBe(false);
+      expect(isValidFieldKey('1st_place')).toBe(false);
+      expect(isValidFieldKey('_private')).toBe(false);
+      expect(isValidFieldKey('kebab-case')).toBe(false);
+      expect(isValidFieldKey('dot.case')).toBe(false);
+      expect(isValidFieldKey('space key')).toBe(false);
+      expect(isValidFieldKey('a' + 'b'.repeat(60))).toBe(false);
+
+      // Must reject non-string values
+      expect(isValidFieldKey(null)).toBe(false);
+      expect(isValidFieldKey(undefined)).toBe(false);
+      expect(isValidFieldKey(123)).toBe(false);
+      expect(isValidFieldKey(true)).toBe(false);
+      expect(isValidFieldKey({})).toBe(false);
+      expect(isValidFieldKey([])).toBe(false);
+      expect(isValidFieldKey(Symbol('key'))).toBe(false);
     });
   });
 });

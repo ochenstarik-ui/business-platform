@@ -29,6 +29,8 @@ export {
 } from './delete-query.js';
 export {
   buildCustomFieldColumns,
+  isValidFieldKey,
+  FIELD_KEY_REGEX,
   type CustomFieldColumns,
 } from './custom-field-columns.js';
 export {
@@ -87,9 +89,19 @@ export {
 
 export {
   buildEntityRecordSelect,
+  ENTITY_RECORDS_SYSTEM_COLUMNS,
+  ENTITY_RECORD_OPERATORS,
   type EntityRecordSelect,
   type EntityRecordSelectSpec,
   type EntityRecordFilter,
   type EntityRecordComparisonOperator,
 } from './entity-record-select.js';
+
+export {
+  buildEntityRecordInsert,
+  buildEntityRecordUpdate,
+  type EntityRecordWrite,
+  type EntityRecordInsertSpec,
+  type EntityRecordUpdateSpec,
+} from './entity-record-write.js';
 
