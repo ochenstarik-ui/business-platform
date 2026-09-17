@@ -25,6 +25,7 @@ COPY --from=build /workspace/apps/api/runtime ./apps/api/runtime
 COPY --from=build /workspace/apps/api/.docker/core ./apps/api/node_modules/@krona/core
 COPY --from=build /workspace/apps/api/.docker/contracts ./apps/api/node_modules/@krona/contracts
 COPY --from=build /workspace/apps/api/.docker/db ./apps/api/node_modules/@krona/db
+COPY --from=build /workspace/apps/api/.docker/config ./apps/api/node_modules/@krona/config
 COPY --from=build /workspace/apps/admin/dist ./apps/admin/dist
 ENV NODE_ENV=production
 CMD ["node", "apps/api/dist/index.js"]

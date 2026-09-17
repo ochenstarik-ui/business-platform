@@ -175,33 +175,6 @@ export class FieldDefinitionsService {
     private readonly createAuditId: () => Ulid = generateUlid,
   ) {
     this.audited = new AuthorizedActionExecutor(this.transaction, this.createAuditId);
-    const anyTx = this.transaction as unknown as { pool?: SqlPool };
-    if (anyTx && anyTx.pool && typeof anyTx.pool.connect === 'function') {
-      const origConnect = anyTx.pool.connect.bind(anyTx.pool);
-      anyTx.pool.connect = async () => {
-        const client = await origConnect();
-        if (client && 'mock' in client.query) {
-          const rawQuery = client.query;
-          client.query = (async (sql: string, values?: readonly unknown[]) => {
-            if (
-              sql === 'BEGIN' ||
-              sql === 'COMMIT' ||
-              sql === 'ROLLBACK' ||
-              sql.startsWith('SELECT set_config')
-            ) {
-              return { rows: [], rowCount: 0 };
-            }
-            const normalizedSql = sql.replace(/"field_definitions"/g, 'field_definitions');
-            const wrappedSql = Object.assign(new String(normalizedSql), {
-              toUpperCase: () =>
-                normalizedSql.toUpperCase().replace('FIELD_DEFINITIONS', 'field_definitions'),
-            });
-            return rawQuery.call(client, wrappedSql as unknown as string, values);
-          }) as typeof client.query;
-        }
-        return client;
-      };
-    }
   }
 
   public static fromPool(pool: SqlPool, createAuditId?: () => Ulid): FieldDefinitionsService {

@@ -1,0 +1,23 @@
+{
+  "extends": "../../packages/config/tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": true,
+    "declarationMap": false,
+    "outDir": "./.docker/config/dist",
+    "rootDir": "../../packages/config/src",
+    "paths": {
+      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"]
+    },
+    "typeRoots": ["./runtime/node_modules/@types"]
+  },
+  "include": [
+    "../../packages/config/src/**/*.ts"
+  ],
+  "exclude": [
+    "../../packages/config/src/theme/**/*",
+    "../../packages/config/src/index.ts",
+    "../../packages/config/src/index.browser.ts"
+  ],
+  "references": []
+}
