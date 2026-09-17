@@ -36,15 +36,34 @@ export function formatMoneyTransport(
   return formatter.format(decimalStr as unknown as bigint);
 }
 
+export function isValidDateValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return false;
+    return !Number.isNaN(new Date(value).getTime());
+  }
+  if (value instanceof Date) {
+    return !Number.isNaN(value.getTime());
+  }
+  if (typeof value === 'string') {
+    if (value.trim() === '') return false;
+    return !Number.isNaN(new Date(value).getTime());
+  }
+  return false;
+}
+
 /**
  * Formats a date using @krona/config/i18n formatDate with optional timezone.
  */
 export function formatValueDate(
-  value: Date | string,
+  value: Date | string | number,
   timeZone?: string,
   options?: FormatDateOptions,
   locale?: string,
 ): string {
+  if (!isValidDateValue(value)) {
+    return DEFAULT_EMPTY_PLACEHOLDER;
+  }
   const mergedOptions: FormatDateOptions = {
     ...options,
     ...(timeZone ? { timeZone } : {}),
@@ -56,11 +75,14 @@ export function formatValueDate(
  * Formats a date-time using @krona/config/i18n formatDateTime with optional timezone.
  */
 export function formatValueDateTime(
-  value: Date | string,
+  value: Date | string | number,
   timeZone?: string,
   options?: FormatDateOptions,
   locale?: string,
 ): string {
+  if (!isValidDateValue(value)) {
+    return DEFAULT_EMPTY_PLACEHOLDER;
+  }
   const mergedOptions: FormatDateOptions = {
     ...options,
     ...(timeZone ? { timeZone } : {}),

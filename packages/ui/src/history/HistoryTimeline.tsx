@@ -4,7 +4,7 @@ import { Button } from '../components/Button.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { ErrorState } from '../components/ErrorState.js';
 import { Skeleton } from '../components/Skeleton.js';
-import { formatValueDate } from '../value/formatters.js';
+import { DEFAULT_EMPTY_PLACEHOLDER, formatValueDate, isValidDateValue } from '../value/formatters.js';
 import { HistoryTimelineItem } from './HistoryTimelineItem.js';
 import type {
   HistoryTimelineProps,
@@ -12,24 +12,37 @@ import type {
   TimelineGroup,
 } from './types.js';
 
+export const INVALID_TIMELINE_DAY_KEY = 'invalid-timeline-day';
+export const INVALID_DAY_KEY = INVALID_TIMELINE_DAY_KEY;
+
 export function getTimelineDayKey(date: Date | string | number, timeZone?: string): string {
-  const dateObj = date instanceof Date ? date : new Date(date);
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    ...(timeZone ? { timeZone } : {}),
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const parts = dtf.formatToParts(dateObj);
-  let year = '';
-  let month = '';
-  let day = '';
-  for (const part of parts) {
-    if (part.type === 'year') year = part.value;
-    else if (part.type === 'month') month = part.value;
-    else if (part.type === 'day') day = part.value;
+  if (!isValidDateValue(date)) {
+    return INVALID_TIMELINE_DAY_KEY;
   }
-  return `${year}-${month}-${day}`;
+  try {
+    const dateObj = date instanceof Date ? date : new Date(date);
+    const dtf = new Intl.DateTimeFormat('en-US', {
+      ...(timeZone ? { timeZone } : {}),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const parts = dtf.formatToParts(dateObj);
+    let year = '';
+    let month = '';
+    let day = '';
+    for (const part of parts) {
+      if (part.type === 'year') year = part.value;
+      else if (part.type === 'month') month = part.value;
+      else if (part.type === 'day') day = part.value;
+    }
+    if (!year || !month || !day) {
+      return INVALID_TIMELINE_DAY_KEY;
+    }
+    return `${year}-${month}-${day}`;
+  } catch {
+    return INVALID_TIMELINE_DAY_KEY;
+  }
 }
 
 export function getPreviousDayKey(dayKey: string): string {
@@ -56,8 +69,12 @@ export function groupTimelineEntriesByDay(
   const dateMap = new Map<string, Date>();
 
   for (const entry of entries) {
-    const d = entry.occurredAt instanceof Date ? entry.occurredAt : new Date(entry.occurredAt);
-    const key = getTimelineDayKey(d, timeZone);
+    const raw = entry.occurredAt;
+    const isValid = isValidDateValue(raw);
+    const key = isValid ? getTimelineDayKey(raw, timeZone) : INVALID_TIMELINE_DAY_KEY;
+    const d = isValid
+      ? (raw instanceof Date ? raw : new Date(raw))
+      : (raw instanceof Date ? raw : new Date(NaN));
     const list = groupsMap.get(key);
     if (list) {
       list.push(entry);
@@ -70,12 +87,25 @@ export function groupTimelineEntriesByDay(
   const now = referenceDate !== undefined
     ? (referenceDate instanceof Date ? referenceDate : new Date(referenceDate))
     : new Date();
-  const todayKey = getTimelineDayKey(now, timeZone);
-  const yesterdayKey = getPreviousDayKey(todayKey);
+  const todayKey = isValidDateValue(now) ? getTimelineDayKey(now, timeZone) : '';
+  const yesterdayKey = todayKey && todayKey !== INVALID_TIMELINE_DAY_KEY ? getPreviousDayKey(todayKey) : '';
 
-  const result: TimelineGroup[] = [];
+  let invalidGroup: TimelineGroup | null = null;
+  const validGroups: TimelineGroup[] = [];
+
   for (const [key, groupEntries] of groupsMap) {
     const d = dateMap.get(key)!;
+    if (key === INVALID_TIMELINE_DAY_KEY) {
+      invalidGroup = {
+        dateKey: key,
+        date: d,
+        title: DEFAULT_EMPTY_PLACEHOLDER,
+        headingId: `krona-timeline-group-${key}`,
+        entries: groupEntries,
+      };
+      continue;
+    }
+
     let title: string;
     if (key === todayKey) {
       title = t('history.groups.today');
@@ -85,7 +115,7 @@ export function groupTimelineEntriesByDay(
       title = formatValueDate(d, timeZone);
     }
 
-    result.push({
+    validGroups.push({
       dateKey: key,
       date: d,
       title,
@@ -94,7 +124,11 @@ export function groupTimelineEntriesByDay(
     });
   }
 
-  return result;
+  if (invalidGroup) {
+    validGroups.push(invalidGroup);
+  }
+
+  return validGroups;
 }
 
 export function HistoryTimeline({

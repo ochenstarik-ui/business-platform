@@ -33,6 +33,7 @@ async function request(
   ordersService?: Parameters<typeof createApiServer>[0]['ordersService'],
   historyService?: Parameters<typeof createApiServer>[0]['historyService'],
   moduleHost?: Parameters<typeof createApiServer>[0]['moduleHost'],
+  tenantLoginService?: Parameters<typeof createApiServer>[0]['tenantLoginService'],
 ): Promise<Response> {
   const server = createApiServer({
     readinessCheck: async () => ({ postgres: ready, redis: ready }),
@@ -44,6 +45,7 @@ async function request(
     ...(ordersService === undefined ? {} : { ordersService }),
     ...(historyService === undefined ? {} : { historyService }),
     ...(moduleHost === undefined ? {} : { moduleHost }),
+    ...(tenantLoginService === undefined ? {} : { tenantLoginService }),
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
@@ -232,7 +234,7 @@ describe('health endpoints', () => {
   });
 
   it('serves the Admin SPA login contract without exposing invalid-account details', async () => {
-    const login = vi
+    const loginToTenant = vi
       .fn()
       .mockResolvedValueOnce({
         user: {
@@ -251,14 +253,27 @@ describe('health endpoints', () => {
         },
       })
       .mockRejectedValue(new InvalidCredentialsError());
-    const loginService = { login };
+    const tenantLoginService = { loginToTenant };
     const init = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'owner@example.test', password: 'secret' }),
+      body: JSON.stringify({ domain: 'sushi-gedza', email: 'owner@example.test', password: 'secret' }),
     };
 
-    const accepted = await request('/sessions/login', true, init, undefined, loginService);
+    const accepted = await request(
+      '/sessions/login',
+      true,
+      init,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      tenantLoginService,
+    );
     expect(accepted.status).toBe(200);
     await expect(accepted.json()).resolves.toMatchObject({
       user: { email: 'owner@example.test' },
@@ -266,9 +281,45 @@ describe('health endpoints', () => {
       refresh_token: 'refresh',
     });
 
-    const rejected = await request('/sessions', true, init, undefined, loginService);
+    const rejected = await request(
+      '/sessions',
+      true,
+      init,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      tenantLoginService,
+    );
     expect(rejected.status).toBe(401);
     await expect(rejected.json()).resolves.toEqual({ status: 'invalid_credentials' });
+
+    // Request without domain responds with 400 domain_required
+    const withoutDomainInit = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@example.test', password: 'secret' }),
+    };
+    const missingDomain = await request(
+      '/sessions/login',
+      true,
+      withoutDomainInit,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      tenantLoginService,
+    );
+    expect(missingDomain.status).toBe(400);
+    await expect(missingDomain.json()).resolves.toEqual({ status: 'domain_required' });
   });
 
   it('serves cursor-paged contacts in the OpenAPI envelope and rejects unsafe sort fields', async () => {

@@ -2,6 +2,7 @@ export {
   assertJsonAccept,
   assertJsonContentType,
   createApiServer,
+  DomainRequiredError,
   NotAcceptableError,
   sendNotAcceptableError,
   sourceAddress,
@@ -199,6 +200,18 @@ export {
   trustedProxiesFromEnvironment,
   TRUSTED_PROXY_IPS_ENV,
 } from './trusted-proxy.js';
+export {
+  readPasswordFromStdin,
+  readPasswordWithConfirmationFromStdin,
+  runBootstrapCli,
+} from './db/bootstrap-cli.js';
+export {
+  REQUIRED_START_API_ENV_VARS,
+  type RequiredStartApiEnvVar,
+  ComposeEnvironmentError,
+  extractApiEnvironmentVariables,
+  verifyComposeEnvironment,
+} from './compose-env.js';
 
 export const API_APP_NAME = 'krona-api';
 
