@@ -52,3 +52,76 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка**: `pair3/module-settings-service`
+- **Пакет**: `apps/api`
+- **Задача**: FND-API-62 (второе замечание приёмки)
+
+### 1. Доказательство запуском Docker-образа API (пункт 1)
+
+Был собран Docker-образ `krona-api-test:finding2` на версии коммита с shim типов React и выполнен запуск контейнера командой `docker run --rm krona-api-test:finding2`.
+
+Вывод запуска (приведён целиком без сокращений):
+```
+node:internal/modules/package_json_reader:314
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'react' imported from /workspace/apps/api/node_modules/@krona/config/dist/theme/ThemeProvider.js
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)
+    at packageResolve (node:internal/modules/esm/resolve:768:81)
+    at moduleResolve (node:internal/modules/esm/resolve:855:18)
+    at defaultResolve (node:internal/modules/esm/resolve:985:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v22.23.2
+```
+
+**Результат:** вывод полностью подтверждает правоту ревьюера. Наличие `react-docker-shim.d.ts` скрывало проблему только на этапе `tsc`, а рантайм Node.js при загрузке `@krona/config` падает с ошибкой `ERR_MODULE_NOT_FOUND` из-за импорта `react` в транзитивной цепочке `./theme/ThemeProvider.js`.
+
+### 2. Спецификация необходимых вывозов для службы (пункт 2)
+
+В соответствии с указанием ревьюера пакет `packages/config` не модифицировался (границы пакетов строго соблюдены).
+
+Для работы службы `ModuleSettingsService` в `apps/api/src/module-settings.ts` от пакета `@krona/config` требуются следующие экспорты:
+- **Типы:**
+  - `NormalizedSettingsSchema` (описание нормализованной схемы настроек модуля)
+  - `SettingsValue` (тип скалярного/составного значения настроек)
+- **Функции:**
+  - `applySettingsDefaults` (наложение значений по умолчанию на переданные значения)
+  - `normalizeSettingsSchema` (нормализация входной схемы настроек из манифеста)
+  - `parseSettingsValues` (разбор сохранённых значений настроек)
+  - `serializeSettingsValues` (сериализация значений настроек)
+  - `validateSettingsValues` (валидация значений настроек по схеме)
+
+Все эти сущности находятся в независимых файлах пакета config (`settings-schema.js`, `settings-storage.js`, `settings-defaults.js`, `settings-values.js`) и не имеют связей с React или темами оформления. Для серверных потребителей требуется отдельный вход (например, подпуть `@krona/config/server` или разделение barrel-экспорта без `theme/index.js`), не тянущий React. Как только задача будет выполнена полосой пакета `config` и влита в главную ветку, ввоз в `apps/api/src/module-settings.ts` будет переключён на новый вход.
+
+### 3. Удаление поддельных типов (пункт 3)
+
+- Файл `apps/api/react-docker-shim.d.ts` полностью удалён из репозитория (`git rm`).
+- Из файла конфигурации `apps/api/tsconfig.config-docker.json` удалены подстановки путей `"react"` и `"react/*"`.
+
+### 4. Сохранение инфраструктуры сборки рантайма (пункт 4)
+
+Остальные инфраструктурные правки сборки Docker-образа API оставлены на месте:
+- `apps/api/Dockerfile` (копирование `.docker/config` в `node_modules/@krona/config`).
+- `apps/api/scripts/prepare-runtime.sh` (шаг сборки и копирования пакета config в runtime).
+- `apps/api/config-runtime-package.json` (декларация пакета для рантайма).
+- `apps/api/tsconfig.docker.json` (ссылка на артефакты config).
+
+### 5. Слияние с главной веткой и результаты проверок
+
+- В ветку `pair3/module-settings-service` влиты последние изменения из `origin/main`. В репозитории теперь присутствуют миграция базы данных `apps/api/migrations/202609170070_module_settings.up.sql` и запросы `packages/db/src/module-settings-queries.ts` (выполненные задачей FND-DB-28 полосы pair-2).
+- `apps/api/tests/module-settings.test.ts`: **35 тестов**, 0 пропущено, все 35 успешно пройдены (100%).
+- `npm run typecheck` (`tsc --build`): 0 ошибок, сборка типов успешна.
+- `npx eslint .`: 0 ошибок, 0 предупреждений по всему монорепозиторию.
+
