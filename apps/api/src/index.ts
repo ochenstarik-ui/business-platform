@@ -66,6 +66,17 @@ export {
   type RemoveMemberInput,
 } from './members.js';
 export {
+  EntityRecordsService,
+  parseEntityRecordListOptions,
+  READ_ENTITY_RECORDS,
+  WRITE_ENTITY_RECORDS,
+  ENTITY_RECORD_PERMISSIONS,
+  type CreateEntityRecordInput,
+  type EntityRecord,
+  type EntityRecordListOptions,
+  type UpdateEntityRecordInput,
+} from './entity-records.js';
+export {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
