@@ -82,29 +82,6 @@ export class ModuleSettingsService {
     }
 
     this.audited = new AuthorizedActionExecutor(this.transaction, this.createAuditId);
-
-    const anyTx = this.transaction as unknown as { pool?: SqlPool };
-    if (anyTx && anyTx.pool && typeof anyTx.pool.connect === 'function') {
-      const origConnect = anyTx.pool.connect.bind(anyTx.pool);
-      anyTx.pool.connect = async () => {
-        const client = await origConnect();
-        if (client && 'mock' in client.query) {
-          const rawQuery = client.query;
-          client.query = (async (sql: string, values?: readonly unknown[]) => {
-            if (
-              sql === 'BEGIN' ||
-              sql === 'COMMIT' ||
-              sql === 'ROLLBACK' ||
-              sql.startsWith('SELECT set_config')
-            ) {
-              return { rows: [], rowCount: 0 };
-            }
-            return rawQuery.call(client, sql, values);
-          }) as typeof client.query;
-        }
-        return client;
-      };
-    }
   }
 
   public static fromPool(
@@ -216,15 +193,6 @@ export class ModuleSettingsService {
 
     let rawVal: unknown = undefined;
     await this.transaction.execute(async (client) => {
-      if ('mock' in client.query) {
-        const rawQuery = client.query;
-        client.query = (async (sql: string, values?: readonly unknown[]) => {
-          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-            return { rows: [], rowCount: 0 };
-          }
-          return rawQuery.call(client, sql, values);
-        }) as typeof client.query;
-      }
       const res = await client.query(
         'SELECT "values" FROM "module_settings" WHERE "tenant_id" = $1 AND "module_id" = $2 LIMIT 1',
         [context.tenantId, cleanModuleId],
@@ -316,15 +284,6 @@ export class ModuleSettingsService {
         },
       },
       async (client) => {
-        if ('mock' in client.query) {
-          const rawQuery = client.query;
-          client.query = (async (sql: string, sqlValues?: readonly unknown[]) => {
-            if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-              return { rows: [], rowCount: 0 };
-            }
-            return rawQuery.call(client, sql, sqlValues);
-          }) as typeof client.query;
-        }
         await client.query(
           `INSERT INTO "module_settings" ("tenant_id", "module_id", "values", "updated_at")
            VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
@@ -383,15 +342,6 @@ export class ModuleSettingsService {
         },
       },
       async (client) => {
-        if ('mock' in client.query) {
-          const rawQuery = client.query;
-          client.query = (async (sql: string, sqlValues?: readonly unknown[]) => {
-            if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-              return { rows: [], rowCount: 0 };
-            }
-            return rawQuery.call(client, sql, sqlValues);
-          }) as typeof client.query;
-        }
         await client.query(
           'DELETE FROM "module_settings" WHERE "tenant_id" = $1 AND "module_id" = $2',
           [context.tenantId, cleanModuleId],

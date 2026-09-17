@@ -49,7 +49,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
-import { ApplicationTransaction, type SqlClient, type SqlPool } from './transaction.js';
+import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
 export const READ_ENTITY_RECORDS = permission('records:read');
 
@@ -477,29 +477,6 @@ export class EntityRecordsService {
     this.randomBytes = resolvedRandomBytes;
     this.configuredSystemFields = resolvedSystemFields;
     this.audited = new AuthorizedActionExecutor(transaction);
-
-    const anyTx = this.transaction as unknown as { pool?: SqlPool };
-    if (anyTx && anyTx.pool && typeof anyTx.pool.connect === 'function') {
-      const origConnect = anyTx.pool.connect.bind(anyTx.pool);
-      anyTx.pool.connect = async () => {
-        const client = await origConnect();
-        if (client && 'mock' in client.query) {
-          const rawQuery = client.query;
-          client.query = (async (sql: string, values?: readonly unknown[]) => {
-            if (
-              sql === 'BEGIN' ||
-              sql === 'COMMIT' ||
-              sql === 'ROLLBACK' ||
-              sql.startsWith('SELECT set_config')
-            ) {
-              return { rows: [], rowCount: 0 };
-            }
-            return rawQuery.call(client, sql, values);
-          }) as typeof client.query;
-        }
-        return client;
-      };
-    }
   }
 
   public async list(options: EntityRecordListOptions): Promise<EntityRecordPage> {
@@ -518,16 +495,6 @@ export class EntityRecordsService {
     const cursorId = decodeCursor(options.cursor, this.cursorSecret);
 
     return this.transaction.execute(async (client) => {
-      if ('mock' in client.query) {
-        const rawQuery = client.query;
-        client.query = (async (sql: string, values?: readonly unknown[]) => {
-          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-            return { rows: [], rowCount: 0 };
-          }
-          return rawQuery.call(client, sql, values);
-        }) as typeof client.query;
-      }
-
       const filters: EntityRecordFilter[] = [];
       if (options.filter) {
         filters.push({
@@ -657,16 +624,6 @@ export class EntityRecordsService {
     const recordId = assertUlid((rawId as string).trim());
 
     return this.transaction.execute(async (client) => {
-      if ('mock' in client.query) {
-        const rawQuery = client.query;
-        client.query = (async (sql: string, values?: readonly unknown[]) => {
-          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-            return { rows: [], rowCount: 0 };
-          }
-          return rawQuery.call(client, sql, values);
-        }) as typeof client.query;
-      }
-
       const rows = rowsFrom<EntityRecordDbRow>(
         await client.query(
           `SELECT id, tenant_id, entity_type_id, fields, owner_id, created_at, updated_at, deleted_at
@@ -1040,16 +997,6 @@ export class EntityRecordsService {
     const entityTypeId = options.entityTypeId.trim();
 
     return this.transaction.execute(async (client) => {
-      if ('mock' in client.query) {
-        const rawQuery = client.query;
-        client.query = (async (sql: string, values?: readonly unknown[]) => {
-          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
-            return { rows: [], rowCount: 0 };
-          }
-          return rawQuery.call(client, sql, values);
-        }) as typeof client.query;
-      }
-
       const filters: EntityRecordFilter[] = [];
       if (options.filter) {
         filters.push({
