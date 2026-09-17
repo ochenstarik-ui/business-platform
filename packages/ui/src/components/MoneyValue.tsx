@@ -18,10 +18,6 @@ export function MoneyValue({
   onError,
   ...rest
 }: MoneyValueProps): React.JSX.Element {
-  if (onError !== undefined) {
-    throw new Error('not implemented: onError in MoneyValue');
-  }
-
   const rawAmount = value?.amount_minor ?? amountMinor;
   const resolvedCurrency = value?.currency_code ?? currencyCode ?? 'RUB';
 
@@ -29,16 +25,27 @@ export function MoneyValue({
     return <>{placeholder ?? <EmptyValue className={className} />}</>;
   }
 
-  const formatted = formatMoneyTransport(
-    {
-      amount_minor: rawAmount,
-      currency_code: resolvedCurrency,
-    },
-    {
-      locale,
-      onError,
-    },
-  );
+  let formatted: string;
+  try {
+    formatted = formatMoneyTransport(
+      {
+        amount_minor: rawAmount,
+        currency_code: resolvedCurrency,
+      },
+      {
+        locale,
+        onError,
+      },
+    );
+  } catch (err) {
+    if (typeof onError === 'function') {
+      onError(err, rawAmount, {
+        amount_minor: rawAmount,
+        currency_code: typeof resolvedCurrency === 'string' ? resolvedCurrency : 'RUB',
+      });
+    }
+    return <>{placeholder ?? <EmptyValue className={className} />}</>;
+  }
 
   if (formatted === DEFAULT_EMPTY_PLACEHOLDER) {
     return <>{placeholder ?? <EmptyValue className={className} />}</>;
