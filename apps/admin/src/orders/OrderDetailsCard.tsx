@@ -35,19 +35,15 @@ export function OrderDetailsCard({
   onBack,
   className = '',
 }: OrderDetailsCardProps): React.JSX.Element {
-  const { t } = useTranslation(['orders', 'common']);
+  const { t } = useTranslation('orders');
 
-  const currency =
-    order.amount?.currency_code ??
-    (order.amount as unknown as { currency?: string })?.currency ??
-    'RUB';
+  const currencyCode = order.amount?.currency_code ?? 'RUB';
   const items: readonly OrderItemDto[] = order.items ?? [];
   const calculatedTotal =
     items.length > 0 ? calculateOrderTotalMinor(items) : (order.amount?.amount_minor ?? '0');
 
   const statusLabel =
     t(`orders:status.${order.status}`, { defaultValue: '' }) ||
-    t(`common:dashboard.orders.status.${order.status}`, { defaultValue: '' }) ||
     order.status;
 
   return (
@@ -191,10 +187,10 @@ export function OrderDetailsCard({
                         {String(item.quantity)}
                       </td>
                       <td style={{ padding: '12px', textAlign: 'right' }}>
-                        <MoneyValue amountMinor={item.priceMinor} currencyCode={currency} />
+                        <MoneyValue amountMinor={item.priceMinor} currencyCode={currencyCode} />
                       </td>
                       <td style={{ padding: '12px', textAlign: 'right', fontWeight: 500 }}>
-                        <MoneyValue amountMinor={lineTotalMinor} currencyCode={currency} />
+                        <MoneyValue amountMinor={lineTotalMinor} currencyCode={currencyCode} />
                       </td>
                     </tr>
                   );
@@ -232,7 +228,7 @@ export function OrderDetailsCard({
                 color: 'var(--krona-text-primary, #252824)',
               }}
             >
-              <MoneyValue amountMinor={calculatedTotal} currencyCode={currency} />
+              <MoneyValue amountMinor={calculatedTotal} currencyCode={currencyCode} />
             </span>
           </div>
         </div>

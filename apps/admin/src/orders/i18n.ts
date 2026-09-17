@@ -84,13 +84,6 @@ export const ordersEn = {
   },
 };
 
-if (i18n && typeof (i18n as unknown as { addResourceBundle?: (...args: unknown[]) => void }).addResourceBundle === 'function') {
-  try {
-    i18n.addResourceBundle('ru', 'orders', ordersRu, true, true);
-    i18n.addResourceBundle('en', 'orders', ordersEn, true, true);
-    i18n.addResourceBundle('ru', 'common', { orders: ordersRu }, true, true);
-    i18n.addResourceBundle('en', 'common', { orders: ordersEn }, true, true);
-  } catch {
-    // ignore
-  }
-}
+i18n.addResourceBundle('ru', 'orders', ordersRu, true, true);
+i18n.addResourceBundle('en', 'orders', ordersEn, true, true);
+

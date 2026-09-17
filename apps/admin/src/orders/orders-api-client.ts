@@ -133,9 +133,7 @@ export class OrdersApiClient implements OrdersServiceInterface {
   async getOrder(id: string): Promise<OrderDto | null> {
     if (this.isDemo()) {
       const trimmed = id.trim();
-      const found = this.inMemoryOrders.find(
-        (o) => o.id === trimmed || o.orderNumber === trimmed || o.orderNumber.replace(/^#/, '') === trimmed,
-      );
+      const found = this.inMemoryOrders.find((o) => o.id === trimmed);
       return found ? { ...found, items: found.items ? found.items.map((i) => ({ ...i })) : [] } : null;
     }
 

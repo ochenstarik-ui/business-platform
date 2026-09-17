@@ -70,7 +70,7 @@ export function OrdersScreen({
   onSelectOrder,
   className = '',
 }: OrdersScreenProps): React.JSX.Element {
-  const { t } = useTranslation(['orders', 'common', 'navigation']);
+  const { t } = useTranslation('orders');
   const auth = useAuthSafe();
   const accessToken = auth?.tokens?.accessToken;
 
@@ -177,12 +177,7 @@ export function OrdersScreen({
 
   const selectedOrder = useMemo(() => {
     if (!selectedOrderId) return null;
-    const found = orders.find(
-      (o) =>
-        o.id === selectedOrderId ||
-        o.orderNumber === selectedOrderId ||
-        o.orderNumber.replace(/^#/, '') === selectedOrderId,
-    );
+    const found = orders.find((o) => o.id === selectedOrderId);
     return found ?? singleOrder;
   }, [selectedOrderId, orders, singleOrder]);
 
@@ -265,7 +260,6 @@ export function OrdersScreen({
           const status = info.row.status;
           const statusLabel =
             t(`orders:status.${status}`, { defaultValue: '' }) ||
-            t(`common:dashboard.orders.status.${status}`, { defaultValue: '' }) ||
             status;
 
           return (
