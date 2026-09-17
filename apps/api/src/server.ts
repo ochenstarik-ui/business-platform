@@ -22,6 +22,15 @@ import {
   WRITE_ENTITY_RECORDS,
 } from './entity-records.js';
 import {
+  EntityTypesService,
+  READ_ENTITY_TYPES,
+} from './entity-types.js';
+import {
+  FieldDefinitionsService,
+  READ_FIELD_DEFINITIONS,
+  WRITE_FIELD_DEFINITIONS,
+} from './field-definitions.js';
+import {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
@@ -112,6 +121,24 @@ export type ApiServerOptions = Readonly<{
     | 'deleteEntityRecord'
     | 'count'
     | 'countEntityRecords'
+  >;
+  entityTypesService?: Pick<
+    EntityTypesService,
+    | 'list'
+    | 'listEntityTypes'
+    | 'get'
+    | 'getEntityType'
+  >;
+  fieldDefinitionsService?: Pick<
+    FieldDefinitionsService,
+    | 'list'
+    | 'listFieldDefinitions'
+    | 'get'
+    | 'getFieldDefinition'
+    | 'create'
+    | 'createFieldDefinition'
+    | 'update'
+    | 'updateFieldDefinition'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -424,6 +451,25 @@ function entityRecordPathIds(
   return undefined;
 }
 
+function entityTypePathId(pathname: string): string | undefined {
+  const match = /^\/entity-types\/([^/]+)$/.exec(pathname);
+  return match ? match[1]! : undefined;
+}
+
+function fieldDefinitionPathIds(
+  pathname: string,
+): Readonly<{ entityTypeId?: string; fieldDefinitionId: string }> | undefined {
+  const matchTwo = /^\/field-definitions\/([^/]+)\/([^/]+)$/.exec(pathname);
+  if (matchTwo) {
+    return { entityTypeId: matchTwo[1]!, fieldDefinitionId: matchTwo[2]! };
+  }
+  const matchOne = /^\/field-definitions\/([^/]+)$/.exec(pathname);
+  if (matchOne) {
+    return { fieldDefinitionId: matchOne[1]! };
+  }
+  return undefined;
+}
+
 /** Exact roots of built-in HTTP routes (single source for Caddy sync). */
 export const BUILTIN_ROUTE_ROOTS = [
   '/health',
@@ -438,6 +484,8 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/orders',
   '/history',
   '/entity-records',
+  '/entity-types',
+  '/field-definitions',
 ] as const;
 
 export function isBuiltinRoute(pathname: string): boolean {
@@ -1368,6 +1416,119 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            const entityTypes = options.entityTypesService;
+            if (pathname === '/entity-types') {
+              if (entityTypes === undefined) {
+                sendJson(response, 503, { status: 'entity_types_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_ENTITY_TYPES);
+                const isSystemParam = url.searchParams.get('is_system') ?? url.searchParams.get('isSystem');
+                const listOptions = {
+                  ...(url.searchParams.get('slug') ? { slug: url.searchParams.get('slug')! } : {}),
+                  ...(isSystemParam !== null ? { isSystem: isSystemParam === 'true' } : {}),
+                  ...(url.searchParams.get('limit') ? { limit: Number.parseInt(url.searchParams.get('limit')!, 10) } : {}),
+                  ...(url.searchParams.get('offset') ? { offset: Number.parseInt(url.searchParams.get('offset')!, 10) } : {}),
+                };
+                const items = await (typeof entityTypes.list === 'function'
+                  ? entityTypes.list(listOptions)
+                  : entityTypes.listEntityTypes!(listOptions));
+                sendJson(response, 200, {
+                  data: items,
+                  meta: { request_id: requestId },
+                });
+                return;
+              }
+            }
+            const entityTypeId = entityTypePathId(pathname);
+            if (entityTypeId !== undefined) {
+              if (entityTypes === undefined) {
+                sendJson(response, 503, { status: 'entity_types_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_ENTITY_TYPES);
+                const item = await (typeof entityTypes.get === 'function'
+                  ? entityTypes.get(entityTypeId)
+                  : entityTypes.getEntityType!(entityTypeId));
+                sendJson(response, 200, { data: item, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const fieldDefinitions = options.fieldDefinitionsService;
+            if (pathname === '/field-definitions') {
+              if (fieldDefinitions === undefined) {
+                sendJson(response, 503, { status: 'field_definitions_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_FIELD_DEFINITIONS);
+                const entityTypeIdParam =
+                  url.searchParams.get('entity_type_id') ??
+                  url.searchParams.get('entityTypeId') ??
+                  '';
+                const listOptions = {
+                  entityTypeId: entityTypeIdParam,
+                  ...(url.searchParams.get('key') ? { key: url.searchParams.get('key')! } : {}),
+                  ...(url.searchParams.get('limit') ? { limit: Number.parseInt(url.searchParams.get('limit')!, 10) } : {}),
+                  ...(url.searchParams.get('offset') ? { offset: Number.parseInt(url.searchParams.get('offset')!, 10) } : {}),
+                };
+                const items = await (typeof fieldDefinitions.list === 'function'
+                  ? fieldDefinitions.list(listOptions)
+                  : fieldDefinitions.listFieldDefinitions!(listOptions));
+                sendJson(response, 200, {
+                  data: items,
+                  meta: { request_id: requestId },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_FIELD_DEFINITIONS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const item = await (typeof fieldDefinitions.create === 'function'
+                  ? fieldDefinitions.create(body)
+                  : fieldDefinitions.createFieldDefinition!(body));
+                sendJson(response, 201, { data: item, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const fieldDefPath = fieldDefinitionPathIds(pathname);
+            if (fieldDefPath !== undefined) {
+              if (fieldDefinitions === undefined) {
+                sendJson(response, 503, { status: 'field_definitions_unavailable' });
+                return;
+              }
+              const entityTypeIdFromQuery =
+                fieldDefPath.entityTypeId ??
+                url.searchParams.get('entity_type_id') ??
+                url.searchParams.get('entityTypeId') ??
+                '';
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_FIELD_DEFINITIONS);
+                const item = await (typeof fieldDefinitions.get === 'function'
+                  ? fieldDefinitions.get(entityTypeIdFromQuery, fieldDefPath.fieldDefinitionId)
+                  : fieldDefinitions.getFieldDefinition!(entityTypeIdFromQuery, fieldDefPath.fieldDefinitionId));
+                sendJson(response, 200, { data: item, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'PATCH' || request.method === 'PUT') {
+                requirePermission(authenticated.context, WRITE_FIELD_DEFINITIONS);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const targetEntityTypeId =
+                  entityTypeIdFromQuery ||
+                  (body.entity_type_id as string) ||
+                  (body.entityTypeId as string) ||
+                  '';
+                const item = await (typeof fieldDefinitions.update === 'function'
+                  ? fieldDefinitions.update(targetEntityTypeId, fieldDefPath.fieldDefinitionId, body)
+                  : fieldDefinitions.updateFieldDefinition!(targetEntityTypeId, fieldDefPath.fieldDefinitionId, body));
+                sendJson(response, 200, { data: item, meta: { request_id: requestId } });
+                return;
+              }
+            }
             const contacts = options.contactsService;
             if (pathname === '/contacts') {
               if (contacts === undefined) {
@@ -1648,6 +1809,8 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     entityRecordCursorSecret,
   );
+  const entityTypesService = new EntityTypesService(new ApplicationTransaction(pool));
+  const fieldDefinitionsService = new FieldDefinitionsService(new ApplicationTransaction(pool));
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -1662,6 +1825,8 @@ export async function startApi(): Promise<void> {
     invitesService,
     membersService,
     entityRecordsService,
+    entityTypesService,
+    fieldDefinitionsService,
     dashboardService,
     ordersService,
     historyService,
