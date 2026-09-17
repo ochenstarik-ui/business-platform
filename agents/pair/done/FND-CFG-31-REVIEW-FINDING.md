@@ -75,7 +75,7 @@
 `pair/reserved-settings-keys`
 
 ### 2. Что сделано кодером
-- Ветка `pair/reserved-settings-keys` синхронизирована с актуальным `origin/main` (подлит коммит `483b96b`).
+- Ветка `pair/reserved-settings-keys` синхронизирована с актуальным `origin/main` (подлит коммит `d66ab79`).
 - Проверена реализация в `packages/config/src/settings-schema.ts`:
   - Строки 112–119: проверка служебного ключа группы `if (RESERVED_SETTINGS_KEYS.has(groupKey))` строго предшествует проверке на дубликат `if (seenGroupKeys.has(groupKey))` и добавлению `seenGroupKeys.add(groupKey)`. При совпадении со служебным ключом возвращается отказ `{ field: 'groups', reason: 'reserved_group_key' }`.
   - Строки 136–154: проверка служебного ключа поля `if (RESERVED_SETTINGS_KEYS.has(fieldKey))` строго предшествует проверке на дубликат `if (seenFieldKeys.has(fieldKey))` и добавлению `seenFieldKeys.add(fieldKey)`. При совпадении со служебным ключом возвращается отказ `{ field: 'fields', reason: 'reserved_field_key' }`.
@@ -140,8 +140,8 @@
 - `npm run typecheck` (`tsc --build`): 0 ошибок.
 - `npm test` (`vitest run`): 235 файлов прошло, 1 пропущен; 12197 проверок прошло, 0 падений (100% зелёный прогон).
 - `npm run build` (`turbo run build`): 15 пакетов собраны без ошибок.
-- `node scripts/check-docs.mjs`: 651 Markdown-файл, замечаний 0.
-- `VALIDATION-REPORT.md`: метаданные комплекта строго актуальны (651 файл).
+- `node scripts/check-docs.mjs`: 652 Markdown-файлов, замечаний 0.
+- `VALIDATION-REPORT.md`: метаданные комплекта строго актуальны (652 файла).
 
 ### 5. Дисциплина ролей (`agents/PAIRED-TESTING.md`)
 - Тестировщик изменял только свой файл тестов: `packages/config/tests/reserved-settings-keys.test.ts`.
