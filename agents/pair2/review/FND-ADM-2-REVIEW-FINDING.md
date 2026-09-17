@@ -64,3 +64,37 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** pair2/admin-interaction-tests
+- **Что сделано:**
+  1. В `apps/admin/package.json` в секцию `devDependencies` добавлена зависимость `@testing-library/dom` версией `^10.4.0` (из семейства 10).
+  2. Файл `package-lock.json` пересобран под Node 22 (`Node.js v22.23.2`, `npm 10.9.8`), добавлена запись `node_modules/@testing-library/dom` версии `10.4.2`.
+  3. Сохранены записи окружения и воспроизводимой установки Docker (`ajv`, `fast-uri`, `yaml`), обеспечивающие успешное прохождение тестов Docker-образа `apps/api/tests/serve-admin.test.ts`.
+
+- **Как проверяли чистую установку и какие числа получили:**
+  1. Выполнено полное удаление каталогов зависимостей и чистая установка:
+     `rm -rf node_modules apps/admin/node_modules && npm ci --no-audit --no-fund`
+     Установка завершилась успешно (код 0), добавлено 636 пакетов за 9 секунд.
+  2. Прогон трёх целевых файлов проверок кабинета (`apps/admin/tests/LoginByDomain.test.tsx`, `apps/admin/tests/LoginInteractions.test.tsx`, `apps/admin/tests/Auth.test.ts`):
+     - `LoginByDomain.test.tsx`: 31 проверка пройдена (31 passed);
+     - `LoginInteractions.test.tsx`: 21 проверка пройдена (21 passed);
+     - `Auth.test.ts`: 28 проверок пройдена (28 passed);
+     - Итог по целевым файлам проверок: Test Files 3 passed (3), Tests 80 passed (80), упавших и пропущенных 0.
+  3. Прогон всех проверок кабинета (`apps/admin`):
+     - Test Files: 14 passed (14);
+     - Tests: 296 passed (296), 0 упавших, 0 пропущенных.
+  4. Прогон линтера:
+     - `npx eslint .`: код 0, вывод чист, 0 замечаний.
+  5. Прогон сборки и проверки типов:
+     - `npm run typecheck` (`tsc --build`): код 0, чисто.
+     - `npm run build` (`turbo run build`): 15 пакетов собраны успешно.
+  6. Прогон тестов сборки Docker (`apps/api/tests/serve-admin.test.ts`):
+     - 20 проверок пройдены (20 passed), Docker-сборка и Caddy-таргет собраны начисто без ошибок.
+  7. Поиск по `package-lock.json` подтверждает наличие записи `node_modules/@testing-library/dom` (версия 10.4.2).
+
+- **Что спорно:**
+  Спорных моментов нет. Исходники кабинета и файлы проверок не изменялись. Все требования замечания приёмки выполнены.
