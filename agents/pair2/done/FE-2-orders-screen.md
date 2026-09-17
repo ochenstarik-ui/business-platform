@@ -100,3 +100,35 @@ FND-ADM-2 принята и влита: проверки событий инте
   - В `apps/admin/src/**` линтер чист (0 ошибок).
   - В файле `apps/admin/tests/OrdersScreen.test.tsx`, подготовленном тестировщиком, `npx eslint` фиксирует 6 ошибок стиля (неиспользуемые переменные типов в импортах и `no-useless-escape` в регулярных выражениях). По правилу PAIRED-TESTING кодер не имеет права изменять `tests/**`, поэтому эти замечания в файле тестов остаются тестировщику для подчистки.
 
+---
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** pair2/orders-screen-tester
+- **Что сделано:**
+  1. Подчищены 6 замечаний линтера в файле тестов `apps/admin/tests/OrdersScreen.test.tsx` (удалены неиспользуемые импорты типов, исправлены нецелевые экранирования в регулярных выражениях).
+  2. Усилена проверка расчёта итога заказа без одной позиции в `apps/admin/tests/OrdersScreen.test.tsx` с непосредственной верификацией `calculateOrderTotalMinor` и строки суммы.
+  3. Проведён полный независимый прогон гейта и мутационное тестирование по всем 6 порчам из критериев приёмки.
+- **Откуда взяли показательные данные:**
+  Показательные данные взяты из `BASE_MOCK_DASHBOARD_DATA.recentOrders` в `apps/admin/src/demo/dashboard-mock-data.ts` и дополнены позициями заказов в `apps/admin/src/orders/demo-orders.ts`.
+- **Число тестов и утверждений в прогоне:**
+  - `apps/admin/tests/OrdersScreen.test.tsx`: 17 тестов, все 17 пройдены успешно (0 упавших).
+  - Весь комплект `apps/admin`: 15 файлов тестов, 313 тестов пройдены успешно (0 упавших).
+  - Полный прогон монорепозитория: 254 файла тестов успешно, 1 файл пропущен (всего 255); 12 656 тестов пройдены успешно, 1 пропущен, 0 сбоев.
+  - `npm run lint`: 0 ошибок.
+  - `npm run typecheck`: 0 ошибок (`tsc --build` успешен).
+  - `npm run build`: 15 пакетов собрано успешно через Turbo.
+- **Мутационная проверка (число упавших тестов на каждой порче):**
+  1. Нажатие на строку открывает подробности другого заказа: **1 упавший тест** (`opens details of the clicked order and not another order`).
+  2. В подробностях показан не тот набор позиций: **4 упавших теста** (`opens details of the clicked order and not another order`, `displays the exact set of items in OrderDetailsCard`, `calculates order total including all positions without omitting any`, `computes and displays order total exceeding MAX_SAFE_INTEGER with exact precision`).
+  3. Итог заказа посчитан без одной позиции: **2 упавших теста** (`calculates order total including all positions without omitting any`, `computes and displays order total exceeding MAX_SAFE_INTEGER with exact precision`).
+  4. Итог заказа посчитан дробями вместо целых больших чисел (потеря точности на большой сумме): **2 упавших теста** (`computes and displays order total exceeding MAX_SAFE_INTEGER with exact precision`, `ensures no Number(), parseFloat(), or toFixed() on monetary values in apps/admin/src/orders`).
+  5. Пустой список роняет экран: **2 упавших теста** (`does not crash when initialOrders is an empty array`, `renders empty state gracefully in interactive mode without throwing`).
+  6. В показательном режиме вызывается сетевой клиент: **1 упавший тест** (`ensures OrdersApiClient makes zero network calls when demo mode is active`).
+- **Дисциплина ролей (PAIRED-TESTING.md):**
+  - Тестировщик изменял только файлы тестов `apps/admin/tests/**` и файлы статуса задачи в `agents/pair2/`.
+  - Файлы реализации в `apps/admin/src/**` не изменялись.
+- **Итог:**
+  Все требования и критерии приёмки FE-2 выполнены в полном объёме, гейт полностью зелёный (0 падений). Задача перенесена в `agents/pair2/done/`.
+
+

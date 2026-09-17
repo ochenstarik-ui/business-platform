@@ -12,15 +12,12 @@ import { NotificationProvider } from '@krona/ui';
 
 import {
   OrdersScreen,
-  type OrdersScreenProps,
   OrderDetailsCard,
-  type OrderDetailsCardProps,
   OrdersApiClient,
+  calculateOrderTotalMinor,
   type OrderDto,
-  type OrderItemDto,
   RouteView,
   AppLayout,
-  isDemoMode,
   setDemoMode,
 } from '../src/index.js';
 
@@ -252,7 +249,8 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
       );
 
       // Total must be 60.00 (6000 minor units)
-      expect(html).toMatch(/60|60,00|60\.00/);
+      expect(calculateOrderTotalMinor(multiItemOrder.items)).toBe('6000');
+      expect(html).toMatch(/60[,.]00/);
 
       // Mutation catch: "итог заказа посчитан без одной позиции"
       expect(html).toContain('Item One');
@@ -303,9 +301,9 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
 
       // Mutation catch: "итог заказа посчитан дробями вместо целых больших чисел (потеря точности на большой сумме)"
       // The total must contain the precise ending digits ...93 (or 93 kopecks)
-      expect(html).toMatch(/9007199254740993|90\s?071\s?199\s?254\s?740[,\.]93|93/);
+      expect(html).toMatch(/9007199254740993|90\s?071\s?199\s?254\s?740[,.]93|93/);
       // And must NOT truncate / lose the digit by rounding to ...92
-      expect(html).not.toMatch(/9007199254740992[,\.]00/);
+      expect(html).not.toMatch(/9007199254740992[,.]00/);
     });
   });
 
