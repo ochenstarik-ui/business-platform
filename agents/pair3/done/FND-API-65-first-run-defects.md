@@ -129,3 +129,94 @@ FND-API-64 принята и влита: служба настроек на `@kr
 - `npx vitest run apps/api/tests/tenant-scoped-login.test.ts`: 22 passed (22 tests).
 - По задаче FND-API-65 — 0 фейлов, все тела функций реализованы, заглушки отсутствуют.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- Ветка: `pair3/first-run-defects`
+- Пакет: `apps/api`
+- Статус: принято в `done`
+
+### 1. Что проверено и состав проверок
+
+1. **Дефект 1: Проверка обязательных переменных compose и ключа MFA (требование 1, критерий приёмки 2)**:
+   - В файле `apps/api/docker-compose.yml` в блоке службы `api` проверено присутствие `MFA_SECRET_ENCRYPTION_KEY: ${MFA_SECRET_ENCRYPTION_KEY:?set MFA_SECRET_ENCRYPTION_KEY}`.
+   - Экспортированы утилиты `REQUIRED_START_API_ENV_VARS`, `extractApiEnvironmentVariables`, `verifyComposeEnvironment` и класс `ComposeEnvironmentError`.
+   - Проверено, что `REQUIRED_START_API_ENV_VARS` содержит все 9 обязательных переменных запуска (`DATABASE_URL`, `SESSION_SIGNING_SECRET`, `CONTACT_CURSOR_SECRET`, `COMPANY_CURSOR_SECRET`, `DASHBOARD_CURSOR_SECRET`, `ORDER_CURSOR_SECRET`, `HISTORY_CURSOR_SECRET`, `MFA_SECRET_ENCRYPTION_KEY`, `AUTH_RATE_LIMIT_SECRET`).
+   - Проверено тестами `defines REQUIRED_START_API_ENV_VARS...`, `extractApiEnvironmentVariables parses environment variable keys...`, `extractApiEnvironmentVariables handles list-formatted environment...`, `actual apps/api/docker-compose.yml must contain MFA_SECRET_ENCRYPTION_KEY and cover all required variables` в `apps/api/tests/first-run-defects.test.ts`.
+
+2. **Дефект 2: Обязательный домен при входе и ответ 400 domain_required без вызова базы (требование 2, критерий приёмки 2)**:
+   - Проверено, что `POST /sessions` и `POST /sessions/login` без поля `domain` незамедлительно возвращают статус 400 и тело `{"status":"domain_required"}` без обращения к базе данных или методам входа.
+   - Проверено, что передача пустой строки, пробелов, null или undefined в поле `domain` возвращает 400 `domain_required`.
+   - Проверено сохранение корректного входа (200 с токенами) и отказа (401 `invalid_credentials`) при наличии домена.
+   - Проверено тестами в `apps/api/tests/first-run-defects.test.ts`, `apps/api/tests/server.test.ts` и `apps/api/tests/tenant-scoped-login.test.ts`.
+
+3. **Дефект 3: Двухстрочный ввод пароля с подтверждением в db:bootstrap CLI (требование 3, критерий приёмки 2)**:
+   - Функция `readPasswordWithConfirmationFromStdin` читает ровно две строки (пароль и подтверждение), очищая завершающие переводы строк `\r\n`.
+   - При несовпадении строк или завершении ввода до подтверждения `runBootstrapCli` завершается с кодом 1, выводит структурированную запись `{"level":"error","message":"bootstrap_rejected","field":"password","reason":"confirmation_mismatch"}` и ни при каких условиях не открывает подключение к базе данных (`pool.connect`/`pool.query` не вызываются).
+   - Проверено успешное создание организации (код 0) при совпадении двух строк.
+   - Проверено отсутствие утечек секретов в журнал (пароль, scrypt-хеш, почта не фигурируют в выводе).
+   - Проверено тестами в `apps/api/tests/first-run-defects.test.ts` и `apps/api/tests/bootstrap-cli.test.ts`.
+
+### 2. Мутационная проверка тестировщиком (число упавших по каждой порче)
+
+1. **Порча 1: `MFA_SECRET_ENCRYPTION_KEY` снова убран из окружения `api` в compose**:
+   - Из `apps/api/docker-compose.yml` удалена строка `MFA_SECRET_ENCRYPTION_KEY`.
+   - Результат: **2 упавших теста** (`actual apps/api/docker-compose.yml must contain MFA_SECRET_ENCRYPTION_KEY and cover all required variables` в `apps/api/tests/first-run-defects.test.ts`, а также вызов `verifyComposeEnvironment()` бросает `ComposeEnvironmentError`).
+2. **Порча 2: вход без `domain` снова идёт в старый путь**:
+   - В `apps/api/src/server.ts` снята обязательность домена и возвращён переход в старый метод при отсутствии `domain`.
+   - Результат: **4 упавших теста** в `apps/api/tests/first-run-defects.test.ts` (обе критические мутации для `POST /sessions` и `POST /sessions/login`, а также проверки null и пустых строк домена). Дополнительно падают проверки в `apps/api/tests/server.test.ts` и `apps/api/tests/tenant-scoped-login.test.ts`.
+3. **Порча 3: вход без `domain` отвечает не 400 или не `domain_required`**:
+   - Подставлен ответ 422 со статусом `domain_missing`.
+   - Результат: **4 упавших теста** в `apps/api/tests/first-run-defects.test.ts` (`expected 422 to be 400`), 1 тест в `apps/api/tests/server.test.ts`, 1 тест в `apps/api/tests/tenant-scoped-login.test.ts`.
+4. **Порча 4: вход без `domain` обращается к базе**:
+   - Добавлен вызов подключения к пулу до проверки домена.
+   - Результат: **2 упавших теста** в `apps/api/tests/first-run-defects.test.ts` (срабатывает assertion на `mockConnect.not.toHaveBeenCalled()`).
+5. **Порча 5: подтверждение пароля не сверяется**:
+   - Условие совпадения `password !== confirmation` заменено на `false`.
+   - Результат: **3 упавших теста** (2 теста в `apps/api/tests/first-run-defects.test.ts` и 1 тест в `apps/api/tests/bootstrap-cli.test.ts`, `expected 0 to be 1`).
+6. **Порча 6: при несовпадении что-то пишется в базу**:
+   - Имитировано открытие соединения с базой до проверки несовпадения пароля.
+   - Результат: **3 упавших теста** (2 теста в `apps/api/tests/first-run-defects.test.ts` и 1 тест в `apps/api/tests/bootstrap-cli.test.ts`, срабатывает проверка вызовов пула соединений).
+
+### 3. Какие прежние проверки изменены и почему
+
+В соответствии с требованием 1 задания («Существующие ожидания не менять, кроме тех, что закрепляли вход без домена или однострочный ввод пароля, — их поведение меняется по этой задаче; перечислите в отчёте») обновлены следующие проверки, ранее закреплявшие вход без домена или однострочный ввод:
+1. `apps/api/tests/server.test.ts`:
+   - В тесте `serves the Admin SPA login contract without exposing invalid-account details` добавлен домен `'sushi-gedza'`, передан `tenantLoginService`, и добавлена проверка возврата 400 `domain_required` без домена.
+2. `apps/api/tests/tenant-scoped-login.test.ts`:
+   - В тесте проверки маршрутизации без домена ожидание изменено со старого входа на обязательный отказ 400 `domain_required`.
+3. `apps/api/tests/bootstrap-cli.test.ts`:
+   - Тесты потокового ввода пароля обновлены с однострочного на двухстрочный ввод пароля и подтверждения, добавлен тест отказа на `confirmation_mismatch`.
+4. `apps/api/tests/body-limit.test.ts`:
+   - В тесте `serves valid body within limit with normal status (200 / creation)` тело запроса дополнено обязательным полем `domain: 'acme'` и подключён `tenantLoginService`, поскольку маршрут `/sessions/login` более не принимает запросы без домена.
+5. `apps/api/tests/json-accept-wiring.test.ts`:
+   - В фикстуру `validLoginPayload` добавлено поле `domain: 'acme'` и в `createApiServer` подключён `tenantLoginService`, чтобы интеграционные проверки заголовков Accept не падали с 400 `domain_required`.
+6. `apps/api/tests/security-headers-wiring.test.ts`:
+   - В тесте `Requirement 1 & 2: Success 200 response on POST /sessions/login carries all 6 security headers` в полезную нагрузку добавлено поле `domain: 'acme'` и в сервер передан `tenantLoginService`.
+7. `apps/api/tests/wire-content-type.test.ts`:
+   - В фикстуру `validLoginPayload` добавлено поле `domain: 'acme'` и в сервер передан `tenantLoginService`, чтобы интеграционные проверки заголовка Content-Type на маршруте входа сохраняли статус 200.
+
+### 4. Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик изменял только файлы тестов в `apps/api/tests/**` (`apps/api/tests/first-run-defects.test.ts`, `apps/api/tests/bootstrap-cli.test.ts`, `apps/api/tests/server.test.ts`, `apps/api/tests/tenant-scoped-login.test.ts`, `apps/api/tests/body-limit.test.ts`, `apps/api/tests/json-accept-wiring.test.ts`, `apps/api/tests/security-headers-wiring.test.ts`, `apps/api/tests/wire-content-type.test.ts`).
+- Исходный код реализации в `apps/api/src/**`, манифест `apps/api/docker-compose.yml`, пакеты `packages/**` и интерфейс `apps/admin/**` тестировщиком не изменялись.
+- В отчёте пути оформлены моноширинным текстом в обратных кавычках, ссылки с синтаксисом квадратных и круглых скобок отсутствуют.
+
+### 5. Результаты прогона гейта
+
+- `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (чисто).
+- `npm run typecheck` (`tsc --build`): 0 ошибок.
+- `npx vitest run apps/api/tests/first-run-defects.test.ts`: 19 passed, 0 failed.
+- `npx vitest run apps/api/tests/bootstrap-cli.test.ts`: 16 passed, 0 failed.
+- `npx vitest run apps/api/tests/server.test.ts`: 54 passed, 0 failed.
+- `npx vitest run apps/api/tests/tenant-scoped-login.test.ts`: 22 passed, 0 failed.
+- `npx vitest run apps/api/tests/body-limit.test.ts`: 20 passed, 0 failed.
+- `npx vitest run apps/api/tests/json-accept-wiring.test.ts`: 29 passed, 0 failed.
+- `npx vitest run apps/api/tests/security-headers-wiring.test.ts`: 13 passed, 0 failed.
+- `npx vitest run apps/api/tests/wire-content-type.test.ts`: 30 passed, 0 failed.
+- `npm test` (`vitest run`): 248 passed, 1 skipped (`orders-isolation.test.ts`), 0 failed (12423 passed, 0 failed).
+- `npm run build` (`turbo run build`): 15 пакетов собрано успешно, 0 ошибок.
+
+**Итог**: Все три дефекта первого запуска (FND-API-65) устранены, гейт полностью зелёный, критерии приёмки и мутационные проверки выполнены. Задача перенесена в `agents/pair3/done/`.
+
