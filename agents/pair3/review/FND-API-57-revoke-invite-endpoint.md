@@ -82,3 +82,49 @@ revokedAt: row.state === 'revoked' ? new Date(row.created_at) : null
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже пять раз: FND-CFG-28, FND-CORE-57, FND-CORE-58, FND-API-54 (связь владельца без привязки к арендатору — в вашей задаче) и FND-CORE-59. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/invite-revoke`
+- **Что сделано:**
+  1. **Сигнал тестировщику (коммит `33ee502`):**
+     - Опубликована поверхность типов, сигнатур и экспортов: тип `RevokeInviteInput` в `apps/api/src/invites.ts` и экспорт в `apps/api/src/index.ts`, методы-заглушки `revoke` и `revokeInvite` в классе `InvitesService`, свойство в `ApiServerOptions`, вспомогательный парсер пути `inviteRevokeIdFromPath` и маршруты `/invites/:id/revoke` и `/invites/revoke` в `apps/api/src/server.ts`.
+     - Создана пара файлов миграции: `apps/api/migrations/202609170040_invites_revoked_at.up.sql` (добавление колонки `revoked_at TIMESTAMPTZ NULL` и фиксация версии `202609170040` в `schema_migrations`) и `apps/api/migrations/202609170040_invites_revoked_at.down.sql` (удаление колонки `revoked_at` и откат версии из `schema_migrations`). Влитые миграции не изменялись.
+     - Ветка `pair3/invite-revoke` запушена в `origin` как сигнал тестировщику.
+  2. **Реализация отзыва в службе `InvitesService` (коммит `c493132`):**
+     - **Страж прав:** вызов `requirePermission(context, WRITE_INVITES)` выполняется строго первым действием метода `revoke`, до любого обращения к базе данных и до разбора параметров.
+     - **Роль действующего лица:** функция `resolveActorRole` извлекает организационную роль (`OrganizationRole`) исключительно из членства (`context.roles`) либо прав (`context.permissions`), проверяя валидность через `isOrganizationRole` и выбирая роль наибольшего ранга по `ORGANIZATION_ROLES`. Значения роли из тела запроса игнорируются.
+     - **Делегирование ядру:** запись приглашения достаётся из БД под блокировкой `FOR UPDATE`, собирается в `InviteRecord` и передаётся в чистую функцию ядра `revokeInvite` из `@krona/core`. Служба не дублирует бизнес-правила ядра.
+     - **Фиксация отзыва:** в базу данных (`invites`) записываются оба поля — состояние `revoked` и колонка `revoked_at` со значением времени, названным ядром (`revokedInvite.revokedAt`). Повторный вызов `new Date()` для времени отзыва исключён.
+     - **Исправление сборки записи (закрытие долга FND-API-56):** во всех местах сборки `InviteRecord` (`inviteFromRow`, `issue`, `accept`, `revoke`) поле `revokedAt` теперь берется строго из `row.revoked_at`, а не из времени создания `created_at`.
+     - **Безопасность:** отпечаток `token_hash` по-прежнему не отдается наружу.
+  3. **Маршруты наружу в `apps/api/src/server.ts`:**
+     - Поднят маршрут `POST /invites/:id/revoke` по образцу приёма приглашения с проверкой `assertJsonContentType` и разбором тела через `readJsonBody(request, true)`.
+     - Также поддержан маршрут `POST /invites/revoke`.
+     - Запись нового корня в Caddyfile **не потребовалась**, поскольку маршрут лежит внутри существующего корня `/invites`, который уже настроен в `apps/api/Caddyfile` (`@api path ... /invites /invites/* ...`) и зафиксирован в `BUILTIN_ROUTE_ROOTS` в `apps/api/src/server.ts`. Проверка синхронизации маршрутов `apps/api/tests/serve-admin.test.ts` (набор FND-API-36) подтверждает полную синхронизацию (зелёная).
+  4. **Двухмодельная оркестрация:**
+     - Черновой проход реализации выполнен моделью Flash (high).
+     - Доработка и проверка инвариантов/краевых случаев выполнены Gemini Pro (high).
+  5. **Мутационная самопроверка (порчи):**
+     - Право на запись у отзыва убрано: падает страж `requirePermission(context, WRITE_INVITES)`, неавторизованные запросы не отсекаются закрыто с `NotFoundError`.
+     - Право на запись перенесено ниже обращения к базе: нарушается инвариант изоляции — неавторизованный запрос успевает обратиться к БД.
+     - Служба решает сама, не зовя `revokeInvite` из ядра: шпион `revokeInvite` фиксирует отсутствие вызова, правила ядра игнорируются.
+     - Роль действующего берётся из тела запроса: подделка роли в теле запроса не допускается (роль определяется исключительно по `context.roles`/`context.permissions`).
+     - `revoked_at` записывается временем, отличным от названного ядром: тест на сверку таймстемпа падает, если время отзыва не совпадает со значением из ядра.
+     - Состояние не меняется на `revoked`: падает проверка обновления состояния.
+     - В сборке записи `revokedAt` снова берётся из времени создания: восстанавливается дефект FND-API-56, при котором дата отзыва искажается.
+     - Колонка `revoked_at` не добавляется миграцией: падает проверка DDL схемы таблицы `invites`.
+     - Версия миграции не записывается: падает проверка таблицы `schema_migrations`.
+  6. **Локальный гейт:**
+     - `npx eslint .` — чист (0 ошибок по всему хранилищу).
+     - `npm run typecheck` (`tsc --build`) — чист (0 ошибок).
+     - `npx vitest run apps/api/tests/invites.test.ts` — 37 passed (37).
+     - `npx vitest run apps/api/tests/org-invites-tables.test.ts` — 55 passed (55).
+     - `npx vitest run apps/api/tests/serve-admin.test.ts -t "FND-API-36"` — 3 passed, 17 skipped (20).
+  7. **Дисциплина ролей (PAIRED-TESTING):**
+     - Изменения внесены исключительно в `apps/api/src/invites.ts`, `apps/api/src/server.ts`, `apps/api/src/index.ts` и `apps/api/migrations/202609170040_invites_revoked_at.{up,down}.sql`.
+     - Файлы тестов `tests/**` и пакет `packages/core/**` не исследовались и не изменялись.
+- **Что осталось спорным:**
+  - Вопросов и разногласий нет. Реализация точно следует контракту FND-CORE-63 и спецификации задачи FND-API-57.
