@@ -134,3 +134,12 @@ export {
   type OutboxClaimSpec,
   type OutboxUpdateSpec,
 } from './outbox-queries.js';
+
+export {
+  buildInboxClaim,
+  buildInboxLookup,
+  INBOX_SYSTEM_COLUMNS,
+  type InboxClaimSpec,
+  type InboxLookupSpec,
+} from './inbox-queries.js';
+
