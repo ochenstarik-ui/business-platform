@@ -1,4 +1,4 @@
-import type { AuthClientInterface, AuthCredentials, AuthTokens, SessionUser } from './types.js';
+import type { AuthClientInterface, AuthCredentials, AuthTokens, DomainLookupResult, SessionUser } from './types.js';
 import { getDemoTokens, getDemoUser, isDemoMode } from '../demo/index.js';
 
 export class AuthError extends Error {
@@ -15,6 +15,7 @@ export class AuthError extends Error {
 
 export interface AuthClientOptions {
   baseUrl?: string | undefined;
+  domainUrl?: string | undefined;
   loginUrl?: string | undefined;
   refreshUrl?: string | undefined;
   logoutUrl?: string | undefined;
@@ -25,6 +26,7 @@ export interface AuthClientOptions {
 
 export class AuthClient implements AuthClientInterface {
   private readonly baseUrl: string;
+  private readonly domainUrl: string;
   private readonly loginUrl: string;
   private readonly refreshUrl: string;
   private readonly logoutUrl: string;
@@ -34,6 +36,7 @@ export class AuthClient implements AuthClientInterface {
 
   constructor(options?: AuthClientOptions | undefined) {
     this.baseUrl = options?.baseUrl ?? '';
+    this.domainUrl = options?.domainUrl ?? `${this.baseUrl}/sessions/domain`;
     this.loginUrl = options?.loginUrl ?? `${this.baseUrl}/sessions`;
     this.refreshUrl = options?.refreshUrl ?? `${this.baseUrl}/sessions/refresh`;
     this.logoutUrl = options?.logoutUrl ?? `${this.baseUrl}/sessions/current`;
@@ -62,11 +65,100 @@ export class AuthClient implements AuthClientInterface {
     return this.demo !== undefined ? this.demo : isDemoMode();
   }
 
+  async lookupDomain(domain: string): Promise<DomainLookupResult> {
+    if (this.isDemo()) {
+      const trimmed = (domain ?? '').trim();
+      return {
+        domain: trimmed || 'demo',
+        tenantName: 'Demo Organization',
+      };
+    }
+
+    const trimmed = (domain ?? '').trim();
+    if (!trimmed) {
+      throw new AuthError('required_fields', 'Domain is required');
+    }
+
+    const response = await this.fetch(this.domainUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ domain: trimmed }),
+    });
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        domain?: string | undefined;
+        tenantName?: string | undefined;
+        defaultLocale?: string | undefined;
+      };
+
+      return {
+        domain: data.domain ?? trimmed,
+        tenantName: data.tenantName ?? trimmed,
+        defaultLocale: data.defaultLocale,
+      };
+    }
+
+    let errorBody: { status?: string; message?: string; error?: string } | undefined;
+    try {
+      errorBody = (await response.json()) as { status?: string; message?: string; error?: string };
+    } catch {
+      // Body may not be json or might be empty
+    }
+
+    if (
+      response.status === 429 ||
+      errorBody?.status === 'too_many_requests' ||
+      errorBody?.error === 'too_many_requests'
+    ) {
+      throw new AuthError(
+        'too_many_requests',
+        errorBody?.message ?? 'Too many requests. Please wait a moment before trying again',
+        response.status,
+      );
+    }
+
+    if (
+      response.status === 404 ||
+      errorBody?.status === 'tenant_not_found' ||
+      errorBody?.error === 'tenant_not_found'
+    ) {
+      throw new AuthError(
+        'tenant_not_found',
+        errorBody?.message ?? 'Organization not found',
+        response.status,
+      );
+    }
+
+    if (response.status >= 500) {
+      throw new AuthError(
+        'server_error',
+        errorBody?.message ?? 'Server is unavailable, please try again later',
+        response.status,
+      );
+    }
+
+    throw new AuthError(
+      'tenant_not_found',
+      errorBody?.message ?? 'Organization not found',
+      response.status,
+    );
+  }
+
   async login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(email: string, password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(
-    emailOrCredentials?: string | AuthCredentials,
+    domain: string,
+    email: string,
+    password: string,
+  ): Promise<{ user: SessionUser; tokens: AuthTokens }>;
+  async login(
+    domainOrEmailOrCredentials?: string | AuthCredentials,
+    maybeEmailOrPassword?: string,
     maybePassword?: string,
   ): Promise<{ user: SessionUser; tokens: AuthTokens }> {
     if (this.isDemo()) {
@@ -76,20 +168,32 @@ export class AuthClient implements AuthClientInterface {
       };
     }
 
-    if (!emailOrCredentials) {
-      throw new AuthError('required_fields', 'Email and password are required');
-    }
+    let domain: string | undefined;
+    let email = '';
+    let password = '';
 
-    const email =
-      typeof emailOrCredentials === 'string'
-        ? emailOrCredentials.trim()
-        : emailOrCredentials.email.trim();
-    const password =
-      typeof emailOrCredentials === 'string' ? (maybePassword ?? '') : emailOrCredentials.password;
+    if (typeof domainOrEmailOrCredentials === 'object' && domainOrEmailOrCredentials !== null) {
+      domain = domainOrEmailOrCredentials.domain?.trim();
+      email = domainOrEmailOrCredentials.email?.trim() ?? '';
+      password = domainOrEmailOrCredentials.password ?? '';
+    } else if (typeof domainOrEmailOrCredentials === 'string') {
+      if (maybePassword !== undefined) {
+        domain = domainOrEmailOrCredentials.trim();
+        email = (maybeEmailOrPassword ?? '').trim();
+        password = maybePassword;
+      } else {
+        email = domainOrEmailOrCredentials.trim();
+        password = maybeEmailOrPassword ?? '';
+      }
+    }
 
     if (!email || !password) {
       throw new AuthError('required_fields', 'Email and password are required');
     }
+
+    const payload: Record<string, string> = domain
+      ? { domain, email, password }
+      : { email, password };
 
     const response = await this.fetch(this.loginUrl, {
       method: 'POST',
@@ -97,11 +201,13 @@ export class AuthClient implements AuthClientInterface {
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(payload),
     });
 
     if (response.ok) {
       const data = (await response.json()) as {
+        status?: string | undefined;
+        challenge?: string | undefined;
         user?: SessionUser | undefined;
         access_token?: string | undefined;
         refresh_token?: string | undefined;
@@ -109,6 +215,10 @@ export class AuthClient implements AuthClientInterface {
         refresh_expires_at?: string | number | undefined;
         tokens?: AuthTokens | undefined;
       };
+
+      if (data.status === 'mfa_required') {
+        throw new AuthError('mfa_required', 'Two-factor authentication is required for this account', 200);
+      }
 
       if (data.tokens && data.user) {
         return { user: data.user, tokens: data.tokens };
@@ -127,7 +237,7 @@ export class AuthClient implements AuthClientInterface {
           email,
           name: email.split('@')[0] ?? 'User',
           role: 'admin',
-          tenantId: 'tenant',
+          tenantId: domain ?? 'tenant',
           permissions: [],
         };
 
@@ -164,10 +274,42 @@ export class AuthClient implements AuthClientInterface {
       );
     }
 
+    if (
+      response.status === 404 ||
+      errorBody?.status === 'tenant_not_found' ||
+      errorBody?.error === 'tenant_not_found'
+    ) {
+      throw new AuthError(
+        'tenant_not_found',
+        errorBody?.message ?? 'Organization not found',
+        response.status,
+      );
+    }
+
+    if (
+      errorBody?.status === 'mfa_required' ||
+      errorBody?.error === 'mfa_required' ||
+      (typeof errorBody?.message === 'string' && /mfa|two-factor/i.test(errorBody.message))
+    ) {
+      throw new AuthError(
+        'mfa_required',
+        errorBody?.message ?? 'Two-factor authentication is required for this account',
+        response.status,
+      );
+    }
+
     if (response.status === 400 || response.status === 401 || response.status === 403) {
       throw new AuthError(
         'invalid_credentials',
         errorBody?.message ?? 'Invalid email or password',
+        response.status,
+      );
+    }
+
+    if (response.status >= 500) {
+      throw new AuthError(
+        'server_error',
+        errorBody?.message ?? 'Server is unavailable, please try again later',
         response.status,
       );
     }
