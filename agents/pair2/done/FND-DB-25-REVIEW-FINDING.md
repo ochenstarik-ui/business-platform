@@ -124,3 +124,73 @@
      Каждая порча обязана ронять прогон. После каждой проверки возвращать источник через `git checkout -- packages/db/src/entity-type-field-queries.ts`.
   4. Перепроверить сохранность прежних сторожей (`validatePlaceholders` во всех 4 местах, изоляция арендатора во всех 4 функциях, обязательность типа сущности, сторож против обёртки публичного входа).
   5. Прогнать `npx eslint .` и точечный запуск тестового файла, внести количество упавших тестов в отчёт и перенести задачу в `agents/pair2/done/`.
+
+---
+
+## Отчёт тестировщика (agy2-test) по замечанию приёмки
+
+### 1. Ветка и файлы
+- Ветка: `pair2/entity-type-field-queries`
+- Файл тестов: `packages/db/tests/entity-type-field-queries.test.ts`
+- Исходный код `packages/db/src/**` не изменялся (все 14 проверок мутациями/порчей выполнялись строго локально для замера упавших тестов и сразу же возвращались через `git checkout -- packages/db/src/entity-type-field-queries.ts`).
+
+### 2. Что сделано тестировщиком
+1. **Покрыт отбор в выборке определений (`buildFieldDefinitionSelect`):**
+   - Добавлен сторож негодного ключа в отборе `guard 7a`: при передаче невалидных ключей (начинающихся с цифры, в верхнем регистре, с дефисом, пробелом, точкой, пустых или длиннее 63 символов) возвращается отказ `{ field: 'key', reason: 'invalid_key' }`.
+   - Добавлен сторож запрета служебных ключей `guard 7b`: при передаче зарезервированных ключей (`id`, `tenant_id`, `created_at`, `updated_at`, `deleted_at`, `version`) возвращается отказ `{ field: 'key', reason: 'reserved_key' }`.
+   - Добавлен сторож проверки типа `field_type` `guard 8a`: при передаче неизвестного типа поля в форме `field_type` (snake_case) возвращается отказ `{ field: 'field_type', reason: 'unknown_type' }`.
+   - Добавлен сторож проверки типа `fieldType` `guard 8b`: при передаче неизвестного типа поля в форме `fieldType` (camelCase) возвращается отказ `{ field: 'field_type', reason: 'unknown_type' }`.
+   - Добавлен позитивный тест на принятие валидного ключа, типа `field_type` и типа `fieldType` в отборе с корректной генерацией WHERE-условий и связыванием параметров.
+2. **Покрыт запрет служебных ключей при правке (`buildFieldDefinitionUpdate`):**
+   - Добавлен сторож `guard 7c`: при передаче служебных ключей в `key` возвращается отказ `{ field: 'key', reason: 'reserved_key' }`.
+3. **Общее количество проверок:**
+   - В `packages/db/tests/entity-type-field-queries.test.ts`: 52 проверки (было 46, добавлено 6 проверок: +1 guard 7a, +1 guard 7b, +1 guard 8a, +1 guard 8b, +1 позитивный тест отбора, +1 guard 7c). Все 52 проверки зелёные.
+   - Во всём пакете `packages/db/tests/`: 24 файла, 1473 проверки (все 1473 зелёные).
+
+### 3. Результаты проверки порчей (выполнены своими руками)
+
+#### Пять новых порч замечания приёмки:
+1. **Строка 413 (`isValidFieldKey` в отборе выборки определений `buildFieldDefinitionSelect`):**
+   - Снятие проверки роняет ровно 1 проверку (`guard 7a: rejects invalid field keys in select filter with invalid_key`).
+2. **Строка 416 (запрет `RESERVED_FIELD_KEYS` в отборе выборки определений `buildFieldDefinitionSelect`):**
+   - Снятие проверки роняет ровно 1 проверку (`guard 7b: rejects reserved field keys in select filter with reserved_key`).
+3. **Строка 430 (сверка типа `field_type` с набором ядра в `buildFieldDefinitionSelect`):**
+   - Снятие проверки роняет ровно 1 проверку (`guard 8a: rejects unknown field_type in select filter with unknown_type`).
+4. **Строка 436 (сверка типа `fieldType` с набором ядра в `buildFieldDefinitionSelect`):**
+   - Снятие проверки роняет ровно 1 проверку (`guard 8b: rejects unknown fieldType in select filter with unknown_type`).
+5. **Строка 754 (запрет `RESERVED_FIELD_KEYS` при правке `buildFieldDefinitionUpdate`):**
+   - Снятие проверки роняет ровно 1 проверку (`guard 7c: rejects reserved field keys in update with reserved_key`).
+
+#### Прежние сторожа (перепроверены своими руками заново):
+6. **Сторож `validatePlaceholders` во всех четырёх функциях:**
+   - строка 316 (`buildEntityTypeSelect`): роняет ровно 1 проверку (`guard 9a`).
+   - строка 481 (`buildFieldDefinitionSelect`): роняет ровно 1 проверку (`guard 9b`).
+   - строка 682 (`buildFieldDefinitionInsert`): роняет ровно 1 проверку (`guard 9c`).
+   - строка 932 (`buildFieldDefinitionUpdate`): роняет ровно 1 проверку (`guard 9d`).
+7. **Изоляция арендатора во всех четырёх функциях (`tenantColumn: 'tenant_id'`):**
+   - строка 303 (`buildEntityTypeSelect`): роняет ровно 4 проверки (`guard 1` и 3 сопутствующих).
+   - строка 468 (`buildFieldDefinitionSelect`): роняет ровно 3 проверки (`guard 2` и 2 сопутствующих).
+   - строка 666 (`buildFieldDefinitionInsert`): роняет ровно 4 проверки (`guard 3` и 3 сопутствующих).
+   - строка 915 (`buildFieldDefinitionUpdate`): роняет ровно 2 проверки (`guard 4` и 1 сопутствующий).
+8. **Обязательность типа сущности у выборки определений (`buildFieldDefinitionSelect`):**
+   - строка 349 (`entityTypeId`): роняет ровно 1 проверку (`guard 5`).
+9. **Сторож против повторного появления обёртки публичного входа:**
+   - тест `Public API Export Guard` подтверждает прямой экспорт и отказ по `systemColumns` без белого списка.
+
+#### Отдельно: какие места проверялись, а какие приняты на веру:
+- **Проверены в коде своими руками:** все 5 мест замечания приёмки (строки 413, 416, 430, 436, 754), все 4 места `validatePlaceholders` (строки 316, 481, 682, 932), все 4 места изоляции арендатора (строки 303, 468, 666, 915), обязательность типа сущности (строка 349) и публичный вход.
+- **Принято на веру:** 0 мест. Каждое место кода подвергалось физической изоляционной порче и откату через `git checkout`.
+
+### 4. Результаты валидационного гейта
+- `npx eslint .`: 0 ошибок, 0 предупреждений по всему хранилищу.
+- `npm run typecheck` (`tsc --build`): 0 ошибок по всему хранилищу.
+- `npx vitest run packages/db/tests/entity-type-field-queries.test.ts`: 52 из 52 проверок успешно (0 failed, 0 skipped).
+- `npx vitest run packages/db`: 24 файла, 1473 из 1473 проверок успешно (0 failed, 0 skipped).
+- `npx vitest run tests/boundaries.test.ts`: 4 из 4 проверок архитектурных границ успешно.
+- `npm run build` (`turbo run build`): 15 из 15 пакетов собраны успешно.
+
+### 5. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик изменял только `packages/db/tests/entity-type-field-queries.test.ts`.
+- Модули реализации в `packages/db/src/**` не изменялись (рабочее дерево чисто от изменений в `src/**`).
+- Ссылочных конструкций в отчёте — 0 (все пути оформлены в обратных кавычках).
+

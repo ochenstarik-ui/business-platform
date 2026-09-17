@@ -336,6 +336,122 @@ describe('FND-DB-25 — buildEntityTypeSelect & Field Definition Query Builders'
         );
       });
     });
+
+    describe('Key and FieldType filtering validation in Select (Finding FND-DB-25)', () => {
+      it('guard 7a: rejects invalid field keys in select filter with invalid_key (mutation: годность ключа isValidFieldKey снята в отборе выборки определений)', () => {
+        const invalidKeys = [
+          '',
+          '1starts_with_number',
+          'hasUppercase',
+          'has-dash',
+          'has space',
+          'has.dot',
+          'a'.repeat(64),
+        ];
+        for (const key of invalidKeys) {
+          assertValidationError(
+            buildFieldDefinitionSelect({
+              ...baseFieldDefSelectSpec,
+              key,
+            }),
+            { field: 'key', reason: 'invalid_key' },
+          );
+        }
+      });
+
+      it('guard 7b: rejects reserved field keys in select filter with reserved_key (mutation: запрет служебных ключей снят в отборе выборки определений)', () => {
+        const reservedKeys = [
+          'id',
+          'tenant_id',
+          'created_at',
+          'updated_at',
+          'deleted_at',
+          'version',
+        ];
+        for (const key of reservedKeys) {
+          assertValidationError(
+            buildFieldDefinitionSelect({
+              ...baseFieldDefSelectSpec,
+              key,
+            }),
+            { field: 'key', reason: 'reserved_key' },
+          );
+        }
+      });
+
+      it('guard 8a: rejects unknown field_type in select filter with unknown_type (mutation: сверка типа field_type с набором ядра снята в отборе выборки определений)', () => {
+        const badTypes = [
+          'unknown_type',
+          'string',
+          'number',
+          'array',
+          'object',
+          'timestamp',
+          'TEXT',
+        ];
+        for (const field_type of badTypes) {
+          assertValidationError(
+            buildFieldDefinitionSelect({
+              ...baseFieldDefSelectSpec,
+              field_type,
+            } as unknown as FieldDefinitionSelectSpec),
+            { field: 'field_type', reason: 'unknown_type' },
+          );
+        }
+      });
+
+      it('guard 8b: rejects unknown fieldType in select filter with unknown_type (mutation: сверка типа fieldType с набором ядра снята в отборе выборки определений)', () => {
+        const badTypes = [
+          'unknown_type',
+          'varchar',
+          'int',
+          'float',
+          'bool',
+          'JSON',
+        ];
+        for (const fieldType of badTypes) {
+          assertValidationError(
+            buildFieldDefinitionSelect({
+              ...baseFieldDefSelectSpec,
+              fieldType,
+            } as unknown as FieldDefinitionSelectSpec),
+            { field: 'field_type', reason: 'unknown_type' },
+          );
+        }
+      });
+
+      it('accepts valid key, field_type, and fieldType in select filter', () => {
+        const resKey = assertOk(
+          buildFieldDefinitionSelect({
+            ...baseFieldDefSelectSpec,
+            key: 'valid_field_key',
+          }),
+        );
+        expect(resKey.sql).toMatch(/SELECT\b/i);
+        expect(extractWhereClause(resKey.sql)).toMatch(/"?key"?/);
+        expect(resKey.values).toContain('valid_field_key');
+
+        const resFieldType = assertOk(
+          buildFieldDefinitionSelect({
+            ...baseFieldDefSelectSpec,
+            field_type: 'text',
+          } as unknown as FieldDefinitionSelectSpec),
+        );
+        expect(resFieldType.sql).toMatch(/SELECT\b/i);
+        expect(extractWhereClause(resFieldType.sql)).toMatch(/"?field_type"?/);
+        expect(resFieldType.values).toContain('text');
+
+        const resCamel = assertOk(
+          buildFieldDefinitionSelect({
+            ...baseFieldDefSelectSpec,
+            fieldType: 'money',
+          } as unknown as FieldDefinitionSelectSpec),
+        );
+        expect(resCamel.sql).toMatch(/SELECT\b/i);
+        expect(extractWhereClause(resCamel.sql)).toMatch(/"?field_type"?/);
+        expect(resCamel.values).toContain('money');
+      });
+    });
   });
 
   // =========================================================================
@@ -585,6 +701,26 @@ describe('FND-DB-25 — buildEntityTypeSelect & Field Definition Query Builders'
           }),
           { field: 'key', reason: 'invalid_key' },
         );
+      });
+
+      it('guard 7c: rejects reserved field keys in update with reserved_key (mutation: запрет служебных ключей снят при правке)', () => {
+        const reservedKeys = [
+          'id',
+          'tenant_id',
+          'created_at',
+          'updated_at',
+          'deleted_at',
+          'version',
+        ];
+        for (const key of reservedKeys) {
+          assertValidationError(
+            buildFieldDefinitionUpdate({
+              ...baseFieldDefUpdateSpec,
+              key,
+            }),
+            { field: 'key', reason: 'reserved_key' },
+          );
+        }
       });
 
       it('validates fieldType against core types if provided in update', () => {
