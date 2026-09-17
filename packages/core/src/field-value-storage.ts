@@ -8,6 +8,7 @@
 
 import { ValidationError } from './errors.js';
 import type { CoreFieldType } from './field-coerce.js';
+
 import { validateFieldDefinition } from './field-definition.js';
 import { err, ok, type Result } from './result.js';
 
@@ -15,6 +16,8 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 const MONEY_STORAGE_RE = /^(?:0|-?[1-9]\d*)$/;
+const MIN_SAFE_INTEGER_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 
 function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
@@ -113,6 +116,9 @@ export function fieldValueToStorage(
     case 'integer': {
       if (typeof value !== 'bigint') {
         return fail('value', 'invalid_type');
+      }
+      if (value < MIN_SAFE_INTEGER_BIGINT || value > MAX_SAFE_INTEGER_BIGINT) {
+        return fail('value', 'invalid_value');
       }
       return ok(Number(value));
     }
@@ -245,7 +251,7 @@ export function fieldValueFromStorage(
       if (typeof raw !== 'number') {
         return fail('value', 'invalid_type');
       }
-      if (!Number.isFinite(raw) || !Number.isInteger(raw) || Object.is(raw, -0)) {
+      if (!Number.isSafeInteger(raw) || Object.is(raw, -0)) {
         return fail('value', 'invalid_value');
       }
       return ok(BigInt(raw));
