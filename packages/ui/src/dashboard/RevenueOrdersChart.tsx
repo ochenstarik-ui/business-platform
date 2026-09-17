@@ -6,20 +6,52 @@
  */
 
 import React, { useState, useId } from 'react';
-import { t } from '@krona/config/i18n';
+import { t, minorToDecimalString } from '@krona/config/i18n';
 import type { RevenueOrdersChartProps, RevenueOrdersDataPoint } from './types.js';
 import { Skeleton } from '../components/Skeleton.js';
 import { formatMoneyTransport } from '../value/formatters.js';
 
-function formatNumber(num: number): string {
-  if (num >= 1_000_000) {
-    return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+/**
+ * Parses revenue in minor units to bigint without floating-point math.
+ * Delegates input validation to minorToDecimalString from @krona/config/i18n.
+ */
+function parseRevenueMinor(val: bigint | number | string | undefined | null): bigint {
+  if (val === undefined || val === null) return 0n;
+  try {
+    return BigInt(minorToDecimalString(val, 0));
+  } catch {
+    return 0n;
   }
-  if (num >= 1_000) {
-    return `${(num / 1_000).toFixed(0)}k`;
-  }
-  return String(num);
 }
+
+/**
+ * Formats a monetary tick value in minor units for the chart axis.
+ * Uses integer division with remainder to produce short labels (e.g. "1.2M", "1.2k")
+ * without any floating-point numbers, parseFloat, or toFixed.
+ */
+function formatRevenueAxis(val: bigint): string {
+  if (val < 0n) {
+    return `-${formatRevenueAxis(-val)}`;
+  }
+  if (val >= 1_000_000n) {
+    const q = val / 1_000_000n;
+    const r = (val % 1_000_000n) / 100_000n;
+    return r > 0n ? `${q}.${r}M` : `${q}M`;
+  }
+  if (val >= 1_000n) {
+    const q = val / 1_000n;
+    const r = (val % 1_000n) / 100n;
+    return r > 0n ? `${q}.${r}k` : `${q}k`;
+  }
+  return String(val);
+}
+
+function formatCoord(val: number): string {
+  return String(Math.round(val * 10) / 10);
+}
+
+const RATIO_SCALE = 1_000_000_000_000_000_000_000_000n; // 10^24: safe integer precision for ratio
+const RATIO_SCALE_DIVISOR = 1e24;
 
 export function RevenueOrdersChart({
   data,
@@ -44,13 +76,14 @@ export function RevenueOrdersChart({
 
   const getFormattedRevenue = (d: RevenueOrdersDataPoint): string => {
     if (d.revenueFormatted) return d.revenueFormatted;
+    const safeMinor = parseRevenueMinor(d.revenueMinor);
     if (currencyCode) {
       return formatMoneyTransport({
-        amount_minor: String(d.revenueMinor),
+        amount_minor: String(safeMinor),
         currency_code: currencyCode,
       });
     }
-    return String(d.revenueMinor);
+    return String(safeMinor);
   };
 
   // Chart layout parameters
@@ -60,20 +93,30 @@ export function RevenueOrdersChart({
   const plotWidth = svgWidth - padding.left - padding.right;
   const plotHeight = svgHeight - padding.top - padding.bottom;
 
-  // Calculate scales
+  // Calculate scales in pure BigInt for revenue
   const pointsCount = data.length;
-  const revenues = data.map((d) => Number(d.revenueMinor));
-  const orders = data.map((d) => d.ordersCount);
+  let rawMaxRevenue = 100n;
+  for (const d of data) {
+    const rev = parseRevenueMinor(d.revenueMinor);
+    if (rev > rawMaxRevenue) {
+      rawMaxRevenue = rev;
+    }
+  }
 
-  const rawMaxRevenue = Math.max(...revenues, 100);
+  const orders = data.map((d) => d.ordersCount);
   const rawMaxOrders = Math.max(...orders, 10);
 
   // Nice rounded maximums
-  const maxRevenue = Math.ceil(rawMaxRevenue / 100) * 100;
+  const maxRevenue = ((rawMaxRevenue + 99n) / 100n) * 100n;
   const maxOrders = Math.ceil(rawMaxOrders / 5) * 5;
 
   // Horizontal ticks (4 grid lines)
-  const gridTicks = [0, 0.33, 0.66, 1];
+  const gridTicks = [
+    { ratio: 0, tickIndex: 0n },
+    { ratio: 0.33, tickIndex: 1n },
+    { ratio: 0.66, tickIndex: 2n },
+    { ratio: 1, tickIndex: 3n },
+  ] as const;
 
   // Point coordinates
   const stepX = pointsCount > 1 ? plotWidth / (pointsCount - 1) : plotWidth / 2;
@@ -81,14 +124,40 @@ export function RevenueOrdersChart({
 
   const points = data.map((d, i) => {
     const x = pointsCount > 1 ? padding.left + i * stepX : padding.left + plotWidth / 2;
-    const revRatio = Math.max(0, Math.min(1, Number(d.revenueMinor) / maxRevenue));
+    const rawRev = parseRevenueMinor(d.revenueMinor);
+    const rev = rawRev < 0n ? 0n : rawRev;
+
+    let yRevenue: number;
+    let revRatio: number;
+
+    if (maxRevenue <= 0n) {
+      yRevenue = padding.top + plotHeight;
+      revRatio = 0;
+    } else if (rev >= maxRevenue) {
+      yRevenue = padding.top;
+      revRatio = 1;
+    } else if (rev * 2n > maxRevenue) {
+      // Closer to top: compute distance from max to preserve float precision near 1.0
+      const diffFromTop = maxRevenue - rev;
+      const topOffsetRatio = Number((diffFromTop * RATIO_SCALE) / maxRevenue) / RATIO_SCALE_DIVISOR;
+      const clampedTopRatio = Math.max(0, Math.min(1, topOffsetRatio));
+      yRevenue = padding.top + clampedTopRatio * plotHeight;
+      revRatio = Math.max(0, Math.min(1, 1 - clampedTopRatio));
+    } else {
+      // Closer to bottom: compute distance from 0 to preserve float precision near 0.0
+      const bottomRatio = Number((rev * RATIO_SCALE) / maxRevenue) / RATIO_SCALE_DIVISOR;
+      const clampedBottomRatio = Math.max(0, Math.min(1, bottomRatio));
+      yRevenue = padding.top + plotHeight - clampedBottomRatio * plotHeight;
+      revRatio = clampedBottomRatio;
+    }
+
     const ordRatio = Math.max(0, Math.min(1, d.ordersCount / maxOrders));
-    const yRevenue = padding.top + plotHeight - revRatio * plotHeight;
     const yOrders = padding.top + plotHeight - ordRatio * plotHeight;
     const barHeight = ordRatio * plotHeight;
     return {
       dataPoint: d,
       x,
+      revRatio,
       yRevenue,
       yOrders,
       barHeight,
@@ -97,13 +166,13 @@ export function RevenueOrdersChart({
 
   // SVG Line path
   const linePathD = points.reduce((acc, p, idx) => {
-    return `${acc} ${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)},${p.yRevenue.toFixed(1)}`;
+    return `${acc} ${idx === 0 ? 'M' : 'L'} ${formatCoord(p.x)},${formatCoord(p.yRevenue)}`;
   }, '');
 
   // SVG Area path for revenue gradient
   const areaPathD =
     points.length > 0
-      ? `${linePathD} L ${points[points.length - 1]?.x.toFixed(1)},${(padding.top + plotHeight).toFixed(1)} L ${points[0]?.x.toFixed(1)},${(padding.top + plotHeight).toFixed(1)} Z`
+      ? `${linePathD} L ${formatCoord(points[points.length - 1]?.x ?? 0)},${formatCoord(padding.top + plotHeight)} L ${formatCoord(points[0]?.x ?? 0)},${formatCoord(padding.top + plotHeight)} Z`
       : '';
 
   return (
@@ -200,9 +269,12 @@ export function RevenueOrdersChart({
             </defs>
 
             {/* Horizontal Grid lines & Tick Labels */}
-            {gridTicks.map((ratio) => {
+            {gridTicks.map(({ ratio, tickIndex }) => {
               const y = padding.top + plotHeight - ratio * plotHeight;
-              const revVal = formatNumber(ratio * maxRevenue);
+              const tickMinor = (maxRevenue * tickIndex) / 3n;
+              const revVal = currencyCode
+                ? formatMoneyTransport({ amount_minor: String(tickMinor), currency_code: currencyCode })
+                : formatRevenueAxis(tickMinor);
               const ordVal = Math.round(ratio * maxOrders);
               return (
                 <g key={`grid-${ratio}`} className="krona-chart-grid-group">
