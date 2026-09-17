@@ -8,7 +8,7 @@ import {
   MoneyValue,
 } from '../src/index.js';
 import type { MoneyErrorHandler, FormatMoneyTransportOptions } from '../src/value/formatters.js';
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { resolve } from 'path';
 
 describe('FND-UI-5: Corrupted money amount does not crash display or formatters', () => {
@@ -176,24 +176,24 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
   describe('3. Valid amounts preservation & arbitrary-precision guarantees', () => {
     it('formats standard valid amounts accurately across locales', async () => {
       // RUB in ru
-      const rub = formatMoneyTransport({ amount_minor: '1245000', currency_code: 'RUB' }, 'ru-RU');
+      const rub = formatMoneyTransport({ amount_minor: '1245000', currency_code: 'RUB' }, { locale: 'ru-RU' });
       expect(normalizeSpaces(rub)).toContain('12 450,00 ₽');
 
       // USD in en
       await changeLanguage('en');
-      const usd = formatMoneyTransport({ amount_minor: '1245000', currency_code: 'USD' }, 'en-US');
+      const usd = formatMoneyTransport({ amount_minor: '1245000', currency_code: 'USD' }, { locale: 'en-US' });
       expect(normalizeSpaces(usd)).toContain('$12,450.00');
 
       // JPY in ru
-      const jpy = formatMoneyTransport({ amount_minor: '500', currency_code: 'JPY' }, 'ru-RU');
+      const jpy = formatMoneyTransport({ amount_minor: '500', currency_code: 'JPY' }, { locale: 'ru-RU' });
       expect(normalizeSpaces(jpy)).toContain('500 ¥');
 
       // Zero amount
-      const zero = formatMoneyTransport({ amount_minor: '0', currency_code: 'RUB' }, 'ru-RU');
+      const zero = formatMoneyTransport({ amount_minor: '0', currency_code: 'RUB' }, { locale: 'ru-RU' });
       expect(normalizeSpaces(zero)).toContain('0,00 ₽');
 
       // Negative amount
-      const neg = formatMoneyTransport({ amount_minor: '-1245000', currency_code: 'RUB' }, 'ru-RU');
+      const neg = formatMoneyTransport({ amount_minor: '-1245000', currency_code: 'RUB' }, { locale: 'ru-RU' });
       expect(normalizeSpaces(neg)).toContain('-12 450,00 ₽');
     });
 
@@ -204,7 +204,7 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
 
       const resultStr = formatMoneyTransport(
         { amount_minor: bigMinorStr, currency_code: 'RUB' },
-        'ru-RU',
+        { locale: 'ru-RU' },
       );
       const textStr = normalizeSpaces(resultStr);
 
@@ -216,7 +216,7 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
       // Also verify bigint input preservation
       const resultBigInt = formatMoneyTransport(
         { amount_minor: BigInt(bigMinorStr), currency_code: 'RUB' },
-        'ru-RU',
+        { locale: 'ru-RU' },
       );
       const textBigInt = normalizeSpaces(resultBigInt);
       expect(textBigInt).toContain('9 007 199 254 740 992,05 ₽');
@@ -249,7 +249,7 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
 
         const result = formatMoneyTransport(
           { amount_minor: value as string, currency_code: 'RUB' },
-          errorHandler,
+          { onError: errorHandler },
         );
 
         expect(result).toBe(DEFAULT_EMPTY_PLACEHOLDER);
@@ -281,12 +281,12 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
     it('does NOT call onError in formatMoneyTransport on valid amounts', () => {
       const errorHandler = vi.fn<MoneyErrorHandler>();
 
-      formatMoneyTransport({ amount_minor: '1245000', currency_code: 'RUB' }, errorHandler);
-      formatMoneyTransport({ amount_minor: '0', currency_code: 'RUB' }, errorHandler);
-      formatMoneyTransport({ amount_minor: '-500', currency_code: 'RUB' }, errorHandler);
-      formatMoneyTransport({ amount_minor: 1245000, currency_code: 'RUB' }, errorHandler);
-      formatMoneyTransport({ amount_minor: 1245000n, currency_code: 'RUB' }, errorHandler);
-      formatMoneyTransport({ amount_minor: '900719925474099205', currency_code: 'RUB' }, errorHandler);
+      formatMoneyTransport({ amount_minor: '1245000', currency_code: 'RUB' }, { onError: errorHandler });
+      formatMoneyTransport({ amount_minor: '0', currency_code: 'RUB' }, { onError: errorHandler });
+      formatMoneyTransport({ amount_minor: '-500', currency_code: 'RUB' }, { onError: errorHandler });
+      formatMoneyTransport({ amount_minor: 1245000, currency_code: 'RUB' }, { onError: errorHandler });
+      formatMoneyTransport({ amount_minor: 1245000n, currency_code: 'RUB' }, { onError: errorHandler });
+      formatMoneyTransport({ amount_minor: '900719925474099205', currency_code: 'RUB' }, { onError: errorHandler });
 
       expect(errorHandler).not.toHaveBeenCalled();
     });
@@ -379,6 +379,27 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
         const match = forbiddenRegex.exec(content);
         expect(match, `File ${relPath} must not contain toFixed/parseFloat/Number(`).toBeNull();
       }
+    });
+
+    it('verifies onInvalid, onInvalidAmount, and isValidMoneyValue are strictly absent across packages/ui/src', () => {
+      const srcDir = resolve(__dirname, '../src');
+
+      function checkDir(dir: string): void {
+        const entries = readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          const fullPath = resolve(dir, entry.name);
+          if (entry.isDirectory()) {
+            checkDir(fullPath);
+          } else if (entry.isFile() && (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx'))) {
+            const content = readFileSync(fullPath, 'utf8');
+            const forbidden = /\b(onInvalid|onInvalidAmount|isValidMoneyValue)\b/;
+            const match = forbidden.exec(content);
+            expect(match, `File ${fullPath} must not contain ${match?.[0]}`).toBeNull();
+          }
+        }
+      }
+
+      checkDir(srcDir);
     });
   });
 });
