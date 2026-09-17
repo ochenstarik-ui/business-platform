@@ -94,3 +94,47 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже девять раз — последний раз крупно: заказал работу, которая уже была сделана в соседнем пакете. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+## Отчёт кодера (agy-codex / agy6-codex)
+
+- **Ветка:** `pair6/outbox-dispatcher`
+- **Что сделано:**
+  1. Опубликована поверхность типов, сигнатур и экспортов первым коммитом `6b334de` (`feat(worker): add outbox dispatcher surface`), ветка отправлена в `origin/pair6/outbox-dispatcher` как сигнал тестировщику.
+  2. Проведена двухмодельная оркестрация: черновик реализации Flash (high) и доработка/усиление краевых случаев, инвариантов и чистоты Gemini Pro (high).
+  3. В модуле `apps/worker/src/outbox-dispatcher.ts` реализован отправитель очереди outbox: основной обработчик одного прохода `dispatchOutboxPass` и алиасы `runOutboxPass`, `dispatchOutboxBatch`, экспортированные через публичный вход `apps/worker/src/index.ts`.
+  4. Переиспользованы готовые средства ядра и базы данных:
+     - Из `@krona/db`: сборщики параметризованных запросов `buildOutboxClaim` и `buildOutboxUpdate`.
+     - Из `@krona/core`: валидация и управление жизненным циклом доставки `beginSending`, `markDelivered`, `failDelivery`, `canTransition`, детерминированное партиционирование и сортировка `sortByPartitionOrder`, `partitionKey`, `planEventDelivery`, `DEFAULT_RETRY_POLICY`, `validateRetryPolicy`, фабрики результатов `ok`, `err` и класс ошибок `ValidationError`.
+  5. Изоляция арендатора: захват партии и последующие обновления строк строго изолированы по `options.tenantId`. Идентификатор арендатора из payload события не считывается и не подменяет арендатора контекста прохода.
+  6. Детерминированный порядок внутри раздела: события упорядочиваются строго через `sortByPartitionOrder` из ядра `@krona/core` по возрастанию ULID внутри партиций. Своего сравнения и `localeCompare` нет.
+  7. Денежная безопасность: на пути обработки данных события нет ни одного `Number`, `parseFloat` или `toFixed`. Payload событий передаётся насквозь без преобразований и потери точности.
+  8. Чистота зависимостей и типов: нет ни одного `any`, нет сторонних зависимостей. Импорты чужих пакетов осуществляются строго через публичные входы `@krona/core` и `@krona/db`.
+  9. Неизменяемость: возвращаемый объект `OutboxPassSummary` и коллекция записей `records` глубоко защищены от мутаций (`Object.freeze`). Входной объект `options` и политики не мутируются.
+  10. Дисциплина ролей: кодер работал исключительно в каталоге `apps/worker/src/**`. Файлы проверок в `apps/worker/tests/**` не исследовались и не редактировались.
+- **Число проверок (assertions / tests):**
+  - Файл проверок тестировщика: `apps/worker/tests/outbox-dispatcher.test.ts`.
+  - Всего проверок по задаче: 34 теста, все 34 выполнены успешно (`34 passed, 0 failed, 0 skipped`).
+  - Все утверждения безусловные, подробности отказа сравниваются целиком через `toEqual`.
+  - Всего по пакету `apps/worker`: 3 файла проверок, 100 тестов выполнены успешно (`100 passed, 0 failed, 0 skipped`):
+    - `apps/worker/tests/outbox-dispatcher.test.ts` (34 теста);
+    - `apps/worker/tests/parse-duration.test.ts` (28 тестов);
+    - `apps/worker/tests/worker-config.test.ts` (38 тестов).
+  - Существующие проверки, которые пришлось тронуть: ни одной (0).
+- **Результаты проверки порчей (число упавших проверок, проверено лично в своём прогоне):**
+  1. Захват партии идёт без условия по арендатору (подмена `tenantId` на неверный в `buildOutboxClaim`): **3 упавшие проверки** (`executes claim query bounded strictly by options.tenantId`, `uses tenantId from dispatcher options, NEVER taking it from event payload`, `guard 1`).
+  2. Успешная доставка не помечается доставленной (запись состояния `sending` вместо `delivered` при успехе): **3 упавшие проверки** (`transitions event to delivered and clears next_attempt_at and last_error_kind`, `correctly routes success, transient error, and permanent error within a single pass`, `guard 2`).
+  3. Отказ доставки не увеличивает число попыток (сохранение прежнего числа попыток при отказе): **5 упавших проверок** (`transitions to delayed with computed next_attempt_at on transient failure`, `increments attempt count on each failure attempt (attempt 1 -> 2)`, `immediately transitions event to poisoned on permanent error without retry delay`, `transitions to poisoned when attemptCount reaches maxAttempts even on transient error`, `guard 3`).
+  4. Время следующей попытки считается своей формулой вместо `planEventDelivery`/`failDelivery` (подмена на `now + 60000`): **2 упавшие проверки** (`transitions to delayed with computed next_attempt_at on transient failure`, `guard 4`).
+  5. Временный отказ и постоянный обрабатываются одинаково (все ошибки как transient): **3 упавшие проверки** (`immediately transitions event to poisoned on permanent error without retry delay`, `correctly routes success, transient error, and permanent error within a single pass`, `guard 5`).
+  6. Событие уходит в доставку, не переведённое в состояние «отправляется» (пропуск записи состояния `sending` в БД перед `deliver()`): **2 упавшие проверки** (`persists transition to sending in DB BEFORE calling deliver()`, `guard 6`).
+  7. Порядок внутри раздела нарушается (разворот порядка партиций): **3 упавшие проверки** (`delivers events in strict ascending ULID order within the same partition key`, `preserves distinct partitions while maintaining intra-partition order`, `guard 7`).
+  8. Отравленное событие продолжает браться в работу (принудительная отправка отравленного события в доставку): **2 упавшие проверки** (`does not claim or process poisoned events (only ready pending/delayed)`, `guard 8`).
+- **Обязательная проверка денежной безопасности:**
+  События с денежными суммами свыше `Number.MAX_SAFE_INTEGER` передаются через диспетчер насквозь без преобразований типов и потери точности (`passes event payload with money amounts beyond MAX_SAFE_INTEGER without precision loss`).
+- **Гейт:**
+  - `npx eslint .` — чисто по всему хранилищу (0 ошибок, 0 предупреждений).
+  - `npm run typecheck --workspace=@krona/worker` (`tsc --noEmit`) — чисто (0 ошибок).
+  - `npm run build --workspace=@krona/worker` (`tsc`) — чисто (0 ошибок).
+  - `npm test -- apps/worker` — 3 файла проверок, 100 тестов зелёные.
+- **Что спорно:**
+  Спорных моментов нет. Все требования спецификации выполнены в полном объёме.
