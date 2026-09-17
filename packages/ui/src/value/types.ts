@@ -2,6 +2,7 @@ import type React from 'react';
 import type { MoneyTransport } from '@krona/core';
 import type { FormatDateOptions } from '@krona/config/i18n';
 import type { BadgeVariant } from '../components/Badge.js';
+import type { MoneyErrorHandler } from './formatters.js';
 
 export interface EmptyValueProps extends React.HTMLAttributes<HTMLSpanElement> {
   placeholder?: string | undefined;
@@ -20,6 +21,8 @@ export interface MoneyValueProps extends React.HTMLAttributes<HTMLSpanElement> {
   locale?: string | undefined;
   /** Custom fallback when value is empty or invalid */
   placeholder?: React.ReactNode | undefined;
+  /** Callback invoked when money formatting fails */
+  onError?: MoneyErrorHandler | undefined;
 }
 
 export interface DateValueProps extends React.HTMLAttributes<HTMLTimeElement> {
