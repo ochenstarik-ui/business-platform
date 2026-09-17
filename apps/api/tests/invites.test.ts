@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as core from '@krona/core';
@@ -1120,5 +1123,698 @@ describe('API server routes integration: /invites', () => {
     const payload = (await response.json()) as { data: Invite };
     expect(payload.data.id).toBe(firstInviteId);
     expect(mockGet).toHaveBeenCalledWith(firstInviteId);
+  });
+});
+
+describe('FND-API-57: Migration 202609170040_invites_revoked_at', () => {
+  const currentDir = dirname(fileURLToPath(import.meta.url));
+  const upSqlPath = resolve(currentDir, '../migrations/202609170040_invites_revoked_at.up.sql');
+  const downSqlPath = resolve(currentDir, '../migrations/202609170040_invites_revoked_at.down.sql');
+
+  const upSql = readFileSync(upSqlPath, 'utf8');
+  const downSql = readFileSync(downSqlPath, 'utf8');
+
+  it('loads non-empty up and down SQL migration files wrapped in BEGIN and COMMIT transactions', () => {
+    expect(existsSync(upSqlPath)).toBe(true);
+    expect(existsSync(downSqlPath)).toBe(true);
+    expect(upSql.trim().length).toBeGreaterThan(0);
+    expect(downSql.trim().length).toBeGreaterThan(0);
+    expect(upSql.trim()).toMatch(/^BEGIN;/i);
+    expect(upSql.trim()).toMatch(/COMMIT;$/i);
+    expect(downSql.trim()).toMatch(/^BEGIN;/i);
+    expect(downSql.trim()).toMatch(/COMMIT;$/i);
+  });
+
+  it('Mutation guard: up.sql adds revoked_at TIMESTAMPTZ NULL column to invites without default', () => {
+    expect(upSql).toMatch(/ALTER\s+TABLE\s+invites\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?revoked_at\s+TIMESTAMPTZ(?:\s+NULL)?/i);
+    const alterLine = upSql.split('\n').find((line) => line.includes('revoked_at')) ?? '';
+    expect(alterLine).not.toMatch(/DEFAULT/i);
+  });
+
+  it('Mutation guard: up.sql records version 202609170040 in schema_migrations', () => {
+    expect(upSql).toMatch(
+      /INSERT\s+INTO\s+schema_migrations\s*\(\s*version\s*\)\s*VALUES\s*\(\s*'202609170040'\s*\);/i,
+    );
+  });
+
+  it('down.sql drops revoked_at column from invites and deletes version 202609170040 from schema_migrations', () => {
+    expect(downSql).toMatch(/ALTER\s+TABLE\s+invites\s+DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?revoked_at/i);
+    expect(downSql).toMatch(
+      /DELETE\s+FROM\s+schema_migrations\s+WHERE\s+version\s*=\s*'202609170040';/i,
+    );
+  });
+});
+
+describe('InvitesService.revoke: authorization and permission guards', () => {
+  const adminAuthorizedContext: RequestContext = {
+    tenantId,
+    userId,
+    roles: ['admin'],
+    permissions: authorizedPermissions,
+    locale: 'en-US',
+    requestId: '01J00000000000000000000002',
+  };
+
+  it('Mutation guard 1 & 2: checks actor permission BEFORE database access and rejects closed with NotFoundError', async () => {
+    let dbConnected = false;
+    let dbQueried = false;
+    const query = vi.fn(async () => {
+      dbQueried = true;
+      return { rows: [], rowCount: 0 };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      dbConnected = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new InvitesService(transaction, cursorSecret, () => newInviteId);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(readOnlyContext, () => service.revoke(firstInviteId));
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(NotFoundError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId }),
+      WRITE_INVITES,
+    );
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(dbConnected).toBe(false);
+    expect(dbQueried).toBe(false);
+  });
+
+  it('Mutation guard 1 & 2 ordering: checks permission BEFORE body validation and rejects unauthorized even on non-object body', async () => {
+    const query = vi.fn();
+    const { service, connect } = harness(query);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () => service.revoke(null));
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(NotFoundError);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId }),
+      WRITE_INVITES,
+    );
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('Mutation guard 1 differentiating: with WRITE_INVITES writes to database, without WRITE_INVITES never reaches database', async () => {
+    let authorizedDbUpdates = 0;
+    const pendingRow = {
+      id: firstInviteId,
+      tenant_id: tenantId,
+      email: 'diff-revoke@example.com',
+      email_lower: 'diff-revoke@example.com',
+      role: 'member' as InviteRole,
+      role_id: roleId,
+      invited_by: userId,
+      state: 'pending' as InviteState,
+      token_hash: 'hash-placeholder',
+      expires_at: new Date(Date.now() + INVITE_TTL_MS),
+      created_at: new Date('2026-09-17T00:00:00.000Z'),
+      accepted_at: null,
+      revoked_at: null,
+    };
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [pendingRow], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE invites')) {
+        authorizedDbUpdates += 1;
+        return {
+          rows: [{ ...pendingRow, state: 'revoked', revoked_at: new Date('2026-09-17T02:00:00.000Z') }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service, connect } = harness(query);
+
+    let unauthError: unknown;
+    try {
+      await runWithRequestContext(readOnlyContext, () => service.revoke(firstInviteId));
+    } catch (err) {
+      unauthError = err;
+    }
+    expect(unauthError).toBeInstanceOf(NotFoundError);
+    expect(authorizedDbUpdates).toBe(0);
+    expect(connect).not.toHaveBeenCalled();
+
+    const result = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.revoke(firstInviteId),
+    );
+    expect(result.id).toBe(firstInviteId);
+    expect(result.state).toBe('revoked');
+    expect(authorizedDbUpdates).toBe(1);
+    expect(connect).toHaveBeenCalled();
+  });
+});
+
+describe('InvitesService.revoke: core delegation and business rules', () => {
+  const adminAuthorizedContext: RequestContext = {
+    tenantId,
+    userId,
+    roles: ['admin'],
+    permissions: authorizedPermissions,
+    locale: 'en-US',
+    requestId: '01J00000000000000000000002',
+  };
+
+  const memberAuthorizedContext: RequestContext = {
+    tenantId,
+    userId,
+    roles: ['member'],
+    permissions: authorizedPermissions,
+    locale: 'en-US',
+    requestId: '01J00000000000000000000002',
+  };
+
+  function createRevokeRow(overrides?: Partial<{
+    id: string;
+    state: InviteState;
+    created_at: Date;
+    accepted_at: Date | null;
+    revoked_at: Date | null;
+    expires_at: Date;
+  }>) {
+    return {
+      id: overrides?.id ?? firstInviteId,
+      tenant_id: tenantId,
+      email: 'revoke-target@example.com',
+      email_lower: 'revoke-target@example.com',
+      role: 'member' as InviteRole,
+      role_id: roleId,
+      invited_by: userId,
+      state: overrides?.state ?? 'pending',
+      token_hash: 'hash-for-revoke-testing',
+      expires_at: overrides?.expires_at ?? new Date(Date.now() + INVITE_TTL_MS),
+      created_at: overrides?.created_at ?? new Date('2026-09-17T00:00:00.000Z'),
+      accepted_at: overrides?.accepted_at ?? null,
+      revoked_at: overrides?.revoked_at ?? null,
+    };
+  }
+
+  it('Mutation guard 3: delegates decision to core.revokeInvite rather than deciding locally', async () => {
+    const revokeSpy = vi.spyOn(core, 'revokeInvite');
+    const existingRow = createRevokeRow({ state: 'pending' });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [existingRow], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE invites')) {
+        return {
+          rows: [{ ...existingRow, state: 'revoked', revoked_at: new Date('2026-09-17T02:00:00.000Z') }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    await runWithRequestContext(adminAuthorizedContext, () => service.revoke(firstInviteId));
+
+    expect(revokeSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        invite: expect.objectContaining({ id: firstInviteId, email: 'revoke-target@example.com' }),
+        actorRole: 'admin',
+      }),
+    );
+  });
+
+  it('Mutation guard 4: actor role is taken from context/membership, NEVER from request body', async () => {
+    const revokeSpy = vi.spyOn(core, 'revokeInvite');
+    const existingRow = createRevokeRow({ state: 'pending' });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [existingRow], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE invites')) {
+        return {
+          rows: [{ ...existingRow, state: 'revoked', revoked_at: new Date('2026-09-17T02:00:00.000Z') }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'member', role: 'member', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    await runWithRequestContext(adminAuthorizedContext, () =>
+      service.revoke({ id: firstInviteId, role: 'viewer', actorRole: 'viewer' }),
+    );
+    expect(revokeSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorRole: 'admin',
+      }),
+    );
+
+    let escalationError: unknown;
+    try {
+      await runWithRequestContext(memberAuthorizedContext, () =>
+        service.revoke({ id: firstInviteId, role: 'owner', actorRole: 'owner' }),
+      );
+    } catch (err) {
+      escalationError = err;
+    }
+    expect(escalationError).toBeInstanceOf(ValidationError);
+    expect((escalationError as ValidationError).details).toEqual({
+      field: 'actorRole',
+      reason: 'not_allowed',
+    });
+  });
+
+  it('Mutation guard 5 & 6: updates state to revoked and revoked_at strictly from timestamp returned by core', async () => {
+    const coreRevokedAt = new Date('2026-09-17T05:22:33.444Z');
+    vi.spyOn(core, 'revokeInvite').mockReturnValue({
+      ok: true,
+      value: {
+        id: firstInviteId,
+        email: 'revoke-target@example.com',
+        role: 'member',
+        secretHash: 'hash-for-revoke-testing',
+        issuedAt: new Date('2026-09-17T00:00:00.000Z'),
+        acceptedAt: null,
+        revokedAt: coreRevokedAt,
+      },
+    });
+
+    const existingRow = createRevokeRow({ state: 'pending' });
+    let capturedUpdateSql = '';
+    let capturedUpdateParams: unknown[] = [];
+
+    const query = vi.fn(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [existingRow], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE invites')) {
+        capturedUpdateSql = sql;
+        capturedUpdateParams = params ?? [];
+        return {
+          rows: [{ ...existingRow, state: 'revoked', revoked_at: coreRevokedAt }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    const result = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.revoke(firstInviteId),
+    );
+
+    expect(capturedUpdateSql).toMatch(/UPDATE\s+invites/i);
+    expect(capturedUpdateSql).toMatch(/state\s*=\s*['"]?revoked['"]?|state\s*=\s*\$/);
+    const stateIsUpdated = capturedUpdateSql.includes("'revoked'") || capturedUpdateParams.includes('revoked');
+    expect(stateIsUpdated).toBe(true);
+    expect(capturedUpdateSql).toMatch(/revoked_at/);
+
+    const hasExactCoreRevokedAt = capturedUpdateParams.some((param) => {
+      if (param instanceof Date) {
+        return param.getTime() === coreRevokedAt.getTime();
+      }
+      if (typeof param === 'string') {
+        return new Date(param).getTime() === coreRevokedAt.getTime();
+      }
+      return false;
+    }) || capturedUpdateSql.includes(coreRevokedAt.toISOString());
+    expect(
+      hasExactCoreRevokedAt,
+      'UPDATE query parameters must contain the exact revokedAt timestamp provided by core.revokeInvite',
+    ).toBe(true);
+
+    expect(result.state).toBe('revoked');
+    expect(result.revoked_at).toBeDefined();
+    expect(new Date(result.revoked_at as string | Date).getTime()).toBe(coreRevokedAt.getTime());
+    expect(result).not.toHaveProperty('token_hash');
+    expect(result).not.toHaveProperty('secretHash');
+    expect(result).not.toHaveProperty('token');
+    expect(result).not.toHaveProperty('secret');
+  });
+
+  it('rejects revocation when invitation is already accepted with ValidationError', async () => {
+    const acceptedRow = createRevokeRow({
+      state: 'accepted',
+      accepted_at: new Date('2026-09-17T01:00:00.000Z'),
+    });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [acceptedRow], rowCount: 1 };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(adminAuthorizedContext, () => service.revoke(firstInviteId));
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'invite',
+      reason: 'already_accepted',
+    });
+  });
+
+  it('rejects revocation when invitation is already revoked with ValidationError', async () => {
+    const alreadyRevokedRow = createRevokeRow({
+      state: 'revoked',
+      revoked_at: new Date('2026-09-17T01:30:00.000Z'),
+    });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [alreadyRevokedRow], rowCount: 1 };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(adminAuthorizedContext, () => service.revoke(firstInviteId));
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(ValidationError);
+    expect((caughtError as ValidationError).details).toEqual({
+      field: 'invite',
+      reason: 'already_revoked',
+    });
+  });
+
+  it('permits revoking expired invitation according to core rules', async () => {
+    const expiredRow = createRevokeRow({
+      state: 'pending',
+      created_at: new Date(Date.now() - 2 * INVITE_TTL_MS),
+      expires_at: new Date(Date.now() - INVITE_TTL_MS),
+    });
+
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [expiredRow], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE invites')) {
+        return {
+          rows: [{ ...expiredRow, state: 'revoked', revoked_at: new Date('2026-09-17T02:00:00.000Z') }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    const result = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.revoke(firstInviteId),
+    );
+    expect(result.state).toBe('revoked');
+  });
+
+  it('throws NotFoundError when invite does not exist in database', async () => {
+    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
+    const { service } = harness(query);
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(adminAuthorizedContext, () => service.revoke(firstInviteId));
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(NotFoundError);
+  });
+
+  it('Mutation guard 7: in record assembly revokedAt is taken from revoked_at column, NOT created_at', async () => {
+    const createdAt = new Date('2026-09-10T12:00:00.000Z');
+    const revokedAt = new Date('2026-09-15T16:30:00.000Z');
+    const dbRow = createRevokeRow({
+      state: 'revoked',
+      created_at: createdAt,
+      revoked_at: revokedAt,
+    });
+
+    const revokeSpy = vi.spyOn(core, 'revokeInvite');
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM invites')) {
+        return { rows: [dbRow], rowCount: 1 };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+
+    try {
+      await runWithRequestContext(adminAuthorizedContext, () => service.revoke(firstInviteId));
+    } catch {
+      // Expected already_revoked rejection from core
+    }
+
+    expect(revokeSpy).toHaveBeenCalled();
+    const passedRecord = revokeSpy.mock.calls[0]?.[0]?.invite as core.InviteRecord;
+    expect(passedRecord).toBeDefined();
+    expect(passedRecord.revokedAt).toEqual(revokedAt);
+    expect(passedRecord.revokedAt).not.toEqual(createdAt);
+
+    const fetched = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.get(firstInviteId),
+    );
+    expect(fetched.revoked_at).toBeDefined();
+    expect(new Date(fetched.revoked_at as string | Date).getTime()).toBe(revokedAt.getTime());
+    expect(new Date(fetched.created_at as string | Date).getTime()).toBe(createdAt.getTime());
+    expect(new Date(fetched.revoked_at as string | Date).getTime()).not.toBe(new Date(fetched.created_at as string | Date).getTime());
+  });
+
+  it('supports service.revokeInvite alias delegating to revoke', async () => {
+    const pendingRow = createRevokeRow({ state: 'pending' });
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT') && sql.includes('FROM invites')) {
+        return { rows: [pendingRow], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE invites')) {
+        return {
+          rows: [{ ...pendingRow, state: 'revoked', revoked_at: new Date('2026-09-17T02:00:00.000Z') }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT') && (sql.includes('FROM roles') || sql.includes('FROM memberships'))) {
+        return { rows: [{ id: roleId, name: 'admin', role: 'admin', user_id: userId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: null };
+    });
+
+    const { service } = harness(query);
+    const revokeSpy = vi.spyOn(service, 'revoke');
+
+    const result = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.revokeInvite(firstInviteId),
+    );
+    expect(result.state).toBe('revoked');
+    expect(revokeSpy).toHaveBeenCalledWith(firstInviteId);
+  });
+});
+
+describe('API server routes integration: /invites/:id/revoke and /invites/revoke', () => {
+  function createMockSessionService() {
+    return {
+      authenticate: vi.fn(async () => ({
+        sessionId: '01J00000000000000000000002',
+        context: {
+          tenantId,
+          userId,
+          roles: [],
+          permissions: authorizedPermissions,
+          locale: 'en-US',
+          requestId: '01J00000000000000000000003',
+        },
+      })),
+      refresh: vi.fn(),
+      revoke: vi.fn(),
+    };
+  }
+
+  async function startTestServer(
+    invitesService?: Parameters<typeof createApiServer>[0]['invitesService'],
+    sessionService = createMockSessionService(),
+  ) {
+    const server = createApiServer({
+      readinessCheck: async () => ({ postgres: true, redis: true }),
+      sessionService,
+      ...(invitesService === undefined ? {} : { invitesService }),
+    });
+    servers.push(server);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('Expected TCP address');
+    return `http://127.0.0.1:${address.port}`;
+  }
+
+  it('POST /invites/:id/revoke returns 503 when invitesService is not configured', async () => {
+    const baseUrl = await startTestServer(undefined);
+    const response = await fetch(`${baseUrl}/invites/${firstInviteId}/revoke`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(response.status).toBe(503);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toEqual({ status: 'invites_unavailable' });
+  });
+
+  it('POST /invites/:id/revoke rejects requests without application/json content-type with 415', async () => {
+    const baseUrl = await startTestServer({
+      list: vi.fn(),
+      get: vi.fn(),
+      issue: vi.fn(),
+      create: vi.fn(),
+      accept: vi.fn(),
+      acceptInvite: vi.fn(),
+      revoke: vi.fn(),
+      revokeInvite: vi.fn(),
+    });
+
+    const response = await fetch(`${baseUrl}/invites/${firstInviteId}/revoke`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer test',
+        'Content-Type': 'text/plain',
+      },
+      body: 'id=' + firstInviteId,
+    });
+    expect(response.status).toBe(415);
+  });
+
+  it('POST /invites/:id/revoke revokes invite via invitesService.revoke and returns 200 with data and meta', async () => {
+    const mockRevoke = vi.fn(async () => ({
+      id: firstInviteId,
+      email: 'revoked@example.com',
+      role: 'member' as InviteRole,
+      role_id: roleId,
+      invited_by: userId,
+      state: 'revoked' as InviteState,
+      expires_at: '2026-09-24T00:00:00.000Z',
+      created_at: '2026-09-17T00:00:00.000Z',
+      accepted_at: null,
+      revoked_at: '2026-09-17T02:00:00.000Z',
+    }));
+
+    const baseUrl = await startTestServer({
+      list: vi.fn(),
+      get: vi.fn(),
+      issue: vi.fn(),
+      create: vi.fn(),
+      accept: vi.fn(),
+      acceptInvite: vi.fn(),
+      revoke: mockRevoke,
+      revokeInvite: mockRevoke,
+    });
+
+    const response = await fetch(`${baseUrl}/invites/${firstInviteId}/revoke`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { data: Invite; meta: Record<string, unknown> };
+    expect(payload.data.id).toBe(firstInviteId);
+    expect(payload.data.state).toBe('revoked');
+    expect(payload.meta.request_id).toBeDefined();
+    expect(mockRevoke).toHaveBeenCalledWith(expect.objectContaining({ id: firstInviteId }));
+  });
+
+  it('POST /invites/revoke revokes invite via invitesService.revoke with body id and returns 200', async () => {
+    const mockRevoke = vi.fn(async () => ({
+      id: firstInviteId,
+      email: 'revoked@example.com',
+      role: 'member' as InviteRole,
+      role_id: roleId,
+      invited_by: userId,
+      state: 'revoked' as InviteState,
+      expires_at: '2026-09-24T00:00:00.000Z',
+      created_at: '2026-09-17T00:00:00.000Z',
+      accepted_at: null,
+      revoked_at: '2026-09-17T02:00:00.000Z',
+    }));
+
+    const baseUrl = await startTestServer({
+      list: vi.fn(),
+      get: vi.fn(),
+      issue: vi.fn(),
+      create: vi.fn(),
+      accept: vi.fn(),
+      acceptInvite: vi.fn(),
+      revoke: mockRevoke,
+      revokeInvite: mockRevoke,
+    });
+
+    const response = await fetch(`${baseUrl}/invites/revoke`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id: firstInviteId }),
+    });
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { data: Invite; meta: Record<string, unknown> };
+    expect(payload.data.id).toBe(firstInviteId);
+    expect(payload.data.state).toBe('revoked');
+    expect(mockRevoke).toHaveBeenCalledWith(expect.objectContaining({ id: firstInviteId }));
   });
 });
