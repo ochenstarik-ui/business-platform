@@ -34,7 +34,11 @@ vi.mock('@krona/core', async () => {
 });
 
 // Import runBootstrapCli after vi.mock
-import { readPasswordFromStdin, runBootstrapCli } from '../src/db/bootstrap-cli.js';
+import {
+  readPasswordFromStdin,
+  readPasswordWithConfirmationFromStdin,
+  runBootstrapCli,
+} from '../src/db/bootstrap-cli.js';
 
 describe('FND-API-45: runBootstrapCli and Sensitive Data Output Guarantees', () => {
   const validSecretPassword = 'Correct-Horse-Battery-Staple-99!';
@@ -79,9 +83,26 @@ describe('FND-API-45: runBootstrapCli and Sensitive Data Output Guarantees', () 
     });
   });
 
+  describe('readPasswordWithConfirmationFromStdin', () => {
+    it('reads two lines from stdin and removes trailing carriage returns and newlines', async () => {
+      const stdin = Readable.from(['my-secret-pass\r\n', 'my-secret-pass\n']);
+      const result = await readPasswordWithConfirmationFromStdin(stdin);
+      expect(result).toEqual({
+        password: 'my-secret-pass',
+        confirmation: 'my-secret-pass',
+      });
+    });
+
+    it('returns empty strings on empty stream', async () => {
+      const stdin = Readable.from([]);
+      const result = await readPasswordWithConfirmationFromStdin(stdin);
+      expect(result).toEqual({ password: '', confirmation: '' });
+    });
+  });
+
   describe('runBootstrapCli: Success Path and Output Leakage Checks (Requirement 1 & 3)', () => {
     it('exits with 0, outputs exactly tenant_bootstrapped with tenantId and domain, and leaks no password, hash, or email', async () => {
-      const stdin = Readable.from([`${validSecretPassword}\n`]);
+      const stdin = Readable.from([`${validSecretPassword}\n`, `${validSecretPassword}\n`]);
       const exitCode = await runBootstrapCli(baseEnv, stdin);
 
       expect(exitCode).toBe(0);
@@ -115,7 +136,7 @@ describe('FND-API-45: runBootstrapCli and Sensitive Data Output Guarantees', () 
       const envWithoutAuthSecret: NodeJS.ProcessEnv = { ...baseEnv };
       delete envWithoutAuthSecret.AUTH_RATE_LIMIT_SECRET;
 
-      const stdin = Readable.from([`${validSecretPassword}\n`]);
+      const stdin = Readable.from([`${validSecretPassword}\n`, `${validSecretPassword}\n`]);
       const exitCode = await runBootstrapCli(envWithoutAuthSecret, stdin);
 
       expect(exitCode).toBe(0);
@@ -128,9 +149,34 @@ describe('FND-API-45: runBootstrapCli and Sensitive Data Output Guarantees', () 
   });
 
   describe('runBootstrapCli: Plan Rejection and Output Leakage Checks (Requirement 2)', () => {
+    it('exits with 1 on password confirmation mismatch, outputs bootstrap_rejected with field password and reason confirmation_mismatch, never connects to DB', async () => {
+      const stdin = Readable.from([`${validSecretPassword}\n`, 'Mismatched-Password-Attempt!\n']);
+      const exitCode = await runBootstrapCli(baseEnv, stdin);
+
+      expect(exitCode).toBe(1);
+      expect(mockConnect).not.toHaveBeenCalled();
+      expect(mockQuery).not.toHaveBeenCalled();
+
+      expect(stdoutMessages).toHaveLength(1);
+      const parsed = JSON.parse(stdoutMessages[0]);
+      expect(parsed).toEqual({
+        level: 'error',
+        message: 'bootstrap_rejected',
+        field: 'password',
+        reason: 'confirmation_mismatch',
+      });
+      expect(Object.keys(parsed).sort()).toEqual(['field', 'level', 'message', 'reason']);
+
+      const fullOutput = `${stdoutMessages.join('\n')}\n${stderrMessages.join('\n')}`;
+      expect(fullOutput).not.toContain(validSecretPassword);
+      expect(fullOutput).not.toContain('Mismatched-Password-Attempt!');
+      expect(fullOutput).not.toContain(validEmail);
+      expect(fullOutput).not.toContain('$scrypt$');
+    });
+
     it('exits with 1 on password policy violation, outputs bootstrap_rejected with field and reason, no password, hash, or email', async () => {
       const weakPassword = 'weak';
-      const stdin = Readable.from([`${weakPassword}\n`]);
+      const stdin = Readable.from([`${weakPassword}\n`, `${weakPassword}\n`]);
       const exitCode = await runBootstrapCli(baseEnv, stdin);
 
       expect(exitCode).toBe(1);
@@ -161,7 +207,7 @@ describe('FND-API-45: runBootstrapCli and Sensitive Data Output Guarantees', () 
         ...baseEnv,
         BOOTSTRAP_ADMIN_EMAIL: 'invalid-email-address',
       };
-      const stdin = Readable.from([`${validSecretPassword}\n`]);
+      const stdin = Readable.from([`${validSecretPassword}\n`, `${validSecretPassword}\n`]);
       const exitCode = await runBootstrapCli(invalidEmailEnv, stdin);
 
       expect(exitCode).toBe(1);
@@ -186,7 +232,7 @@ describe('FND-API-45: runBootstrapCli and Sensitive Data Output Guarantees', () 
         ...baseEnv,
         MIGRATION_DATABASE_URL: '',
       };
-      const stdin = Readable.from([`${validSecretPassword}\n`]);
+      const stdin = Readable.from([`${validSecretPassword}\n`, `${validSecretPassword}\n`]);
       const exitCode = await runBootstrapCli(noDbEnv, stdin);
 
       expect(exitCode).toBe(1);

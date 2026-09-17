@@ -694,19 +694,8 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
       expect(mockOldLogin).not.toHaveBeenCalled();
     });
 
-    it('routes requests without domain to old loginService.login', async () => {
+    it('rejects requests without domain with 400 domain_required without querying login services', async () => {
       const { url, mockLoginToTenant, mockOldLogin } = await startServer();
-      mockOldLogin.mockResolvedValueOnce({
-        user: {
-          id: '01J00000000000000000000001',
-          email: 'owner@example.test',
-          name: 'owner',
-          role: 'owner',
-          tenantId: '01J00000000000000000000000',
-          permissions: ['context:read'],
-        },
-        tokens,
-      });
 
       const response = await fetch(`${url}/sessions/login`, {
         method: 'POST',
@@ -717,8 +706,10 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
         }),
       });
 
-      expect(response.status).toBe(200);
-      expect(mockOldLogin).toHaveBeenCalledOnce();
+      expect(response.status).toBe(400);
+      const json = await response.json();
+      expect(json).toEqual({ status: 'domain_required' });
+      expect(mockOldLogin).not.toHaveBeenCalled();
       expect(mockLoginToTenant).not.toHaveBeenCalled();
     });
 

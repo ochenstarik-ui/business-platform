@@ -227,6 +227,23 @@ describe('API-5: Body limit and DoS protection', () => {
         },
       });
       const loginService = { login };
+      const loginToTenant = vi.fn().mockResolvedValue({
+        user: {
+          id: '01J00000000000000000000001',
+          email: 'owner@example.test',
+          name: 'owner',
+          role: 'owner',
+          tenantId: '01J00000000000000000000000',
+          permissions: ['context:read'],
+        },
+        tokens: {
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          accessExpiresAt: new Date('2026-09-05T12:15:00.000Z'),
+          refreshExpiresAt: new Date('2026-10-05T12:00:00.000Z'),
+        },
+      });
+      const tenantLoginService = { loginToTenant };
 
       const sessionService = {
         authenticate: vi.fn(),
@@ -237,6 +254,7 @@ describe('API-5: Body limit and DoS protection', () => {
       const server = createApiServer({
         readinessCheck: async () => ({ postgres: true, redis: true }),
         loginService,
+        tenantLoginService,
         sessionService,
       });
       servers.push(server);
@@ -252,6 +270,7 @@ describe('API-5: Body limit and DoS protection', () => {
         url: `http://127.0.0.1:${address.port}`,
         port: address.port,
         loginService,
+        tenantLoginService,
         sessionService,
       };
     }
@@ -330,9 +349,10 @@ describe('API-5: Body limit and DoS protection', () => {
     });
 
     it('serves valid body within limit with normal status (200 / creation)', async () => {
-      const { url, loginService } = await startServer();
+      const { url, tenantLoginService } = await startServer();
 
       const normalPayload = JSON.stringify({
+        domain: 'acme',
         email: 'owner@example.test',
         password: 'valid-secret-password',
       });
@@ -344,7 +364,13 @@ describe('API-5: Body limit and DoS protection', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(loginService.login).toHaveBeenCalledWith('owner@example.test', 'valid-secret-password');
+      expect(tenantLoginService.loginToTenant).toHaveBeenCalledWith(
+        'acme',
+        'owner@example.test',
+        'valid-secret-password',
+        expect.any(String),
+        expect.any(String),
+      );
       const data = await response.json();
       expect(data).toMatchObject({
         access_token: 'access',

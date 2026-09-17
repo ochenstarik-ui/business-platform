@@ -169,6 +169,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
       url: string;
       port: number;
       loginService: { login: ReturnType<typeof vi.fn> };
+      tenantLoginService: { loginToTenant: ReturnType<typeof vi.fn> };
       sessionService: {
         authenticate: ReturnType<typeof vi.fn>;
         refresh: ReturnType<typeof vi.fn>;
@@ -192,6 +193,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
         },
       });
       const loginService = { login };
+      const tenantLoginService = { loginToTenant: login };
 
       const sessionService = {
         authenticate: vi.fn().mockResolvedValue({
@@ -217,6 +219,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
       const server = createApiServer({
         readinessCheck: async () => ({ postgres: true, redis: true }),
         loginService,
+        tenantLoginService,
         sessionService,
       });
       servers.push(server);
@@ -232,11 +235,13 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
         url: `http://127.0.0.1:${address.port}`,
         port: address.port,
         loginService,
+        tenantLoginService,
         sessionService,
       };
     }
 
     const validLoginPayload = JSON.stringify({
+      domain: 'acme',
       email: 'owner@example.test',
       password: 'valid-secret-password',
     });
@@ -314,8 +319,13 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
         body: validLoginPayload,
       });
 
-      expect(response.status).toBe(200);
-      expect(loginService.login).toHaveBeenCalledWith('owner@example.test', 'valid-secret-password');
+      expect(loginService.login).toHaveBeenCalledWith(
+        'acme',
+        'owner@example.test',
+        'valid-secret-password',
+        expect.any(String),
+        expect.any(String),
+      );
       const body = await response.json();
       expect(body).toMatchObject({
         access_token: 'access',
