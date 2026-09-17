@@ -828,18 +828,10 @@ export class EntityRecordsService {
 
         const res = await client.query(insertRes.value.sql, insertRes.value.values as unknown[]);
         const rows = rowsFrom<EntityRecordDbRow>(res);
-        const insertedRow =
-          rows[0] ??
-          ({
-            id: recordId,
-            tenant_id: context.tenantId,
-            entity_type_id: entityTypeId,
-            fields: storageFields,
-            owner_id: ownerId ?? null,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-            deleted_at: null,
-          } as EntityRecordDbRow);
+        const insertedRow = rows[0];
+        if (!insertedRow) {
+          throw new NotFoundError();
+        }
         return entityRecordFromRow(insertedRow, fieldRows);
       },
     );
