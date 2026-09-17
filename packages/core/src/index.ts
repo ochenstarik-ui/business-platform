@@ -403,6 +403,12 @@ export {
 } from './field-format.js';
 
 export {
+  fieldValueToStorage,
+  fieldValueFromStorage,
+} from './field-value-storage.js';
+
+
+export {
   validateFieldDefinition,
   type FieldDefinition,
 } from './field-definition.js';
