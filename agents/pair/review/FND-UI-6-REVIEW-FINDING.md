@@ -86,3 +86,39 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- По замечанию приёмки FND-UI-6 выполнены исправления в рамках границ кодера в четырех названных файлах: packages/ui/src/value/types.ts, packages/ui/src/value/formatters.ts, packages/ui/src/components/MoneyValue.tsx, packages/ui/src/index.ts.
+- **Один MoneyValueProps (требование 1, критерий 1):**
+  - Свойство onError?: MoneyErrorHandler | undefined добавлено непосредственно в объявление интерфейса MoneyValueProps в packages/ui/src/value/types.ts.
+  - Повторное расширение интерфейса MoneyValueProps в packages/ui/src/components/MoneyValue.tsx полностью удалено; компонент импортирует тип из types.js.
+  - Поиск по packages/ui/src находит объявление MoneyValueProps ровно в одном месте (packages/ui/src/value/types.ts).
+- **Экспорт типов из входа пакета (требование 2, критерий 2):**
+  - Из входной точки packages/ui/src/index.ts экспортированы типы MoneyErrorHandler и FormatMoneyTransportOptions (наряду с уже присутствующим MoneyValueProps).
+- **Один путь к сумме в обработчике (требование 3):**
+  - Сигнатура MoneyErrorHandler приведена к виду: ошибка первым параметром, вторым параметром — объект контекста { amount_minor?: unknown; currency_code?: string }.
+  - При вызове handler(caughtError, { amount_minor: rawAmount, currency_code: currency }) объект ошибки не модифицируется: в него не навешиваются посторонние поля, чужой объект передаётся неизменным.
+  - Убраны множественные алиасы и лишние параметры вызова.
+- **Удаление перехвата в показе (требование 4):**
+  - Из MoneyValue убран блок try/catch. formatMoneyTransport самостоятельно перехватывает ошибки форматирования и возвращает DEFAULT_EMPTY_PLACEHOLDER. MoneyValue принимает решение о рендере заполнителя (placeholder ?? <EmptyValue />) исключительно по возвращённому значению.
+- **Оркестрация двумя моделями (PAIR-LOOP.md):**
+  - Черновой проход — Flash (high): подготовлена поверхность (типы, единый onError, экспорты, throw-заглушки) и первым коммитом отправлена в ветку pair/money-no-crash как сигнал тестировщику.
+  - Доработка и аудит — Gemini Pro (high): полностью реализованы тела компонентов и функций, убраны все заглушки, подтверждено отсутствие модификаций объекта ошибки, сохранена целочисленная точность без number/parseFloat/toFixed на денежном пути, проверены краевые случаи и строгая чистота типов.
+
+### 2. Ветка
+pair/money-no-crash
+
+### 3. Что осталось спорным
+- Спорных вопросов нет: все 4 пункта замечания закрыты строго в рамках разрешённых файлов.
+
+### 4. Статус проверок
+- `npm run typecheck` (tsc --build): чисто (код 0).
+- `npm run lint` (eslint .): чисто (код 0).
+- `npm test`: локально зелено (252 тестовых файла, 12602 теста прошло, 0 фейлов).
+- Поиск MoneyValueProps по packages/ui/src: ровно 1 объявление.
+- Входной файл packages/ui/src/index.ts вывозит MoneyErrorHandler и FormatMoneyTransportOptions.
+
