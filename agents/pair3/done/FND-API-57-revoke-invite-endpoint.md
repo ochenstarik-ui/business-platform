@@ -128,3 +128,40 @@ revokedAt: row.state === 'revoked' ? new Date(row.created_at) : null
      - Файлы тестов `tests/**` и пакет `packages/core/**` не исследовались и не изменялись.
 - **Что осталось спорным:**
   - Вопросов и разногласий нет. Реализация точно следует контракту FND-CORE-63 и спецификации задачи FND-API-57.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/invite-revoke`
+- **Что сделано:**
+  1. В `apps/api/tests/invites.test.ts` добавлены тесты по тексту задания FND-API-57:
+     - Набор тестов миграции `apps/api/migrations/202609170040_invites_revoked_at.{up,down}.sql`: добавление колонки `revoked_at TIMESTAMPTZ NULL` без дефолта, фиксация версии `202609170040` в `schema_migrations`, транзакционная обёртка `BEGIN/COMMIT`, откат миграции.
+     - Набор проверок прав и изоляции `InvitesService.revoke`: проверка права на запись `WRITE_INVITES` строго до обращения к базе данных и до разбора тела, закрытый отказ `NotFoundError` без вызова пула/запросов, различающая проверка с записью в БД при наличии прав и нуле обращений без прав.
+     - Набор проверок делегирования ядру `core.revokeInvite`: извлечение роли действующего из контекста/членства (а не из тела запроса), запрет повышения привилегий через подмену роли в теле, точная фиксация времени отзыва из ядра в БД и ответе, запрет отзыва принятого и повторного отзыва, разрешение отзыва просроченного приглашения, сборка записи `InviteRecord` со временем `revokedAt` из колонки `revoked_at` (а не времени создания), отсутствие утечек `token_hash`.
+     - Набор проверок маршрутов API: `POST /invites/:id/revoke` и `POST /invites/revoke` с проверкой недоступности службы (503), валидацией типа контента (415) и успешным ответом (200 с `data` и `meta.request_id`).
+  2. Число новых проверок и утверждений:
+     - Добавлено 20 новых проверок (всего в `apps/api/tests/invites.test.ts` стало 57 проверок, исходные 37 проверок не изменялись).
+     - Новые проверки содержат 77 утверждений `expect(...)` (всего 209 утверждений в файле).
+  3. Запись нового корня в настройку Caddy:
+     - Запись нового корня в Caddyfile **не потребовалась**, поскольку маршруты отзыва `/invites/:id/revoke` и `/invites/revoke` лежат внутри существующего корня `/invites`, который уже настроен в `apps/api/Caddyfile` (`@api path ... /invites /invites/* ...`) и зафиксирован в `BUILTIN_ROUTE_ROOTS` в `apps/api/src/server.ts`. Проверка синхронизации маршрутов `apps/api/tests/serve-admin.test.ts` (набор FND-API-36) полностью зелёная (20/20).
+- **Верификация порчами (проверено вручную):**
+  1. Право на запись у отзыва убрано: упали **3 теста из 57** (`Mutation guard 1 & 2: checks actor permission BEFORE database access`, `Mutation guard 1 & 2 ordering`, `Mutation guard 1 differentiating`).
+  2. Право на запись перенесено ниже обращения к базе: упали **3 теста из 57** (`Mutation guard 1 & 2`, `Mutation guard 1 & 2 ordering`, `Mutation guard 1 differentiating`).
+  3. Служба решает сама, не зовя `revokeInvite` из ядра: упали **6 тестов из 57** (`Mutation guard 3`, `Mutation guard 4`, `Mutation guard 5 & 6`, `rejects already accepted`, `rejects already revoked`, `Mutation guard 7`).
+  4. Роль действующего берётся из тела запроса: упал **1 тест из 57** (`Mutation guard 4: actor role is taken from context/membership, NEVER from request body`).
+  5. `revoked_at` записывается временем, отличным от названного ядром: упал **1 тест из 57** (`Mutation guard 5 & 6: updates state to revoked and revoked_at strictly from timestamp returned by core`).
+  6. Состояние не меняется на `revoked`: упал **1 тест из 57** (`Mutation guard 5 & 6`).
+  7. В сборке записи `revokedAt` снова берётся из времени создания: упал **1 тест из 57** (`Mutation guard 7: in record assembly revokedAt is taken from revoked_at column, NOT created_at`).
+  8. Колонка `revoked_at` не добавляется миграцией: упал **1 тест из 57** (`Mutation guard: up.sql adds revoked_at TIMESTAMPTZ NULL column to invites without default`).
+  9. Версия миграции не записывается: упал **1 тест из 57** (`Mutation guard: up.sql records version 202609170040 in schema_migrations`).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик изменял только `apps/api/tests/invites.test.ts`.
+  - Файлы реализации `src/**` и пакет `packages/core/**` не изменялись (порчи для проверки выполнялись временно и сразу откатывались через `git checkout`).
+  - Все пути в отчёте оформлены в обратных кавычках без ссылочных конструкций.
+- **Гейт:**
+  - `npm run lint` — чист (0 ошибок).
+  - `npm run typecheck` (`tsc --build`) — чист (0 ошибок).
+  - `npm test` (`vitest run`) — 224 passed, 1 skipped из 225 файлов (11 452 passed, 0 failures).
+  - `npm run build` (`turbo run build`) — успешен (15/15 пакетов).
+- **Итог:** задача FND-API-57 полностью проверена, гейт зелёный, переносится в `done/`.
