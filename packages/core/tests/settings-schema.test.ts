@@ -850,7 +850,7 @@ describe('validateSettingsSchema (FND-CORE-66)', () => {
       });
     });
 
-    it('rejects unknown property on field (e.g. required)', () => {
+    it('rejects unknown property on field (e.g. widget)', () => {
       const input = {
         groups: [
           {
@@ -861,7 +861,7 @@ describe('validateSettingsSchema (FND-CORE-66)', () => {
                 key: 'default_signature',
                 type: 'text',
                 label: 'Подпись',
-                required: true,
+                widget: 'textarea',
               },
             ],
           },
@@ -869,7 +869,7 @@ describe('validateSettingsSchema (FND-CORE-66)', () => {
       };
 
       expectError(validateSettingsSchema(input), {
-        field: 'required',
+        field: 'widget',
         reason: 'unknown_property',
       });
     });
