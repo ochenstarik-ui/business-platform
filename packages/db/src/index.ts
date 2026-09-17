@@ -143,3 +143,13 @@ export {
   type InboxLookupSpec,
 } from './inbox-queries.js';
 
+export {
+  buildModuleSettingsSelect,
+  buildModuleSettingsUpsert,
+  buildModuleSettingsDelete,
+  MODULE_SETTINGS_SYSTEM_COLUMNS,
+  type ModuleSettingsSelectSpec,
+  type ModuleSettingsUpsertSpec,
+  type ModuleSettingsDeleteSpec,
+} from './module-settings-queries.js';
+
