@@ -4,7 +4,7 @@ import { Button } from '../components/Button.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { ErrorState } from '../components/ErrorState.js';
 import { Skeleton } from '../components/Skeleton.js';
-import { formatValueDate } from '../value/formatters.js';
+import { formatValueDate, isValidDateValue } from '../value/formatters.js';
 import { HistoryTimelineItem } from './HistoryTimelineItem.js';
 import type {
   HistoryTimelineProps,
@@ -12,7 +12,13 @@ import type {
   TimelineGroup,
 } from './types.js';
 
+export const INVALID_TIMELINE_DAY_KEY = 'invalid-timeline-day';
+export const INVALID_DAY_KEY = INVALID_TIMELINE_DAY_KEY;
+
 export function getTimelineDayKey(date: Date | string | number, timeZone?: string): string {
+  if (!isValidDateValue(date)) {
+    throw new Error('не реализовано: неразборчивая дата');
+  }
   const dateObj = date instanceof Date ? date : new Date(date);
   const dtf = new Intl.DateTimeFormat('en-US', {
     ...(timeZone ? { timeZone } : {}),

@@ -260,6 +260,8 @@ export { HistoryTimeline } from './components/HistoryTimeline.js';
 export { HistoryTimelineItem } from './history/HistoryTimelineItem.js';
 export {
   groupTimelineEntriesByDay,
+  INVALID_TIMELINE_DAY_KEY,
+  INVALID_DAY_KEY,
 } from './history/HistoryTimeline.js';
 export {
   detectChangeKind,
