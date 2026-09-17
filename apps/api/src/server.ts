@@ -13,6 +13,7 @@ import { CompaniesService, parseCompanyListOptions } from './companies.js';
 import { requireJsonContentType } from './content-type.js';
 import { requireJsonAccept } from './json-accept.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
+import { InvitesService, parseInviteListOptions } from './invites.js';
 import {
   DashboardService,
   dashboardOptionsFromEnvironment,
@@ -68,6 +69,10 @@ export type ApiServerOptions = Readonly<{
     'list' | 'listForCompany' | 'get' | 'create' | 'update' | 'delete'
   >;
   companiesService?: Pick<CompaniesService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
+  invitesService?: Pick<
+    InvitesService,
+    'list' | 'get' | 'issue' | 'create' | 'accept' | 'acceptInvite'
+  >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
   historyService?: Pick<HistoryService, 'list'>;
@@ -317,6 +322,14 @@ function orderIdFromPath(pathname: string): string | undefined {
   return /^\/orders\/([^/]+)$/.exec(pathname)?.[1];
 }
 
+function inviteIdFromPath(pathname: string): string | undefined {
+  return /^\/invites\/([^/]+)$/.exec(pathname)?.[1];
+}
+
+function inviteAcceptIdFromPath(pathname: string): string | undefined {
+  return /^\/invites\/([^/]+)\/accept$/.exec(pathname)?.[1];
+}
+
 function historyTargetFromPath(
   pathname: string,
 ): Readonly<{ entityType: HistoryEntityType; entityId: string }> | undefined {
@@ -350,6 +363,7 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/sessions',
   '/contacts',
   '/companies',
+  '/invites',
   '/orders',
   '/history',
 ] as const;
@@ -950,6 +964,73 @@ export function createApiServer(options: ApiServerOptions): Server {
               });
               return;
             }
+            const invites = options.invitesService;
+            if (pathname === '/invites') {
+              if (invites === undefined) {
+                sendJson(response, 503, { status: 'invites_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                const page = await invites.list(parseInviteListOptions(url.searchParams));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                assertJsonContentType(request);
+                const body = await readJsonBody(request);
+                const invite = await (typeof invites.issue === 'function'
+                  ? invites.issue(body)
+                  : invites.create!(body));
+                sendJson(response, 201, { data: invite, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            if (pathname === '/invites/accept') {
+              if (invites === undefined) {
+                sendJson(response, 503, { status: 'invites_unavailable' });
+                return;
+              }
+              if (request.method === 'POST') {
+                assertJsonContentType(request);
+                const body = await readJsonBody(request);
+                const invite = await (typeof invites.accept === 'function'
+                  ? invites.accept(body)
+                  : invites.acceptInvite!(body));
+                sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const inviteAcceptId = inviteAcceptIdFromPath(pathname);
+            if (inviteAcceptId !== undefined && request.method === 'POST') {
+              if (invites === undefined) {
+                sendJson(response, 503, { status: 'invites_unavailable' });
+                return;
+              }
+              assertJsonContentType(request);
+              const body = (await readJsonBody(request)) as Record<string, unknown>;
+              const invite = await (typeof invites.accept === 'function'
+                ? invites.accept({ ...body, id: inviteAcceptId })
+                : invites.acceptInvite!({ ...body, id: inviteAcceptId }));
+              sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
+              return;
+            }
+            const inviteId = inviteIdFromPath(pathname);
+            if (inviteId !== undefined && request.method === 'GET') {
+              if (invites === undefined) {
+                sendJson(response, 503, { status: 'invites_unavailable' });
+                return;
+              }
+              const invite = await invites.get!(inviteId);
+              sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
+              return;
+            }
             const contacts = options.contactsService;
             if (pathname === '/contacts') {
               if (contacts === undefined) {
@@ -1214,6 +1295,11 @@ export async function startApi(): Promise<void> {
   );
   const ordersService = new OrdersService(new ApplicationTransaction(pool), orderCursorSecret);
   const historyService = new HistoryService(new ApplicationTransaction(pool), historyCursorSecret);
+  const inviteCursorSecret = process.env.INVITE_CURSOR_SECRET ?? companyCursorSecret;
+  const invitesService = new InvitesService(
+    new ApplicationTransaction(pool),
+    inviteCursorSecret,
+  );
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -1225,6 +1311,7 @@ export async function startApi(): Promise<void> {
     mfaEnrollmentService,
     contactsService,
     companiesService,
+    invitesService,
     dashboardService,
     ordersService,
     historyService,
