@@ -131,3 +131,113 @@
 - `npx vitest run apps/api/tests/entity-records.test.ts`: 50 passed (50 тестов, 0 failed).
 - `npx vitest run apps/api/tests/serve-admin.test.ts`: 20 passed (20 тестов, 0 failed).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair3/entity-records-count-delete`
+- **Пакет:** `apps/api`
+- **Тестовые наборы:** `apps/api/tests/entity-records.test.ts`, `apps/api/tests/serve-admin.test.ts`.
+
+### Что проверено
+
+1. **Различающая проверка прав для всех действий службы:**
+   - Для счёта (`count` / `countEntityRecords` / `list`): право `READ_ENTITY_RECORDS` проверяется в первую очередь, до обращения к БД.
+   - Для удаления (`delete` / `deleteEntityRecord`): право `WRITE_ENTITY_RECORDS` проверяется в первую очередь, до валидации входных параметров (`entity_type_id`, `id`) и до обращения к БД или аудиту.
+   - При отсутствии прав служба выбрасывает `NotFoundError` (закрытый отказ). На невалидном вводе при отсутствии прав возвращается строго `NotFoundError`, а не `ValidationError`, что доказывает первичность проверки прав над валидацией параметров.
+   - Проверено шпионом за `audited.execute`, а также проверками вызовов соединений (`connect`, `query`) — при нехватке прав обращений к базе и аудиту не происходит вообще.
+
+2. **Счёт записей (`buildEntityRecordCount`):**
+   - Метод `EntityRecordsService.count` и псевдоним `countEntityRecords` с изоляцией арендатора (`tenantId` из контекста запроса).
+   - Интеграция с `EntityRecordsService.list`: пагинированный ответ возвращает `EntityRecordPage` с полями `total` и `totalCount`, собранными через `buildEntityRecordCount` с теми же условиями отбора (`customFieldKeys`, `filters`).
+   - Игнорирование чужого `tenantId` в параметрах запроса счёта.
+   - Обязательность `entity_type_id` и валидация.
+
+3. **Мягкое удаление (`buildEntityRecordDelete`):**
+   - Метод `EntityRecordsService.delete` и псевдоним `deleteEntityRecord`.
+   - Запрос формируется через `buildEntityRecordDelete`: мягкое удаление (установка `deleted_at`), в SQL отсутствуют инструкции жёсткого удаления (`DELETE FROM`).
+   - Поддержка параметров как позиционных `(entityTypeId, recordId)`, так и объекта `DeleteEntityRecordInput`.
+   - Проверка существования записи: при отсутствии записи или несоответствии арендатора выбрасывается `NotFoundError`.
+   - Изоляция арендатора: `tenantId` берётся строго из контекста.
+   - Запись действия в аудит (`entity_record.deleted`) с экранированием чувствительных полей.
+
+4. **Правила проверки значений полей (`applyFieldValidationRules`):**
+   - Чтение `validation_rules` из таблицы определений полей `field_definitions`.
+   - Проверка правил при `create` и при `update` после валидации схемы и до перевода в формат хранилища (`fieldValueToStorage`).
+   - Успешное выполнение, если правила соблюдены, либо если у поля отсутствуют правила.
+   - Немедленный отказ (`ValidationError`) при нарушении любого правила; при отказе запросы `INSERT` / `UPDATE` к базе данных не выполняются.
+
+5. **Интеграция маршрутов HTTP сервера:**
+   - `GET /entity-records`: возвращает 200 с пагинацией и общим числом (`total`, `total_count` в теле и meta).
+   - `DELETE /entity-records/:entityTypeId/:recordId`: возвращает 200 с удалённой записью (`deleted: true`).
+   - `DELETE /entity-records?entity_type_id=...&id=...`: удаление по query-параметрам.
+   - Проверка 401 для неаутентифицированных и 404 для неавторизованных (readonly токен при попытке DELETE).
+
+6. **Число проверок и утверждений:**
+   - В `apps/api/tests/entity-records.test.ts`: 81 тест, 326 утверждений (`expect`), все 81 пройдены успешно (100%).
+   - В `apps/api/tests/serve-admin.test.ts`: 20 тестов, 20 пройдены успешно (синхронизация маршрутов Caddy `@api` и `isBuiltinRoute`).
+
+### Результаты мутационной проверки (9 обязательных порч)
+
+Каждая из 9 обязательных порч была внесена в `apps/api/src/entity-records.ts`, проверена точечным запуском `npx vitest run apps/api/tests/entity-records.test.ts` с фиксацией падений, и затем полностью откатана:
+
+1. **Право на запись убрано у удаления:**
+   - Изменение: отключён вызов `requirePermission(context, WRITE_ENTITY_RECORDS)` в `delete`.
+   - Результат: **упало 4 теста** (`Action 5 (delete): distinguishes write permission`, `Permission check precedes all validation and DB access for invalid input`, `Mutation guard 11: право на запись убрано у удаления роняет прогон`, `Mutation guard 12: право на запись у удаления перенесено ниже обращения к базе роняет прогон`).
+
+2. **Право на запись у удаления перенесено ниже обращения к базе:**
+   - Изменение: вызов `requirePermission` перенесён после выполнения запроса к базе `client.query`.
+   - Результат: **упало 4 теста** (`Action 5 (delete): distinguishes write permission`, `Permission check precedes all validation and DB access for invalid input`, `Mutation guard 11: право на запись убрано у удаления роняет прогон`, `Mutation guard 12: право на запись у удаления перенесено ниже обращения к базе роняет прогон`).
+
+3. **Удаление стало жёстким вместо мягкого:**
+   - Изменение: вместо `buildEntityRecordDelete` отправлен прямой SQL-запрос `DELETE FROM entity_records ...`.
+   - Результат: **упало 3 теста** (`soft-deletes entity record using buildEntityRecordDelete, returning updated record`, `Mutation guard 13: удаление стало жёстким вместо мягкого роняет прогон`, `Mutation guard 20: удалённая запись перестаёт попадать в список и в счёт, но строка не исчезает`).
+
+4. **Счёт считает без условий отбора (число расходится со строками):**
+   - Изменение: в `countSpec` метода `list` опущены фильтры `...(filters.length > 0 ? { filters } : {})`.
+   - Результат: **упал 1 тест** (`Mutation guard 14: счёт считает без условий отбора (число расходится со строками) роняет прогон`).
+
+5. **Счёт перестал отсекать удалённые:**
+   - Изменение: в `countSpec` передан флаг `includeDeleted: true`.
+   - Результат: **упало 3 теста** (`counts entity records using buildEntityRecordCount with scoped tenant isolation`, `Mutation guard 15: счёт перестал отсекать удалённые роняет прогон`, `Mutation guard 20: удалённая запись перестаёт попадать в список и в счёт, но строка не исчезает`).
+
+6. **Правила перестали применяться при создании:**
+   - Изменение: закомментирован цикл проверки `applyFieldValidationRules` в методе `create`.
+   - Результат: **упало 3 теста** (`create applies field validation rules: rejects request when rule fails and does not execute INSERT`, `Mutation guard 16: правила перестали применяться при создании роняет прогон`, `Mutation guard 18: отказ правила подменён успехом роняет прогон`).
+
+7. **Правила перестали применяться при правке:**
+   - Изменение: закомментирован цикл проверки `applyFieldValidationRules` в методе `update`.
+   - Результат: **упало 2 теста** (`update applies field validation rules: rejects request when rule fails and does not execute UPDATE`, `Mutation guard 17: правила перестали применяться при правке роняет прогон`).
+
+8. **Отказ правила подменён успехом:**
+   - Изменение: при ошибке `!rulesRes.ok` в `create` и `update` подавлен выброс исключения `throw rulesRes.error`.
+   - Результат: **упало 3 теста** (`create applies field validation rules: rejects request when rule fails and does not execute INSERT`, `update applies field validation rules: rejects request when rule fails and does not execute UPDATE`, `Mutation guard 18: отказ правила подменён успехом роняет прогон`).
+
+9. **Арендатор для счёта берётся из параметров вместо контекста:**
+   - Изменение: в `countSpec` параметр `tenantId` переопределяется значением из `options.tenantId`.
+   - Результат: **упало 2 теста** (`enforces tenant isolation in count: uses context tenantId and ignores foreign tenantId in options`, `Mutation guard 19: арендатор для счёта берётся из параметров вместо контекста роняет прогон`).
+
+### Обязательная проверка мягкого удаления (п. 6 критериев)
+
+Проверено тестом `Mutation guard 20: удалённая запись перестаёт попадать в список и в счёт, но строка не исчезает`:
+- Удалённая запись возвращает результат мягкого удаления (`deleted_at IS NOT NULL`).
+- Запросы `SELECT` и `COUNT` для списка и счёта содержат условие `deleted_at IS NULL` и отсекают удалённые записи.
+- Запрос удаления представляет собой `UPDATE ... SET deleted_at = ...` и не содержит `DELETE FROM`.
+
+### Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик изменял только файлы тестов в `apps/api/tests/**`.
+- Файлы исходного кода `apps/api/src/**`, пакеты `packages/**` и миграции не изменялись (проверено через `git status` и `git diff`).
+- Все пути в отчёте оформлены в обратных кавычках, ссылки с синтаксисом квадратных и круглых скобок отсутствуют.
+
+### Результаты гейта
+
+- `npx eslint .`: 0 ошибок, 0 предупреждений (чисто по всему хранилищу).
+- `npm run typecheck` (`tsc --build`): 0 ошибок.
+- `npx vitest run apps/api/tests/entity-records.test.ts`: 81 passed (81 тест, 326 утверждений, 0 failed).
+- `npx vitest run apps/api/tests/serve-admin.test.ts`: 20 passed (20 тестов, 0 failed).
+- `npm run build` (`turbo run build`): успешно собраны все 15 пакетов.
+
+**Итог:** Задача FND-API-60 полностью проверена, все критерии приёмки и мутационные тесты соблюдены, перенесена в `done/`.
+
+
