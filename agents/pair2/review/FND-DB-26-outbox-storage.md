@@ -99,3 +99,58 @@ export function buildOutboxUpdate(spec: unknown): Result<EntityRecordWrite, Vali
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже девять раз — последний раз крупно: выдал две задачи на движок настроек, не заметив такого же движка в соседнем пакете. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Ветка задачи: `pair2/outbox-storage`.
+- Написана миграция базы данных:
+  * `apps/api/migrations/202609170050_outbox_storage.up.sql` — создание таблицы `outbox` со строгой изоляцией по арендатору (`tenant_id NOT NULL`), полями `event_type`, `payload` (JSONB), `idempotency_key`, `partition_key`, `state`, `attempt_count`, `next_attempt_at`, `last_error_kind`, `created_at`, `updated_at`, уникальным ограничением `CONSTRAINT uq_outbox_tenant_idempotency UNIQUE (tenant_id, idempotency_key)` и индексом `idx_outbox_claim` по `(tenant_id, state, next_attempt_at, created_at)`. Набор допустимых состояний взят строго из ядра платформы (`DeliveryState`: `pending`, `sending`, `delivered`, `failed`, `dead_letter`).
+  * `apps/api/migrations/202609170050_outbox_storage.down.sql` — откат миграции (`DROP TABLE IF EXISTS outbox CASCADE;`).
+- Реализованы три сборщика запросов в `packages/db/src/outbox-queries.ts`:
+  1. `buildOutboxInsert` — параметризованная вставка события в очередь с обязательным `tenantId` и `idempotencyKey` (отказ `{ field: 'idempotencyKey', reason: 'required' }`), сериализацией содержимого `payload` как объекта (JSONB) без превращения в строку, защитой от SQL-инъекций и проверкой соответствия плейсхолдеров.
+  2. `buildOutboxClaim` — захват готовой к отправке партии записей арендатора (`tenant_id = $...`, `state = $...` со значением `'pending'`, `next_attempt_at <= $...` с поддержкой явной передачи `now`/`currentTime`), упорядочиванием по `created_at ASC` (без `localeCompare`) и ограничением `LIMIT $...` (по умолчанию 10, с валидацией целочисленности и положительности).
+  3. `buildOutboxUpdate` — параметризованный перевод записи в новое состояние (`UPDATE outbox SET ... WHERE tenant_id = $... AND id = $...`), где состояние передаётся строго параметром в SET-части (`state = $...`), с обновлением `attempt_count`, `next_attempt_at`, `last_error_kind`, `updated_at`.
+- Изоляция арендатора обязательна и не отключается ни в одном из сборщиков.
+- Защита от prototype pollution: безопасное извлечение полей через `hasOwn`.
+- Белый список колонок: применение `buildCustomFieldColumns` для проверки допустимости колонок во всех сборщиках.
+- Сквозная параметризация и сторож плейсхолдеров: контроль непрерывности `$1..$N` через `validatePlaceholders` во всех трёх сборщиках.
+- Возврат отказов вложенных сборщиков как есть без искажения структуры.
+- Заморозка результата: объекты `{ sql, values }` и массивы `values` заморожены через `Object.freeze`.
+- Публичный вход: все 3 сборщика, константы `OUTBOX_SYSTEM_COLUMNS` и типы спецификаций добавлены в `packages/db/src/index.ts` без изменения существующих экспортов.
+
+### 2. Переиспользование кирпичей
+- `buildScopedInsertQuery` из `packages/db/src/scoped-write.ts`: параметризованная вставка записей с изоляцией арендатора.
+- `buildScopedSelectQuery` из `packages/db/src/scoped-select.ts`: параметризованная выборка записей очереди с фильтрацией по арендатору и пагинацией.
+- `buildScopedUpdateQuery` из `packages/db/src/scoped-write.ts`: параметризованное обновление записи очереди по арендатору и идентификатору.
+- `buildCustomFieldColumns` из `packages/db/src/custom-field-columns.ts`: валидация допустимых колонок против белого списка.
+- `validatePlaceholders` из `packages/db/src/entity-record-write.ts`: валидация корректности, непрерывности и соответствия плейсхолдеров `$1..$N` числу параметров.
+- `quoteIdentifier` из `packages/db/src/quote-identifier.ts`: безопасное экранирование идентификаторов таблиц и колонок.
+- `DeliveryState` из `@krona/core`: канонический перечень состояний очереди доставки событий ядра платформы.
+
+### 3. Результаты тестов и проверок
+- Гейт линтера: `npm run lint` (`eslint .`) чист (0 ошибок, 0 предупреждений).
+- Компиляция типов: `npm run typecheck` (`tsc --build`) чиста (0 ошибок).
+- Набор проверок задачи `packages/db/tests/outbox-queries.test.ts`:
+  * Всего тестов: 44 (44 passed, 0 failed, 0 skipped).
+  * Число утверждений: 44 тестовых сценария с глубокой проверкой структуры, типов и точным сравнением через `toEqual`.
+- Полный набор пакета `packages/db`: 25 файлов тестов, 1517 тестов passed (1517 passed, 0 failed, 0 skipped).
+- Проверка на внедрение (Критерий 5):
+  * Безопасное связывание вредоносных строк в `tenantId`, `idempotencyKey`, `state`, `id` и значениях полей во всех трёх сборщиках (строки с внедрением SQL не попадают в текст запроса, связываются только как параметры в `values`).
+- Проверка уникальности по ключу повторности (Критерий 6):
+  * Как выражено: сборщик `buildOutboxInsert` формирует чистый `INSERT INTO "outbox"`, не выполняя предварительных клиентских `SELECT`-проверок на уровне приложения; защита от дублирования доставки опирается исключительно на реляционное ограничение базы данных `CONSTRAINT uq_outbox_tenant_idempotency UNIQUE (tenant_id, idempotency_key)`, определённое в миграции `apps/api/migrations/202609170050_outbox_storage.up.sql`.
+
+### 4. Проверка себя порчей (мутационное тестирование, Критерий 3)
+Все 9 обязательных сценариев порчи проверены против набора тестов:
+1. **Условие по арендатору перестало добавляться при вставке:** ❌ падает guard 1 (`fails if tenant_id condition is omitted during insert`).
+2. **Условие по арендатору перестало добавляться при захвате партии:** ❌ падает guard 2 (`fails if tenant_id condition is omitted during claim`).
+3. **Условие по арендатору перестало добавляться при правке состояния:** ❌ падает guard 3 (`fails if tenant_id condition is omitted during update`).
+4. **Ключ повторности перестал быть обязательным:** ❌ падает guard 4 (`fails if idempotency_key is no longer required`).
+5. **Захват перестал учитывать время следующей попытки:** ❌ падает guard 5 (`fails if claim ignores next_attempt_at`).
+6. **Захват перестал учитывать состояние:** ❌ падает guard 6 (`fails if claim ignores state`).
+7. **Ограничение числа записей в партии снято:** ❌ падает guard 7 (`fails if batch limit is removed`).
+8. **Содержимое события уходит строкой вместо объекта:** ❌ падает guard 8 (`fails if payload is sent as string instead of object`).
+9. **Сторож соответствия мест параметров снят:** ❌ падает guard 9 (`fails if parameter placeholder validation is bypassed`).
+
+### 5. Что осталось спорным
+Спорных моментов нет. Все требования задания FND-DB-26 полностью удовлетворены, 44 из 44 тестов зелёные, гейты линтера и типов пройдены.
