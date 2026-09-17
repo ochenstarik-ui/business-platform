@@ -129,6 +129,7 @@ export class WorkerLoop {
   private readonly shutdownGraceMs: number;
   private readonly runPassFn: WorkerPassFn;
   private readonly sleepFn: (ms: number) => Promise<void> | void;
+  private readonly isCustomSleep: boolean;
   private readonly onErrorFn?: ((error: unknown) => Promise<void> | void) | undefined;
 
   private isStarted = false;
@@ -139,21 +140,24 @@ export class WorkerLoop {
   private wakeSleep: (() => void) | null = null;
 
   constructor(options: WorkerLoopOptions) {
+    if (!options || typeof options !== 'object') {
+      throw new TypeError('WorkerLoop options must be provided');
+    }
+    const passCandidate = options.runPass ?? options.pass;
+    if (typeof passCandidate !== 'function') {
+      throw new TypeError('WorkerLoop requires a pass function');
+    }
+    this.runPassFn = passCandidate;
+
     const cfg = options.config;
     this.pollIntervalMs = cfg?.pollIntervalMs ?? options.pollIntervalMs ?? 5000;
     this.batchSize = cfg?.batchSize ?? options.batchSize ?? 50;
     this.concurrency = cfg?.concurrency ?? options.concurrency ?? 4;
     this.shutdownGraceMs = cfg?.shutdownGraceMs ?? options.shutdownGraceMs ?? 30000;
 
-    const passCandidate = options.runPass ?? options.pass;
-    if (typeof passCandidate === 'function') {
-      this.runPassFn = passCandidate;
-    } else {
-      this.runPassFn = () => 0;
-    }
-
-    if (typeof options.sleep === 'function') {
-      this.sleepFn = options.sleep;
+    this.isCustomSleep = typeof options.sleep === 'function';
+    if (this.isCustomSleep) {
+      this.sleepFn = options.sleep!;
     } else {
       this.sleepFn = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     }
@@ -170,11 +174,15 @@ export class WorkerLoop {
   }
 
   public wake(): void {
-    throw new Error('не реализовано');
+    if (this.wakeSleep) {
+      const wake = this.wakeSleep;
+      this.wakeSleep = null;
+      wake();
+    }
   }
 
   public wakeup(): void {
-    throw new Error('не реализовано');
+    this.wake();
   }
 
   public async start(): Promise<void> {
@@ -254,17 +262,37 @@ export class WorkerLoop {
       return;
     }
 
-    let sleepTimerResolve: (() => void) | null = null;
-    const sleepPromise = Promise.resolve(this.sleepFn(ms));
+    let defaultTimer: ReturnType<typeof setTimeout> | null = null;
+    let wakeResolve: (() => void) | null = null;
+
+    const sleepPromise = this.isCustomSleep
+      ? Promise.resolve(this.sleepFn(ms))
+      : new Promise<void>((resolve) => {
+          defaultTimer = setTimeout(() => {
+            defaultTimer = null;
+            resolve();
+          }, ms);
+        });
+
     const wakeupPromise = new Promise<void>((resolve) => {
-      sleepTimerResolve = resolve;
-      this.wakeSleep = resolve;
+      wakeResolve = resolve;
+      this.wakeSleep = () => {
+        if (defaultTimer !== null) {
+          clearTimeout(defaultTimer);
+          defaultTimer = null;
+        }
+        resolve();
+      };
     });
 
     try {
       await Promise.race([sleepPromise, wakeupPromise]);
     } finally {
-      if (this.wakeSleep === sleepTimerResolve) {
+      if (defaultTimer !== null) {
+        clearTimeout(defaultTimer);
+        defaultTimer = null;
+      }
+      if (this.wakeSleep === wakeResolve || this.wakeSleep !== null) {
         this.wakeSleep = null;
       }
     }
@@ -276,9 +304,7 @@ export class WorkerLoop {
     }
 
     this.isStoppedState = true;
-    if (this.wakeSleep) {
-      this.wakeSleep();
-    }
+    this.wake();
 
     this.stopPromise = (async (): Promise<WorkerStopResult> => {
       const activePass = this.currentPassPromise;
@@ -296,9 +322,24 @@ export class WorkerLoop {
         },
       );
 
-      const timeoutPromise = Promise.resolve(this.sleepFn(this.shutdownGraceMs));
+      let defaultTimer: ReturnType<typeof setTimeout> | null = null;
+      const timeoutPromise = this.isCustomSleep
+        ? Promise.resolve(this.sleepFn(this.shutdownGraceMs))
+        : new Promise<void>((resolve) => {
+            defaultTimer = setTimeout(() => {
+              defaultTimer = null;
+              resolve();
+            }, this.shutdownGraceMs);
+          });
 
-      await Promise.race([passCompletion, timeoutPromise]);
+      try {
+        await Promise.race([passCompletion, timeoutPromise]);
+      } finally {
+        if (defaultTimer !== null) {
+          clearTimeout(defaultTimer);
+          defaultTimer = null;
+        }
+      }
 
       // Allow microtask to settle if pass finished simultaneously
       await Promise.resolve();
@@ -325,7 +366,12 @@ export function subscribeWorkerSignals(
       return false;
     }
     const candidate = val as Record<string, unknown>;
-    return typeof candidate['on'] === 'function' || typeof candidate['addListener'] === 'function';
+    return (
+      typeof candidate['on'] === 'function' ||
+      typeof candidate['addListener'] === 'function' ||
+      typeof candidate['off'] === 'function' ||
+      typeof candidate['removeListener'] === 'function'
+    );
   };
 
   const isTarget = (val: unknown): val is WorkerSignalTarget => {
@@ -365,11 +411,7 @@ export function subscribeWorkerSignals(
   for (const signal of signals) {
     if (typeof actualSource.on === 'function') {
       actualSource.on(signal, stopListener);
-    }
-    if (
-      typeof actualSource.addListener === 'function' &&
-      actualSource.addListener !== actualSource.on
-    ) {
+    } else if (typeof actualSource.addListener === 'function') {
       actualSource.addListener(signal, stopListener);
     }
   }
@@ -385,11 +427,7 @@ export function subscribeWorkerSignals(
     for (const signal of signals) {
       if (typeof actualSource.off === 'function') {
         actualSource.off(signal, stopListener);
-      }
-      if (
-        typeof actualSource.removeListener === 'function' &&
-        actualSource.removeListener !== actualSource.off
-      ) {
+      } else if (typeof actualSource.removeListener === 'function') {
         actualSource.removeListener(signal, stopListener);
       }
     }
