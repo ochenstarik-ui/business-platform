@@ -164,3 +164,91 @@ Stack:
 - `npm run build` (`turbo run build`) — чисто (15 из 15 пакетов собраны успешно).
 - `npx vitest run packages/ui` — чисто (13 файлов проверок, 283 теста пройдены, 0 упавших).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Что сделано
+- Разработан и добавлен новый файл проверок `packages/ui/tests/day-keys-and-leftovers.test.tsx`, закрывающий тестовое покрытие для четырёх ранее непокрытых обозначений пакета packages/ui:
+  1. `getTimelineDayKey`:
+     - один и тот же момент даёт разные дни в разных часовых поясах (момент `2026-05-10T01:30:00.000Z` даёт `2026-05-10` в UTC и Токио, но `2026-05-09` в Нью-Йорке и Гонолулу);
+     - без указания часового пояса функция не падает и возвращает ключ канонического вида `YYYY-MM-DD` (проверено регулярным выражением);
+     - на вход принимаются Date, строка ISO и число-timestamp — одинаковый момент времени даёт одинаковый ключ дня.
+  2. `getPreviousDayKey`:
+     - переход через границу месяца: первое число месяца переходит в последнее число предыдущего месяца (`2026-05-01` -> `2026-04-30`, `2026-07-01` -> `2026-06-30`, `2026-10-01` -> `2026-09-30`, `2026-12-01` -> `2026-11-30`, `2026-08-01` -> `2026-07-31`);
+     - переход через границу года: 1 января переходит в 31 декабря предыдущего года (`2026-01-01` -> `2025-12-31`, `2024-01-01` -> `2023-12-31`, `2000-01-01` -> `1999-12-31`);
+     - високосные годы: 1 марта високосного года даёт 29 февраля (`2024-03-01` -> `2024-02-29`, `2000-03-01` -> `2000-02-29`), а невисокосного — 28 февраля (`2025-03-01` -> `2025-02-28`, `1900-03-01` -> `1900-02-28`);
+     - вычитание дней в середине месяца с корректным учётом нулевой индексации месяцев (`2026-05-15` -> `2026-05-14`, `2026-05-02` -> `2026-05-01`, `2026-11-20` -> `2026-11-19`);
+     - неразборчивый ключ дня возвращается без изменений (`not-a-valid-key`, пустая строка, `2026`, `invalid-day-key`, `2026-05`, `2026/05/01`).
+  3. Неразборчивый момент в `getTimelineDayKey`:
+     - подтверждено возникновение исключения RangeError при передаче неразборчивой строки (`invalid-date-string`, `not-a-valid-iso`, `2026-13-45T99:99:99Z`). Исключение закреплено утверждениями `.toThrow(RangeError)`.
+  4. `extractErrorCode`:
+     - непустая строка возвращается с обрезанными пробелами (`  AUTH_ERROR  ` -> `AUTH_ERROR`, `\n\tERR_TIMEOUT\r\n ` -> `ERR_TIMEOUT`);
+     - у объекта берётся непустое строковое поле code с обрезкой пробелов (`{ code: '  VALIDATION_FAILED  ' }` -> `VALIDATION_FAILED`);
+     - пустая строка, строка из одних пробелов, объект без кода или с пустым кодом, код не строкой (число, булево, объект, массив, null, undefined), а также null и undefined на входе дают null.
+  5. `useIsMobile`:
+     - без `window.matchMedia` (в среде без window или когда matchMedia не задан) возвращает false без исключений;
+     - начальное значение извлекается из mediaQuery.matches;
+     - реактивно обновляет значение при возникновении события изменения media query (проверена смена true -> false -> true);
+     - при размонтировании подписка корректно снимается (`removeEventListener`);
+     - реализована проверка ветки устаревшего API подписки (`addListener` / `removeListener`), проверено обновление значения и снятие подписки при размонтировании.
+- Требования по чистоте:
+  - Никаких `any` (0 использований).
+  - Никаких новых зависимостей (0 добавлено).
+  - Никаких `localeCompare` (0 использований).
+  - Все утверждения безусловные (без условных ветвлений if).
+  - Существующие файлы проверок пакета packages/ui не изменялись (0 правок).
+  - Исходный код в packages/ui/src/** не изменялся (0 правок).
+
+### 2. Число проверок и утверждений
+- Файл проверок: packages/ui/tests/day-keys-and-leftovers.test.tsx
+  - Число тестов: 18 тестов (18 пройдены, 0 упало, 0 пропущено).
+  - Число утверждений (`expect`): 76 утверждений.
+- Пакет packages/ui:
+  - 14 файлов проверок (13 существующих + 1 новый), 301 тест (301 пройден, 0 упало, 0 пропущено).
+
+### 3. Результаты проверки порчей (мутаций)
+Каждая из 8 заявленных в задании порч проверена отдельным контрольным прогоном vitest, зафиксировано падение тестов:
+1. Часовой пояс не передаётся в форматер ключа дня (`timeZone ? { timeZone } : {}` убран из опций Intl.DateTimeFormat):
+   - Упал 1 тест (`produces different day keys across time zones for the same UTC moment`: получено 2026-05-10 вместо 2026-05-09).
+2. Предыдущий день считается без перехода через месяц — вычитается единица из числа дня как есть (`prevD = d - 1`):
+   - Упало 3 теста (`rolls over month boundaries from first day of month to last day of previous month`, `rolls over year boundary from January 1st to December 31st of previous year`, `handles leap years correctly on March 1st (29 Feb in leap year, 28 Feb in non-leap year)`).
+3. В предыдущем дне месяц берётся без поправки на счёт с нуля (`prevDate.getUTCMonth()` без `+ 1`):
+   - Упало 4 теста (`rolls over month boundaries from first day of month to last day of previous month`, `rolls over year boundary from January 1st to December 31st of previous year`, `handles leap years correctly on March 1st (29 Feb in leap year, 28 Feb in non-leap year)`, `decrements mid-month days correctly with zero-based month adjustment`).
+4. Неразборчивый ключ возвращает не себя, а другой ключ (возврат фиктивной даты `1970-01-01` вместо `dayKey`):
+   - Упал 1 тест (`returns unparseable keys as-is without modification`).
+5. У строки-ошибки не обрезаются пробелы (`return error` вместо `return error.trim()`):
+   - Упал 1 тест (`returns trimmed string for non-empty string errors`).
+6. Код не строкой принимается (`String(errObj['code'])`):
+   - Упало 2 теста (`returns null for object without code or with empty/whitespace code`, `returns null when code property is not a string`).
+7. Узкий экран не обновляется при изменении запроса (обработчик `handler` не вызывает `setIsMobile`):
+   - Упало 2 теста (`initializes value from matchMedia query result, updates on query change, and cleans up on unmount`, `supports legacy addListener and removeListener fallback when addEventListener is unavailable`).
+8. Подписка на изменение не снимается при снятии (отсутствует возврат функции очистки с `removeEventListener` / `removeListener`):
+   - Упало 2 теста (`initializes value from matchMedia query result, updates on query change, and cleans up on unmount`, `supports legacy addListener and removeListener fallback when addEventListener is unavailable`).
+
+Все мутации были проверены и чисто откатаны, рабочая копия packages/ui/src/** возвращена в исходное неизменное состояние.
+
+### 4. Итог пункта 3 «Неразборчивый момент»
+Исключение RangeError подтвердилось. При передаче неразборчивой строки даты (`invalid-date-string`) вызов `dtf.formatToParts(dateObj)` выбрасывает исключение:
+```
+RangeError: Invalid time value
+    at DateTimeFormat.formatToParts (<anonymous>)
+    at getTimelineDayKey (packages/ui/src/history/HistoryTimeline.tsx:23:21)
+```
+Поведение закреплено проверками `expect(() => getTimelineDayKey(...)).toThrow(RangeError)`. В соответствии с заданием молчаливых правок в код не вносилось.
+
+### 5. Полный гейт
+- `npm run lint` (`eslint .`): чисто, 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): чисто, 0 ошибок.
+- `npm test` (`vitest run`): чисто, 243 файла проверок прошли, 1 пропущен, 12294 теста прошли, 0 упавших.
+- `npm run build` (`turbo run build`): чисто, 15 из 15 пакетов успешно собраны.
+
+### 6. Дисциплина ролей (agents/PAIRED-TESTING.md)
+- Кодер не трогал tests/** и передал отчёт без изменения исходников.
+- Тестировщик изменял только packages/ui/tests/** (`packages/ui/tests/day-keys-and-leftovers.test.tsx`).
+- Исходный код packages/ui/src/** остался нетронутым (0 правок).
+
+### 7. Вердикт
+Все требования FND-UI-3 выполнены. Задача перенесена в agents/pair/done/.
+
+
