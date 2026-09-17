@@ -7,9 +7,7 @@
     "outDir": "./.docker/config/dist",
     "rootDir": "../../packages/config/src",
     "paths": {
-      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"],
-      "react": ["apps/api/react-docker-shim.d.ts"],
-      "react/*": ["apps/api/react-docker-shim.d.ts"]
+      "@krona/core": ["apps/api/.docker/core/dist/index.d.ts"]
     },
     "typeRoots": ["./runtime/node_modules/@types"]
   },
