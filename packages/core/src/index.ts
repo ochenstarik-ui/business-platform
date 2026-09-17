@@ -676,3 +676,10 @@ export {
   evaluatePlanChange,
   describePlanChangeRefusal,
 } from './plan-change.js';
+
+export {
+  type SettingsField,
+  type SettingsGroup,
+  type SettingsSchema,
+  validateSettingsSchema,
+} from './settings-schema.js';
