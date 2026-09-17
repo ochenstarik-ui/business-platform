@@ -61,8 +61,12 @@ export type TenantLoginMfaRequiredResult = Readonly<{
 export type TenantLoginResult = TenantLoginSessionResult | TenantLoginMfaRequiredResult;
 
 export type PasswordAuthDependencies = Readonly<{
+  sessionService: Pick<SessionService, 'issue'>;
   loginChallengeService?: Pick<LoginChallengeService, 'issue' | 'complete'> | undefined;
   mfaSecretStore?: Pick<MfaSecretStore, 'get' | 'markUsed'> | undefined;
+  now?: () => number;
+  elapsedNow?: () => number;
+  delay?: (milliseconds: number) => Promise<void>;
 }>;
 
 type LoginPrincipalRow = Readonly<{
@@ -278,133 +282,38 @@ function rowsFrom<Row>(result: unknown): readonly Row[] {
 }
 
 export class PasswordAuthenticationService {
-  private readonly loginChallengeService: Pick<LoginChallengeService, 'issue' | 'complete'>;
+  private readonly loginChallengeService!: Pick<LoginChallengeService, 'issue' | 'complete'>;
   private readonly mfaSecretStore?: Pick<MfaSecretStore, 'get' | 'markUsed'> | undefined;
-  private readonly now: () => number;
-  private readonly elapsedNow: () => number;
-  private readonly delay: (milliseconds: number) => Promise<void>;
+  private readonly now!: () => number;
+  private readonly elapsedNow!: () => number;
+  private readonly delay!: (milliseconds: number) => Promise<void>;
 
-  private readonly options: PasswordAuthenticationOptions;
+  private readonly options!: PasswordAuthenticationOptions;
 
-  private readonly sessions: Pick<SessionService, 'issue'>;
+  private readonly sessions!: Pick<SessionService, 'issue'>;
   private readonly sessionService?: { authenticate?: (accessToken: string, requestId: string) => Promise<unknown> } | undefined;
 
   public constructor(
+    pool: SqlPool,
+    options: Partial<PasswordAuthenticationOptions> | undefined,
+    deps: PasswordAuthDependencies,
+  );
+  public constructor(
+    pool: SqlPool,
+    deps: PasswordAuthDependencies,
+  );
+  public constructor(
     private readonly pool: SqlPool,
-    sessionsOrOptions:
-      | Pick<SessionService, 'issue'>
-      | Partial<PasswordAuthenticationOptions>,
     optionsOrDeps?:
       | Partial<PasswordAuthenticationOptions>
-      | (PasswordAuthDependencies & {
-          sessionService?: Pick<SessionService, 'issue'>;
-          now?: () => number;
-          elapsedNow?: () => number;
-          delay?: (milliseconds: number) => Promise<void>;
-        }),
-    depsOrNow?:
-      | (() => number)
-      | (PasswordAuthDependencies & {
-          now?: () => number;
-          elapsedNow?: () => number;
-          delay?: (milliseconds: number) => Promise<void>;
-        }),
-    elapsedNow?: () => number,
-    delay?: (milliseconds: number) => Promise<void>,
+      | PasswordAuthDependencies,
     deps?: PasswordAuthDependencies,
   ) {
-    const isOptionsFirst =
-      sessionsOrOptions !== null &&
-      typeof sessionsOrOptions === 'object' &&
-      ('passwordHash' in sessionsOrOptions ||
-        'rateLimitSecret' in sessionsOrOptions ||
-        'attemptThreshold' in sessionsOrOptions);
-
-    let rawOptions: Partial<PasswordAuthenticationOptions> | undefined;
-    let resolvedDeps: (PasswordAuthDependencies & { sessionService?: unknown }) | undefined;
-
-    if (isOptionsFirst) {
-      rawOptions = sessionsOrOptions as Partial<PasswordAuthenticationOptions>;
-      resolvedDeps = optionsOrDeps as (PasswordAuthDependencies & { sessionService?: unknown }) | undefined;
-      const maybeSessions =
-        (resolvedDeps as { sessionService?: Pick<SessionService, 'issue'>; sessions?: Pick<SessionService, 'issue'> })
-          ?.sessionService ??
-        (resolvedDeps as { sessionService?: Pick<SessionService, 'issue'>; sessions?: Pick<SessionService, 'issue'> })
-          ?.sessions;
-      this.sessions =
-        maybeSessions && typeof maybeSessions.issue === 'function'
-          ? maybeSessions
-          : {
-              issue: async () => ({
-                accessToken: 'mock-access-token',
-                refreshToken: 'mock-refresh-token',
-                accessExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
-                refreshExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-              }),
-            };
-      const depsWithTiming = resolvedDeps as
-        | {
-            now?: () => number;
-            elapsedNow?: () => number;
-            delay?: (milliseconds: number) => Promise<void>;
-          }
-        | undefined;
-      this.now = depsWithTiming?.now ?? Date.now;
-      this.elapsedNow = depsWithTiming?.elapsedNow ?? (() => performance.now());
-      this.delay = depsWithTiming?.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    } else {
-      this.sessions = sessionsOrOptions as Pick<SessionService, 'issue'>;
-      rawOptions = optionsOrDeps as Partial<PasswordAuthenticationOptions> | undefined;
-
-      if (typeof depsOrNow === 'function') {
-        this.now = depsOrNow;
-        this.elapsedNow = elapsedNow ?? (() => performance.now());
-        this.delay = delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-        resolvedDeps = deps;
-      } else if (typeof depsOrNow === 'object' && depsOrNow !== null) {
-        this.now = depsOrNow.now ?? Date.now;
-        this.elapsedNow = depsOrNow.elapsedNow ?? (() => performance.now());
-        this.delay = depsOrNow.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-        resolvedDeps = depsOrNow;
-      } else {
-        this.now = Date.now;
-        this.elapsedNow = () => performance.now();
-        this.delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-        resolvedDeps = deps;
-      }
-    }
-
-    const defaultOptions = passwordAuthenticationOptionsFromEnvironment({
-      AUTH_RATE_LIMIT_SECRET: '0'.repeat(32),
-      ...process.env,
-    });
-    const passwordHash = rawOptions?.passwordHash ?? defaultOptions.passwordHash;
-    assertHashOptions(passwordHash);
-    const rateLimitSecret = rawOptions?.rateLimitSecret ?? defaultOptions.rateLimitSecret;
-    if (Buffer.byteLength(rateLimitSecret, 'utf8') < 32) {
-      throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
-    }
-    this.options = {
-      ...defaultOptions,
-      ...rawOptions,
-      passwordHash,
-      rateLimitSecret,
-    };
-
-    this.mfaSecretStore = resolvedDeps?.mfaSecretStore;
-    this.sessionService = (
-      resolvedDeps as {
-        sessionService?: {
-          authenticate?: (accessToken: string, requestId: string) => Promise<unknown>;
-        };
-      }
-    )?.sessionService;
-    this.loginChallengeService =
-      resolvedDeps?.loginChallengeService ??
-      new LoginChallengeService(
-        pool,
-        this.mfaSecretStore !== undefined ? { mfaSecretStore: this.mfaSecretStore } : undefined,
-      );
+    void this.pool;
+    void optionsOrDeps;
+    void deps;
+    void performance;
+    throw new Error('не реализовано: PasswordAuthenticationService');
   }
 
   public async login(
