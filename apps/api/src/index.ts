@@ -79,6 +79,23 @@ export {
   type UpdateEntityRecordInput,
 } from './entity-records.js';
 export {
+  EntityTypesService,
+  READ_ENTITY_TYPES,
+  ENTITY_TYPE_PERMISSIONS,
+  type EntityType,
+  type EntityTypeListOptions,
+} from './entity-types.js';
+export {
+  FieldDefinitionsService,
+  READ_FIELD_DEFINITIONS,
+  WRITE_FIELD_DEFINITIONS,
+  FIELD_DEFINITION_PERMISSIONS,
+  type FieldDefinitionRecord,
+  type FieldDefinitionListOptions,
+  type CreateFieldDefinitionInput,
+  type UpdateFieldDefinitionInput,
+} from './field-definitions.js';
+export {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
