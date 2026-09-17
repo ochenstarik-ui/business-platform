@@ -105,6 +105,19 @@ export type UpdateEntityRecordInput = Readonly<{
   [key: string]: unknown;
 }>;
 
+export type DeleteEntityRecordInput = Readonly<{
+  id?: string;
+  recordId?: string;
+  entityTypeId?: string;
+  entity_type_id?: string;
+  [key: string]: unknown;
+}>;
+
+export type EntityRecordPage = Page<EntityRecord> & Readonly<{
+  total: number;
+  totalCount?: number;
+}>;
+
 type FieldDefinitionDbRow = Readonly<{
   id: string;
   key: string;
@@ -921,5 +934,27 @@ export class EntityRecordsService {
     maybeInput?: unknown,
   ): Promise<EntityRecord> {
     return this.update(idOrEntityType, maybeIdOrInput, maybeInput);
+  }
+
+  public async count(_options: EntityRecordListOptions): Promise<number> {
+    throw new Error('не реализовано');
+  }
+
+  public async countEntityRecords(options: EntityRecordListOptions): Promise<number> {
+    return this.count(options);
+  }
+
+  public async delete(
+    _entityTypeIdOrInput: unknown,
+    _maybeId?: unknown,
+  ): Promise<EntityRecord> {
+    throw new Error('не реализовано');
+  }
+
+  public async deleteEntityRecord(
+    entityTypeIdOrInput: unknown,
+    maybeId?: unknown,
+  ): Promise<EntityRecord> {
+    return this.delete(entityTypeIdOrInput, maybeId);
   }
 }
