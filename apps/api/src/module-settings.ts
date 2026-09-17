@@ -11,10 +11,14 @@ import {
   applySettingsDefaults,
   normalizeSettingsSchema,
   parseSettingsValues,
-  serializeSettingsValues,
   validateSettingsValues,
 } from '@krona/config';
 import { type BlockManifest } from '@krona/contracts';
+import {
+  buildModuleSettingsDelete,
+  buildModuleSettingsSelect,
+  buildModuleSettingsUpsert,
+} from '@krona/db';
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
@@ -44,7 +48,7 @@ export type ModuleSettingsManifests =
   | (() => readonly BlockManifest[]);
 
 export interface ModuleSettingsServiceOptions {
-  transaction?: ApplicationTransaction;
+  transaction: ApplicationTransaction;
   manifests?: ModuleSettingsManifests;
   moduleHost?: ModuleHost;
   createAuditId?: () => Ulid;
@@ -56,7 +60,6 @@ export class ModuleSettingsService {
   private readonly createAuditId: () => Ulid;
   private readonly manifests: ModuleSettingsManifests | undefined;
   private readonly manifestRegistry: Map<string, BlockManifest> = new Map();
-  private readonly memoryStore: Map<string, string> = new Map();
 
   public constructor(
     transactionOrOptions: ApplicationTransaction | ModuleSettingsServiceOptions,
@@ -67,18 +70,17 @@ export class ModuleSettingsService {
       this.transaction = transactionOrOptions;
       this.manifests = manifests;
       this.createAuditId = createAuditId;
+    } else if (
+      transactionOrOptions &&
+      typeof transactionOrOptions === 'object' &&
+      transactionOrOptions.transaction instanceof ApplicationTransaction
+    ) {
+      this.transaction = transactionOrOptions.transaction;
+      this.manifests =
+        transactionOrOptions.manifests ?? transactionOrOptions.moduleHost ?? manifests;
+      this.createAuditId = transactionOrOptions.createAuditId ?? createAuditId;
     } else {
-      const opts = transactionOrOptions ?? {};
-      this.transaction =
-        opts.transaction ??
-        new ApplicationTransaction({
-          connect: async () => ({
-            query: async () => ({ rows: [], rowCount: 0 }),
-            release: () => {},
-          }),
-        } as unknown as SqlPool);
-      this.manifests = opts.manifests ?? opts.moduleHost ?? manifests;
-      this.createAuditId = opts.createAuditId ?? createAuditId;
+      throw new Error('ApplicationTransaction is required');
     }
 
     this.audited = new AuthorizedActionExecutor(this.transaction, this.createAuditId);
@@ -89,6 +91,9 @@ export class ModuleSettingsService {
     manifests?: ModuleSettingsManifests,
     createAuditId?: () => Ulid,
   ): ModuleSettingsService {
+    if (!pool) {
+      throw new Error('SqlPool is required');
+    }
     return new ModuleSettingsService(new ApplicationTransaction(pool), manifests, createAuditId);
   }
 
@@ -176,10 +181,6 @@ export class ModuleSettingsService {
     return this.resolveSchema(moduleId);
   }
 
-  public async getSettingsSchema(moduleId: string): Promise<NormalizedSettingsSchema> {
-    return this.getSchema(moduleId);
-  }
-
   public async getValues(moduleId: string): Promise<Record<string, SettingsValue>> {
     const context = getRequestContext();
     requirePermission(context, READ_MODULE_SETTINGS);
@@ -191,28 +192,28 @@ export class ModuleSettingsService {
 
     const schema = this.resolveSchema(cleanModuleId);
 
+    const selectRes = buildModuleSettingsSelect({
+      tenantId: context.tenantId,
+      moduleId: cleanModuleId,
+      columns: ['values'],
+    });
+    if (!selectRes.ok) {
+      throw selectRes.error;
+    }
+
     let rawVal: unknown = undefined;
     await this.transaction.execute(async (client) => {
-      const res = await client.query(
-        'SELECT "values" FROM "module_settings" WHERE "tenant_id" = $1 AND "module_id" = $2 LIMIT 1',
-        [context.tenantId, cleanModuleId],
-      );
-      if (
-        res &&
-        typeof res === 'object' &&
-        'rows' in res &&
-        Array.isArray((res as { rows: unknown[] }).rows)
-      ) {
-        const row = (res as { rows: Record<string, unknown>[] }).rows[0];
-        if (row) {
-          rawVal = row.values ?? row.settings ?? row.settings_values ?? row.setting_val;
-        }
+      const res = await client.query(selectRes.value.sql, selectRes.value.values as unknown[]);
+      const rows = Array.isArray(res)
+        ? (res as Record<string, unknown>[])
+        : res && typeof res === 'object' && 'rows' in res && Array.isArray((res as { rows: unknown[] }).rows)
+          ? (res as { rows: Record<string, unknown>[] }).rows
+          : [];
+      const row = rows[0];
+      if (row) {
+        rawVal = row.values ?? row.settings ?? row.settings_values ?? row.setting_val;
       }
     });
-
-    if (rawVal === undefined) {
-      rawVal = this.memoryStore.get(`${context.tenantId}:${cleanModuleId}`);
-    }
 
     let storedObj: Record<string, unknown> = {};
     if (typeof rawVal === 'string') {
@@ -237,14 +238,6 @@ export class ModuleSettingsService {
     return defaultsResult.value;
   }
 
-  public async getSettingsValues(moduleId: string): Promise<Record<string, SettingsValue>> {
-    return this.getValues(moduleId);
-  }
-
-  public async get(moduleId: string): Promise<Record<string, SettingsValue>> {
-    return this.getValues(moduleId);
-  }
-
   public async saveValues(
     moduleId: string,
     values: unknown,
@@ -265,11 +258,14 @@ export class ModuleSettingsService {
     }
     const validated = valResult.value.values;
 
-    const serResult = serializeSettingsValues(validated);
-    if (!serResult.ok) {
-      throw serResult.error;
+    const upsertRes = buildModuleSettingsUpsert({
+      tenantId: context.tenantId,
+      moduleId: cleanModuleId,
+      values: validated,
+    });
+    if (!upsertRes.ok) {
+      throw upsertRes.error;
     }
-    const serialized = serResult.value;
 
     const auditId = this.createAuditId();
     await this.audited.execute(
@@ -284,38 +280,12 @@ export class ModuleSettingsService {
         },
       },
       async (client) => {
-        await client.query(
-          `INSERT INTO "module_settings" ("tenant_id", "module_id", "values", "updated_at")
-           VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
-           ON CONFLICT ("tenant_id", "module_id")
-           DO UPDATE SET "values" = EXCLUDED."values", "updated_at" = CURRENT_TIMESTAMP`,
-          [context.tenantId, cleanModuleId, serialized],
-        );
+        await client.query(upsertRes.value.sql, upsertRes.value.values as unknown[]);
       },
     );
 
-    this.memoryStore.set(`${context.tenantId}:${cleanModuleId}`, serialized);
-
     const defaultsResult = applySettingsDefaults(schema, validated);
     return defaultsResult.ok ? defaultsResult.value : validated;
-  }
-
-  public async saveSettingsValues(
-    moduleId: string,
-    values: unknown,
-  ): Promise<Record<string, SettingsValue>> {
-    return this.saveValues(moduleId, values);
-  }
-
-  public async setValues(
-    moduleId: string,
-    values: unknown,
-  ): Promise<Record<string, SettingsValue>> {
-    return this.saveValues(moduleId, values);
-  }
-
-  public async save(moduleId: string, values: unknown): Promise<Record<string, SettingsValue>> {
-    return this.saveValues(moduleId, values);
   }
 
   public async resetValues(moduleId: string): Promise<Record<string, SettingsValue>> {
@@ -328,6 +298,14 @@ export class ModuleSettingsService {
     const cleanModuleId = moduleId.trim();
 
     const schema = this.resolveSchema(cleanModuleId);
+
+    const deleteRes = buildModuleSettingsDelete({
+      tenantId: context.tenantId,
+      moduleId: cleanModuleId,
+    });
+    if (!deleteRes.ok) {
+      throw deleteRes.error;
+    }
 
     const auditId = this.createAuditId();
     await this.audited.execute(
@@ -342,14 +320,9 @@ export class ModuleSettingsService {
         },
       },
       async (client) => {
-        await client.query(
-          'DELETE FROM "module_settings" WHERE "tenant_id" = $1 AND "module_id" = $2',
-          [context.tenantId, cleanModuleId],
-        );
+        await client.query(deleteRes.value.sql, deleteRes.value.values as unknown[]);
       },
     );
-
-    this.memoryStore.delete(`${context.tenantId}:${cleanModuleId}`);
 
     const defaultsResult = applySettingsDefaults(schema, {});
     if (!defaultsResult.ok) {
@@ -357,12 +330,5 @@ export class ModuleSettingsService {
     }
     return defaultsResult.value;
   }
-
-  public async resetSettingsValues(moduleId: string): Promise<Record<string, SettingsValue>> {
-    return this.resetValues(moduleId);
-  }
-
-  public async reset(moduleId: string): Promise<Record<string, SettingsValue>> {
-    return this.resetValues(moduleId);
-  }
 }
+

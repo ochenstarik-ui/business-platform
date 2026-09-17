@@ -147,18 +147,7 @@ export type ApiServerOptions = Readonly<{
   >;
   moduleSettingsService?: Pick<
     ModuleSettingsService,
-    | 'getSchema'
-    | 'getSettingsSchema'
-    | 'getValues'
-    | 'getSettingsValues'
-    | 'get'
-    | 'saveValues'
-    | 'saveSettingsValues'
-    | 'setValues'
-    | 'save'
-    | 'resetValues'
-    | 'resetSettingsValues'
-    | 'reset'
+    'getSchema' | 'getValues' | 'saveValues' | 'resetValues'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -1575,31 +1564,21 @@ export function createApiServer(options: ApiServerOptions): Server {
                 if (action === 'schema') {
                   if (request.method === 'GET') {
                     requirePermission(authenticated.context, READ_MODULE_SETTINGS);
-                    const schema = await (typeof moduleSettings.getSchema === 'function'
-                      ? moduleSettings.getSchema(moduleId)
-                      : moduleSettings.getSettingsSchema!(moduleId));
+                    const schema = await moduleSettings.getSchema(moduleId);
                     sendJson(response, 200, { data: schema, meta: { request_id: requestId } });
                     return;
                   }
                 } else if (action === 'reset') {
                   if (request.method === 'POST' || request.method === 'DELETE') {
                     requirePermission(authenticated.context, WRITE_MODULE_SETTINGS);
-                    const values = await (typeof moduleSettings.resetValues === 'function'
-                      ? moduleSettings.resetValues(moduleId)
-                      : typeof moduleSettings.resetSettingsValues === 'function'
-                        ? moduleSettings.resetSettingsValues(moduleId)
-                        : moduleSettings.reset!(moduleId));
+                    const values = await moduleSettings.resetValues(moduleId);
                     sendJson(response, 200, { data: values, meta: { request_id: requestId } });
                     return;
                   }
                 } else {
                   if (request.method === 'GET') {
                     requirePermission(authenticated.context, READ_MODULE_SETTINGS);
-                    const values = await (typeof moduleSettings.getValues === 'function'
-                      ? moduleSettings.getValues(moduleId)
-                      : typeof moduleSettings.getSettingsValues === 'function'
-                        ? moduleSettings.getSettingsValues(moduleId)
-                        : moduleSettings.get!(moduleId));
+                    const values = await moduleSettings.getValues(moduleId);
                     sendJson(response, 200, { data: values, meta: { request_id: requestId } });
                     return;
                   }
@@ -1611,23 +1590,13 @@ export function createApiServer(options: ApiServerOptions): Server {
                       body && typeof body === 'object' && 'values' in body && body.values !== undefined
                         ? body.values
                         : body;
-                    const values = await (typeof moduleSettings.saveValues === 'function'
-                      ? moduleSettings.saveValues(moduleId, payload)
-                      : typeof moduleSettings.saveSettingsValues === 'function'
-                        ? moduleSettings.saveSettingsValues(moduleId, payload)
-                        : typeof moduleSettings.setValues === 'function'
-                          ? moduleSettings.setValues(moduleId, payload)
-                          : moduleSettings.save!(moduleId, payload));
+                    const values = await moduleSettings.saveValues(moduleId, payload);
                     sendJson(response, 200, { data: values, meta: { request_id: requestId } });
                     return;
                   }
                   if (request.method === 'DELETE') {
                     requirePermission(authenticated.context, WRITE_MODULE_SETTINGS);
-                    const values = await (typeof moduleSettings.resetValues === 'function'
-                      ? moduleSettings.resetValues(moduleId)
-                      : typeof moduleSettings.resetSettingsValues === 'function'
-                        ? moduleSettings.resetSettingsValues(moduleId)
-                        : moduleSettings.reset!(moduleId));
+                    const values = await moduleSettings.resetValues(moduleId);
                     sendJson(response, 200, { data: values, meta: { request_id: requestId } });
                     return;
                   }
