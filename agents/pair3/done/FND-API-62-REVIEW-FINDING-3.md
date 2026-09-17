@@ -137,3 +137,97 @@ FND-API-63 на ветке `pair3/remove-test-only-branches` правит те �
    - Порча 3 (чужой арендатор в `resetValues`): 2 упавших теста.
    - Порча 4 (выборка из базы отдаёт пусто / сохранённые значения игнорируются): 2 упавших теста.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- Ветка: pair3/module-settings-service
+- Дата: 2026-09-17
+- Тестировщик: agy3-test
+
+### 1. Доработка двойника базы данных и тестов (apps/api/tests)
+
+1. **Полноценная таблица базы данных в двойнике `createMockHarness`**:
+   - В файле `apps/api/tests/module-settings.test.ts` реализована таблица имитации базы данных `module_settings` на основе `Map<string, StoredModuleSettingsRow>`.
+   - При `INSERT INTO "module_settings"` строка корректно сохраняется по составному ключу арендатора и модуля `${tenant}:${mod}`.
+   - При `SELECT ... FROM "module_settings"` выборка читает строку из таблицы по `tenant_id` и `module_id`, возвращая сохранённый объект значений `values`.
+   - При `DELETE FROM "module_settings"` строка удаляется из таблицы имитации базы данных.
+   - Двойник базы данных хранит записанное и отдаёт его на выборку как настоящая таблица: чтения проверяются по строкам из базы.
+
+2. **Проверка изоляции арендатора в запросах и исключение чужого `tenant_id`**:
+   - В тесте `POST /module-settings/:moduleId/values persists values and ignores tenant_id in body` добавлены явные проверки двойника базы данных: строка сохранена строго с `tenantId` из контекста запроса, запись для чужого `otherTenantId` в базе отсутствует.
+   - В тесте сброса `POST /module-settings/:moduleId/reset resets values to defaults` добавлена проверка реального удаления записи своего арендатора из базы.
+   - В секции 7 добавлены раздельные тесты-сторожи для каждой из обязательных порч.
+
+### 2. Измерения мутаций (проверено своими глазами)
+
+Все порчи проверялись непосредственно на кодовой базе с запуском Vitest; зафиксировано точное количество упавших тестов:
+
+1. **Арендатор в запросе чтения чужой** (`tenantId: '01J00000000000000000000099'` в `buildModuleSettingsSelect`):
+   - Итог: **6 упавших тестов** из 39.
+   - Упали:
+     - `3. Reading Current Values & Applying Defaults (getValues) > supplies defaults for missing fields when partial values exist`
+     - `6. HTTP Endpoints (/module-settings) > POST /module-settings/:moduleId/values persists values and ignores tenant_id in body`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор устанавливается не из контекста запроса роняет прогон`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе чтения чужой роняет прогон (выборка не находит сохранённые данные)`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе сохранения чужой роняет прогон (сохранение уходит не тому арендатору)`
+     - `7. Transaction lifecycle and tenant isolation > порча: сохранённое значение не читается из строки базы роняет прогон`
+
+2. **Арендатор в запросе сохранения чужой** (`tenantId: '01J00000000000000000000099'` в `buildModuleSettingsUpsert`):
+   - Итог: **6 упавших тестов** из 39.
+   - Упали:
+     - `3. Reading Current Values & Applying Defaults (getValues) > supplies defaults for missing fields when partial values exist`
+     - `3. Reading Current Values & Applying Defaults (getValues) > isolates values by tenant from context (Requirement 3 & Criterion 4.6)`
+     - `5. Resetting to Defaults (resetValues) > deletes saved values and returns schema defaults (Requirement 4)`
+     - `6. HTTP Endpoints (/module-settings) > POST /module-settings/:moduleId/values persists values and ignores tenant_id in body`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе сохранения чужой роняет прогон (сохранение уходит не тому арендатору)`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе сброса чужой роняет прогон (сброс не удаляет строку своего арендатора)`
+
+3. **Арендатор в запросе сброса чужой** (`tenantId: '01J00000000000000000000099'` в `buildModuleSettingsDelete`):
+   - Итог: **4 упавших теста** из 39.
+   - Упали:
+     - `5. Resetting to Defaults (resetValues) > deletes saved values and returns schema defaults (Requirement 4)`
+     - `6. HTTP Endpoints (/module-settings) > POST /module-settings/:moduleId/reset resets values to defaults`
+     - `7. Transaction lifecycle and tenant isolation > resetValues открывает сделку, устанавливает арендатора и коммитит`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе сброса чужой роняет прогон (сброс не удаляет строку своего арендатора)`
+
+4. **Сохранённое значение не читается из строки базы (выборка отдаёт пусто)** (`rawVal = undefined` при чтении строки базы):
+   - Итог: **6 упавших тестов** из 39.
+   - Упали:
+     - `3. Reading Current Values & Applying Defaults (getValues) > supplies defaults for missing fields when partial values exist`
+     - `6. HTTP Endpoints (/module-settings) > POST /module-settings/:moduleId/values persists values and ignores tenant_id in body`
+     - `7. Transaction lifecycle and tenant isolation > служба открывает сделку, устанавливает арендатора перед рабочим запросом и завершает сделку COMMIT`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе чтения чужой роняет прогон (выборка не находит сохранённые данные)`
+     - `7. Transaction lifecycle and tenant isolation > порча: арендатор в запросе сохранения чужой роняет прогон (сохранение уходит не тому арендатору)`
+     - `7. Transaction lifecycle and tenant isolation > порча: сохранённое значение не читается из строки базы роняет прогон`
+
+5. **Проверка сохранения прежних сторожей**:
+   - Право чтения у схемы (`requirePermission` снят в `getSchema`): **1 упавший тест**.
+   - Право чтения у значений (`requirePermission` снят в `getValues`): **1 упавший тест**.
+   - Право записи у сохранения (`requirePermission` снят в `saveValues`): **1 упавший тест**.
+   - Право сохранения ниже записи в базу (`requirePermission` перенесён под `execute`): **1 упавший тест**.
+   - `validateSettingsValues` обезврежен: **9 упавших тестов** (включая 2 прямых теста валидации и 7 каскадных падений).
+   - Умолчания при чтении (пропуск `applySettingsDefaults` в `getValues`): **5 упавших тестов**.
+   - Разбор схемы обойдён (пропуск `normalizeSettingsSchema`): **2 упавших теста**.
+   - Корня нет в Caddy (удаление `/module-settings` из `apps/api/Caddyfile`): **1 упавший тест**.
+
+### 3. Результаты полного гейта качества
+
+- `npm run lint` (`eslint .`): **ПРОЙДЕН** (0 ошибок, 0 предупреждений).
+- `npm run typecheck` (`tsc --build`): **ПРОЙДЕН** (0 ошибок компиляции).
+- `npm test` (`vitest run`): **ПРОЙДЕН** (243 файла тестов успешно пройдено, 1 пропущен; 12333 теста успешно пройдено, 1 пропущен; 0 ошибок).
+  - В файле `apps/api/tests/module-settings.test.ts`: **39 тестов из 39 успешно пройдены**.
+  - В файле `apps/api/tests/serve-admin.test.ts`: **20 тестов из 20 успешно пройдены**.
+- `npm run build` (`turbo run build`): **ПРОЙДЕН** (все 15 пакетов монорепозитория успешно собраны).
+- Комплект документации (`node scripts/check-docs.mjs`): **OK** (670 Markdown-файлов, замечаний нет).
+
+### 4. Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик работал строго в пределах каталога тестов `apps/api/tests/**`.
+- Исходный код реализации в `apps/api/src/**` не изменялся тестировщиком (все временные изменения мутаций откачены без следа через `git checkout`).
+- Пакеты `packages/**` и конфигурационные файлы сборки образов не изменялись.
+- Запрет на оформление путей ссылками соблюдён: ссылочные конструкции с круглыми скобками пути после квадратных скобок текста отсутствуют, все пути и команды указаны моноширинным текстом в обратных кавычках.
+
+### 5. Итог
+
+Критерии замечания приёмки FND-API-62 (третьего) выполнены полностью, гейт зелёный (0 падений). Файл задачи переносится в `agents/pair3/done/`.

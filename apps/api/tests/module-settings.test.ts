@@ -141,7 +141,35 @@ interface MockTransactionClient extends TransactionClient {
   query: TransactionQuerySpy;
 }
 
-function createMockHarness(queryFn?: TransactionClient['query']) {
+interface StoredModuleSettingsRow {
+  id: string;
+  tenant_id: string;
+  module_id: string;
+  values: Record<string, unknown>;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface MockHarnessOptions {
+  initialRows?: StoredModuleSettingsRow[];
+  queryFn?: TransactionClient['query'];
+}
+
+function createMockHarness(queryFnOrOptions?: TransactionClient['query'] | MockHarnessOptions) {
+  let queryFn: TransactionClient['query'] | undefined;
+  const table = new Map<string, StoredModuleSettingsRow>();
+
+  if (typeof queryFnOrOptions === 'function') {
+    queryFn = queryFnOrOptions;
+  } else if (queryFnOrOptions) {
+    queryFn = queryFnOrOptions.queryFn;
+    if (queryFnOrOptions.initialRows) {
+      for (const row of queryFnOrOptions.initialRows) {
+        table.set(`${row.tenant_id}:${row.module_id}`, row);
+      }
+    }
+  }
+
   let connectCalls = 0;
   let queryCalls = 0;
 
@@ -154,13 +182,68 @@ function createMockHarness(queryFn?: TransactionClient['query']) {
     if (trimmed.startsWith('SELECT set_config')) {
       return { rows: [{ set_config: params?.[0] ?? '' }], rowCount: 1, fields: [] };
     }
-    if (queryFn) {
-      return (await queryFn(sql, params as unknown[] | undefined)) as {
-        rows: readonly unknown[];
-        rowCount: number;
-        fields?: unknown[];
-      };
+
+    if (trimmed.includes('module_settings')) {
+      if (trimmed.startsWith('INSERT INTO')) {
+        const tenant = String(params?.[0] ?? '');
+        const mod = String(params?.[1] ?? '');
+        const rawValues = params?.[2];
+        const valObj = typeof rawValues === 'string'
+          ? (JSON.parse(rawValues) as Record<string, unknown>)
+          : (rawValues && typeof rawValues === 'object' ? { ...(rawValues as Record<string, unknown>) } : {});
+        const key = `${tenant}:${mod}`;
+        const existing = table.get(key);
+        const now = new Date();
+        const row: StoredModuleSettingsRow = {
+          id: existing?.id ?? assertUlid('01J00000000000000000000003'),
+          tenant_id: tenant,
+          module_id: mod,
+          values: valObj,
+          created_at: existing?.created_at ?? now,
+          updated_at: now,
+        };
+        table.set(key, row);
+      } else if (trimmed.startsWith('DELETE FROM')) {
+        const tenant = String(params?.[0] ?? '');
+        const mod = String(params?.[1] ?? '');
+        table.delete(`${tenant}:${mod}`);
+      }
     }
+
+    if (queryFn) {
+      const res = await queryFn(sql, params as unknown[] | undefined);
+      if (res !== undefined) {
+        return res as {
+          rows: readonly unknown[];
+          rowCount: number;
+          fields?: unknown[];
+        };
+      }
+    }
+
+    if (trimmed.includes('module_settings')) {
+      if (trimmed.startsWith('SELECT')) {
+        const tenant = String(params?.[0] ?? '');
+        const mod = String(params?.[1] ?? '');
+        const key = `${tenant}:${mod}`;
+        const row = table.get(key);
+        if (row) {
+          return { rows: [row], rowCount: 1, fields: [] };
+        }
+        return { rows: [], rowCount: 0, fields: [] };
+      }
+      if (trimmed.startsWith('INSERT INTO')) {
+        const tenant = String(params?.[0] ?? '');
+        const mod = String(params?.[1] ?? '');
+        const key = `${tenant}:${mod}`;
+        const row = table.get(key)!;
+        return { rows: [row], rowCount: 1, fields: [] };
+      }
+      if (trimmed.startsWith('DELETE FROM')) {
+        return { rows: [], rowCount: 1, fields: [] };
+      }
+    }
+
     return { rows: [], rowCount: 0, fields: [] };
   });
 
@@ -179,6 +262,7 @@ function createMockHarness(queryFn?: TransactionClient['query']) {
     connect,
     client,
     transaction,
+    dbTable: table,
     get connectCalls() {
       return connectCalls;
     },
@@ -586,6 +670,7 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
           auto_archive: true,
         }),
       );
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(true);
 
       // Reset
       const resetResult = await runWithRequestContext(readWriteAuthorizedContext, () =>
@@ -595,6 +680,7 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
       expect(resetResult.company_name).toBe('');
       expect(resetResult.deal_prefix).toBe('');
       expect(resetResult.auto_archive).toBe(false);
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(false);
 
       // Subsequent read also gives defaults
       const current = await runWithRequestContext(readOnlyAuthorizedContext, () =>
@@ -701,6 +787,11 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
       expect(body.data.company_name).toBe('Acme HTTP');
       expect(body.data.auto_archive).toBe(true);
 
+      // Verify row is stored in DB double under context tenant_id, not foreign tenant_id from body
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(true);
+      expect(harness.dbTable.get(`${tenantId}:ru.krona.crm`)?.tenant_id).toBe(tenantId);
+      expect(harness.dbTable.has(`${otherTenantId}:ru.krona.crm`)).toBe(false);
+
       const checkRes = await fetch(`${baseUrl}/module-settings/ru.krona.crm/values`, {
         headers: {
           Authorization: 'Bearer readonly-token',
@@ -757,6 +848,7 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { data: Record<string, SettingsValue> };
       expect(body.data.company_name).toBe('');
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(false);
     });
 
     it('returns 415 when Content-Type is missing or not application/json on write', async () => {
@@ -964,12 +1056,19 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
       expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
       expect(calls[setConfigIndex]![1]).toContain(tenantId);
       expect(savedValuesParam).toContain(tenantId);
+      expect(savedValuesParam).not.toContain(otherTenantId);
       expect(commitIndex).toBeGreaterThan(businessIndex);
       expect(commitIndex).toBe(sqls.length - 1);
     });
 
     it('resetValues открывает сделку, устанавливает арендатора и коммитит', async () => {
-      const harness = createMockHarness(async () => ({ rows: [], rowCount: 1 }));
+      let deleteValuesParam: readonly unknown[] = [];
+      const harness = createMockHarness(async (sql, values) => {
+        if (sql.includes('DELETE FROM') && sql.includes('module_settings')) {
+          deleteValuesParam = values ?? [];
+        }
+        return { rows: [], rowCount: 1 };
+      });
       const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
 
       await runWithRequestContext(readWriteAuthorizedContext, () =>
@@ -991,8 +1090,105 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
       expect(businessIndex).toBeGreaterThan(setConfigIndex);
       expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
       expect(calls[setConfigIndex]![1]).toContain(tenantId);
+      expect(deleteValuesParam).toContain(tenantId);
+      expect(deleteValuesParam).not.toContain(otherTenantId);
       expect(commitIndex).toBeGreaterThan(businessIndex);
       expect(commitIndex).toBe(sqls.length - 1);
+    });
+
+    it('порча: арендатор в запросе чтения чужой роняет прогон (выборка не находит сохранённые данные)', async () => {
+      const harness = createMockHarness();
+      harness.dbTable.set(`${tenantId}:ru.krona.crm`, {
+        id: assertUlid('01J00000000000000000000003'),
+        tenant_id: tenantId,
+        module_id: 'ru.krona.crm',
+        values: { company_name: 'Database Company', deal_prefix: 'DBC-' },
+        created_at: new Date('2026-09-01T00:00:00.000Z'),
+        updated_at: new Date('2026-09-01T00:00:00.000Z'),
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      const values = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      expect(values.company_name).toBe('Database Company');
+      expect(values.deal_prefix).toBe('DBC-');
+    });
+
+    it('порча: арендатор в запросе сохранения чужой роняет прогон (сохранение уходит не тому арендатору)', async () => {
+      let capturedUpsertValues: readonly unknown[] = [];
+      const harness = createMockHarness(async (sql, values) => {
+        if (sql.includes('INSERT INTO') && sql.includes('module_settings')) {
+          capturedUpsertValues = values ?? [];
+        }
+        return undefined;
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.saveValues('ru.krona.crm', { company_name: 'Tenant Specific Corp' }),
+      );
+
+      expect(capturedUpsertValues).toContain(tenantId);
+      expect(capturedUpsertValues).not.toContain(otherTenantId);
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(true);
+      expect(harness.dbTable.get(`${tenantId}:ru.krona.crm`)?.tenant_id).toBe(tenantId);
+      expect(harness.dbTable.has(`${otherTenantId}:ru.krona.crm`)).toBe(false);
+
+      const readBack = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+      expect(readBack.company_name).toBe('Tenant Specific Corp');
+    });
+
+    it('порча: арендатор в запросе сброса чужой роняет прогон (сброс не удаляет строку своего арендатора)', async () => {
+      let capturedDeleteValues: readonly unknown[] = [];
+      const harness = createMockHarness(async (sql, values) => {
+        if (sql.includes('DELETE FROM') && sql.includes('module_settings')) {
+          capturedDeleteValues = values ?? [];
+        }
+        return undefined;
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.saveValues('ru.krona.crm', { company_name: 'Persisted Before Reset' }),
+      );
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(true);
+
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.resetValues('ru.krona.crm'),
+      );
+
+      expect(capturedDeleteValues).toContain(tenantId);
+      expect(capturedDeleteValues).not.toContain(otherTenantId);
+      expect(harness.dbTable.has(`${tenantId}:ru.krona.crm`)).toBe(false);
+
+      const readBack = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+      expect(readBack.company_name).toBe('');
+    });
+
+    it('порча: сохранённое значение не читается из строки базы роняет прогон', async () => {
+      const harness = createMockHarness();
+      harness.dbTable.set(`${tenantId}:ru.krona.crm`, {
+        id: assertUlid('01J00000000000000000000003'),
+        tenant_id: tenantId,
+        module_id: 'ru.krona.crm',
+        values: { company_name: 'From DB Row Only', default_budget: '777' },
+        created_at: new Date('2026-09-01T00:00:00.000Z'),
+        updated_at: new Date('2026-09-01T00:00:00.000Z'),
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      const values = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      expect(values.company_name).toBe('From DB Row Only');
+      expect(values.default_budget).toBe('777');
     });
   });
 });
