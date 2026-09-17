@@ -100,3 +100,45 @@ FND-CFG-32 принята и влита: тринадцать порч из тр
   - `npm run typecheck`: чисто (`tsc --build` завершился с кодом 0).
   - `npx vitest run packages/config`: 44 тестовых файла успешно, 3224 проверки пройдено, 0 падений.
   - `npm run build`: 15 пакетов собраны успешно (Turborepo).
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано
+- Проведён проверочный гейт после исправления замечания rework кодером.
+- Проверена полнота и независимость серверного входа `packages/config/src/server.ts` от React по тексту задания FND-CFG-33:
+  - Подмена `react` на выброс исключения гарантирует, что импорт серверного входа не задействует React (`server entry loads successfully when react is mocked to throw an exception`).
+  - Контрольная проверка подтверждает, что при той же подмене главный вход `packages/config/src/index.ts` падает с исключением (`control check: main entry cannot load when react throws an exception`).
+  - Проверка полноты экспортов подтверждает строгое совпадение списка имён серверного входа со списком главного входа за вычетом ровно двух имён — `ThemeProvider` и `useTheme` (`completeness check`).
+  - Проверка `packages/config/package.json` подтверждает регистрацию субпути `./server` с полями `import` и `types`, указывающими на `./src/server.ts`.
+- Соблюдена дисциплина ролей (PAIRED-TESTING): тестировщик работал только с тестами `packages/config/tests/**`, реализация `packages/config/src/**` не изменялась.
+
+### 2. Число имён в экспортах и число утверждений
+- Главный вход `packages/config/src/index.ts`: 243 имени.
+- Серверный вход `packages/config/src/server.ts`: 241 имя.
+- Разница: ровно 2 имени (`ThemeProvider` и `useTheme`). Экспорты `DEFAULT_THEME_STORAGE_KEY`, `resolveTheme` и `ThemeContext` присутствуют в серверном входе.
+- Число тестов в целевом файле `packages/config/tests/server-entry.test.ts`: 4 теста.
+- Число утверждений в `packages/config/tests/server-entry.test.ts`: 7 утверждений (все безусловные).
+- Прогон пакета `packages/config`: 44 тестовых файла, 3224 проверки пройдено, 0 падений.
+
+### 3. Проверка устойчивости к порчам (критерий 3)
+1. **Порча 1 (серверный вход вывозит тему целиком, вместе с ThemeProvider и useTheme):**
+   - Упало проверок: 1 (в тесте `completeness check`: получено 243 имени вместо ожидаемых 241).
+2. **Порча 2 (из серверного входа убран вывоз одного из модулей настроек, например database-url):**
+   - Упало проверок: 1 (в тесте `completeness check`: получено 240 имён вместо 241, отсутствует `parseDatabaseUrl`).
+3. **Порча 3 (подмена react перестала бросать исключение, контроль пункта 6):**
+   - Упало проверок: 1 (в тесте `control check: main entry cannot load when react throws an exception`: импорт главного входа завершился успешно вместо выброса ошибки).
+4. **Порча 4 (вход ./server убран из exports в package.json):**
+   - Упало проверок: 1 (в тесте `packages/config/package.json exports ./server entry with import and types`: свойство `pkg.exports['./server']` не найдено).
+
+### 4. Результаты проверочного гейта (Gate)
+- `npm run lint` (`eslint .`): чисто (0 ошибок, 0 предупреждений по всему монорепозиторию).
+- `npm run typecheck` (`tsc --build`): чисто (код выхода 0).
+- `npx vitest run packages/config/tests/server-entry.test.ts`: 4 теста пройдено, 0 упавших (4 passed, 0 failed).
+- `npx vitest run packages/config`: 44 файла, 3224 теста пройдено, 0 упавших (3224 passed, 0 failed).
+- `npx vitest run tests/boundaries.test.ts`: 4 теста пройдено, 0 упавших (4 passed, 0 failed).
+- `npm run build` (`turbo run build`): 15 пакетов монорепозитория успешно собраны.
+
+Замечание rework полностью устранено. Задача переносится в `done`.
+
