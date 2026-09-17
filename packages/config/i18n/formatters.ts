@@ -24,10 +24,10 @@ export function normalizeSpaces(str: string): string {
  * Resolves an arbitrary locale string into a BCP 47 language tag suitable for Intl.
  */
 export function getIntlLocale(locale?: string): string {
-  if (!locale) {
+  const clean = locale?.trim();
+  if (!clean) {
     return LOCALE_INTL_TAGS[DEFAULT_LOCALE];
   }
-  const clean = locale.trim();
   if (clean === 'ru') {
     return LOCALE_INTL_TAGS.ru;
   }

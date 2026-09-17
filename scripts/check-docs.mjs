@@ -21,7 +21,8 @@ const fail = (file, message) => problems.push({ file, message });
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
-    if (name === '.git' || name === 'node_modules') continue;
+    // dist — сборочный вывод (например ASSETS.md сборки кабинета): git его игнорирует, в комплект он не входит.
+    if (name === '.git' || name === 'node_modules' || name === 'dist') continue;
     const full = join(dir, name);
     if (statSync(full).isDirectory()) walk(full, out);
     else out.push(full);
