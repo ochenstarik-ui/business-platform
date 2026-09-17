@@ -30,27 +30,21 @@ export type EntityRecordComparisonOperator =
   | '<'
   | '<=';
 
-export const ENTITY_RECORD_OPERATORS = Object.freeze({
+export const ENTITY_RECORD_OPERATORS: Readonly<Record<string, string>> = Object.freeze({
   eq: '=',
   '=': '=',
-  '==': '=',
-  equals: '=',
   neq: '!=',
-  ne: '!=',
   '!=': '!=',
   '<>': '!=',
-  not_equals: '!=',
   gt: '>',
   '>': '>',
   gte: '>=',
-  gteq: '>=',
   '>=': '>=',
   lt: '<',
   '<': '<',
   lte: '<=',
-  lteq: '<=',
   '<=': '<=',
-} as const);
+});
 
 export interface EntityRecordFilter {
   readonly key?: string;
@@ -171,9 +165,12 @@ export function buildEntityRecordSelect(
 
       const trimmedOp = rawOp.trim();
       const lowerOp = trimmedOp.toLowerCase();
-      const sqlOp =
-        (ENTITY_RECORD_OPERATORS as Record<string, string>)[trimmedOp] ??
-        (ENTITY_RECORD_OPERATORS as Record<string, string>)[lowerOp];
+      let sqlOp: string | undefined;
+      if (hasOwn(ENTITY_RECORD_OPERATORS, trimmedOp)) {
+        sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[trimmedOp];
+      } else if (hasOwn(ENTITY_RECORD_OPERATORS, lowerOp)) {
+        sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[lowerOp];
+      }
 
       if (!sqlOp) {
         return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
@@ -247,7 +244,7 @@ export function buildEntityRecordSelect(
 
       const shift = 2 * filterConditions.length;
       after = after.replace(/\$(\d+)/g, (_match, numStr) => {
-        const n = parseInt(numStr, 10);
+        const n = +numStr;
         if (n >= 3) {
           return `$${n + shift}`;
         }
