@@ -98,3 +98,36 @@ FND-WRK-3 принята и влита: одиннадцать порч из д�
 ### 3. Спорные моменты
 - Спорных моментов нет. Все требования задания выполнены в точности.
 
+
+## Отчёт тестировщика (agy6-test)
+
+### 1. Объём проверок и утверждений
+- Общее число проверок в пакете apps/worker: 155 тестов в 6 файлах проверок (inbox-consumer.test.ts: 24, outbox-dispatcher.test.ts: 37, parse-duration.test.ts: 28, worker-config.test.ts: 38, worker-loop.test.ts: 20, start-worker.test.ts: 8).
+- Общее число утверждений (expect) в тестовом наборе apps/worker: 529.
+- Все 155 проверок зелёные (0 падений, 0 пропусков).
+- Существующие 144 проверки: 143 проверки зелёные без изменений кода проверок; 1 проверка (WorkerLoop > creates instance via constructor or create static method) скорректирована в соответствии с п. 1 и п. 3 задания — вместо проверки старого прохода по умолчанию теперь проверяется обязательное исключение при создании без функции прохода.
+
+### 2. Результаты гейта
+- npx eslint .: 0 ошибок, 0 предупреждений по всему репозиторию.
+- npm run typecheck: 0 ошибок типов (tsc --build выполнен успешно).
+- npm run build: 15 пакетов собраны успешно (turbo run build без сбоев).
+- Прогон тестов apps/worker (vitest run apps/worker): 6 файлов, 155 тестов зелёные, 0 падений.
+
+### 3. Проверки обязательных пунктов задания
+- Пункт 1: создание WorkerLoop без прохода выбрасывает исключение TypeError (проверено для конструктора new WorkerLoop() и фабрики WorkerLoop.create()).
+- Пункт 2: снятие таймеров ожидания проверено средствами подмены таймеров Vitest (vi.useFakeTimers, vi.getTimerCount()): таймер паузы pollIntervalMs отменяется при пробуждении через wake() и при остановке stop(); таймер ожидания завершения активного прохода shutdownGraceMs отменяется сразу после завершения прохода в stop(). После остановки число активных таймеров строго равно 0.
+- Пункт 3: ветка отписки через removeListener у источника сигналов без свойства off проверена на изолированном источнике; отписка корректно удаляет слушатели сигналов SIGTERM и SIGINT.
+- Пункт 4: поведение startWorker проверено на отказ настроек (цикл не запускается, проход не вызывается), подписку на сигналы процесса (SIGTERM останавливает воркер), корректную остановку через stop() со снятием подписки на сигналы и возврат статуса completed.
+
+### 4. Результаты проверок порчей (критерий приёмки 2 и 4)
+Каждая из 7 обязательных порч гарантированно роняет прогон:
+- Порча 1 (снова подставлен проход по умолчанию): упало 2 проверки (worker-loop.test.ts: creates instance via constructor or create static method; start-worker.test.ts: fails if pass function is missing).
+- Порча 2 (таймер паузы не отменяется при пробуждении): упала 1 проверка (worker-loop.test.ts: guard 11: fails if pause timer is not cancelled upon stop or wake).
+- Порча 3 (таймер ожидания остановки не отменяется после завершения прохода): упала 1 проверка (worker-loop.test.ts: guard 12: fails if shutdown grace timer is not cancelled after pass completion).
+- Порча 4 (отписка не снимает подписку через removeListener): упала 1 проверка (worker-loop.test.ts: guard 13: fails if unsubscribe does not remove signal listeners via removeListener when off is absent).
+- Порча 5 (отказ настроек не мешает запуску цикла): упало 2 проверки (start-worker.test.ts: guard: fails and does not start loop if config fails to load (options object); start-worker.test.ts: guard: fails and does not start loop if config fails to load (positional arguments)).
+- Порча 6 (startWorker не подписывает остановку на сигналы): упало 4 проверки (start-worker.test.ts: guard: subscribes stop to signals and signal terminates the worker; guard: stop() unregisters signal listeners from signal source; supports positional arguments: (env, pass, signalSource, logger); supports options aliases: runPass, signals, source, log).
+- Порча 7 (остановка из startWorker не снимает подписку): упало 3 проверки (start-worker.test.ts: guard: stop() unregisters signal listeners from signal source; supports positional arguments: (env, pass, signalSource, logger); supports options aliases: runPass, signals, source, log).
+
+### 5. Вердикт
+Все требования постановки и критерии приёмки выполнены. Границы владения файлами соблюдены: файлы реализации apps/worker/src/** не изменялись тестировщиком. Задача перенесена в agents/pair6/done/FND-WRK-4-start-worker.md.
