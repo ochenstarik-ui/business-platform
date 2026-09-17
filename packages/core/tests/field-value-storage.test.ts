@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as fieldDefinitionModule from '../src/field-definition.js';
 import {
   fieldValueToStorage,
   fieldValueFromStorage,
@@ -6,6 +7,7 @@ import {
   ValidationError,
   type Result,
   ok,
+  err,
 } from '../src/index';
 
 function errorDetailsOf(r: Result<unknown, ValidationError>): { field?: string; reason?: string } | undefined {
@@ -75,6 +77,99 @@ describe('field-value-storage (FND-CORE-64)', () => {
       });
       const dumped = JSON.stringify(r);
       expect(dumped.includes(secret)).toBe(false);
+    });
+
+    it('discriminating: verifies fieldValueToStorage delegates type guard to validateFieldDefinition from core', () => {
+      const spy = vi.spyOn(fieldDefinitionModule, 'validateFieldDefinition');
+      try {
+        const r = fieldValueToStorage('test', 'custom_nonexistent_type');
+        expect(spy).toHaveBeenCalled();
+        expect(spy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'custom_nonexistent_type',
+          }),
+        );
+        expect(errorDetailsOf(r)).toEqual({
+          field: 'type',
+          reason: 'invalid_field_type',
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('discriminating: verifies fieldValueFromStorage delegates type guard to validateFieldDefinition from core', () => {
+      const spy = vi.spyOn(fieldDefinitionModule, 'validateFieldDefinition');
+      try {
+        const r = fieldValueFromStorage('test', 'custom_nonexistent_type');
+        expect(spy).toHaveBeenCalled();
+        expect(spy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'custom_nonexistent_type',
+          }),
+        );
+        expect(errorDetailsOf(r)).toEqual({
+          field: 'type',
+          reason: 'invalid_field_type',
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('discriminating: rejects type if validateFieldDefinition rejects type even when switch case matches (ensures guard is not bypassed)', () => {
+      const spy = vi.spyOn(fieldDefinitionModule, 'validateFieldDefinition').mockReturnValueOnce(
+        err(new ValidationError({ field: 'type', reason: 'unknown_type' })),
+      );
+      try {
+        const r = fieldValueToStorage('hello', 'text');
+        expect(errorDetailsOf(r)).toEqual({
+          field: 'type',
+          reason: 'invalid_field_type',
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('discriminating: rejects type in fieldValueFromStorage if validateFieldDefinition rejects type even when switch case matches', () => {
+      const spy = vi.spyOn(fieldDefinitionModule, 'validateFieldDefinition').mockReturnValueOnce(
+        err(new ValidationError({ field: 'type', reason: 'unknown_type' })),
+      );
+      try {
+        const r = fieldValueFromStorage('hello', 'text');
+        expect(errorDetailsOf(r)).toEqual({
+          field: 'type',
+          reason: 'invalid_field_type',
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('discriminating: halts at type guard before value parsing when type is invalid and value would cause a value error', () => {
+      const badCombinations: Array<{ value: unknown; type: unknown }> = [
+        { value: undefined, type: 'bad_type_1' },
+        { value: () => {}, type: 'bad_type_2' },
+        { value: Symbol('fail'), type: 'bad_type_3' },
+        { value: NaN, type: 'bad_type_4' },
+        { value: 12345, type: 'bad_type_5' },
+        { value: 'not_a_bigint', type: 'bad_type_6' },
+      ];
+
+      for (const { value, type } of badCombinations) {
+        const rTo = fieldValueToStorage(value, type);
+        expect(errorDetailsOf(rTo)).toEqual({
+          field: 'type',
+          reason: 'invalid_field_type',
+        });
+
+        const rFrom = fieldValueFromStorage(value, type);
+        expect(errorDetailsOf(rFrom)).toEqual({
+          field: 'type',
+          reason: 'invalid_field_type',
+        });
+      }
     });
   });
 
@@ -315,6 +410,62 @@ describe('field-value-storage (FND-CORE-64)', () => {
             });
           }
         }
+      }
+    });
+
+    it('mandatory safe integer boundary test: reversibly converts boundary safe integers without loss', () => {
+      const safeBoundaries = [
+        BigInt(Number.MIN_SAFE_INTEGER),
+        BigInt(Number.MAX_SAFE_INTEGER),
+      ];
+
+      for (const val of safeBoundaries) {
+        const stored = fieldValueToStorage(val, 'integer');
+        expect(stored.ok).toBe(true);
+        if (stored.ok) {
+          expect(stored.value).toBe(Number(val));
+          const back = fieldValueFromStorage(stored.value, 'integer');
+          expect(back).toEqual(ok(val));
+        }
+      }
+    });
+
+    it('mandatory huge integer test: rejects integer values beyond safe integer range with value/invalid_value', () => {
+      const hugeValues = [
+        9007199254740992n,
+        9007199254740993n,
+        -9007199254740992n,
+        -9007199254740993n,
+        123456789012345678901234567890n,
+        -123456789012345678901234567890n,
+      ];
+
+      for (const val of hugeValues) {
+        const res = fieldValueToStorage(val, 'integer');
+        expect(errorDetailsOf(res)).toEqual({
+          field: 'value',
+          reason: 'invalid_value',
+        });
+      }
+    });
+
+    it('fieldValueFromStorage rejects raw numbers beyond safe integer range or -0 with value/invalid_value', () => {
+      const unsafeRawNumbers = [
+        9007199254740992,
+        -9007199254740992,
+        1e20,
+        -1e20,
+        Number.MAX_VALUE,
+        -Number.MAX_VALUE,
+        -0,
+      ];
+
+      for (const raw of unsafeRawNumbers) {
+        const res = fieldValueFromStorage(raw, 'integer');
+        expect(errorDetailsOf(res)).toEqual({
+          field: 'value',
+          reason: 'invalid_value',
+        });
       }
     });
   });
