@@ -122,3 +122,50 @@ FND-ADM-1 принята и влита — владелец входит в ка
 
 - **Что спорно / открытые вопросы:**
   - Спорных моментов нет. Оснастка полностью готова для написания событийных проверок тестировщиком в `apps/admin/tests/**`.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** pair2/admin-interaction-tests
+- **Что сделано:**
+  1. Написан отдельный тестовый набор событийных проверок интерфейса в apps/admin/tests/LoginInteractions.test.tsx с использованием @testing-library/react и jsdom.
+  2. Проверено поведение переключения шагов: экран входа открывается строго на шаге ввода домена организации, шаг ввода учётных данных скрыт. Попытка обхода или прямой старт с шага ввода пароля пресекается тестами.
+  3. Проверено прохождение шага домена: при вводе валидного домена вызывается lookupDomain, после чего экран переключается на шаг ввода почты и пароля с отображением названия организации в бейдже. Кнопка возврата возвращает на шаг домена.
+  4. Проверена функциональность переключения видимости пароля («глазик»):
+     - клик по кнопке переключает тип поля между "password" и "text" и обратно;
+     - подпись кнопки (aria-label и title) динамически меняется между «Показать пароль» и «Скрыть пароль» (в русской локали) и «Show password» / «Hide password» (в английской локали).
+  5. Проверено сохранение домена в хранилище обозревателя (localStorage):
+     - на уровне экрана LoginScreen: при монтировании домен читается из localStorage по ключу LAST_DOMAIN_KEY (krona_last_domain), а после успешного входа trimmed domain записывается в localStorage;
+     - на уровне контекста AuthProvider: при вызове login(domain, email, password) или login({ domain, email, password }) эффективный домен сохраняется в localStorage по ключу LAST_DOMAIN_KEY.
+  6. Проверено включение домена в запрос аутентификации:
+     - LoginScreen передаёт непустой домен первым аргументом в метод login;
+     - AuthClient формирует тело POST-запроса к /sessions с полем domain.
+  7. Проверено отсутствие дублей в коде кабинета:
+     - поиск по apps/admin/src подтверждает единственное объявление ключа krona_last_domain (константа LAST_DOMAIN_KEY в apps/admin/src/auth/AuthContext.tsx);
+     - в apps/admin/src нет вторых наборов надписей или подключений локалей, единственный источник строк — packages/config/i18n/resources.ts.
+  8. Дисциплина ролей: тестировщик работал строго в apps/admin/tests/LoginInteractions.test.tsx, реализация в src/** не модифицировалась.
+
+- **Зависимости:**
+  - В devDependencies apps/admin добавлены jsdom, @testing-library/react, @testing-library/user-event для эмуляции браузерного DOM-окружения и генерации событий пользовательского ввода (клик, ввод текста, отправка формы) в тестах React-компонентов. В рабочие зависимости ничего не добавлялось.
+
+- **Число проверок и утверждений:**
+  - В новом файле apps/admin/tests/LoginInteractions.test.tsx: 21 проверка пройдена из 21 (0 упавших).
+  - Число утверждений (expect) в apps/admin/tests/LoginInteractions.test.tsx: 80 утверждений.
+  - Всего в apps/admin: 14 файлов тестов, 296 проверок пройдены (0 упавших).
+  - В пакете apps/api/tests/serve-admin.test.ts: 20 проверок пройдены.
+  - Полный прогон хранилища: 252 файла тестов успешно, 1 пропущен (12515 тестов пройдено, 1 пропущен, 0 упавших).
+
+- **Проверка устойчивости порчами (число упавших тестов):**
+  - Порча 1 (шаг домена пропускается / стартовое состояние step = 'credentials'): упало 4 теста (starts on domain step and hides credentials step by default, fails if domain step is bypassed initially, does not advance if domain input is empty or whitespace, MUTATION GUARD 1).
+  - Порча 2 (глазик не меняет видимость пароля / type всегда password): упало 2 теста (toggles password input type between "password" and "text" on click, MUTATION GUARD 2).
+  - Порча 3 (подпись глазика не меняется / статичный label): упало 3 теста (toggles accessible label and title between show and hide in Russian, toggles accessible label and title between show and hide in English, MUTATION GUARD 3).
+  - Порча 4 (домен не запоминается в экране / нет записи в localStorage из LoginScreen): упало 2 теста (stores trimmed domain in localStorage on successful login, MUTATION GUARD 4).
+  - Порча 5 (домен не запоминается в контексте / нет записи в localStorage из AuthContext): упало 3 теста (stores domain in localStorage when calling login positional in AuthProvider, stores domain in localStorage when calling login object in AuthProvider, MUTATION GUARD 5).
+  - Порча 6 (запрос входа уходит без домена / domain пустой или опущен): упало 4 теста (stores trimmed domain in localStorage on successful login, submits login from LoginScreen passing domain as first argument, AuthClient POST /sessions request includes domain in JSON body, MUTATION GUARD 6).
+
+- **Результаты проверочного гейта (Gate):**
+  - npm run lint (eslint .): чисто (0 ошибок, 0 предупреждений).
+  - npm run typecheck (tsc --build): чисто (0 ошибок).
+  - npm test (vitest run): 252 файла успешно, 12515 проверок пройдено, 1 пропущена, 0 упавших.
+  - npm run build (turbo run build): 15 пакетов собраны успешно.
