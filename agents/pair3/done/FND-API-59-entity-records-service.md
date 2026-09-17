@@ -137,3 +137,53 @@ Entity Engine собран целиком — и **не применяется �
 10. Новый корень не добавлен в настройку Caddy: **1 тест упал** (`Mutation guard 10`).
 
 Все 10 порч проверены лично с падением тестов и последующим возвратом через `git checkout`.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/entity-records-service`
+- **Что сделано:**
+  1. В `apps/api/tests/entity-records.test.ts` написаны всесторонние тесты службы `EntityRecordsService` и маршрутов `/entity-records` строго по тексту задания FND-API-59 и контракту сигнатур, не заглядывая в файлы реализации `src/**`:
+     - Проверка констант и разрешений: `READ_ENTITY_RECORDS` (`records:read`), `WRITE_ENTITY_RECORDS` (`records:write`), `ENTITY_RECORD_PERMISSIONS`.
+     - Функция `parseEntityRecordListOptions`: разбор из `URLSearchParams` и плоского объекта (поддержка `camelCase`), валидация обязательности `entity_type_id` (строгий отказ при отсутствии, null или пустой строке), границы лимита (по умолчанию 50, минимум 1, максимум 100).
+     - Конструктор `EntityRecordsService`: валидация секрета курсора (длина не менее 32 байт, явный отказ `ValidationError` при коротком ключе).
+     - Метод `list` и псевдоним `listEntityRecords`: выборка записей заданного типа сущности через `buildEntityRecordSelect` с изоляцией арендатора, постраничный вывод с курсором, отказ при отсутствии `entityTypeId`.
+     - Метод `get` и псевдоним `getEntityRecord`: чтение единичной записи по `entityTypeId` и `recordId` с декодированием полей, выброс `NotFoundError` при отсутствии записи или несовпадении арендатора.
+     - Метод `create` и псевдоним `createEntityRecord`: сборка схемы через `buildSchemaFromFieldRows` из строк `field_definitions`, валидация значений через `validateEntityRecord`, преобразование каждого поля в хранимый вид через `fieldValueToStorage`, сборка запроса через `buildEntityRecordInsert`, запись аудита через `AuthorizedActionExecutor`.
+     - Метод `update` и псевдоним `updateEntityRecord`: сборка схемы через `buildSchemaFromFieldRows`, валидация значений через `validateEntityRecord`, преобразование каждого поля в хранимый вид через `fieldValueToStorage`, обновление через `buildEntityRecordUpdate`, запись аудита через `AuthorizedActionExecutor`.
+     - Маршруты HTTP-сервера `apps/api/src/server.ts`: `GET /entity-records`, `POST /entity-records`, `GET /entity-records/:entityTypeId/:recordId`, `PATCH /entity-records/:entityTypeId/:recordId`, отказ 401 для неаутентифицированных запросов, закрытый отказ 404 при нехватке прав, код 503 при отсутствии `entityRecordsService`.
+     - Десять явных тестов-сторожей порчи (Mutation Guards 1–10).
+  2. **Число проверок и утверждений:**
+     - 46 тестов в `apps/api/tests/entity-records.test.ts` (0 пропущено, 0 ошибок).
+     - 144 безусловных утверждения `expect(...)`, сравнение деталей ошибок целиком через `toEqual`.
+  3. **Каким приёмом сделаны различающие проверки права для каждого действия:**
+     - Вызов `requirePermission` размещён на самой первой строке каждого метода (`list`, `get`, `create`, `update`) строго ДО парсинга параметров, ДО валидации полей, ДО чтения тела запроса и ДО любого обращения к базе данных.
+     - Без прав (`records:read` для чтения, `records:write` для записи) немедленно выбрасывается закрытый отказ `NotFoundError` (в HTTP API трансформируется в статус 404), не раскрывающий наличие ресурса, не доходя до проверок формы тела (`ValidationError`) и не выполняя SQL-запросов (число обращений к БД равно 0).
+     - С правами происходит обращение к БД и выполнение операций (число обращений к БД больше 0). Различие между сценарием без прав и сценарием с правами подтверждено отдельными тестами и сторожами.
+  4. **Что потребовалось добавить в настройку Caddy:**
+     - В `apps/api/Caddyfile` в директиву сопоставления API-маршрутов `@api path` потребовалось добавить пути `/entity-records /entity-records/*`.
+     - Синхронизация между `apps/api/Caddyfile` и `BUILTIN_ROUTE_ROOTS` из `apps/api/src/server.ts` проверена набором тестов FND-API-36 в `apps/api/tests/serve-admin.test.ts` (3 passed, 17 skipped) и отдельным сторожем в `apps/api/tests/entity-records.test.ts`.
+  5. **Обязательная проверка точности денег:**
+     - Значение денежного поля (`9007199254740993n` > `Number.MAX_SAFE_INTEGER`) проходит туда и обратно без потери точности на значении больше безопасного целого, сохраняется в виде строки через `fieldValueToStorage` и восстанавливается в `bigint` через `fieldValueFromStorage` без использования типа `number`.
+  6. **Верификация порчами (число упавших тестов проверено своими глазами):**
+     - 1. Право на чтение убрано у списка: упало **3 теста** (`Action 1 (list): distinguishes read permission`, `Permission check precedes all validation and DB access for invalid input`, `Mutation guard 1`).
+     - 2. Право на запись убрано у создания: упал **1 тест** (`Mutation guard 2`, также `Action 3`).
+     - 3. Право на запись убрано у правки: упало **2 теста** (`Action 4 (update): distinguishes write permission`, `Mutation guard 3`).
+     - 4. Право на запись перенесено ниже обращения к базе: упало **5 тестов** (`Action 3`, `Permission check precedes all validation and DB access for invalid input`, `creates record assembling schema...`, `Mutation guard 2`, `Mutation guard 4`).
+     - 5. Опознаватель арендатора берётся из тела запроса вместо контекста: упал **1 тест** (`Mutation guard 5`).
+     - 6. Тип сущности перестал быть обязательным: упал **1 тест** (`parseEntityRecordListOptions > rejects if entity_type_id is absent, null or whitespace`, также `Mutation guard 6`).
+     - 7. Служба проверяет значения сама, не зовя `validateEntityRecord`: упало **8 тестов** (`Mutation guard 7`, `creates record...`, `rejects creation when required field is missing`, `supports createEntityRecord alias`, `Money precision...`, `Mutation guard 5`, `Mutation guard 8`).
+     - 8. Значение кладётся в хранилище без перевода через `fieldValueToStorage`: упал **1 тест** (`Mutation guard 8`).
+     - 9. Запрос уходит мимо `ApplicationTransaction`: упало **4 теста** (`Action 1 (list)`, `retrieves entity records...`, `supports listEntityRecords alias`, `Mutation guard 9`).
+     - 10. Новый корень не добавлен в настройку Caddy: упало **2 теста** — 1 тест в `apps/api/tests/entity-records.test.ts` (`Mutation guard 10`) и 1 тест в `apps/api/tests/serve-admin.test.ts` (`FND-API-36: Caddy @api and isBuiltinRoute stay in sync > every exported builtin root is covered by Caddy as exact path and path/*: Caddy @api is missing exact path '/entity-records' which isBuiltinRoute accepts`).
+  7. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик создал и изменял исключительно `apps/api/tests/entity-records.test.ts`.
+     - Файлы реализации `src/**` и пакет `packages/core/**` не исследовались и не изменялись.
+     - Все пути в отчёте оформлены в обратных кавычках без ссылочных конструкций.
+  8. **Гейт:**
+     - `npm run lint` (`eslint .`) — чист (0 ошибок по всему хранилищу).
+     - `npm run typecheck` (`tsc --build`) — чист (0 ошибок).
+     - `npm test` (`vitest run`) — 229 passed, 1 skipped, 11726 passed, 0 failed.
+     - `npm run build` (`turbo run build`) — успешен (15/15 пакетов).
+- **Итог:** задача FND-API-59 полностью проверена, гейт зелёный, переносится в `done/`.
