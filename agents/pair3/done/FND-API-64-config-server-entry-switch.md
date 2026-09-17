@@ -102,3 +102,73 @@ FND-API-62 принята и влита после трёх замечаний: 
 - `npx vitest run apps/api/tests/serve-admin.test.ts`: 20 passed, 0 failed.
 - Полный прогон `npx vitest run apps/api --fileParallelism=false`: 69 passed, 1 skipped (2741 passed, 0 failed).
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- Ветка: `pair3/config-server-entry-switch`
+- Пакет: `apps/api`
+- Статус: принято в `done`
+
+### 1. Что проверено и состав проверок
+
+1. **Ввоз пакета настроек через `@krona/config/server` (требование 1, критерий 2)**:
+   - В каталоге `apps/api/src` проверено отсутствие прямых импортов главного входа `@krona/config` без суффикса `/server`. Поиск даёт ровно 0 совпадений.
+   - В `apps/api/src/module-settings.ts` импорт осуществляется строго из `@krona/config/server`.
+   - Проверено тестами `searches for bare @krona/config imports without /server in apps/api/src and finds zero` и `module-settings.ts imports specifically from @krona/config/server` в `apps/api/tests/config-server-entry.test.ts`.
+
+2. **Исключение ручной копии (требование 3, критерий 3)**:
+   - Файлы `apps/api/scripts/config-runtime-index.js` и `apps/api/scripts/config-runtime-index.d.ts` отсутствуют на диске.
+   - Скрипт `apps/api/scripts/prepare-runtime.sh` очищен от команд копирования ручных файлов.
+   - Проверено тестами `ensures manual copy files are removed from apps/api/scripts` и `ensures prepare-runtime.sh does not copy manual config runtime index files`.
+
+3. **Конфигурация сборки рантайма и изоляция React (требование 2, критерий 4)**:
+   - Файл `apps/api/tsconfig.config-docker.json` настроен с выходным каталогом `./.docker/config/dist` и содержит явные исключения для `theme` (компоненты React `ThemeProvider.tsx`, `useTheme.ts`, `theme/index.ts`) и главных индексных файлов (`index.ts`, `index.browser.ts`).
+   - Проверено тестом `configures tsconfig.config-docker.json with outDir and excludes React theme`.
+   - Скрипт `apps/api/scripts/prepare-runtime.sh` компилирует `tsconfig.config-docker.json`, создаёт каталог `apps/api/.docker/config` и копирует манифест `apps/api/config-runtime-package.json`.
+   - `apps/api/tsconfig.docker.json` перенаправляет импорт `@krona/config/server` на скомпилированный `./.docker/config/dist/server.d.ts` и не содержит сопоставлений для базового `@krona/config`.
+   - `apps/api/Dockerfile` копирует собранный артефакт `apps/api/.docker/config` в `node_modules/@krona/config` итогового образа.
+
+4. **Вывоз серверного входа в манифесте образа (требование 4, критерий 4)**:
+   - В `apps/api/config-runtime-package.json` поле `exports` объявляет точку входа `"./server": "./dist/server.js"`.
+   - Проверено тестом `configures ./server export in config-runtime-package.json pointing to dist/server.js`.
+
+5. **Сборка Docker-образа и тесты `serve-admin` (требование 5)**:
+   - Набор тестов `apps/api/tests/serve-admin.test.ts` полностью зелёный (20 из 20 тестов успешно, включая чистую сборку образа Docker из `git archive` и проверку артефактов).
+
+### 2. Мутационная проверка тестировщиком (число упавших по каждой порче)
+
+1. **Порча 1: служба ввозит главный вход пакета вместо серверного**
+   - В `apps/api/src/module-settings.ts` заменён импорт `@krona/config/server` на `@krona/config`.
+   - Результат: **2 упавших теста** в `apps/api/tests/config-server-entry.test.ts` (`searches for bare @krona/config imports without /server in apps/api/src and finds zero`, `module-settings.ts imports specifically from @krona/config/server`). Кроме того, компиляция `tsc --project apps/api/tsconfig.docker.json` на шаге `prepare-runtime.sh` падает с ошибкой TS6142 из-за цепочки реэкспортов `ThemeProvider.tsx`.
+2. **Порча 2: в сборку образа снова попадает тема с React**
+   - Из `exclude` файла `apps/api/tsconfig.config-docker.json` удалены исключения темы React (установлен `exclude: []`).
+   - Результат: **1 упавший тест** в `apps/api/tests/config-server-entry.test.ts` (`tsconfig.config-docker.json must exclude theme files containing React: expected false to be true`). При прогоне сборки образа в `apps/api/tests/serve-admin.test.ts` компиляция падает из-за отсутствия типов `react`.
+3. **Порча 3: из описания пакета в образе убран вывоз `./server`**
+   - Из секции `exports` файла `apps/api/config-runtime-package.json` удалён ключ `"./server"`.
+   - Результат: **1 упавший тест** в `apps/api/tests/config-server-entry.test.ts` (`config-runtime-package.json must export ./server pointing to ./dist/server.js: expected undefined to be './dist/server.js'`).
+
+### 3. Что нашлось в ветке FND-API-63 сверх главной ветки
+
+В ветке `pair3/remove-test-only-branches` в коммите `b9996b2` автора `agy3-test` присутствуют следующие дополнительные проверки, отсутствующие на главной ветке `main`:
+- В `apps/api/tests/entity-records.test.ts` (+175 строк): проверки двойника сделки и жизненного цикла записей сущностей.
+- В `apps/api/tests/entity-types-fields.test.ts` (+316 строк): проверки жизненного цикла типов сущностей и полей.
+На главной ветке `main` в `apps/api/src` число подмен клиента базы под двойник уже равно нулю благодаря слиянию FND-API-62. Дополнительные тесты жизненного цикла из коммита `b9996b2` не вошли в `main` и могут быть перенесены отдельной задачей.
+
+### 4. Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик изменял только файлы тестов в `apps/api/tests/**` (`apps/api/tests/config-server-entry.test.ts`).
+- Исходный код реализации в `apps/api/src/**`, конфигурационные файлы сборки `apps/api/tsconfig*.json`, `apps/api/scripts/**` и `packages/**` тестировщиком не изменялись.
+- В отчёте пути оформлены в обратных кавычках, ссылки с синтаксисом квадратных и круглых скобок отсутствуют.
+
+### 5. Результаты прогона гейта
+
+- `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (чисто).
+- `npm run typecheck` (`tsc --build`): 0 ошибок.
+- `npx vitest run apps/api/tests/config-server-entry.test.ts`: 9 passed, 0 failed.
+- `npx vitest run apps/api/tests/serve-admin.test.ts`: 20 passed, 0 failed.
+- `npm test` (`vitest run`): 247 passed, 1 skipped (интеграционный `orders-isolation.test.ts`), 0 failed (12382 passed, 0 failed).
+- `npm run build` (`turbo run build`): 15 пакетов собрано успешно, 0 ошибок.
+
+**Итог**: Все требования задачи FND-API-64 выполнены, гейт полностью зелёный, критерии приёмки и мутационные проверки соблюдены. Задача перенесена в `agents/pair3/done/`.
+
