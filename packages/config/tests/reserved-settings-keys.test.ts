@@ -413,6 +413,146 @@ describe('FND-CFG-31 — Reserved settings keys in module settings schema', () =
         reason: 'reserved_group_key',
       });
     });
+
+    it('returns reserved_field_key before checking field label validity', () => {
+      const input = {
+        groups: [
+          {
+            key: 'general',
+            label: 'General',
+            fields: [
+              { key: 'tenant_id', type: 'text', label: '' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'fields',
+        reason: 'reserved_field_key',
+      });
+    });
+
+    it('returns reserved_field_key before checking field type validity', () => {
+      const input = {
+        groups: [
+          {
+            key: 'general',
+            label: 'General',
+            fields: [
+              { key: 'tenant_id', type: 'invalid_type_name', label: 'Valid Label' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'fields',
+        reason: 'reserved_field_key',
+      });
+    });
+
+    it('returns reserved_field_key for role_id before checking field label or type', () => {
+      const input = {
+        groups: [
+          {
+            key: 'general',
+            label: 'General',
+            fields: [
+              { key: 'role_id', type: 'non_existent_type', label: '' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'fields',
+        reason: 'reserved_field_key',
+      });
+    });
+
+    it('returns reserved_field_key for id before checking field label or type', () => {
+      const input = {
+        groups: [
+          {
+            key: 'general',
+            label: 'General',
+            fields: [
+              { key: 'id', type: 'invalid_type', label: '' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'fields',
+        reason: 'reserved_field_key',
+      });
+    });
+
+    it('returns reserved_group_key before validating group fields', () => {
+      const input = {
+        groups: [
+          {
+            key: 'tenant_id',
+            label: 'Tenant',
+            fields: [
+              { key: 'invalid_field_without_type_or_label' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'groups',
+        reason: 'reserved_group_key',
+      });
+    });
+
+    it('returns reserved_group_key for role_id before validating group fields', () => {
+      const input = {
+        groups: [
+          {
+            key: 'role_id',
+            label: 'Role',
+            fields: [
+              { key: 'tenant_id', type: 'invalid_type', label: '' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'groups',
+        reason: 'reserved_group_key',
+      });
+    });
+
+    it('returns reserved_group_key for id before validating group fields', () => {
+      const input = {
+        groups: [
+          {
+            key: 'id',
+            label: 'Identity',
+            fields: [
+              { key: 'non_existent_field_format' },
+            ],
+          },
+        ],
+      };
+
+      const err = expectError(normalizeSettingsSchema(input));
+      expect(getDetails(err)).toEqual({
+        field: 'groups',
+        reason: 'reserved_group_key',
+      });
+    });
   });
 
   describe('Criterion 6: Valid schemas with legitimate keys succeed', () => {
