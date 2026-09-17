@@ -13,6 +13,8 @@ import {
   validatePlaceholders,
 } from './entity-record-write.js';
 
+export { validatePlaceholders };
+
 export interface EntityRecordCountSpec {
   readonly entityTypeId: string;
   readonly tenantId: string;
