@@ -96,6 +96,16 @@ export {
   type UpdateFieldDefinitionInput,
 } from './field-definitions.js';
 export {
+  ModuleSettingsService,
+  READ_MODULE_SETTINGS,
+  WRITE_MODULE_SETTINGS,
+  MODULE_SETTINGS_PERMISSIONS,
+  PERMISSION_SETTINGS_READ,
+  PERMISSION_SETTINGS_WRITE,
+  type ModuleSettingsServiceOptions,
+  type ModuleSettingsManifests,
+} from './module-settings.js';
+export {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,

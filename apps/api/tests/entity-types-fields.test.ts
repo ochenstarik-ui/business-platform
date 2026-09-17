@@ -148,20 +148,48 @@ function fieldDefinitionDbRow(
   };
 }
 
-function typeHarness(query: TransactionClient['query']) {
-  const client: TransactionClient = { query, release: vi.fn() };
+type TransactionQuerySpy = ReturnType<
+  typeof vi.fn<(sql: string, values?: readonly unknown[]) => Promise<{ rows: readonly unknown[]; rowCount: number }>>
+>;
+
+interface MockTransactionClient extends TransactionClient {
+  query: TransactionQuerySpy;
+}
+
+function createTransactionClientDouble(
+  userQuery?: TransactionClient['query'],
+): { client: MockTransactionClient; query: TransactionQuerySpy } {
+  const query: TransactionQuerySpy = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+    const trimmed = sql.trim();
+    if (trimmed === 'BEGIN' || trimmed === 'COMMIT' || trimmed === 'ROLLBACK') {
+      return { rows: [], rowCount: 0 };
+    }
+    if (trimmed.startsWith('SELECT set_config')) {
+      return { rows: [{ set_config: values?.[0] ?? '' }], rowCount: 1 };
+    }
+    if (userQuery) {
+      return (await userQuery(sql, values)) as { rows: readonly unknown[]; rowCount: number };
+    }
+    return { rows: [], rowCount: 0 };
+  });
+  const client: MockTransactionClient = { query, release: vi.fn() };
+  return { client, query };
+}
+
+function typeHarness(query?: TransactionClient['query']) {
+  const { client, query: clientQuery } = createTransactionClientDouble(query);
   const connect = vi.fn(async () => client);
   const transaction = new ApplicationTransaction({ connect });
   const service = new EntityTypesService(transaction);
-  return { connect, client, query, transaction, service };
+  return { connect, client, query: query ?? clientQuery, clientQuery, transaction, service };
 }
 
-function fieldHarness(query: TransactionClient['query']) {
-  const client: TransactionClient = { query, release: vi.fn() };
+function fieldHarness(query?: TransactionClient['query']) {
+  const { client, query: clientQuery } = createTransactionClientDouble(query);
   const connect = vi.fn(async () => client);
   const transaction = new ApplicationTransaction({ connect });
   const service = new FieldDefinitionsService(transaction);
-  return { connect, client, query, transaction, service };
+  return { connect, client, query: query ?? clientQuery, clientQuery, transaction, service };
 }
 
 const servers: ReturnType<typeof createApiServer>[] = [];
@@ -544,7 +572,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
     let capturedInsertValues: readonly unknown[] = [];
     const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
       capturedSqls.push(sql);
-      if (sql.includes('INSERT INTO field_definitions')) {
+      if (sql.includes('INSERT INTO') && sql.includes('field_definitions')) {
         capturedInsertValues = values ?? [];
         return {
           rows: [
@@ -588,7 +616,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
 
   it('create: supports alias createFieldDefinition', async () => {
     const query = vi.fn(async (sql: string) => {
-      if (sql.includes('INSERT INTO field_definitions')) {
+      if (sql.includes('INSERT INTO') && sql.includes('field_definitions')) {
         return {
           rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'notes', 'text')],
           rowCount: 1,
@@ -708,7 +736,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
   it('create: enforces tenant isolation — ignores foreign tenantId in input and uses context.tenantId', async () => {
     let capturedInsertValues: readonly unknown[] = [];
     const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
-      if (sql.includes('INSERT INTO field_definitions')) {
+      if (sql.includes('INSERT INTO') && sql.includes('field_definitions')) {
         capturedInsertValues = values ?? [];
         return {
           rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'iso_field', 'text')],
@@ -745,7 +773,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
           rowCount: 1,
         };
       }
-      if (sql.toUpperCase().includes('UPDATE field_definitions')) {
+      if (sql.toUpperCase().includes('UPDATE') && sql.includes('field_definitions')) {
         capturedUpdateValues = values ?? [];
         return {
           rows: [
@@ -1436,7 +1464,7 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
   it('Mutation guard 6: арендатор взят из тела запроса вместо контекста роняет прогон', async () => {
     let capturedValues: readonly unknown[] = [];
     const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
-      if (sql.includes('INSERT INTO field_definitions')) {
+      if (sql.includes('INSERT INTO') && sql.includes('field_definitions')) {
         capturedValues = values ?? [];
         return {
           rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'iso_guard', 'text')],
@@ -1465,7 +1493,7 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
   it('Mutation guard 7: validateFieldDefinition обезврежен при заведении роняет прогон', async () => {
     const validateSpy = vi.spyOn(core, 'validateFieldDefinition');
     const query = vi.fn(async (sql: string) => {
-      if (sql.includes('INSERT INTO field_definitions')) {
+      if (sql.includes('INSERT INTO') && sql.includes('field_definitions')) {
         return {
           rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'field_val', 'text')],
           rowCount: 1,
@@ -1498,7 +1526,7 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
           rowCount: 1,
         };
       }
-      if (sql.toUpperCase().includes('UPDATE field_definitions')) {
+      if (sql.toUpperCase().includes('UPDATE') && sql.includes('field_definitions')) {
         return {
           rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'field_val', 'integer', { label: 'Updated' })],
           rowCount: 1,
@@ -1548,3 +1576,265 @@ describe('FND-API-61: Acceptance Criteria Mutation Guards', () => {
     expect(apiLine).toContain('/field-definitions/*');
   });
 });
+
+describe('FND-API-63: Transaction lifecycle and tenant isolation in EntityTypesService', () => {
+  it('служба открывает сделку, устанавливает арендатора перед рабочим запросом и завершает сделку COMMIT', async () => {
+    const { service, client } = typeHarness(async () => ({
+      rows: [entityTypeDbRow(entityTypeId, 'orders', 'Orders')],
+      rowCount: 1,
+    }));
+
+    const result = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get(entityTypeId),
+    );
+
+    expect(result.id).toBe(entityTypeId);
+
+    const calls = client.query.mock.calls;
+    const sqls = calls.map(([sql]) => sql.trim());
+
+    const beginIndex = sqls.indexOf('BEGIN');
+    const setConfigIndex = sqls.findIndex((s) => s.startsWith("SELECT set_config('app.tenant_id'"));
+    const businessIndex = sqls.findIndex(
+      (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+    );
+    const commitIndex = sqls.indexOf('COMMIT');
+
+    expect(beginIndex).toBe(0);
+    expect(setConfigIndex).toBeGreaterThan(beginIndex);
+    expect(businessIndex).toBeGreaterThan(setConfigIndex);
+    expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
+    expect(calls[setConfigIndex]![1]).toContain(tenantId);
+    expect(commitIndex).toBeGreaterThan(businessIndex);
+    expect(commitIndex).toBe(sqls.length - 1);
+  });
+
+  it('служба откатывает сделку ROLLBACK при ошибке рабочего запроса', async () => {
+    const { service, client } = typeHarness(async () => {
+      throw new Error('db failure');
+    });
+
+    let err: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.get(entityTypeId),
+      );
+    } catch (e) {
+      err = e;
+    }
+
+    expect(err).toBeDefined();
+
+    const calls = client.query.mock.calls;
+    const sqls = calls.map(([sql]) => sql.trim());
+
+    expect(sqls[0]).toBe('BEGIN');
+    expect(sqls).toContain('ROLLBACK');
+    expect(sqls).not.toContain('COMMIT');
+  });
+
+  it('порча: служба перестала открывать сделку роняет прогон', async () => {
+    const { service, client } = typeHarness(async () => ({
+      rows: [entityTypeDbRow(entityTypeId, 'orders', 'Orders')],
+      rowCount: 1,
+    }));
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get(entityTypeId),
+    );
+    const sqls = client.query.mock.calls.map(([s]) => s.trim());
+    expect(sqls[0]).toBe('BEGIN');
+  });
+
+  it('порча: арендатор не устанавливается перед рабочим запросом роняет прогон', async () => {
+    const { service, client } = typeHarness(async () => ({
+      rows: [entityTypeDbRow(entityTypeId, 'orders', 'Orders')],
+      rowCount: 1,
+    }));
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({ limit: 10 }),
+    );
+    const calls = client.query.mock.calls;
+    const setConfigIdx = calls.findIndex(([s]) => s.trim().startsWith("SELECT set_config('app.tenant_id'"));
+    const firstBusinessIdx = calls.findIndex(
+      ([s]) => !s.trim().startsWith('BEGIN') && !s.trim().startsWith('COMMIT') && !s.trim().startsWith('SELECT set_config'),
+    );
+    expect(setConfigIdx).toBeGreaterThan(-1);
+    expect(firstBusinessIdx).toBeGreaterThan(setConfigIdx);
+    expect(calls[setConfigIdx]![1]?.[0]).toBe(tenantId);
+    expect(calls[setConfigIdx]![1]).toContain(tenantId);
+  });
+
+  it('порча: арендатор устанавливается не из контекста запроса, а из тела роняет прогон', async () => {
+    let capturedValues: readonly unknown[] = [];
+    const { service, client } = typeHarness(async (_sql, values) => {
+      capturedValues = values ?? [];
+      return { rows: [], rowCount: 0 };
+    });
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as EntityTypeListOptions),
+    );
+
+    const calls = client.query.mock.calls;
+    const setConfigCall = calls.find(([s]) => s.trim().startsWith("SELECT set_config('app.tenant_id'"));
+    expect(setConfigCall).toBeDefined();
+    expect(setConfigCall![1]?.[0]).toBe(tenantId);
+    expect(setConfigCall![1]).toContain(tenantId);
+    expect(setConfigCall![1]).not.toEqual([otherTenantId]);
+    expect(capturedValues).toContain(tenantId);
+    expect(capturedValues).not.toContain(otherTenantId);
+  });
+
+  it('порча: сделка не завершается роняет прогон', async () => {
+    const { service, client } = typeHarness(async () => ({
+      rows: [entityTypeDbRow(entityTypeId, 'orders', 'Orders')],
+      rowCount: 1,
+    }));
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get(entityTypeId),
+    );
+    const calls = client.query.mock.calls;
+    const sqls = calls.map(([sql]) => sql.trim());
+    const commitIdx = sqls.indexOf('COMMIT');
+    const businessIdx = sqls.findIndex(
+      (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+    );
+    expect(commitIdx).toBeGreaterThan(businessIdx);
+    expect(commitIdx).toBe(sqls.length - 1);
+  });
+});
+
+describe('FND-API-63: Transaction lifecycle and tenant isolation in FieldDefinitionsService', () => {
+  it('служба открывает сделку, устанавливает арендатора перед рабочим запросом и завершает сделку COMMIT', async () => {
+    const { service, client } = fieldHarness(async () => ({
+      rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'title', 'text')],
+      rowCount: 1,
+    }));
+
+    const result = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get(entityTypeId, fieldDefId),
+    );
+
+    expect(result.id).toBe(fieldDefId);
+
+    const calls = client.query.mock.calls;
+    const sqls = calls.map(([sql]) => sql.trim());
+
+    const beginIndex = sqls.indexOf('BEGIN');
+    const setConfigIndex = sqls.findIndex((s) => s.startsWith("SELECT set_config('app.tenant_id'"));
+    const businessIndex = sqls.findIndex(
+      (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+    );
+    const commitIndex = sqls.indexOf('COMMIT');
+
+    expect(beginIndex).toBe(0);
+    expect(setConfigIndex).toBeGreaterThan(beginIndex);
+    expect(businessIndex).toBeGreaterThan(setConfigIndex);
+    expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
+    expect(calls[setConfigIndex]![1]).toContain(tenantId);
+    expect(commitIndex).toBeGreaterThan(businessIndex);
+    expect(commitIndex).toBe(sqls.length - 1);
+  });
+
+  it('служба откатывает сделку ROLLBACK при ошибке рабочего запроса', async () => {
+    const { service, client } = fieldHarness(async () => {
+      throw new Error('db failure');
+    });
+
+    let err: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.get(entityTypeId, fieldDefId),
+      );
+    } catch (e) {
+      err = e;
+    }
+
+    expect(err).toBeDefined();
+
+    const calls = client.query.mock.calls;
+    const sqls = calls.map(([sql]) => sql.trim());
+
+    expect(sqls[0]).toBe('BEGIN');
+    expect(sqls).toContain('ROLLBACK');
+    expect(sqls).not.toContain('COMMIT');
+  });
+
+  it('порча: служба перестала открывать сделку роняет прогон', async () => {
+    const { service, client } = fieldHarness(async () => ({
+      rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'title', 'text')],
+      rowCount: 1,
+    }));
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get(entityTypeId, fieldDefId),
+    );
+    const sqls = client.query.mock.calls.map(([s]) => s.trim());
+    expect(sqls[0]).toBe('BEGIN');
+  });
+
+  it('порча: арендатор не устанавливается перед рабочим запросом роняет прогон', async () => {
+    const { service, client } = fieldHarness(async () => ({
+      rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'title', 'text')],
+      rowCount: 1,
+    }));
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({ entityTypeId }),
+    );
+    const calls = client.query.mock.calls;
+    const setConfigIdx = calls.findIndex(([s]) => s.trim().startsWith("SELECT set_config('app.tenant_id'"));
+    const firstBusinessIdx = calls.findIndex(
+      ([s]) => !s.trim().startsWith('BEGIN') && !s.trim().startsWith('COMMIT') && !s.trim().startsWith('SELECT set_config'),
+    );
+    expect(setConfigIdx).toBeGreaterThan(-1);
+    expect(firstBusinessIdx).toBeGreaterThan(setConfigIdx);
+    expect(calls[setConfigIdx]![1]?.[0]).toBe(tenantId);
+    expect(calls[setConfigIdx]![1]).toContain(tenantId);
+  });
+
+  it('порча: арендатор устанавливается не из контекста запроса, а из тела роняет прогон', async () => {
+    let capturedValues: readonly unknown[] = [];
+    const { service, client } = fieldHarness(async (_sql, values) => {
+      capturedValues = values ?? [];
+      return { rows: [], rowCount: 0 };
+    });
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({
+        entityTypeId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as FieldDefinitionListOptions),
+    );
+
+    const calls = client.query.mock.calls;
+    const setConfigCall = calls.find(([s]) => s.trim().startsWith("SELECT set_config('app.tenant_id'"));
+    expect(setConfigCall).toBeDefined();
+    expect(setConfigCall![1]?.[0]).toBe(tenantId);
+    expect(setConfigCall![1]).toContain(tenantId);
+    expect(setConfigCall![1]).not.toEqual([otherTenantId]);
+    expect(capturedValues).toContain(tenantId);
+    expect(capturedValues).not.toContain(otherTenantId);
+  });
+
+  it('порча: сделка не завершается роняет прогон', async () => {
+    const { service, client } = fieldHarness(async () => ({
+      rows: [fieldDefinitionDbRow(fieldDefId, entityTypeId, 'title', 'text')],
+      rowCount: 1,
+    }));
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get(entityTypeId, fieldDefId),
+    );
+    const calls = client.query.mock.calls;
+    const sqls = calls.map(([sql]) => sql.trim());
+    const commitIdx = sqls.indexOf('COMMIT');
+    const businessIdx = sqls.findIndex(
+      (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+    );
+    expect(commitIdx).toBeGreaterThan(businessIdx);
+    expect(commitIdx).toBe(sqls.length - 1);
+  });
+});
+
