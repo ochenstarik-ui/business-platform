@@ -6,6 +6,7 @@ import {
   type WorkerPassResult,
   type ProcessSignalSource,
   type WorkerSignalTarget,
+  type WorkerLoopOptions,
 } from '../src/index.js';
 
 interface MockSignalEmitter extends ProcessSignalSource {
@@ -61,11 +62,14 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
   describe('Initialization and Configuration', () => {
     it('creates instance via constructor or create static method', () => {
       // WorkerLoop without pass must throw an error (no default pass)
-      expect(() => new WorkerLoop({ batchSize: 20 })).toThrow();
-      expect(() => WorkerLoop.create({ batchSize: 30 })).toThrow();
+      expect(() => new WorkerLoop({ batchSize: 20 } as unknown as WorkerLoopOptions)).toThrow(TypeError);
+      expect(() => WorkerLoop.create({ batchSize: 30 } as unknown as WorkerLoopOptions)).toThrow(TypeError);
+      expect(() => new WorkerLoop({ pass: 'invalid' } as unknown as WorkerLoopOptions)).toThrow(TypeError);
+      expect(() => new WorkerLoop({ pass: null } as unknown as WorkerLoopOptions)).toThrow(TypeError);
+      expect(() => new WorkerLoop({ pass: undefined } as unknown as WorkerLoopOptions)).toThrow(TypeError);
 
-      const loop1 = new WorkerLoop({ batchSize: 20, runPass: () => 0 });
-      const loop2 = WorkerLoop.create({ batchSize: 30, runPass: () => 0 });
+      const loop1 = new WorkerLoop({ batchSize: 20, pass: () => 0 });
+      const loop2 = WorkerLoop.create({ batchSize: 30, pass: () => 0 });
 
       expect(loop1).toBeInstanceOf(WorkerLoop);
       expect(loop2).toBeInstanceOf(WorkerLoop);
@@ -89,7 +93,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
 
       const loop = new WorkerLoop({
         config,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount >= 2) {
             void loop.stop();
@@ -127,7 +131,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
         const loop = new WorkerLoop({
           batchSize: 10,
           pollIntervalMs: 500,
-          runPass: async () => {
+          pass: async () => {
             executions++;
             if (executions === 1) {
               return passResult;
@@ -160,7 +164,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         pollIntervalMs: 10,
-        runPass: async () => {
+        pass: async () => {
           activePasses++;
           maxConcurrentPasses = Math.max(maxConcurrentPasses, activePasses);
           passCount++;
@@ -191,7 +195,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 50,
         pollIntervalMs: 1200,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount >= 2) {
             void loop.stop();
@@ -220,7 +224,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 20,
         pollIntervalMs: 800,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount === 1) {
             return 20; // exactly full batch
@@ -253,7 +257,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         pollIntervalMs: 100,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount === 1) {
             throw new Error('database connection refused');
@@ -287,7 +291,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         pollIntervalMs: 1500,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount === 1) {
             return { ok: false, error: new Error('pass query failed') };
@@ -328,7 +332,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         shutdownGraceMs: 5000,
-        runPass: () => {
+        pass: () => {
           passCount++;
           if (passCount === 1) {
             passStarted = true;
@@ -385,7 +389,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         shutdownGraceMs: 2500,
-        runPass: () => {
+        pass: () => {
           passStarted = true;
           return hangingDeferred;
         },
@@ -421,7 +425,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         pollIntervalMs: 50,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount > 1) {
             throw new Error('loop failed to stop after stop()');
@@ -508,7 +512,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
         const loop = new WorkerLoop({
           batchSize: 10,
           pollIntervalMs: 60_000,
-          runPass: () => {
+          pass: () => {
             passCount++;
             return 0; // incomplete pass -> pauses
           },
@@ -520,15 +524,8 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
         expect(passCount).toEqual(1);
         expect(vi.getTimerCount()).toBeGreaterThanOrEqual(1);
 
-        let wakeThrown = false;
-        try {
-          if (typeof loop.wake === 'function') {
-            loop.wake();
-            await vi.advanceTimersByTimeAsync(0);
-          }
-        } catch {
-          wakeThrown = true;
-        }
+        loop.wake();
+        await vi.advanceTimersByTimeAsync(0);
 
         const stopResult = await loop.stop();
         await startPromise;
@@ -536,10 +533,6 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
         expect(stopResult.ok).toEqual(true);
         expect(stopResult.status).toEqual('completed');
         expect(vi.getTimerCount()).toEqual(0);
-
-        if (wakeThrown) {
-          throw new Error('wake() is not yet implemented');
-        }
       } finally {
         vi.useRealTimers();
       }
@@ -557,7 +550,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
         const loop = new WorkerLoop({
           batchSize: 10,
           shutdownGraceMs: 30_000,
-          runPass: () => {
+          pass: () => {
             passCount++;
             return passDeferred;
           },
@@ -638,7 +631,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       let passCount = 0;
       const loop = new WorkerLoop({
         batchSize: 10,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount >= 5) {
             void loop.stop();
@@ -670,7 +663,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         pollIntervalMs: 60000,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount >= 3) {
             void loop.stop();
@@ -701,7 +694,7 @@ describe('FND-WRK-3: WorkerLoop and signal subscription', () => {
       const loop = new WorkerLoop({
         batchSize: 10,
         pollIntervalMs: 50,
-        runPass: async () => {
+        pass: async () => {
           passCount++;
           if (passCount === 1) {
             throw new Error('primary failure');
