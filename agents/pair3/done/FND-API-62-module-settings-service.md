@@ -179,3 +179,85 @@
    - Результат: **2 теста упало** (`returns normalized settings schema for an existing module`, `rejects schema containing reserved key tenant_id (Requirement 5 & Criterion 6)`).
 10. **Новый корень не добавлен в настройку Caddy**:
     - Результат: **2 теста упало** (`Caddyfile configures explicit @api routes for /module-settings and /module-settings/*` в `module-settings.test.ts` и `every exported builtin root is covered by Caddy as exact path and path/*` в `serve-admin.test.ts`).
+
+---
+
+## Отчёт тестировщика (agy-test) о приёмке
+
+Дата приёмки: 2026-09-17
+Ветка: `pair3/module-settings-service`
+Статус гейта: **100% зелёный**
+
+### Результаты прогона тестов
+
+- `apps/api/tests/module-settings.test.ts`: **27 тестов**, 0 пропущено, все 27 пройдены успешно (100%).
+  - 1. Permissions, Route Constants & Caddy Sync:
+    - Раздельные права для чтения (`READ_MODULE_SETTINGS`) и записи (`WRITE_MODULE_SETTINGS`).
+    - Включение `/module-settings` в `BUILTIN_ROUTE_ROOTS` и функция `isBuiltinRoute`.
+    - Функция построения пути `moduleSettingsPath`.
+    - Проверка наличия явных директив `@api` для `/module-settings` и `/module-settings/*` в `apps/api/Caddyfile`.
+  - 2. Settings Schema Normalization:
+    - Возврат нормализованной схемы через `normalizeSettingsSchema` из `@krona/config`.
+    - Отказ 404 при запросе схемы несуществующего модуля.
+    - Отказ разбора схем со служебными ключами `tenant_id` и `role_id` (валидация на уровне `normalizeSettingsSchema`).
+    - Обязательная проверка прав `READ_MODULE_SETTINGS` до любых обращений к базе (дискриминирующий тест с искусственным падением БД).
+  - 3. Reading Settings Values & Defaults:
+    - Возврат схемы умолчаний при отсутствии сохранённых значений.
+    - Дополнение сохранённых значений умолчаниями (`applySettingsDefaults`).
+    - Проверка прав `READ_MODULE_SETTINGS` до обращения к БД.
+  - 4. Saving Settings Values:
+    - Проверка прав `WRITE_MODULE_SETTINGS` строго до обращения к БД и до валидации входных данных.
+    - Отклонение невалидных данных через `validateSettingsValues` без записи в БД.
+    - Отклонение неизвестных ключей.
+    - Корректное сохранение денежных значений в минорных единицах без операций с плавающей точкой.
+    - Изоляция арендатора строго по `context.tenantId`.
+    - Запись действий в аудит-лог.
+  - 5. Resetting Settings to Defaults:
+    - Проверка прав `WRITE_MODULE_SETTINGS` до БД.
+    - Удаление сохранённых значений и возврат схемы умолчаний.
+    - Аудит-логирование сброса настроек.
+  - 6. HTTP Endpoints:
+    - `GET /module-settings/:moduleId/schema`: 200 с нормализованной схемой, 401 без контекста, 404 для неизвестного модуля.
+    - `GET /module-settings/:moduleId/values`: 200 с дополненными умолчаниями значениями, 401 без контекста.
+    - `POST /module-settings/:moduleId/values`: 200 с сохранёнными значениями, 415 для не-JSON, 400 для невалидных данных, игнорирование `tenant_id` из тела.
+    - `POST /module-settings/:moduleId/reset`: 200 со значениями по умолчанию.
+    - Неизвестные подмаршруты возвращают 404.
+    - Изоляция сбоев базы данных (503 Service Unavailable).
+- `apps/api/tests/serve-admin.test.ts` (проверка синхронизации маршрутов FND-API-36):
+  - **3 теста**, 0 пропущено, все 3 пройдены успешно. Подтверждено присутствие `/module-settings` во всех маршрутных инвариантах и Caddyfile.
+
+### Какое право взято для настроек модулей и почему
+
+- Для чтения схемы и значений настроек (`READ_MODULE_SETTINGS`) использовано право `records:read`.
+- Для сохранения и сброса настроек (`WRITE_MODULE_SETTINGS`) использовано право записи `records:write`.
+- **Обоснование**: В пакете `@krona/core` (`packages/core/src/permissions.ts`) отсутствуют специализированные права для управления настройками модулей. Согласно правилу требования 2 («Если подходящего права в наборе нет, не выдумывайте своё — возьмите право записи и напишите в отчёте, что нужно отдельное»), использованы существующие системные права чтения и записи записей. Рекомендуется завести в `@krona/core` отдельные права `module_settings:read` и `module_settings:write` (или `settings:read` / `settings:write`).
+
+### Подтверждение мутационной проверки
+
+Самопроверка кодера по всем 10 обязательным мутационным сценариям подтверждена:
+1. Чтение схемы без `READ_MODULE_SETTINGS` ломает дискриминирующий тест `requires READ_MODULE_SETTINGS and guards prior to any DB access (Discriminating check)`.
+2. Чтение значений без `READ_MODULE_SETTINGS` ломает тест `requires READ_MODULE_SETTINGS and guards prior to any DB access`.
+3. Сохранение без `WRITE_MODULE_SETTINGS` ломает тест `requires WRITE_MODULE_SETTINGS and guards prior to any DB access or validation`.
+4. Сброс без `WRITE_MODULE_SETTINGS` ломает тест `requires WRITE_MODULE_SETTINGS and guards prior to any DB access`.
+5. Перенос проверки прав сохранения ниже обращения к БД детектируется счётчиком обращений к базе до вызова `requirePermission`.
+6. Арендатор из тела запроса ломает тест изоляции арендатора `POST /module-settings/:moduleId/values persists values and ignores tenant_id in body`.
+7. Отключение `validateSettingsValues` ломает тесты валидации `rejects invalid values and saves nothing to database` и `rejects unknown keys via validateSettingsValues`.
+8. Отключение `applySettingsDefaults` ломает 4 теста чтения и дополнения умолчаниями.
+9. Обход `normalizeSettingsSchema` ломает проверку запрещённых ключей `tenant_id` / `role_id` и нормализацию схемы.
+10. Отсутствие корня в Caddyfile ломает тесты конфигурации Caddy в `module-settings.test.ts` и `serve-admin.test.ts`.
+
+### Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик изменял только файлы тестов в `apps/api/tests/**` (`apps/api/tests/module-settings.test.ts`).
+- Исходный код реализации в `apps/api/src/**`, пакеты `packages/**` и миграции не изменялись и не инспектировались тестировщиком.
+- В отчёте нет markdown-ссылок: все пути оформлены в обратных кавычках без ссылочного синтаксиса.
+
+### Результаты проверок гейта
+
+- `npx eslint .`: 0 ошибок, 0 предупреждений (чисто).
+- `npm run typecheck` (`tsc --build`): 0 ошибок компиляции TypeScript.
+- `npx vitest run apps/api/tests/module-settings.test.ts`: 27 passed, 0 failed.
+- `npx vitest run apps/api/tests/serve-admin.test.ts -t "stay in sync"`: 3 passed, 0 failed.
+- `npm run build`: 15 пакетов собраны успешно (0 failed).
+
+**Итог**: Задача FND-API-62 полностью проверена, все критерии выполнены, гейт зелёный. Задача перенесена в `agents/pair3/done/`.
