@@ -71,7 +71,14 @@ export type ApiServerOptions = Readonly<{
   companiesService?: Pick<CompaniesService, 'list' | 'get' | 'create' | 'update' | 'delete'>;
   invitesService?: Pick<
     InvitesService,
-    'list' | 'get' | 'issue' | 'create' | 'accept' | 'acceptInvite'
+    | 'list'
+    | 'get'
+    | 'issue'
+    | 'create'
+    | 'accept'
+    | 'acceptInvite'
+    | 'revoke'
+    | 'revokeInvite'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -328,6 +335,10 @@ function inviteIdFromPath(pathname: string): string | undefined {
 
 function inviteAcceptIdFromPath(pathname: string): string | undefined {
   return /^\/invites\/([^/]+)\/accept$/.exec(pathname)?.[1];
+}
+
+function inviteRevokeIdFromPath(pathname: string): string | undefined {
+  return /^\/invites\/([^/]+)\/revoke$/.exec(pathname)?.[1];
 }
 
 function historyTargetFromPath(
@@ -1018,6 +1029,35 @@ export function createApiServer(options: ApiServerOptions): Server {
               const invite = await (typeof invites.accept === 'function'
                 ? invites.accept({ ...body, id: inviteAcceptId })
                 : invites.acceptInvite!({ ...body, id: inviteAcceptId }));
+              sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
+              return;
+            }
+            if (pathname === '/invites/revoke') {
+              if (invites === undefined) {
+                sendJson(response, 503, { status: 'invites_unavailable' });
+                return;
+              }
+              if (request.method === 'POST') {
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request, true)) as Record<string, unknown>;
+                const invite = await (typeof invites.revoke === 'function'
+                  ? invites.revoke(body)
+                  : invites.revokeInvite!(body));
+                sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const inviteRevokeId = inviteRevokeIdFromPath(pathname);
+            if (inviteRevokeId !== undefined && request.method === 'POST') {
+              if (invites === undefined) {
+                sendJson(response, 503, { status: 'invites_unavailable' });
+                return;
+              }
+              assertJsonContentType(request);
+              const body = (await readJsonBody(request, true)) as Record<string, unknown>;
+              const invite = await (typeof invites.revoke === 'function'
+                ? invites.revoke({ ...body, id: inviteRevokeId })
+                : invites.revokeInvite!({ ...body, id: inviteRevokeId }));
               sendJson(response, 200, { data: invite, meta: { request_id: requestId } });
               return;
             }

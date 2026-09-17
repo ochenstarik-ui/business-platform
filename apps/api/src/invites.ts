@@ -11,11 +11,14 @@ import {
   hashOneTimeSecret,
   INVITE_TTL_MS,
   isErr,
+  isOrganizationRole,
   issueInvite,
   issueOneTimeSecret,
   NotFoundError,
+  ORGANIZATION_ROLES,
   permission,
   resolveInviteState,
+  revokeInvite,
   sortBy,
   ValidationError,
   type Cursor,
@@ -24,6 +27,7 @@ import {
   type InviteRecord,
   type InviteRole,
   type InviteState,
+  type OrganizationRole,
   type Page,
   type RandomBytes,
   type SortDirection,
@@ -35,7 +39,7 @@ import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
-import { getRequestContext } from './request-context.js';
+import { getRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
 export const READ_INVITES = {
@@ -77,6 +81,7 @@ export type Invite = Readonly<{
   expires_at: string;
   created_at: string;
   accepted_at: string | null;
+  revoked_at?: string | null;
 }>;
 
 export type InviteWithSecret = Invite &
@@ -95,6 +100,11 @@ export type AcceptInviteInput = Readonly<{
   token?: string;
   secret?: string;
   email: string;
+}>;
+
+export type RevokeInviteInput = Readonly<{
+  id: string;
+  [key: string]: unknown;
 }>;
 
 export type InviteListOptions = Readonly<{
@@ -117,6 +127,7 @@ type InviteDbRow = Readonly<{
   expires_at: Date | string;
   created_at: Date | string;
   accepted_at: Date | string | null;
+  revoked_at?: Date | string | null;
 }>;
 
 const SQL_FIELDS: Readonly<Record<InviteField, string>> = {
@@ -206,6 +217,39 @@ function appendFilter(
   clauses.push(`${column}::text ${operators[filter.op]} ${add(String(filter.value))}`);
 }
 
+function resolveActorRole(context: RequestContext): OrganizationRole | undefined {
+  if (Array.isArray(context.roles)) {
+    const orgRoles = context.roles.filter(isOrganizationRole);
+    for (const role of ORGANIZATION_ROLES) {
+      if (orgRoles.includes(role)) {
+        return role;
+      }
+    }
+  }
+  if (Array.isArray(context.permissions)) {
+    if (context.permissions.some((p) => p === 'role:owner' || p === 'owner')) {
+      return 'owner';
+    }
+    if (context.permissions.some((p) => p === 'role:admin' || p === 'admin')) {
+      return 'admin';
+    }
+    if (
+      context.permissions.some(
+        (p) => p === 'organization:write' || p === 'invites:write',
+      )
+    ) {
+      return 'admin';
+    }
+    if (context.permissions.some((p) => p === 'role:member' || p === 'member')) {
+      return 'member';
+    }
+    if (context.permissions.some((p) => p === 'role:guest' || p === 'guest')) {
+      return 'guest';
+    }
+  }
+  return undefined;
+}
+
 function inviteFromRow(
   row: {
     id: string;
@@ -216,6 +260,7 @@ function inviteFromRow(
     expires_at: Date | string;
     created_at: Date | string;
     accepted_at: Date | string | null;
+    revoked_at?: Date | string | null;
     token_hash?: string | undefined;
     role_name?: string | undefined;
   },
@@ -234,7 +279,7 @@ function inviteFromRow(
       secretHash: row.token_hash ?? '',
       issuedAt: new Date(row.created_at),
       acceptedAt: row.accepted_at ? new Date(row.accepted_at) : null,
-      revokedAt: null,
+      revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
     };
     const stateResult = resolveInviteState({ invite: inviteRecord, now });
     resolvedState = !isErr(stateResult)
@@ -252,6 +297,12 @@ function inviteFromRow(
     expires_at: timestamp(row.expires_at),
     created_at: timestamp(row.created_at),
     accepted_at: row.accepted_at === null ? null : timestamp(row.accepted_at),
+    ...(row.revoked_at !== undefined
+      ? {
+          revoked_at:
+            row.revoked_at === null ? null : timestamp(row.revoked_at),
+        }
+      : {}),
   };
 }
 
@@ -355,7 +406,7 @@ export class InvitesService {
       if (cursorId !== undefined) {
         const anchorRows = rowsFrom<InviteDbRow>(
           await client.query(
-            `SELECT id, email, role_id, state, created_at, expires_at, accepted_at
+            `SELECT id, email, role_id, state, created_at, expires_at, accepted_at, revoked_at
              FROM invites WHERE tenant_id = $1 AND id = $2`,
             [context.tenantId, cursorId],
           ),
@@ -376,7 +427,7 @@ export class InvitesService {
       parameters.push(options.limit + 1);
       const rows = rowsFrom<InviteDbRow & { role_name?: string }>(
         await client.query(
-          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at
+          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at, i.revoked_at
            FROM invites i
            LEFT JOIN roles r ON r.tenant_id = i.tenant_id AND r.id = i.role_id
            WHERE ${clauses.join(' AND ')}
@@ -403,7 +454,7 @@ export class InvitesService {
       const context = getRequestContext();
       const rows = rowsFrom<InviteDbRow & { role_name?: string }>(
         await client.query(
-          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at
+          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at, i.revoked_at
            FROM invites i
            LEFT JOIN roles r ON r.tenant_id = i.tenant_id AND r.id = i.role_id
            WHERE i.tenant_id = $1 AND i.id = $2`,
@@ -457,7 +508,7 @@ export class InvitesService {
         async (client) => {
           const existingRows = rowsFrom<InviteDbRow & { role_name?: string }>(
             await client.query(
-              `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.token_hash, i.created_at, i.accepted_at, i.state
+              `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.token_hash, i.created_at, i.accepted_at, i.revoked_at, i.state
                FROM invites i
                LEFT JOIN roles r ON r.tenant_id = i.tenant_id AND r.id = i.role_id
                WHERE i.tenant_id = $1`,
@@ -472,7 +523,7 @@ export class InvitesService {
             secretHash: r.token_hash,
             issuedAt: new Date(r.created_at),
             acceptedAt: r.accepted_at ? new Date(r.accepted_at) : null,
-            revokedAt: r.state === 'revoked' ? new Date(r.created_at) : null,
+            revokedAt: r.revoked_at ? new Date(r.revoked_at) : null,
           }));
 
           if (roleId !== undefined && roleName === undefined) {
@@ -529,7 +580,7 @@ export class InvitesService {
                  expires_at,
                  created_at
                ) VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9)
-               RETURNING id, tenant_id, email, role_id, invited_by, state, expires_at, created_at, accepted_at`,
+               RETURNING id, tenant_id, email, role_id, invited_by, state, expires_at, created_at, accepted_at, revoked_at`,
               [
                 inviteId,
                 context.tenantId,
@@ -588,7 +639,7 @@ export class InvitesService {
       const context = getRequestContext();
       const rows = rowsFrom<InviteDbRow & { role_name?: string }>(
         await client.query(
-          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at
+          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at, i.revoked_at
            FROM invites i
            LEFT JOIN roles r ON r.tenant_id = i.tenant_id AND r.id = i.role_id
            WHERE i.tenant_id = $1 AND i.token_hash = $2
@@ -608,7 +659,7 @@ export class InvitesService {
         secretHash: row.token_hash,
         issuedAt: new Date(row.created_at),
         acceptedAt: row.accepted_at ? new Date(row.accepted_at) : null,
-        revokedAt: row.state === 'revoked' ? new Date(row.created_at) : null,
+        revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
       };
 
       const now = new Date();
@@ -628,7 +679,7 @@ export class InvitesService {
           `UPDATE invites
            SET state = 'accepted', accepted_at = $3
            WHERE tenant_id = $1 AND id = $2
-           RETURNING id, tenant_id, email, role_id, invited_by, state, expires_at, created_at, accepted_at`,
+           RETURNING id, tenant_id, email, role_id, invited_by, state, expires_at, created_at, accepted_at, revoked_at`,
           [context.tenantId, row.id, now],
         ),
       );
@@ -640,5 +691,92 @@ export class InvitesService {
 
   public async acceptInvite(value: unknown): Promise<Invite> {
     return this.accept(value);
+  }
+
+  public async revoke(idOrInput: unknown, maybeInput?: unknown): Promise<Invite> {
+    const context = getRequestContext();
+    requirePermission(context, WRITE_INVITES);
+
+    let rawId: unknown;
+    if (typeof idOrInput === 'string') {
+      rawId = idOrInput;
+    } else if (typeof idOrInput === 'object' && idOrInput !== null && !Array.isArray(idOrInput)) {
+      rawId = (idOrInput as Record<string, unknown>).id;
+    }
+    if (
+      rawId === undefined &&
+      typeof maybeInput === 'object' &&
+      maybeInput !== null &&
+      !Array.isArray(maybeInput)
+    ) {
+      rawId = (maybeInput as Record<string, unknown>).id;
+    }
+
+    if (typeof rawId !== 'string') {
+      throw validation('id', 'required');
+    }
+    const inviteId = assertUlid(rawId);
+    const actorRole = resolveActorRole(context);
+
+    return this.transaction.execute(async (client) => {
+      const rows = rowsFrom<InviteDbRow & { role_name?: string }>(
+        await client.query(
+          `SELECT i.id, i.tenant_id, i.email, i.role_id, r.name AS role_name, i.invited_by, i.state, i.token_hash, i.expires_at, i.created_at, i.accepted_at, i.revoked_at
+           FROM invites i
+           LEFT JOIN roles r ON r.tenant_id = i.tenant_id AND r.id = i.role_id
+           WHERE i.tenant_id = $1 AND i.id = $2
+           FOR UPDATE`,
+          [context.tenantId, inviteId],
+        ),
+      );
+      const row = rows[0];
+      if (row === undefined) {
+        throw new NotFoundError();
+      }
+
+      const inviteRecord: InviteRecord = {
+        id: row.id,
+        email: row.email,
+        role: (row.role_name as InviteRole) ?? 'member',
+        secretHash: row.token_hash ?? '',
+        issuedAt: new Date(row.created_at),
+        acceptedAt: row.accepted_at ? new Date(row.accepted_at) : null,
+        revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
+      };
+
+      const now = new Date();
+      const revokeResult = revokeInvite({
+        invite: inviteRecord,
+        actorRole,
+        now,
+      });
+
+      if (isErr(revokeResult)) {
+        throw revokeResult.error;
+      }
+
+      const revokedInvite = revokeResult.value;
+
+      const updateRows = rowsFrom<InviteDbRow>(
+        await client.query(
+          `UPDATE invites
+           SET state = 'revoked', revoked_at = $3
+           WHERE tenant_id = $1 AND id = $2
+           RETURNING id, tenant_id, email, role_id, invited_by, state, expires_at, created_at, accepted_at, revoked_at`,
+          [context.tenantId, row.id, revokedInvite.revokedAt],
+        ),
+      );
+
+      const updatedRow = updateRows[0] ?? {
+        ...row,
+        state: 'revoked',
+        revoked_at: revokedInvite.revokedAt,
+      };
+      return inviteFromRow({ ...updatedRow, role_name: row.role_name }, now);
+    });
+  }
+
+  public async revokeInvite(idOrInput: unknown, maybeInput?: unknown): Promise<Invite> {
+    return this.revoke(idOrInput, maybeInput);
   }
 }
