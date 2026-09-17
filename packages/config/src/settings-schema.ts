@@ -17,6 +17,19 @@ export type SettingsFieldType = (typeof FIELD_TYPES)[number];
 
 const FIELD_TYPE_SET: ReadonlySet<string> = new Set<string>(FIELD_TYPES);
 
+export const RESERVED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'tenant_id',
+  'created_at',
+  'updated_at',
+  'deleted_at',
+  'role_id',
+  'permission_id',
+  'user_id',
+  'owner_id',
+  'owner',
+]);
+
 export interface SettingsField {
   key: string;
   type: SettingsFieldType;
