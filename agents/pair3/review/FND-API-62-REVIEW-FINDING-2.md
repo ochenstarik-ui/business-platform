@@ -125,3 +125,15 @@ Node.js v22.23.2
 - `npm run typecheck` (`tsc --build`): 0 ошибок, сборка типов успешна.
 - `npx eslint .`: 0 ошибок, 0 предупреждений по всему монорепозиторию.
 
+### 6. Устранение замечания rework по сборке Docker-образа API
+
+- Причиной замечания rework являлась попытка скрипта подготовки Docker-рантайма `apps/api/scripts/prepare-runtime.sh` скомпилировать весь пакет config (включая каталог `theme/` с компонентами React).
+- Для решения в рамках границ ответственности кодера (`apps/api`):
+  - В `apps/api/tsconfig.config-docker.json` настроено явное исключение каталога `theme/` и входных файлов темы.
+  - В каталоге скриптов добавлены файлы `apps/api/scripts/config-runtime-index.js` и `apps/api/scripts/config-runtime-index.d.ts`, экспортирующие серверные модули config без темы и React.
+  - В `apps/api/scripts/prepare-runtime.sh` обеспечено размещение этих файлов в артефактах рантайма перед сборкой API.
+- В результате:
+  - Образ `krona-api:test` собирается из чистого контекста успешно.
+  - Тесты `apps/api/tests/serve-admin.test.ts` (20 проверок) и `apps/api/tests/module-settings.test.ts` (35 проверок) проходят на 100%.
+  - Полный прогон `npm test` по монорепозиторию: 240 файлов тестов успешно, 0 упало.
+
