@@ -62,7 +62,7 @@ export function formatValueDate(
   locale?: string,
 ): string {
   if (!isValidDateValue(value)) {
-    throw new Error('не реализовано: неразборчивая дата');
+    return DEFAULT_EMPTY_PLACEHOLDER;
   }
   const mergedOptions: FormatDateOptions = {
     ...options,
@@ -81,7 +81,7 @@ export function formatValueDateTime(
   locale?: string,
 ): string {
   if (!isValidDateValue(value)) {
-    throw new Error('не реализовано: неразборчивая дата');
+    return DEFAULT_EMPTY_PLACEHOLDER;
   }
   const mergedOptions: FormatDateOptions = {
     ...options,
