@@ -1,4 +1,4 @@
-import type { AuthClientInterface, AuthCredentials, AuthTokens, SessionUser } from './types.js';
+import type { AuthClientInterface, AuthCredentials, AuthTokens, DomainLookupResult, SessionUser } from './types.js';
 import { getDemoTokens, getDemoUser, isDemoMode } from '../demo/index.js';
 
 export class AuthError extends Error {
@@ -15,6 +15,7 @@ export class AuthError extends Error {
 
 export interface AuthClientOptions {
   baseUrl?: string | undefined;
+  domainUrl?: string | undefined;
   loginUrl?: string | undefined;
   refreshUrl?: string | undefined;
   logoutUrl?: string | undefined;
@@ -25,6 +26,7 @@ export interface AuthClientOptions {
 
 export class AuthClient implements AuthClientInterface {
   private readonly baseUrl: string;
+  private readonly domainUrl: string;
   private readonly loginUrl: string;
   private readonly refreshUrl: string;
   private readonly logoutUrl: string;
@@ -34,6 +36,7 @@ export class AuthClient implements AuthClientInterface {
 
   constructor(options?: AuthClientOptions | undefined) {
     this.baseUrl = options?.baseUrl ?? '';
+    this.domainUrl = options?.domainUrl ?? `${this.baseUrl}/sessions/domain`;
     this.loginUrl = options?.loginUrl ?? `${this.baseUrl}/sessions`;
     this.refreshUrl = options?.refreshUrl ?? `${this.baseUrl}/sessions/refresh`;
     this.logoutUrl = options?.logoutUrl ?? `${this.baseUrl}/sessions/current`;
@@ -62,9 +65,18 @@ export class AuthClient implements AuthClientInterface {
     return this.demo !== undefined ? this.demo : isDemoMode();
   }
 
+  async lookupDomain(_domain: string): Promise<DomainLookupResult> {
+    throw new Error('Not implemented');
+  }
+
   async login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(email: string, password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
+  async login(
+    domain: string,
+    email: string,
+    password: string,
+  ): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(
     emailOrCredentials?: string | AuthCredentials,
     maybePassword?: string,

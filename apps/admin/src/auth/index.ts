@@ -13,5 +13,6 @@ export type {
   AuthState,
   AuthStatus,
   AuthTokens,
+  DomainLookupResult,
   SessionUser,
 } from './types.js';

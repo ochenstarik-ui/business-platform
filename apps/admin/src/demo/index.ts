@@ -1,5 +1,5 @@
 import { i18n } from '@krona/config/i18n';
-import type { AuthClientInterface, AuthCredentials, AuthTokens, SessionUser } from '../auth/types.js';
+import type { AuthClientInterface, AuthCredentials, AuthTokens, DomainLookupResult, SessionUser } from '../auth/types.js';
 
 // Register locale strings for demo mode and additional routes in ru/en pairs
 if (i18n) {
@@ -202,12 +202,22 @@ export function getDemoTokens(): AuthTokens {
 }
 
 export class DemoAuthClient implements AuthClientInterface {
+  async lookupDomain(_domain: string): Promise<DomainLookupResult> {
+    throw new Error('Not implemented');
+  }
+
   async login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(_credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(_email: string, _password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   async login(
+    _domain: string,
+    _email: string,
+    _password: string,
+  ): Promise<{ user: SessionUser; tokens: AuthTokens }>;
+  async login(
     _emailOrCredentials?: string | AuthCredentials,
     _maybePassword?: string,
+    _password?: string,
   ): Promise<{ user: SessionUser; tokens: AuthTokens }> {
     return {
       user: getDemoUser(),

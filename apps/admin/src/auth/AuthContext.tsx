@@ -8,15 +8,22 @@ import type {
   AuthState,
   AuthStatus,
   AuthTokens,
+  DomainLookupResult,
   SessionUser,
 } from './types.js';
 
 export interface AuthContextValue extends AuthState {
   isAuthenticated: boolean;
+  lookupDomain: (domain: string) => Promise<DomainLookupResult>;
   login(): Promise<void>;
   login(credentials: AuthCredentials): Promise<void>;
   login(email: string, password: string): Promise<void>;
-  login(emailOrCredentials?: string | AuthCredentials, password?: string): Promise<void>;
+  login(domain: string, email: string, password: string): Promise<void>;
+  login(
+    domainOrEmailOrCredentials?: string | AuthCredentials,
+    emailOrPassword?: string,
+    password?: string,
+  ): Promise<void>;
   logout(): Promise<void>;
   refresh(): Promise<AuthTokens | null>;
   intendedRoute: RouteId | null;
@@ -249,6 +256,10 @@ export function AuthProvider({
     errorRef.current = null;
   }, []);
 
+  const lookupDomain = useCallback(async (_domain: string): Promise<DomainLookupResult> => {
+    throw new Error('Not implemented');
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       get user() {
@@ -271,6 +282,7 @@ export function AuthProvider({
       },
       intendedRoute,
       setIntendedRoute,
+      lookupDomain,
       login,
       logout,
       refresh,
@@ -282,6 +294,7 @@ export function AuthProvider({
       status,
       error,
       intendedRoute,
+      lookupDomain,
       login,
       logout,
       refresh,
