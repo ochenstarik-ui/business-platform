@@ -682,13 +682,19 @@ describe('FND-CORE-67 — Settings Schema Extension & Settings Values Validation
     describe('Schema input validation', () => {
       it('rejects invalid schema and returns schema validation error as-is', () => {
         const invalidSchema = {
-          groups: [],
+          // missing groups
         };
 
         expectError(validateSettingsValues(invalidSchema, {}), {
           field: 'groups',
-          reason: 'empty_groups',
+          reason: 'invalid_type',
         });
+      });
+
+      it('accepts valid schema with empty groups array', () => {
+        const result = expectSuccess(validateSettingsValues({ groups: [] }, {}));
+        expect(result).toEqual({});
+        expect(Object.isFrozen(result)).toBe(true);
       });
 
       it('rejects non-object schema input', () => {
