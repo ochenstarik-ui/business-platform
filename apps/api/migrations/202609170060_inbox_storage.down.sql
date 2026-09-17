@@ -1,0 +1,7 @@
+BEGIN;
+
+DROP TABLE IF EXISTS inbox;
+
+DELETE FROM schema_migrations WHERE version = '202609170060';
+
+COMMIT;
