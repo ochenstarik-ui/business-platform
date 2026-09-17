@@ -499,7 +499,7 @@ export function buildOutboxClaim(
 
   if (rawLimit !== undefined) {
     if (typeof rawLimit !== 'number' || !Number.isSafeInteger(rawLimit) || rawLimit <= 0) {
-      return err(new ValidationError({ field: 'limit', reason: 'invalid_type' }));
+      return err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }));
     }
   }
   const limitValue = rawLimit !== undefined ? rawLimit : 10;
@@ -647,7 +647,7 @@ export function buildOutboxUpdate(
     }
     for (const col of s.columns) {
       if (typeof col !== 'string' || (!allowedColumns.includes(col) && col !== 'tenant_id')) {
-        return err(new ValidationError({ field: 'columns', reason: 'column_not_allowed' }));
+        return err(new ValidationError({ field: 'setColumns', reason: 'column_not_allowed' }));
       }
     }
   }
@@ -755,7 +755,7 @@ export function buildOutboxUpdate(
 
   for (const col of setColumns) {
     if (!allowedColumns.includes(col)) {
-      return err(new ValidationError({ field: 'columns', reason: 'column_not_allowed' }));
+      return err(new ValidationError({ field: 'setColumns', reason: 'column_not_allowed' }));
     }
   }
 
