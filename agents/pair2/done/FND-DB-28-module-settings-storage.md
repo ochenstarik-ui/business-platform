@@ -177,3 +177,84 @@ export function buildModuleSettingsDelete(spec: unknown): Result<EntityRecordWri
 
 ### 7. Спорные вопросы
 Спорных вопросов нет. Задача выполнена полностью, требования и ограничения соблюдены.
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано
+- Ветка задачи: `pair2/module-settings-storage`.
+- Написаны и зафиксированы тесты по тексту спецификации в `packages/db/tests/module-settings-queries.test.ts` (47 проверок) строго по требованиям задания и экспортированным сигнатурам surface-коммита.
+- Закрыт долг по входящей очереди FND-DB-27 в `packages/db/tests/inbox-queries.test.ts` (45 проверок): добавлен шпион на `buildSelectQuery`, благодаря которому снятие `validatePlaceholders` в `buildInboxLookup` гарантированно роняет тест с ошибкой `placeholder_mismatch`.
+- Соблюдена дисциплина разделения ролей: файлы реализации `packages/db/src/**` не читались и не редактировались тестировщиком, изменения велись исключительно в `packages/db/tests/**`.
+- Прогнан полный валидационный гейт качества на ветке: `npm run lint`, `npm run typecheck`, `npx vitest run packages/db/tests/module-settings-queries.test.ts packages/db/tests/inbox-queries.test.ts`, `tests/boundaries.test.ts`, `npm test`, `npm run build`, `node scripts/check-docs.mjs`, `node scripts/tasks.mjs validate` — всё зелёное, 0 падений, 0 пропусков, заглушек нет.
+- Задача перемещается из `agents/pair2/review/` в `agents/pair2/done/`.
+
+### 2. Перечень проверок набора `packages/db/tests/module-settings-queries.test.ts`
+- **Экспорт и поверхность:**
+  - Экспорт сборщиков `buildModuleSettingsSelect`, `buildModuleSettingsUpsert`, `buildModuleSettingsDelete`.
+  - Экспорт замороженного массива системных колонок `MODULE_SETTINGS_SYSTEM_COLUMNS` (`id`, `tenant_id`, `module_id`, `values`, `created_at`, `updated_at`).
+  - Заморозка возвращаемых объектов `{ sql, values }` и массивов параметров `values` через `Object.isFrozen`.
+- **Миграция базы данных (`apps/api/migrations/202609170070_module_settings`):**
+  - `up.sql`: создание таблицы `module_settings`, тип ULID для `id`, изоляция `tenant_id NOT NULL REFERENCES tenants(id)`, обязательный `module_id NOT NULL`, колонка `values` типа JSONB с ограничением `CHECK (jsonb_typeof(values) = 'object')`, отметки `created_at` и `updated_at`, составные ограничения уникальности `UNIQUE (tenant_id, id)` и `UNIQUE (tenant_id, module_id)`, включение RLS с `FORCE` и политика `tenant_isolation`, выдача прав `krona_app`.
+  - `down.sql`: безопасное удаление таблицы `module_settings`.
+- **Чтение настроек `buildModuleSettingsSelect`:**
+  - Валидация спецификации: отклонение некорректных типов (`null`, `undefined`, строка, массив), обязательность `tenantId` и `moduleId`, запрет пустых строк и пробелов.
+  - Белый список колонок: проверка `columns` через белый список с ошибкой `column_not_allowed`.
+  - Построение запроса `SELECT ... FROM module_settings WHERE tenant_id = $... AND module_id = $...`.
+  - Параметризация всех значений и защита от SQL-инъекций (Критерий 5).
+- **Сохранение настроек `buildModuleSettingsUpsert`:**
+  - Валидация спецификации: обязательность `tenantId`, `moduleId`, `values`.
+  - Строгий запрет передачи настроек строкой: отклонение сериализованной строки с ошибкой `invalid_type` (Критерий 3, guard 6).
+  - Белый список колонок: проверка `returning` через белый список.
+  - Построение атомарного запроса `INSERT INTO module_settings (...) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, module_id) DO UPDATE SET values = ... RETURNING ...` с изоляцией по `tenant_id`.
+  - Передача объекта настроек в параметры как объекта (JSONB), а не строки.
+  - Параметризация всех значений и защита от SQL-инъекций (Критерий 5).
+- **Сброс настроек `buildModuleSettingsDelete`:**
+  - Валидация спецификации: обязательность `tenantId` и `moduleId`.
+  - Белый список колонок: проверка `returning`.
+  - Настоящее физическое удаление `DELETE FROM module_settings WHERE tenant_id = $... AND module_id = $...` (не мягкое удаление, нет `UPDATE`, нет `deleted_at`).
+  - Параметризация всех значений и защита от SQL-инъекций (Критерий 5).
+- **Сторожевые проверки порч (Мутационное тестирование, Критерий 3):**
+  - guard 1: проверка наличия предиката по `tenant_id` при чтении.
+  - guard 2: проверка наличия изоляции по `tenant_id` при сохранении.
+  - guard 3: проверка наличия предиката по `tenant_id` при сбросе.
+  - guard 4: обязательность идентификатора модуля (`moduleId`) для всех трёх сборщиков.
+  - guard 5: наличие оговорки `ON CONFLICT (tenant_id, module_id) DO UPDATE` в SQL сохранения.
+  - guard 6: отклонение строки вместо объекта в `values` и сохранение типа объекта в параметрах.
+  - guard 7a: сторож `validatePlaceholders` при чтении (проверка через spy на расхождение плейсхолдеров).
+  - guard 7b: сторож `validatePlaceholders` при сохранении (проверка через spy на расхождение плейсхолдеров).
+  - guard 7c: сторож `validatePlaceholders` при сбросе (проверка через spy на расхождение плейсхолдеров).
+  - Прямое тестирование валидатора `validatePlaceholders`.
+- **Проверка идемпотентности (Критерий 6):**
+  - Два последовательных вызова `buildModuleSettingsUpsert` для одной пары `(tenant_id, module_id)` формируют идентичные запросы с опорой на уникальное ограничение `(tenant_id, module_id)` и оговорку `ON CONFLICT DO UPDATE` без предварительного чтения.
+
+### 3. Переиспользованные кирпичи
+- `buildSelectQuery` из `packages/db/src/select-query.js` — построение SELECT-запроса с проекцией колонок и предикатом WHERE.
+- `buildScopedUpsertQuery` из `packages/db/src/scoped-write.js` — атомарная вставка с оговоркой `ON CONFLICT (tenant_id, module_id) DO UPDATE SET ...` и гарантированной изоляцией арендатора.
+- `buildScopedDeleteQuery` из `packages/db/src/scoped-write.js` — физическое удаление `DELETE FROM module_settings` с предикатом `tenant_id`.
+- `buildCustomFieldColumns` из `packages/db/src/custom-field-columns.js` — формирование и валидация белого списка колонок.
+- `validatePlaceholders` из `packages/db/src/entity-record-write.js` — сторож соответствия числа позиционных плейсхолдеров `$1..$N` массиву значений `values`.
+- `Result`, `ok`, `err`, `ValidationError` из `@krona/core` — валидация спецификаций и типизированный возврат результатов.
+
+### 4. Результаты мутационного тестирования (Критерий 3)
+1. Условие по арендатору убрано при чтении: упало 3 проверки.
+2. Условие по арендатору убрано при сохранении: упало 8 проверок.
+3. Условие по арендатору убрано при сбросе: упало 5 проверок.
+4. Опознаватель модуля перестал быть обязательным: упало 5 проверок.
+5. Оговорка о конфликте убрана из сохранения: упало 8 проверок.
+6. Набор настроек уходит строкой вместо объекта: упало 2 проверки.
+7. Сторож `validatePlaceholders` снят:
+   - при чтении (`buildModuleSettingsSelect`): упала 1 проверка;
+   - при сохранении (`buildModuleSettingsUpsert`): упала 1 проверка;
+   - при сбросе (`buildModuleSettingsDelete`): упала 1 проверка.
+8. Сторож `validatePlaceholders` снят в поиске входящей очереди (долг по FND-DB-27): упала 1 проверка.
+
+### 5. Результаты гейта качества
+- `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): 0 ошибок.
+- `npx vitest run packages/db/tests/module-settings-queries.test.ts packages/db/tests/inbox-queries.test.ts`: 92 passed из 92 (0 failed, 0 skipped).
+- `npx vitest run tests/boundaries.test.ts`: 4 passed из 4.
+- `npm test`: 237 passed, 1 skipped, 0 failed (12147 тестов прошло).
+- `npm run build` (`turbo run build`): 15 из 15 пакетов собраны успешно.
+- `node scripts/check-docs.mjs`: 659 Markdown-файлов, замечаний нет.
+- `node scripts/tasks.mjs validate`: доска согласована.
+
