@@ -108,3 +108,52 @@
   4. Перепроверить остальные 8 сторожей мутаций.
   5. После завершения всех переносов файлов запустить `node scripts/check-docs.mjs --write-stats` и убедиться, что `node scripts/check-docs.mjs` остаётся чистым, после чего перенести файл замечания в `agents/pair2/done/`.
 
+---
+
+## Отчёт тестировщика (agy2-test) по замечанию приёмки
+
+### 1. Ветка
+`pair2/outbox-storage`
+
+### 2. Что сделано тестировщиком
+- В `packages/db/tests/outbox-queries.test.ts` доработана проверка сторожа соответствия мест параметров:
+  - Существующий тест `guard 9` переименован в `ensures parameter placeholders match values length and sequence in valid query outputs` и оставлен как инспекция штатного вывода сборщиков (не заявляется как сторож снятия).
+  - Добавлены 3 целевых теста с подменой вложенных сборщиков (spy):
+    - `guard 9a (placeholders in insert)`: `vi.spyOn(scopedWriteModule, 'buildScopedInsertQuery')` возвращает SQL с лишним плейсхолдером `$99`, проверяется отказ `{ field: 'values', reason: 'placeholder_mismatch' }`.
+    - `guard 9b (placeholders in claim)`: `vi.spyOn(orderByModule, 'buildOrderByClause')` при наличии `orderBy` возвращает SQL с лишним плейсхолдером `$99`, проверяется отказ `{ field: 'values', reason: 'placeholder_mismatch' }`.
+    - `guard 9c (placeholders in update)`: `vi.spyOn(scopedWriteModule, 'buildScopedUpdateQuery')` возвращает SQL с лишним плейсхолдером `$99`, проверяется отказ `{ field: 'values', reason: 'placeholder_mismatch' }`.
+
+### 3. Каким приёмом покрыт сторож и почему прежний приём его не ловил
+- **Почему прежний приём не ловил**: Помощник проверки параметров (`assertParameterPlaceholdersMatch`) выполнял независимый подсчёт `$N` в уже сформированном тексте запроса и сравнивал их с длиной массива переданных значений. При корректно работающих внутренних алгоритмах сборщиков сформированный SQL всегда синтаксически валиден и согласован со значениями, поэтому вспомогательная функция проверки вывода всегда возвращала успех — даже если строчка `if (!validatePlaceholders(...))` внутри самого сборщика была полностью удалена.
+- **Каким приёмом покрыт**: Через `vi.spyOn` для вложенных модулей сборки SQL (`scoped-write.js` для insert/update и `order-by.js` для claim) внедряется искусственное расхождение: возвращается SQL с несовпадающим набором мест параметров (`$99`). В этом случае единственный способ для сборщика вернуть ошибку валидации `{ field: 'values', reason: 'placeholder_mismatch' }` — это выполнение внутреннего сторожа `validatePlaceholders`. Если сторож снят, сборщик возвращает `ok(...)`, и тест незамедлительно падает на `assertValidationError`.
+
+### 4. Результаты мутационной проверки (снятие `validatePlaceholders` своими руками)
+Все три места проверены порчей и возвращены через `git checkout -- packages/db/src/outbox-queries.ts`:
+1. Снятие `validatePlaceholders` во вставке (`buildOutboxInsert`, строка 420): падает **1 тест** (`guard 9a`, 1 failed | 46 passed).
+2. Снятие `validatePlaceholders` в захвате (`buildOutboxClaim`, строка 582): падает **1 тест** (`guard 9b`, 1 failed | 46 passed).
+3. Снятие `validatePlaceholders` при правке (`buildOutboxUpdate`, строка 810): падает **1 тест** (`guard 9c`, 1 failed | 46 passed).
+
+### 5. Повторная проверка прежних 8 порчей
+Все прежние порчи перепроверены на обновлённом наборе из 47 тестов:
+| Порча | Упало из 47 | Статус |
+|---|---|---|
+| арендатор выпал при вставке | 9 | Красный (держит) |
+| арендатор выпал при правке состояния | 5 | Красный (держит) |
+| ключ повторности перестал быть обязательным | 2 | Красный (держит) |
+| захват перестал учитывать состояние | 9 | Красный (держит) |
+| захват перестал учитывать время следующей попытки | 3 | Красный (держит) |
+| ограничение числа записей снято | 9 | Красный (держит) |
+| содержимое уходит строкой вместо объекта | 2 | Красный (держит) |
+
+### 6. Гейт проверок
+- `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+- `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+- `npx vitest run packages/db/tests/outbox-queries.test.ts`: 47 из 47 тестов пройдено (код 0).
+- `npx vitest run packages/db`: 25 файлов, 1520 тестов пройдено (код 0).
+- `npm run build` (`turbo run build`): 15 пакетов собрано успешно (код 0).
+- `node scripts/check-docs.mjs`: OK (651 Markdown-файлов, замечаний нет).
+
+### 7. Дисциплина ролей (`agents/PAIRED-TESTING.md`)
+- Тестировщик изменял только свой файл тестов: `packages/db/tests/outbox-queries.test.ts`.
+- Файлы реализации `packages/db/src/**` не изменялись (`git status` чист по отношению к `src/**`).
+- Задача переносится из `agents/pair2/review/` в `agents/pair2/done/`.

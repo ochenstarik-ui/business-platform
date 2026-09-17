@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isOk, isErr, ValidationError, type Result } from '@krona/core';
+import * as scopedWriteModule from '../src/scoped-write.js';
+import * as orderByModule from '../src/order-by.js';
 import {
   buildOutboxInsert,
   buildOutboxClaim,
@@ -672,7 +674,7 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
       expect(typeof foundPayload).not.toBe('string');
     });
 
-    it('guard 9: fails if parameter placeholder validation is bypassed (сторож соответствия мест параметров снят)', () => {
+    it('ensures parameter placeholders match values length and sequence in valid query outputs', () => {
       const insertRes = assertOk(buildOutboxInsert(baseInsertSpec));
       assertParameterPlaceholdersMatch(insertRes.sql, insertRes.values);
 
@@ -681,6 +683,57 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
 
       const updateRes = assertOk(buildOutboxUpdate(baseUpdateSpec));
       assertParameterPlaceholdersMatch(updateRes.sql, updateRes.values);
+    });
+
+    it('guard 9a (placeholders in insert): rejects insert with placeholder_mismatch when placeholders diverge from values length (mutation: снят validatePlaceholders при вставке)', () => {
+      const spy = vi.spyOn(scopedWriteModule, 'buildScopedInsertQuery');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: {
+          sql: 'INSERT INTO "outbox" ("tenant_id", "idempotency_key", "event_type", "payload") VALUES ($1, $2, $3, $4, $99)',
+          parameterOrder: ['tenant_id', 'idempotency_key', 'event_type', 'payload'],
+        } as unknown as scopedWriteModule.ScopedWrite,
+      });
+      try {
+        const res = buildOutboxInsert(baseInsertSpec);
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('guard 9b (placeholders in claim): rejects claim with placeholder_mismatch when placeholders diverge from values length (mutation: снят validatePlaceholders при захвате)', () => {
+      const spy = vi.spyOn(orderByModule, 'buildOrderByClause');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: 'ORDER BY "created_at" ASC, $99 DESC',
+      });
+      try {
+        const res = buildOutboxClaim({
+          ...baseClaimSpec,
+          orderBy: [{ column: 'created_at', direction: 'ASC' }],
+        });
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('guard 9c (placeholders in update): rejects update with placeholder_mismatch when placeholders diverge from values length (mutation: снят validatePlaceholders при правке)', () => {
+      const spy = vi.spyOn(scopedWriteModule, 'buildScopedUpdateQuery');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: {
+          sql: 'UPDATE "outbox" SET "state" = $1 WHERE "tenant_id" = $2 AND "id" = $3 AND $99',
+          parameterOrder: ['state', 'tenant_id', 'id'],
+        } as unknown as scopedWriteModule.ScopedWrite,
+      });
+      try {
+        const res = buildOutboxUpdate(baseUpdateSpec);
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });
