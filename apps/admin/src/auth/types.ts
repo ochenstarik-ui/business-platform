@@ -28,16 +28,30 @@ export interface AuthState {
 }
 
 export interface AuthCredentials {
+  domain?: string | undefined;
   email: string;
   password: string;
 }
 
+export interface DomainLookupResult {
+  domain: string;
+  tenantName: string;
+  defaultLocale?: string | undefined;
+}
+
 export interface AuthClientInterface {
+  lookupDomain(domain: string): Promise<DomainLookupResult>;
   login(): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   login(credentials: AuthCredentials): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   login(email: string, password: string): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   login(
-    emailOrCredentials?: string | AuthCredentials,
+    domain: string,
+    email: string,
+    password: string,
+  ): Promise<{ user: SessionUser; tokens: AuthTokens }>;
+  login(
+    domainOrEmailOrCredentials?: string | AuthCredentials,
+    emailOrPassword?: string,
     password?: string,
   ): Promise<{ user: SessionUser; tokens: AuthTokens }>;
   refresh(refreshToken?: string): Promise<AuthTokens>;

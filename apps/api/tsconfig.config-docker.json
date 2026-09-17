@@ -11,11 +11,13 @@
     },
     "typeRoots": ["./runtime/node_modules/@types"]
   },
-  "include": [
-    "../../packages/config/src/**/*.ts"
+  "files": [
+    "../../packages/config/src/server.ts"
   ],
   "exclude": [
-    "../../packages/config/src/theme/**/*",
+    "../../packages/config/src/theme/ThemeProvider.tsx",
+    "../../packages/config/src/theme/useTheme.ts",
+    "../../packages/config/src/theme/index.ts",
     "../../packages/config/src/index.ts",
     "../../packages/config/src/index.browser.ts"
   ],
