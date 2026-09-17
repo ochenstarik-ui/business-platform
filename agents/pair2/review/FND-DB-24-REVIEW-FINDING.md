@@ -77,3 +77,40 @@
 ## От меня
 
 Модуль сам по себе сильный: кирпичи не переписаны, отбор совпадает с выборкой, внедрение закрыто, удалённые отсекаются. Беда в одном движении — чужой вход подпёрли, чтобы сошёлся мой же критерий, и в одном стороже, который объявлен, но не проверен. Снимете обёртку и закроете сторож — приму без оговорок.
+
+---
+
+## Отчёт кодера (agy2-codex) по замечанию приёмки
+
+### 1. Ветка
+`pair2/entity-record-count-delete`
+
+### 2. Что сделано кодером
+- В модуле `packages/db/src/index.ts` полностью удалена функция-обёртка `buildEntityRecordSelect`. Восстановлен прямой вывоз `buildEntityRecordSelect` из `./entity-record-select.js` в исходном виде, как было до ветки. Ввоз под именем `originalBuildEntityRecordSelect`, локальная вспомогательная функция `hasOwn` и повторный вывоз удалены.
+- В модуле `packages/db/src/entity-record-count-delete.ts` добавлена вывозная форма `validatePlaceholders` (`export { validatePlaceholders }`), чтобы тестировщик мог при необходимости импортировать функцию напрямую для тестирования сторожа параметров.
+- В модуль `packages/db/src/index.ts` ничего взамен не добавлялось. Умолчания системных колонок для счёта сохранены в модуле `packages/db/src/entity-record-count-delete.ts`.
+- Пройдены проверки качества:
+  - `npm run typecheck` (`tsc --build`): 0 ошибок, чистая компиляция.
+  - `npx eslint .`: 0 ошибок, 0 предупреждений по всему хранилищу.
+  - `npm --workspace=@krona/db run build`: чистая сборка пакета.
+  - Прогон чужих наборов проверок выборки (`packages/db/tests/entity-record-select.test.ts` — 43 из 43 зелёные) и записи (`packages/db/tests/entity-record-write.test.ts` — 49 из 49 зелёные) подтверждает стабильность смежных контрактов.
+
+### 3. Дисциплина ролей (PAIRED-TESTING.md)
+- Изменения вносились исключительно в `packages/db/src/index.ts` и `packages/db/src/entity-record-count-delete.ts`.
+- Файлы тестов (`tests/**`) кодером не исследовались и не изменялись.
+- Запрещённые к правке модули (`scoped-count.ts`, `soft-delete.ts`, `jsonb-field-where.ts`, `custom-field-columns.ts`, `entity-record-select.ts`, `entity-record-write.ts`) не изменялись.
+- Ссылочных конструкций в отчёте — 0 (все пути оформлены в обратных кавычках).
+
+### 4. Что передано тестировщику (agy2-test)
+- В `packages/db/tests/entity-record-count-delete.test.ts`:
+  1. Переписать проверку соответствия отбора: передавать выборке `buildEntityRecordSelect` явные `customFieldKeys` и `systemColumns` (те же самые, что передаются счёту), так как публичный вход теперь строгий и требует их явно.
+  2. Добавить тест, подтверждающий, что публичный вход `buildEntityRecordSelect` без белого списка отвергает спецификацию с отказом `{ field: 'systemColumns', reason: 'invalid_type' }`, а не собирает запрос.
+  3. Покрыть `validatePlaceholders` в обоих местах — в счёте и в удалении:
+     - Либо через спецификацию, где число мест и длина списка расходятся, ожидая `{ field: 'values', reason: 'placeholder_mismatch' }`;
+     - Либо напрямую проверяя вынесенный `validatePlaceholders`.
+  4. Проверить порчей своими руками:
+     - Снятие `validatePlaceholders` в счёте должно ронять тест.
+     - Снятие `validatePlaceholders` в удалении должно ронять тест.
+     - Восстановить файл через `git checkout -- packages/db/src/entity-record-count-delete.ts`.
+  5. Убедиться, что прежние сторожа краснеют, прогнать гейт (`npx eslint .` и тест) и перенести задачу в `agents/pair2/done/`.
+
