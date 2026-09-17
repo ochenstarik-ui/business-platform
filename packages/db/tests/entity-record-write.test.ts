@@ -12,11 +12,9 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
   function assertOk(
     result: Result<EntityRecordWrite, ValidationError>,
   ): EntityRecordWrite {
-    expect(isOk(result)).toBe(true);
     if (!isOk(result)) {
-      throw new Error(
-        `Expected Ok, got Err: ${JSON.stringify(result.error.details ?? result.error)}`,
-      );
+      expect(result.error).toBeUndefined();
+      throw new Error('Unreachable');
     }
     expect(Object.isFrozen(result.value)).toBe(true);
     expect(Object.isFrozen(result.value.values)).toBe(true);
@@ -469,6 +467,35 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
       });
     });
 
+    describe('Entity type ID validation in UPDATE', () => {
+      it('rejects update spec with missing or invalid entityTypeId with invalid_type', () => {
+        const badTypes = [
+          null,
+          undefined,
+          123,
+          true,
+          false,
+          '',
+          '   ',
+          {},
+          [],
+          Symbol('type'),
+        ];
+        for (const bad of badTypes) {
+          assertValidationError(
+            buildEntityRecordUpdate({
+              ...baseUpdateSpec,
+              entityTypeId: bad as unknown as string,
+            }),
+            {
+              field: 'entityTypeId',
+              reason: 'invalid_type',
+            },
+          );
+        }
+      });
+    });
+
     describe('Requirement 2 & 3: Custom fields assembly and key validation in UPDATE', () => {
       it('rejects fields when not an object with invalid_type', () => {
         const badFields = ['field=value', 123, true, false, [], [1, 2]];
@@ -526,6 +553,7 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
       it('assembles fields as a single parameter place instead of text concatenation in update (mutation: склейка в текст)', () => {
         const spec: EntityRecordUpdateSpec = {
           tenantId: 'tenant_99',
+          entityTypeId: 'customer_entity',
           id: 'rec_88',
           fields: {
             custom_comment: 'Updated note here',
@@ -564,6 +592,7 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
         // Spec only updates custom fields
         const specOnlyFields: EntityRecordUpdateSpec = {
           tenantId: 'tenant_01',
+          entityTypeId: 'customer_entity',
           id: 'rec_01',
           fields: {
             tag: 'urgent',
@@ -586,6 +615,7 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
       it('allows updating specified system columns along with fields', () => {
         const spec: EntityRecordUpdateSpec = {
           tenantId: 'tenant_01',
+          entityTypeId: 'customer_entity',
           id: 'rec_01',
           systemColumns: {
             owner_id: 'user_456',
@@ -713,6 +743,7 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
       const maliciousValue = "'; DROP TABLE entity_records; SELECT '1";
       const spec: EntityRecordUpdateSpec = {
         tenantId: 'tenant_inject',
+        entityTypeId: 'customer_entity',
         id: 'rec_inject',
         fields: {
           payload: maliciousValue,
