@@ -77,3 +77,82 @@
 ## От меня
 
 Модуль сам по себе сильный: кирпичи не переписаны, отбор совпадает с выборкой, внедрение закрыто, удалённые отсекаются. Беда в одном движении — чужой вход подпёрли, чтобы сошёлся мой же критерий, и в одном стороже, который объявлен, но не проверен. Снимете обёртку и закроете сторож — приму без оговорок.
+
+---
+
+## Отчёт кодера (agy2-codex) по замечанию приёмки
+
+### 1. Ветка
+`pair2/entity-record-count-delete`
+
+### 2. Что сделано кодером
+- В модуле `packages/db/src/index.ts` полностью удалена функция-обёртка `buildEntityRecordSelect`. Восстановлен прямой вывоз `buildEntityRecordSelect` из `./entity-record-select.js` в исходном виде, как было до ветки. Ввоз под именем `originalBuildEntityRecordSelect`, локальная вспомогательная функция `hasOwn` и повторный вывоз удалены.
+- В модуле `packages/db/src/entity-record-count-delete.ts` добавлена вывозная форма `validatePlaceholders` (`export { validatePlaceholders }`), чтобы тестировщик мог при необходимости импортировать функцию напрямую для тестирования сторожа параметров.
+- В модуль `packages/db/src/index.ts` ничего взамен не добавлялось. Умолчания системных колонок для счёта сохранены в модуле `packages/db/src/entity-record-count-delete.ts`.
+- Пройдены проверки качества:
+  - `npm run typecheck` (`tsc --build`): 0 ошибок, чистая компиляция.
+  - `npx eslint .`: 0 ошибок, 0 предупреждений по всему хранилищу.
+  - `npm --workspace=@krona/db run build`: чистая сборка пакета.
+  - Прогон чужих наборов проверок выборки (`packages/db/tests/entity-record-select.test.ts` — 43 из 43 зелёные) и записи (`packages/db/tests/entity-record-write.test.ts` — 49 из 49 зелёные) подтверждает стабильность смежных контрактов.
+
+### 3. Дисциплина ролей (PAIRED-TESTING.md)
+- Изменения вносились исключительно в `packages/db/src/index.ts` и `packages/db/src/entity-record-count-delete.ts`.
+- Файлы тестов (`tests/**`) кодером не исследовались и не изменялись.
+- Запрещённые к правке модули (`scoped-count.ts`, `soft-delete.ts`, `jsonb-field-where.ts`, `custom-field-columns.ts`, `entity-record-select.ts`, `entity-record-write.ts`) не изменялись.
+- Ссылочных конструкций в отчёте — 0 (все пути оформлены в обратных кавычках).
+
+### 4. Что передано тестировщику (agy2-test)
+- В `packages/db/tests/entity-record-count-delete.test.ts`:
+  1. Переписать проверку соответствия отбора: передавать выборке `buildEntityRecordSelect` явные `customFieldKeys` и `systemColumns` (те же самые, что передаются счёту), так как публичный вход теперь строгий и требует их явно.
+  2. Добавить тест, подтверждающий, что публичный вход `buildEntityRecordSelect` без белого списка отвергает спецификацию с отказом `{ field: 'systemColumns', reason: 'invalid_type' }`, а не собирает запрос.
+  3. Покрыть `validatePlaceholders` в обоих местах — в счёте и в удалении:
+     - Либо через спецификацию, где число мест и длина списка расходятся, ожидая `{ field: 'values', reason: 'placeholder_mismatch' }`;
+     - Либо напрямую проверяя вынесенный `validatePlaceholders`.
+  4. Проверить порчей своими руками:
+     - Снятие `validatePlaceholders` в счёте должно ронять тест.
+     - Снятие `validatePlaceholders` в удалении должно ронять тест.
+     - Восстановить файл через `git checkout -- packages/db/src/entity-record-count-delete.ts`.
+  5. Убедиться, что прежние сторожа краснеют, прогнать гейт (`npx eslint .` и тест) и перенести задачу в `agents/pair2/done/`.
+
+---
+
+## Отчёт тестировщика (agy2-test) по замечанию приёмки
+
+### 1. Ветка и файлы
+- Ветка: `pair2/entity-record-count-delete`
+- Файл тестов: `packages/db/tests/entity-record-count-delete.test.ts`
+- Исходный код `packages/db/src/**` не изменялся (все проверочные мутации были выполнены локально для замера и сразу возвращены через `git checkout -- packages/db/src/entity-record-count-delete.ts`).
+
+### 2. Что сделано тестировщиком
+1. **Переписана проверка соответствия отбора (Критерий 6):**
+   - Вызову `buildEntityRecordSelect` передаются явные `customFieldKeys` и `systemColumns` (те же самые, что ожидает сборщик выборки).
+   - Добавлен тест-сторож против повторного появления обёртки в публичном входе: спецификация без белого списка отвергается публичным входом с отказом `{ field: 'systemColumns', reason: 'invalid_type' }`, как и напрямую модулем.
+2. **Покрытие сторожа соответствия `validatePlaceholders` в счёте и удалении:**
+   - **В счёте (`buildEntityRecordCount`):** добавлена проверка `guard 8 (count)` с моком `scopedCountModule.buildScopedCountQuery`, возвращающим несовпадающее число плейсхолдеров. При снятии `validatePlaceholders` в счёте тест гарантированно падает.
+   - **В удалении (`buildEntityRecordDelete`):** добавлена проверка `guard 8 (delete)` с моком `softDeleteModule.buildSoftDeleteQuery`, возвращающим несовпадающее число плейсхолдеров. При снятии `validatePlaceholders` в удалении тест гарантированно падает.
+   - **Прямое тестирование вынесенного `validatePlaceholders`:** добавлен отдельный блок `validatePlaceholders exported helper direct verification`, покрывающий 6 сценариев (точное совпадение $1..$N, плейсхолдеров больше valuesLength, плейсхолдеров меньше valuesLength, невалидный valuesLength, пропуски/старт не с $1, дубликаты плейсхолдеров).
+3. **Общее количество проверок:**
+   - В `packages/db/tests/entity-record-count-delete.test.ts`: 46 проверок (было 37, добавлено 9 проверок: +1 сторож обёртки, +2 сторожа validatePlaceholders в count/delete, +6 прямых проверок хелпера). Все 46 зелёные.
+   - Во всём пакете `packages/db/tests/`: 23 файла, 1421 проверка (все 1421 зелёные).
+
+### 3. Результаты проверки порчей (выполнены своими руками)
+1. **Снял `validatePlaceholders` в счёте:** роняет ровно 1 проверку (`guard 8 (count)`).
+2. **Снял `validatePlaceholders` в удалении:** роняет ровно 1 проверку (`guard 8 (delete)`).
+3. **Снял `validatePlaceholders` в обоих местах разом:** роняет ровно 2 проверки (`guard 8 (count)` и `guard 8 (delete)`).
+4. **Порча отсечения удалённых при счёте (отметка удаления перестала передаваться, `deletedAtColumn: undefined` в счёте):** роняет ровно 15 проверок из 46.
+5. **Порча изоляции арендатора при удалении (условие арендатора исключено из `whereEquals` при удалении):** роняет ровно 4 проверки из 46 (`guard 2` и смежные).
+6. **Все порчи подтверждены и откатаны, рабочая копия чиста.**
+
+### 4. Результаты валидационного гейта
+- `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений по всему хранилищу.
+- `npm run typecheck` (`tsc --build`): 0 ошибок по всему хранилищу.
+- `npx vitest run packages/db/tests/`: 23 файла, 1421 из 1421 проверок успешно (0 failed, 0 skipped).
+- `npm test` (`vitest run`): 230 файлов passed, 1 skipped, 11781 проверок успешно, 0 failed.
+- `npm run build` (`turbo run build`): 15 из 15 пакетов собраны успешно.
+
+### 5. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик изменял исключительно `packages/db/tests/entity-record-count-delete.test.ts`.
+- Модули реализации `src/**` не изменялись.
+- Ссылочных конструкций в отчёте — 0 (все пути и идентификаторы в обратных кавычках).
+
+
