@@ -133,22 +133,39 @@ const sampleManifestWithReservedKey: BlockManifest = {
   },
 };
 
+type TransactionQuerySpy = ReturnType<
+  typeof vi.fn<(sql: string, params?: readonly unknown[]) => Promise<{ rows: readonly unknown[]; rowCount: number; fields?: unknown[] }>>
+>;
+
+interface MockTransactionClient extends TransactionClient {
+  query: TransactionQuerySpy;
+}
+
 function createMockHarness(queryFn?: TransactionClient['query']) {
   let connectCalls = 0;
   let queryCalls = 0;
 
-  const defaultQuery: TransactionClient['query'] = async (_sql, _params) => {
+  const clientQuery: TransactionQuerySpy = vi.fn(async (sql: string, params?: readonly unknown[]) => {
     queryCalls++;
+    const trimmed = sql.trim();
+    if (trimmed === 'BEGIN' || trimmed === 'COMMIT' || trimmed === 'ROLLBACK') {
+      return { rows: [], rowCount: 0, fields: [] };
+    }
+    if (trimmed.startsWith('SELECT set_config')) {
+      return { rows: [{ set_config: params?.[0] ?? '' }], rowCount: 1, fields: [] };
+    }
+    if (queryFn) {
+      return (await queryFn(sql, params as unknown[] | undefined)) as {
+        rows: readonly unknown[];
+        rowCount: number;
+        fields?: unknown[];
+      };
+    }
     return { rows: [], rowCount: 0, fields: [] };
-  };
+  });
 
-  const activeQuery = queryFn ?? defaultQuery;
-
-  const client: TransactionClient = {
-    query: vi.fn(async (sql: string, params?: unknown[]) => {
-      queryCalls++;
-      return activeQuery(sql, params);
-    }),
+  const client: MockTransactionClient = {
+    query: clientQuery,
     release: vi.fn(),
   };
 
@@ -773,6 +790,209 @@ describe('FND-API-62: Module Settings Service & HTTP Endpoints', () => {
       expect(res.status).toBe(503);
       const body = (await res.json()) as { status: string };
       expect(body.status).toBe('module_settings_unavailable');
+    });
+  });
+
+  describe('7. Transaction lifecycle and tenant isolation (FND-API-62 Finding)', () => {
+    it('служба открывает сделку, устанавливает арендатора перед рабочим запросом и завершает сделку COMMIT', async () => {
+      const harness = createMockHarness(async (sql) => {
+        if (sql.includes('SELECT') && sql.includes('module_settings')) {
+          return {
+            rows: [
+              {
+                module_id: 'ru.krona.crm',
+                tenant_id: tenantId,
+                values: { company_name: 'Acme' },
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        return { rows: [], rowCount: 0 };
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      const values = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      expect(values.company_name).toBe('Acme');
+
+      const calls = harness.client.query.mock.calls;
+      const sqls = calls.map(([sql]) => sql.trim());
+
+      const beginIndex = sqls.indexOf('BEGIN');
+      const setConfigIndex = sqls.findIndex((s) => s.startsWith("SELECT set_config('app.tenant_id'"));
+      const businessIndex = sqls.findIndex(
+        (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+      );
+      const commitIndex = sqls.indexOf('COMMIT');
+
+      expect(beginIndex).toBe(0);
+      expect(setConfigIndex).toBeGreaterThan(beginIndex);
+      expect(businessIndex).toBeGreaterThan(setConfigIndex);
+      expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
+      expect(calls[setConfigIndex]![1]).toContain(tenantId);
+      expect(commitIndex).toBeGreaterThan(businessIndex);
+      expect(commitIndex).toBe(sqls.length - 1);
+    });
+
+    it('служба откатывает сделку ROLLBACK при ошибке рабочего запроса', async () => {
+      const harness = createMockHarness(async (sql) => {
+        if (sql.includes('SELECT') && sql.includes('module_settings')) {
+          throw new Error('db query failed');
+        }
+        return { rows: [], rowCount: 0 };
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      let err: unknown;
+      try {
+        await runWithRequestContext(readOnlyAuthorizedContext, () =>
+          service.getValues('ru.krona.crm'),
+        );
+      } catch (e) {
+        err = e;
+      }
+
+      expect(err).toBeDefined();
+
+      const calls = harness.client.query.mock.calls;
+      const sqls = calls.map(([sql]) => sql.trim());
+
+      expect(sqls[0]).toBe('BEGIN');
+      expect(sqls).toContain('ROLLBACK');
+      expect(sqls).not.toContain('COMMIT');
+    });
+
+    it('порча: служба перестала открывать сделку роняет прогон', async () => {
+      const harness = createMockHarness();
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      const sqls = harness.client.query.mock.calls.map(([s]) => s.trim());
+      expect(sqls[0]).toBe('BEGIN');
+    });
+
+    it('порча: арендатор не устанавливается перед рабочим запросом роняет прогон', async () => {
+      const harness = createMockHarness();
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      const calls = harness.client.query.mock.calls;
+      const setConfigIdx = calls.findIndex(([s]) => s.trim().startsWith("SELECT set_config('app.tenant_id'"));
+      const firstBusinessIdx = calls.findIndex(
+        ([s]) => !s.trim().startsWith('BEGIN') && !s.trim().startsWith('COMMIT') && !s.trim().startsWith('SELECT set_config'),
+      );
+      expect(setConfigIdx).toBeGreaterThan(-1);
+      expect(firstBusinessIdx).toBeGreaterThan(setConfigIdx);
+      expect(calls[setConfigIdx]![1]?.[0]).toBe(tenantId);
+      expect(calls[setConfigIdx]![1]).toContain(tenantId);
+    });
+
+    it('порча: арендатор устанавливается не из контекста запроса роняет прогон', async () => {
+      let capturedValues: readonly unknown[] = [];
+      const harness = createMockHarness(async (_sql, values) => {
+        capturedValues = values ?? [];
+        return { rows: [], rowCount: 0 };
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      const calls = harness.client.query.mock.calls;
+      const setConfigCall = calls.find(([s]) => s.trim().startsWith("SELECT set_config('app.tenant_id'"));
+      expect(setConfigCall).toBeDefined();
+      expect(setConfigCall![1]?.[0]).toBe(tenantId);
+      expect(setConfigCall![1]).toContain(tenantId);
+      expect(setConfigCall![1]).not.toContain(otherTenantId);
+      expect(capturedValues).toContain(tenantId);
+      expect(capturedValues).not.toContain(otherTenantId);
+    });
+
+    it('порча: сделка не завершается роняет прогон', async () => {
+      const harness = createMockHarness();
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.getValues('ru.krona.crm'),
+      );
+
+      const calls = harness.client.query.mock.calls;
+      const sqls = calls.map(([sql]) => sql.trim());
+      const commitIdx = sqls.indexOf('COMMIT');
+      const businessIdx = sqls.findIndex(
+        (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+      );
+      expect(commitIdx).toBeGreaterThan(businessIdx);
+      expect(commitIdx).toBe(sqls.length - 1);
+    });
+
+    it('saveValues открывает сделку, устанавливает арендатора и коммитит', async () => {
+      let savedValuesParam: readonly unknown[] = [];
+      const harness = createMockHarness(async (_sql, values) => {
+        savedValuesParam = values ?? [];
+        return { rows: [], rowCount: 1 };
+      });
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.saveValues('ru.krona.crm', { company_name: 'Acme Corp' }),
+      );
+
+      const calls = harness.client.query.mock.calls;
+      const sqls = calls.map(([sql]) => sql.trim());
+
+      const beginIndex = sqls.indexOf('BEGIN');
+      const setConfigIndex = sqls.findIndex((s) => s.startsWith("SELECT set_config('app.tenant_id'"));
+      const businessIndex = sqls.findIndex(
+        (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+      );
+      const commitIndex = sqls.indexOf('COMMIT');
+
+      expect(beginIndex).toBe(0);
+      expect(setConfigIndex).toBeGreaterThan(beginIndex);
+      expect(businessIndex).toBeGreaterThan(setConfigIndex);
+      expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
+      expect(calls[setConfigIndex]![1]).toContain(tenantId);
+      expect(savedValuesParam).toContain(tenantId);
+      expect(commitIndex).toBeGreaterThan(businessIndex);
+      expect(commitIndex).toBe(sqls.length - 1);
+    });
+
+    it('resetValues открывает сделку, устанавливает арендатора и коммитит', async () => {
+      const harness = createMockHarness(async () => ({ rows: [], rowCount: 1 }));
+      const service = new ModuleSettingsService(harness.transaction, [sampleValidManifest]);
+
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.resetValues('ru.krona.crm'),
+      );
+
+      const calls = harness.client.query.mock.calls;
+      const sqls = calls.map(([sql]) => sql.trim());
+
+      const beginIndex = sqls.indexOf('BEGIN');
+      const setConfigIndex = sqls.findIndex((s) => s.startsWith("SELECT set_config('app.tenant_id'"));
+      const businessIndex = sqls.findIndex(
+        (s) => !s.startsWith('BEGIN') && !s.startsWith('COMMIT') && !s.startsWith('SELECT set_config'),
+      );
+      const commitIndex = sqls.indexOf('COMMIT');
+
+      expect(beginIndex).toBe(0);
+      expect(setConfigIndex).toBeGreaterThan(beginIndex);
+      expect(businessIndex).toBeGreaterThan(setConfigIndex);
+      expect(calls[setConfigIndex]![1]?.[0]).toBe(tenantId);
+      expect(calls[setConfigIndex]![1]).toContain(tenantId);
+      expect(commitIndex).toBeGreaterThan(businessIndex);
+      expect(commitIndex).toBe(sqls.length - 1);
     });
   });
 });
