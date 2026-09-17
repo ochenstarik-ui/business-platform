@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { useIsMobile } from '../src/hooks/useIsMobile.js';
 import { getTimelineDayKey, getPreviousDayKey } from '../src/history/HistoryTimeline.js';
 import { extractErrorCode } from '../src/feedback/formatError.js';
+import { INVALID_TIMELINE_DAY_KEY } from '../src/index.js';
 
 class MockElement {
   nodeType = 1;
@@ -224,10 +225,10 @@ describe('FND-UI-3: Timeline day keys, error code extractor and mobile hook cove
   // 3. Неразборчивый момент (getTimelineDayKey)
   // =========================================================================
   describe('3. getTimelineDayKey on invalid moment', () => {
-    it('throws RangeError when formatting an unparseable invalid date string', () => {
-      expect(() => getTimelineDayKey('invalid-date-string', 'UTC')).toThrow(RangeError);
-      expect(() => getTimelineDayKey('not-a-valid-iso', 'UTC')).toThrow(RangeError);
-      expect(() => getTimelineDayKey('2026-13-45T99:99:99Z', 'UTC')).toThrow(RangeError);
+    it('returns constant invalid day key when formatting an unparseable invalid date string without throwing', () => {
+      expect(getTimelineDayKey('invalid-date-string', 'UTC')).toBe(INVALID_TIMELINE_DAY_KEY);
+      expect(getTimelineDayKey('not-a-valid-iso', 'UTC')).toBe(INVALID_TIMELINE_DAY_KEY);
+      expect(getTimelineDayKey('2026-13-45T99:99:99Z', 'UTC')).toBe(INVALID_TIMELINE_DAY_KEY);
     });
   });
 
