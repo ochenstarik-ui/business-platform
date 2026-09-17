@@ -95,3 +95,59 @@ FND-API-66, FND-API-67 и FND-API-68 приняты и влиты.
 - Поиск постоянных значений токенов в `apps/api/src`: 0 вхождений.
 - Мест вызова в боевом коде поправлено: 1 (`apps/api/src/server.ts`).
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что сделано
+- В строгом соответствии с `agents/PAIRED-TESTING.md` и заданием FND-API-69 тестировщик работал исключительно в каталоге `apps/api/tests/**`, не затрагивая реализацию `src/**`:
+  - В файле `apps/api/tests/password-auth.test.ts` реализован комплекс проверок по требованиям 5, 6, 7, 8 и 9:
+    - **Требование 5:** проверен отказ построения `PasswordAuthenticationService` при отсутствии сессионной службы (как для вызова с 3 аргументами, так и с 2 аргументами), с обязательным указанием имени поля `sessionService` в тексте ошибки (`/sessionService/i`).
+    - **Требование 6:** проверен отказ построения при передаче объекта сессионной службы без функции `issue` (отсутствующий метод, не функция, `null`, число).
+    - **Требование 7:** проверено, что успешный вход выдаёт ровно те динамические токены, которые вернула переданная сессионная служба, и сверяет объект `tokens` целиком и по каждому полю (`accessToken`, `refreshToken`, `accessExpiresAt`, `refreshExpiresAt`).
+    - **Требование 8:** проверено отсутствие постоянных/заглушечных токенов (`mock-access-token`, `mock-refresh-token`, `stub-access-token`, `stub-refresh-token`) как в боевом файле `apps/api/src/password-auth.ts`, так и при рекурсивном сканировании всех исходных файлов `apps/api/src`.
+    - **Сторожа мутаций:** добавлены изолированные тесты для четырёх обязательных сценариев порчи.
+  - Сохранены и актуализированы существующие наборы тестов (требование 9):
+    - Стенд в `apps/api/tests/password-auth.test.ts` переведён на новый контракт передачи зависимостей.
+    - Стенд в `apps/api/tests/tenant-scoped-login.test.ts` переведён на новый порядок аргументов.
+    - Стенд в `apps/api/tests/login-challenge.test.ts` дополнен методом `issue` в моке сессионной службы.
+
+### 2. Результаты прогона гейта
+- Статический анализ `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений.
+- Проверка типов `npm run typecheck` (`tsc --build`): 0 ошибок.
+- Полный прогон тестов `npm test` (`vitest run`):
+  - 255 тестовых файлов пройдено, 1 пропущен по конфигурации репозитория (`orders-isolation.test.ts`).
+  - 12707 тестов пройдено, 1 пропущен, 0 упало.
+  - Таргетный файл `apps/api/tests/password-auth.test.ts`: 12 тестов пройдено, 0 упало.
+  - Сопутствующий файл `apps/api/tests/tenant-scoped-login.test.ts`: 22 теста пройдено, 0 упало.
+  - Сопутствующий файл `apps/api/tests/login-challenge.test.ts`: 26 тестов пройдено, 0 упало.
+- Сборка `npm run build` (`turbo run build`): 15 пакетов собрано успешно (13 cached, 2 executed).
+- Число утверждений:
+  - В `apps/api/tests/password-auth.test.ts`: 48 утверждений (12 тестов).
+  - В `apps/api/tests/tenant-scoped-login.test.ts`: 64 утверждения (22 теста).
+  - В `apps/api/tests/login-challenge.test.ts`: 72 утверждения (26 тестов).
+  - Суммарно по всему тестовому комплекту: 12707 успешных тестов.
+
+### 3. Мутационная проверка (число упавших по каждой порче)
+Проверены все 4 сценария порчи, каждый гарантированно роняет тестовый прогон:
+1. **Порча 1: отказ при отсутствии сессионной службы снят**:
+   - Упало 2 теста: `Requirement 5: rejects construction when sessionService is missing, naming the field in the error message`, `Mutation guard 1: отказ при отсутствии сессионной службы снят роняет прогон`.
+2. **Порча 2: отказ при службе без средства выдачи снят**:
+   - Упало 2 теста: `Requirement 6: rejects construction when sessionService lacks issue function`, `Mutation guard 2: отказ при службе без средства выдачи снят роняет прогон`.
+3. **Порча 3: выданные токены подменяются постоянными значениями**:
+   - Упало 5 тестов: `issues a session and returns the user shape expected by the Admin SPA`, `Requirement 7: successful login returns the exact tokens issued by the provided sessionService`, `Requirement 8: verifies that no production source file contains constant/mock token strings`, `Mutation guard 3: выданные токены подменяются постоянными значениями роняет прогон`, `Mutation guard 4: вход возвращает токены, не совпадающие с тем, что вернула сессионная служба роняет прогон`.
+4. **Порча 4: вход возвращает токены, не совпадающие с тем, что вернула сессионная служба**:
+   - Упало 4 теста: `issues a session and returns the user shape expected by the Admin SPA`, `Requirement 7: successful login returns the exact tokens issued by the provided sessionService`, `Mutation guard 3: выданные токены подменяются постоянными значениями роняет прогон`, `Mutation guard 4: вход возвращает токены, не совпадающие с тем, что вернула сессионная служба роняет прогон`.
+
+### 4. Количество исправленных мест вызова
+Всего поправлено 4 места вызова и стенда:
+- 1 место в боевом коде: `apps/api/src/server.ts` (строка 1836, передача зависимостей третьим аргументом).
+- 3 места в тестовых наборах:
+  1. `apps/api/tests/password-auth.test.ts` (вызов конструктора в стенде `authenticationHarness`);
+  2. `apps/api/tests/tenant-scoped-login.test.ts` (вызов конструктора в стенде `tenantAuthenticationHarness`);
+  3. `apps/api/tests/login-challenge.test.ts` (добавление метода `issue` в мок `sessionService` в стенде `setupAuthService`).
+
+### 5. Итог
+Гейт полностью зелёный (`npm run lint && npm run typecheck && npm test && npm run build` без единой ошибки). Все требования задания FND-API-69 выполнены, мутационные проверки подтверждены. Задача перенесена в `agents/pair3/done/FND-API-69-no-stub-session-issuer.md`.
+
+
