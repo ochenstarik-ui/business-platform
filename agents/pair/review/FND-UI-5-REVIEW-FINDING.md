@@ -57,3 +57,40 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- По замечанию приёмки FND-UI-5 выполнены исправления в рамках границ кодера (packages/ui/src/value/formatters.ts и packages/ui/src/components/MoneyValue.tsx):
+  - **Оркестрация двумя моделями (PAIR-LOOP.md):**
+    - Черновой проход — Flash (high): подготовлена поверхность с единым именем onError, типом FormatMoneyTransportOptions и удалением экспорта isValidMoneyValue. Первый коммит опубликован и отправлен в origin ветки pair/money-no-crash как сигнал тестировщику.
+    - Доработка и аудит — Gemini Pro (high): реализация доработана без единой заглушки, исключён тип number на денежном пути (только string, bigint, unknown), обеспечено строгое следование minorToDecimalString без дублирования проверок разбора, соблюдены правила exactOptionalPropertyTypes, отсутствие зависимостей от локали/пояса хоста, отсутствие any, toFixed, parseFloat, Number(, отсутствие сырой кириллицы.
+  - **Единый обработчик ошибок:**
+    - Оставлено строго одно имя обработчика — onError. Имена onInvalid и onInvalidAmount полностью удалены.
+    - Из объекта суммы (transport) обработчик не извлекается.
+    - В MoneyValueProps оставлено единственное свойство onError?: MoneyErrorHandler | undefined.
+  - **Единый способ вызова:**
+    - Сигнатура унифицирована до formatMoneyTransport(transport, options?: FormatMoneyTransportOptions).
+    - Объект options принимает опциональные locale?: string | undefined и onError?: MoneyErrorHandler | undefined.
+    - Вызовов formatMoneyTransport со строкой локали вторым аргументом в кабинете (apps/admin): ровно 0 (поиск по всему apps/ дал 0 совпадений). Приём строки локали вторым параметром убран.
+  - **Удаление дублирования разбора:**
+    - Функция isValidMoneyValue не экспортируется и полностью удалена из реализации; показ полагается на строгий разбор minorToDecimalString из @krona/config/i18n с перехватом исключений.
+  - **Защита отображения:**
+    - При возникновении неразборчивой суммы или неверной валюты formatMoneyTransport не бросает исключение наружу, вызывает options.onError ровно один раз и возвращает заполнитель DEFAULT_EMPTY_PLACEHOLDER.
+    - MoneyValue оборачивает вызов в try-catch для защиты от любых исключений и при получении заполнителя или ошибки отображает узел placeholder либо <EmptyValue />.
+
+### 2. Ветка
+`pair/money-no-crash`
+
+### 3. Вызовы со строкой локали в кабинете
+- Найдено вызовов formatMoneyTransport в кабинете (apps/admin): 0.
+
+### 4. Что осталось спорным
+- Спорных моментов нет: сигнатуры унифицированы под одно имя onError и один формат вызова formatMoneyTransport(transport, options?).
+
+### 5. Статус проверок
+- `npm run typecheck` (tsc --build): чисто, 0 ошибок.
+- `npx eslint packages/ui/src`: чисто, 0 ошибок, 0 предупреждений.
+- Поиск по packages/ui/src по шаблону onInvalid|onInvalidAmount|isValidMoneyValue: 0 совпадений.
