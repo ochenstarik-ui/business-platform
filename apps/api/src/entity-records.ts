@@ -8,6 +8,7 @@ import {
   buildSchemaFromFieldRows,
   derivePartitionKey,
   entitySchemaAllowedFields,
+  err,
   fieldValueFromStorage,
   fieldValueToStorage,
   filterBy,
@@ -100,14 +101,193 @@ export interface BuildEntityRecordOutboxInsertSpec {
 
 export type { IdempotencyKey, PartitionKey, OutboxInsertSpec };
 
+function sanitizeEventPayloadFields(
+  fields: Readonly<Record<string, unknown>> | undefined,
+): Record<string, unknown> {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+    return {};
+  }
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) {
+      continue;
+    }
+    if (typeof value === 'bigint') {
+      sanitized[key] = value.toString();
+    } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      sanitized[key] = sanitizeEventPayloadFields(value as Record<string, unknown>);
+    } else {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+}
+
 export function buildEntityRecordOutboxInsert(
-  _spec: BuildEntityRecordOutboxInsertSpec,
+  spec: BuildEntityRecordOutboxInsertSpec | unknown,
 ): Result<EntityRecordWrite, ValidationError> {
-  void derivePartitionKey;
-  void idempotencyKey;
-  void partitionKey;
-  void buildOutboxInsert;
-  throw new Error('не реализовано: buildEntityRecordOutboxInsert');
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tenantId =
+    typeof s.tenantId === 'string'
+      ? s.tenantId
+      : (typeof s.tenant_id === 'string' ? s.tenant_id : undefined);
+
+  if (
+    typeof tenantId !== 'string' ||
+    tenantId.length === 0 ||
+    tenantId !== tenantId.trim()
+  ) {
+    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
+  }
+
+  const entityTypeId =
+    typeof s.entityTypeId === 'string'
+      ? s.entityTypeId
+      : (typeof s.entity_type_id === 'string' ? s.entity_type_id : undefined);
+
+  if (
+    typeof entityTypeId !== 'string' ||
+    entityTypeId.length === 0 ||
+    entityTypeId !== entityTypeId.trim()
+  ) {
+    return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
+  }
+
+  const rawRecordId =
+    typeof s.recordId === 'string'
+      ? s.recordId
+      : (typeof s.record_id === 'string'
+          ? s.record_id
+          : (typeof s.id === 'string' ? s.id : undefined));
+
+  if (
+    typeof rawRecordId !== 'string' ||
+    rawRecordId.length === 0 ||
+    rawRecordId !== rawRecordId.trim()
+  ) {
+    return err(new ValidationError({ field: 'recordId', reason: 'invalid_type' }));
+  }
+
+  if (!isUlid(rawRecordId)) {
+    return err(new ValidationError({ field: 'recordId', reason: 'invalid_ulid' }));
+  }
+  const recordId = rawRecordId;
+
+  const rawAction =
+    typeof s.action === 'string'
+      ? s.action
+      : (typeof s.changeType === 'string'
+          ? s.changeType
+          : (typeof s.change_type === 'string' ? s.change_type : undefined));
+
+  if (
+    rawAction !== 'created' &&
+    rawAction !== 'updated' &&
+    rawAction !== 'deleted'
+  ) {
+    return err(new ValidationError({ field: 'action', reason: 'invalid_action' }));
+  }
+  const action = rawAction;
+
+  const partitionRes = derivePartitionKey({
+    tenantId,
+    aggregateType: entityTypeId,
+    aggregateId: recordId,
+  });
+  if (!partitionRes.ok) {
+    return partitionRes;
+  }
+  const pKey = partitionKey(partitionRes.value);
+
+  const providedIdem =
+    s.idempotencyKey !== undefined
+      ? s.idempotencyKey
+      : (s.idempotency_key !== undefined ? s.idempotency_key : undefined);
+
+  let idemKey: IdempotencyKey;
+  if (providedIdem !== undefined) {
+    if (typeof providedIdem !== 'string') {
+      return err(new ValidationError({ field: 'idempotencyKey', reason: 'invalid_type' }));
+    }
+    try {
+      idemKey = idempotencyKey(providedIdem);
+    } catch (caught) {
+      if (caught instanceof ValidationError) {
+        return err(caught);
+      }
+      return err(new ValidationError({ field: 'idempotencyKey', reason: 'invalid' }));
+    }
+  } else if (typeof s.outboxId === 'string' && s.outboxId.trim().length > 0) {
+    idemKey = idempotencyKey(s.outboxId.trim());
+  } else {
+    idemKey = idempotencyKey(generateUlid());
+  }
+
+  let eventType: EntityRecordEventType;
+  if (action === 'created') {
+    eventType = ENTITY_RECORD_CREATED_EVENT;
+  } else if (action === 'updated') {
+    eventType = ENTITY_RECORD_UPDATED_EVENT;
+  } else {
+    eventType = ENTITY_RECORD_DELETED_EVENT;
+  }
+
+  const rawOutboxId =
+    typeof s.outboxId === 'string' && isUlid(s.outboxId.trim())
+      ? s.outboxId.trim()
+      : (typeof s.outbox_id === 'string' && isUlid(s.outbox_id.trim())
+          ? s.outbox_id.trim()
+          : generateUlid());
+
+  const rawOccurredAt =
+    typeof s.occurredAt === 'string' && s.occurredAt.trim().length > 0
+      ? s.occurredAt.trim()
+      : (typeof s.occurred_at === 'string' && s.occurred_at.trim().length > 0
+          ? s.occurred_at.trim()
+          : new Date().toISOString());
+
+  const rawFields =
+    typeof s.fields === 'object' && s.fields !== null && !Array.isArray(s.fields)
+      ? (s.fields as Record<string, unknown>)
+      : (typeof s.payload === 'object' && s.payload !== null && !Array.isArray(s.payload)
+          ? (s.payload as Record<string, unknown>)
+          : {});
+
+  const sanitizedFields = sanitizeEventPayloadFields(rawFields);
+
+  const payload: Record<string, unknown> = {
+    ...sanitizedFields,
+    id: recordId,
+    recordId,
+    record_id: recordId,
+    entityTypeId,
+    entity_type_id: entityTypeId,
+    tenantId,
+    tenant_id: tenantId,
+    action,
+    changeType: action,
+    change_type: action,
+    operation: action,
+    occurredAt: rawOccurredAt,
+    occurred_at: rawOccurredAt,
+    fields: sanitizedFields,
+  };
+
+  const outboxSpec: OutboxInsertSpec = {
+    id: rawOutboxId,
+    tenantId,
+    eventType,
+    idempotencyKey: idemKey,
+    partitionKey: pKey,
+    payload,
+  };
+
+  return buildOutboxInsert(outboxSpec);
 }
 
 export const READ_ENTITY_RECORDS = permission('records:read');
@@ -435,9 +615,22 @@ function safeAuditPayload(fields: Readonly<Record<string, unknown>>): Record<str
   return result;
 }
 
+const SYSTEM_RESERVED_FIELD_KEYS = new Set([
+  'tenantId',
+  'tenant_id',
+  'entityTypeId',
+  'entity_type_id',
+  'id',
+  'recordId',
+  'record_id',
+]);
+
 function normalizeFieldInput(rawFields: Record<string, unknown>): Record<string, unknown> {
   const normalized: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(rawFields)) {
+    if (SYSTEM_RESERVED_FIELD_KEYS.has(key)) {
+      continue;
+    }
     if (val === undefined) {
       continue;
     }
@@ -770,88 +963,104 @@ export class EntityRecordsService {
       async (client) => {
         const entityTypeId = (rawEntityTypeId as string).trim();
         const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityTypeId);
-        const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
+          const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
 
-        const schemaRes = buildSchemaFromFieldRows(entityTypeId, systemFields, fieldRows);
-        if (!schemaRes.ok) {
-          throw schemaRes.error;
-        }
-        const schema = schemaRes.value;
+          const schemaRes = buildSchemaFromFieldRows(entityTypeId, systemFields, fieldRows);
+          if (!schemaRes.ok) {
+            throw schemaRes.error;
+          }
+          const schema = schemaRes.value;
 
-        const allowedRes = entitySchemaAllowedFields(schema);
-        if (!allowedRes.ok) {
-          throw allowedRes.error;
-        }
+          const allowedRes = entitySchemaAllowedFields(schema);
+          if (!allowedRes.ok) {
+            throw allowedRes.error;
+          }
 
-        const normalizedFields = normalizeFieldInput(rawFields as Record<string, unknown>);
-        const validateRes = validateEntityRecord(schema, normalizedFields);
-        if (!validateRes.ok) {
-          throw validateRes.error;
-        }
-        const validatedRecord = validateRes.value;
+          const normalizedFields = normalizeFieldInput(rawFields as Record<string, unknown>);
+          const validateRes = validateEntityRecord(schema, normalizedFields);
+          if (!validateRes.ok) {
+            throw validateRes.error;
+          }
+          const validatedRecord = validateRes.value;
 
-        const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
-        const fieldRulesMap = new Map(
-          fieldRows.map((f) => [f.key, f.validation_rules]),
-        );
+          const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
+          const fieldRulesMap = new Map(
+            fieldRows.map((f) => [f.key, f.validation_rules]),
+          );
 
-        for (const [key, value] of Object.entries(validatedRecord.values)) {
-          const fieldType = fieldTypeMap.get(key);
-          const rules = fieldRulesMap.get(key);
-          if (fieldType) {
-            const rulesRes = applyFieldValidationRules(value, fieldType, rules);
-            if (!rulesRes.ok) {
-              throw rulesRes.error;
+          for (const [key, value] of Object.entries(validatedRecord.values)) {
+            const fieldType = fieldTypeMap.get(key);
+            const rules = fieldRulesMap.get(key);
+            if (fieldType) {
+              const rulesRes = applyFieldValidationRules(value, fieldType, rules);
+              if (!rulesRes.ok) {
+                throw rulesRes.error;
+              }
             }
           }
-        }
 
-        const storageFields: Record<string, unknown> = {};
+          const storageFields: Record<string, unknown> = {};
 
-        for (const [key, value] of Object.entries(validatedRecord.values)) {
-          const fieldType = fieldTypeMap.get(key);
-          if (fieldType) {
-            const toStorageRes = fieldValueToStorage(value, fieldType);
-            if (!toStorageRes.ok) {
-              throw toStorageRes.error;
+          for (const [key, value] of Object.entries(validatedRecord.values)) {
+            const fieldType = fieldTypeMap.get(key);
+            if (fieldType) {
+              const toStorageRes = fieldValueToStorage(value, fieldType);
+              if (!toStorageRes.ok) {
+                throw toStorageRes.error;
+              }
+              storageFields[key] = toStorageRes.value;
             }
-            storageFields[key] = toStorageRes.value;
           }
-        }
 
-        const insertSpec: EntityRecordInsertSpec = {
-          tenantId: context.tenantId,
-          entityTypeId,
-          id: recordId,
-          fields: storageFields,
-          ...(ownerId ? { owner_id: ownerId } : {}),
-          returning: [
-            'id',
-            'tenant_id',
-            'entity_type_id',
-            'fields',
-            'owner_id',
-            'created_at',
-            'updated_at',
-            'deleted_at',
-          ],
-        };
+          const insertSpec: EntityRecordInsertSpec = {
+            tenantId: context.tenantId,
+            entityTypeId,
+            id: recordId,
+            fields: storageFields,
+            ...(ownerId ? { owner_id: ownerId } : {}),
+            returning: [
+              'id',
+              'tenant_id',
+              'entity_type_id',
+              'fields',
+              'owner_id',
+              'created_at',
+              'updated_at',
+              'deleted_at',
+            ],
+          };
 
-        const insertRes = buildEntityRecordInsert(insertSpec);
-        if (!insertRes.ok) {
-          throw insertRes.error;
-        }
+          const insertRes = buildEntityRecordInsert(insertSpec);
+          if (!insertRes.ok) {
+            throw insertRes.error;
+          }
 
-        const res = await client.query(insertRes.value.sql, insertRes.value.values as unknown[]);
-        const rows = rowsFrom<EntityRecordDbRow>(res);
-        const insertedRow = rows[0];
-        if (!insertedRow) {
-          throw new NotFoundError();
-        }
-        return entityRecordFromRow(insertedRow, fieldRows);
-      },
-    );
-  }
+          const res = await client.query(insertRes.value.sql, insertRes.value.values as unknown[]);
+          const rows = rowsFrom<EntityRecordDbRow>(res);
+          const insertedRow = rows[0];
+          if (!insertedRow) {
+            throw new NotFoundError();
+          }
+          const record = entityRecordFromRow(insertedRow, fieldRows);
+
+          const outboxRes = buildEntityRecordOutboxInsert({
+            tenantId: context.tenantId,
+            entityTypeId,
+            recordId: record.id,
+            action: 'created',
+            fields: record.fields,
+            occurredAt: record.createdAt,
+            idempotencyKey: (inputObj.idempotencyKey ?? inputObj.idempotency_key) as string | undefined,
+          });
+          if (!outboxRes.ok) {
+            throw outboxRes.error;
+          }
+          await client.query(outboxRes.value.sql, outboxRes.value.values as unknown[]);
+
+          return record;
+        },
+      );
+    }
 
   public async createEntityRecord(
     entityTypeIdOrInput: unknown,
@@ -1021,7 +1230,23 @@ export class EntityRecordsService {
         if (!updatedRow) {
           throw new NotFoundError();
         }
-        return entityRecordFromRow(updatedRow, fieldRows);
+        const record = entityRecordFromRow(updatedRow, fieldRows);
+
+        const outboxRes = buildEntityRecordOutboxInsert({
+          tenantId: context.tenantId,
+          entityTypeId,
+          recordId: record.id,
+          action: 'updated',
+          fields: record.fields,
+          occurredAt: record.updatedAt,
+          idempotencyKey: (inputObj.idempotencyKey ?? inputObj.idempotency_key) as string | undefined,
+        });
+        if (!outboxRes.ok) {
+          throw outboxRes.error;
+        }
+        await client.query(outboxRes.value.sql, outboxRes.value.values as unknown[]);
+
+        return record;
       },
     );
   }
@@ -1105,6 +1330,7 @@ export class EntityRecordsService {
 
     let rawEntityTypeId: unknown;
     let rawId: unknown;
+    let inputObj: Record<string, unknown> = {};
 
     if (typeof entityTypeIdOrInput === 'string' && typeof maybeId === 'string') {
       if (isUlid(entityTypeIdOrInput) && !isUlid(maybeId)) {
@@ -1119,11 +1345,17 @@ export class EntityRecordsService {
       entityTypeIdOrInput !== null &&
       !Array.isArray(entityTypeIdOrInput)
     ) {
-      const obj = entityTypeIdOrInput as Record<string, unknown>;
-      rawEntityTypeId = obj.entityTypeId ?? obj.entity_type_id ?? obj.entityType;
-      rawId = obj.id ?? obj.recordId ?? maybeId;
+      inputObj = entityTypeIdOrInput as Record<string, unknown>;
+      rawEntityTypeId = inputObj.entityTypeId ?? inputObj.entity_type_id ?? inputObj.entityType;
+      rawId = inputObj.id ?? inputObj.recordId ?? maybeId;
     } else if (typeof entityTypeIdOrInput === 'string' && maybeId === undefined) {
       rawId = entityTypeIdOrInput;
+    } else if (
+      typeof maybeId === 'object' &&
+      maybeId !== null &&
+      !Array.isArray(maybeId)
+    ) {
+      inputObj = maybeId as Record<string, unknown>;
     }
 
     if (
@@ -1182,6 +1414,21 @@ export class EntityRecordsService {
         }
 
         const record = entityRecordFromRow(deletedRow);
+
+        const outboxRes = buildEntityRecordOutboxInsert({
+          tenantId: context.tenantId,
+          entityTypeId,
+          recordId: record.id,
+          action: 'deleted',
+          fields: record.fields,
+          occurredAt: record.deletedAt ?? record.updatedAt ?? new Date().toISOString(),
+          idempotencyKey: (inputObj.idempotencyKey ?? inputObj.idempotency_key) as string | undefined,
+        });
+        if (!outboxRes.ok) {
+          throw outboxRes.error;
+        }
+        await client.query(outboxRes.value.sql, outboxRes.value.values as unknown[]);
+
         return Object.freeze({
           ...record,
           deleted: true,
