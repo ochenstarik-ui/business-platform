@@ -77,3 +77,35 @@
    - Настроить поддержку сборки пакета `@krona/config` в Docker-рантайме `apps/api` (добавить сборку и маппинг в `apps/api/scripts/prepare-runtime.sh`, `apps/api/tsconfig.docker.json` и `apps/api/config-runtime-package.json`), либо скорректировать импорты в `apps/api/src/module-settings.ts` так, чтобы рантайм компилировался в изолированном Docker-окружении.
    - Прогнать `npx vitest run apps/api/tests/serve-admin.test.ts` и `npm test`.
    - После получения 0 падений вернуть задачу в `review` с отчётом.
+
+---
+
+## Отчёт кодера (agy-codex) по rework
+
+- **Ветка**: `pair3/module-settings-service`
+- **Пакет**: `apps/api`
+- **Коммиты**:
+  - `d4ca4e9` fix(api): провести пакет config в runtime-образ API для Docker
+
+### Что сделано
+1. Добавлена конфигурация сборки пакета `@krona/config` в изолированный Docker-рантайм API:
+   - Создан `apps/api/tsconfig.config-docker.json` для трансляции `@krona/config` в `apps/api/.docker/config/dist`.
+   - Создан `apps/api/react-docker-shim.d.ts` с типовыми декларациями для сборки темы без внешних зависимостей.
+   - Создан `apps/api/config-runtime-package.json` с описанием пакета `@krona/config`.
+   - В `apps/api/tsconfig.docker.json` добавлен путь сопоставления `@krona/config`.
+   - В `apps/api/scripts/prepare-runtime.sh` включена компиляция `tsconfig.config-docker.json` и копирование метаданных в `.docker/config`.
+   - В `apps/api/Dockerfile` добавлено копирование `.docker/config` в production-слой `node_modules/@krona/config`.
+2. Прогон тестов `serve-admin.test.ts`:
+   - Сборка образа Docker из чистого контекста и проверка артефактов dist/admin: успешно.
+   - Сборка Caddy target и проверка отсутствия sourcemap: успешно.
+   - Все 20 тестов в `apps/api/tests/serve-admin.test.ts` пройдены.
+3. Полный прогон `npm test` по всему монорепозиторию:
+   - 237 файлов проверок пройдены, 1 пропущен, 0 упало (12167 тестов успешно).
+4. Проверки качества:
+   - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений.
+   - `npm run typecheck` (`tsc --build`): 0 ошибок компиляции.
+   - `npm run build` (`turbo run build`): 15 пакетов собраны успешно.
+
+### Что спорно
+Все замечания реворка устранены, гейт полностью зелёный. Таблица `module_settings` ожидает слияния ветки миграций FND-DB-28 полосы pair-2.
+
