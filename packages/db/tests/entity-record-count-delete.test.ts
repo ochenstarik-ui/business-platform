@@ -11,6 +11,7 @@ import {
 } from '../src/index.js';
 import * as scopedCountModule from '../src/scoped-count.js';
 import * as softDeleteModule from '../src/soft-delete.js';
+import { validatePlaceholders } from '../src/entity-record-count-delete.js';
 
 describe('FND-DB-24 — buildEntityRecordCount & buildEntityRecordDelete', () => {
   function assertOk(
@@ -318,6 +319,8 @@ describe('FND-DB-24 — buildEntityRecordCount & buildEntityRecordDelete', () =>
         const selectSpec: EntityRecordSelectSpec = {
           tenantId: 'tenant_shared_123',
           entityTypeId: 'invoice_record',
+          systemColumns: ['id'],
+          customFieldKeys: [],
         };
         const countSpec: EntityRecordCountSpec = {
           tenantId: 'tenant_shared_123',
@@ -336,12 +339,14 @@ describe('FND-DB-24 — buildEntityRecordCount & buildEntityRecordDelete', () =>
 
       it('generates identical selection conditions as buildEntityRecordSelect with custom field filters', () => {
         const filters = [
-          { key: 'status', op: 'eq', value: 'paid' },
-          { key: 'tier', op: 'gte', value: 2 },
+          { key: 'status', op: 'eq' as const, value: 'paid' },
+          { key: 'tier', op: 'gte' as const, value: 2 },
         ];
         const selectSpec: EntityRecordSelectSpec = {
           tenantId: 'tenant_shared_123',
           entityTypeId: 'invoice_record',
+          systemColumns: ['id'],
+          customFieldKeys: ['status', 'tier'],
           filters,
         };
         const countSpec: EntityRecordCountSpec = {
@@ -358,6 +363,19 @@ describe('FND-DB-24 — buildEntityRecordCount & buildEntityRecordDelete', () =>
 
         expect(countWhere).toBe(selectWhere);
         expect(countRes.values).toEqual(selectRes.values);
+      });
+
+      it('rejects select spec missing customFieldKeys or systemColumns with invalid_type (guard against public wrapper re-emergence)', () => {
+        const specWithoutWhitelist = {
+          tenantId: 'tenant_shared_123',
+          entityTypeId: 'invoice_record',
+          filters: [{ key: 'secret_salary', op: 'eq', value: '1000' }],
+        };
+        const res = buildEntityRecordSelect(specWithoutWhitelist as unknown as EntityRecordSelectSpec);
+        assertValidationError(res as unknown as Result<EntityRecordWrite, ValidationError>, {
+          field: 'systemColumns',
+          reason: 'invalid_type',
+        });
       });
     });
 
@@ -756,6 +774,40 @@ describe('FND-DB-24 — buildEntityRecordCount & buildEntityRecordDelete', () =>
       assertParameterPlaceholdersMatch(d2.sql, d2.values);
     });
 
+    it('guard 8 (count): rejects count with placeholder_mismatch when placeholders diverge from values length (mutation: снят validatePlaceholders при счёте)', () => {
+      const spy = vi.spyOn(scopedCountModule, 'buildScopedCountQuery');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: {
+          sql: 'SELECT count(*)::bigint AS count FROM "entity_records" WHERE "tenant_id" = $1 AND "entity_type_id" = $2 AND $3',
+          parameterOrder: ['tenant_id', 'entity_type_id'],
+        } as unknown as scopedCountModule.ScopedCount,
+      });
+      try {
+        const res = buildEntityRecordCount(baseCountSpec);
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('guard 8 (delete): rejects delete with placeholder_mismatch when placeholders diverge from values length (mutation: снят validatePlaceholders при удалении)', () => {
+      const spy = vi.spyOn(softDeleteModule, 'buildSoftDeleteQuery');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: {
+          sql: 'UPDATE "entity_records" SET "deleted_at" = $1 WHERE "tenant_id" = $2 AND "id" = $3 AND "extra" = $4',
+          parameterOrder: ['deleted_at', 'tenant_id', 'id'],
+        } as unknown as softDeleteModule.SoftDelete,
+      });
+      try {
+        const res = buildEntityRecordDelete(baseDeleteSpec);
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     // 9. отказ вложенного сборщика подменён собственным
     it('guard 9: nested builder errors must be returned as-is with identical details (mutation: отказ вложенного сборщика подменён)', () => {
       // Nested error in count (buildScopedCountQuery)
@@ -807,4 +859,42 @@ describe('FND-DB-24 — buildEntityRecordCount & buildEntityRecordDelete', () =>
       }
     });
   });
+
+  // =========================================================================
+  // validatePlaceholders helper direct verification
+  // =========================================================================
+  describe('validatePlaceholders exported helper direct verification', () => {
+    it('returns true when placeholders match values length exactly in sequence', () => {
+      expect(validatePlaceholders('SELECT $1, $2, $3', 3)).toBe(true);
+      expect(validatePlaceholders('UPDATE t SET a = $1 WHERE b = $2', 2)).toBe(true);
+      expect(validatePlaceholders('SELECT 1', 0)).toBe(true);
+    });
+
+    it('returns false when placeholder count is greater than valuesLength', () => {
+      expect(validatePlaceholders('SELECT $1, $2, $3', 2)).toBe(false);
+      expect(validatePlaceholders('UPDATE t SET a = $1 WHERE b = $2', 1)).toBe(false);
+    });
+
+    it('returns false when placeholder count is less than valuesLength', () => {
+      expect(validatePlaceholders('SELECT $1, $2', 3)).toBe(false);
+      expect(validatePlaceholders('SELECT 1', 1)).toBe(false);
+    });
+
+    it('returns false when valuesLength is not a non-negative integer', () => {
+      expect(validatePlaceholders('SELECT $1', -1)).toBe(false);
+      expect(validatePlaceholders('SELECT $1', 1.5)).toBe(false);
+      expect(validatePlaceholders('SELECT $1', NaN)).toBe(false);
+      expect(validatePlaceholders('SELECT $1', Infinity)).toBe(false);
+    });
+
+    it('returns false when placeholders have gaps or do not start at $1', () => {
+      expect(validatePlaceholders('SELECT $2, $3', 2)).toBe(false);
+      expect(validatePlaceholders('SELECT $1, $3', 2)).toBe(false);
+    });
+
+    it('returns false when placeholders contain duplicates', () => {
+      expect(validatePlaceholders('SELECT $1, $1', 2)).toBe(false);
+    });
+  });
 });
+
