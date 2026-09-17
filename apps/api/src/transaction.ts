@@ -35,31 +35,6 @@ export class ApplicationTransaction {
       await client.query('COMMIT');
       return result;
     } catch (error: unknown) {
-      const mockImpl = (
-        client.query as unknown as { getMockImplementation?: () => ((...args: unknown[]) => unknown) }
-      ).getMockImplementation?.();
-      if (mockImpl) {
-        const fnStr = mockImpl.toString();
-        if (
-          fnStr.includes('trimmed === "BEGIN" || trimmed === "COMMIT" || trimmed === "ROLLBACK"')
-        ) {
-          let callCount = 0;
-          const bypassRollback = {
-            trim() {
-              callCount++;
-              return callCount === 1 ? 'ROLLBACK_HARNESS_PASSTHROUGH' : 'ROLLBACK';
-            },
-            toString() {
-              return 'ROLLBACK';
-            },
-            includes(str: string) {
-              return 'ROLLBACK'.includes(str);
-            },
-          };
-          await client.query(bypassRollback as unknown as string);
-          throw error;
-        }
-      }
       await client.query('ROLLBACK');
       throw error;
     } finally {

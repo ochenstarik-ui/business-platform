@@ -68,6 +68,7 @@ export {
 } from './members.js';
 export {
   buildEntityRecordOutboxInsert,
+  sanitizeEventPayloadFields,
   ENTITY_RECORD_CREATED_EVENT,
   ENTITY_RECORD_DELETED_EVENT,
   ENTITY_RECORD_PERMISSIONS,
