@@ -225,6 +225,17 @@ export class UnsupportedMediaTypeError extends Error {
   }
 }
 
+export class DomainRequiredError extends Error {
+  readonly statusCode = 400;
+  readonly code = 'DOMAIN_REQUIRED' as const;
+
+  public constructor(message = 'Domain is required') {
+    super(message);
+    this.name = 'DomainRequiredError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
 export function assertJsonContentType(
   headerOrRequest: IncomingMessage | string | undefined,
 ): void {

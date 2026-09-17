@@ -11,6 +11,12 @@ import {
 } from '../password-auth.js';
 import { runBootstrap } from './bootstrap-run.js';
 
+export async function readPasswordWithConfirmationFromStdin(
+  _stdin: NodeJS.ReadableStream = process.stdin,
+): Promise<{ password: string; confirmation: string }> {
+  throw new Error('не реализовано: readPasswordWithConfirmationFromStdin');
+}
+
 export async function readPasswordFromStdin(
   stdin: NodeJS.ReadableStream = process.stdin,
 ): Promise<string> {
