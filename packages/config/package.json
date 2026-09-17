@@ -15,6 +15,10 @@
     "./i18n": {
       "import": "./i18n/index.ts",
       "types": "./i18n/index.ts"
+    },
+    "./server": {
+      "import": "./src/server.ts",
+      "types": "./src/server.ts"
     }
   },
   "scripts": {
