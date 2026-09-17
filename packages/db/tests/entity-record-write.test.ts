@@ -333,21 +333,15 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
     });
 
     describe('Requirement 6: Propagation of nested builder errors without masking', () => {
-      it('propagates invalid_identifier / invalid_type from buildScopedInsertQuery as-is (mutation: отказ подменён)', () => {
-        const specWithBadSystemCol: EntityRecordInsertSpec = {
+      it('propagates empty_returning error from buildScopedInsertQuery as-is with exact toEqual (mutation: отказ подменён)', () => {
+        const specWithBadReturning: EntityRecordInsertSpec = {
           ...baseInsertSpec,
-          systemColumns: {
-            'bad"col': 'val',
-          },
+          returning: [],
         };
-        const res = buildEntityRecordInsert(specWithBadSystemCol);
-        expect(isErr(res)).toBe(true);
-        if (isErr(res)) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          // Nested builder error must NOT be replaced with a generic or custom error
-          expect(res.error.details?.field).toBeDefined();
-          expect(res.error.details?.reason).toBeDefined();
-        }
+        assertValidationError(buildEntityRecordInsert(specWithBadReturning), {
+          field: 'returning',
+          reason: 'empty_returning',
+        });
       });
     });
 
@@ -648,20 +642,15 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
     });
 
     describe('Requirement 6: Propagation of nested builder errors in update without masking', () => {
-      it('propagates nested builder errors as-is (mutation: отказ подменён)', () => {
-        const specWithBadSystemCol: EntityRecordUpdateSpec = {
+      it('propagates empty_returning error from buildScopedUpdateQuery as-is with exact toEqual (mutation: отказ подменён)', () => {
+        const specWithBadReturning: EntityRecordUpdateSpec = {
           ...baseUpdateSpec,
-          systemColumns: {
-            'bad"col': 'val',
-          },
+          returning: [],
         };
-        const res = buildEntityRecordUpdate(specWithBadSystemCol);
-        expect(isErr(res)).toBe(true);
-        if (isErr(res)) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(res.error.details?.field).toBeDefined();
-          expect(res.error.details?.reason).toBeDefined();
-        }
+        assertValidationError(buildEntityRecordUpdate(specWithBadReturning), {
+          field: 'returning',
+          reason: 'empty_returning',
+        });
       });
     });
 
