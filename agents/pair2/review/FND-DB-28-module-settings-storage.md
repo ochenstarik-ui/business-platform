@@ -95,3 +95,85 @@ export function buildModuleSettingsDelete(spec: unknown): Result<EntityRecordWri
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже девять раз. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Ветка задачи: `pair2/module-settings-storage`.
+- Создана миграция таблицы настроек модуля `module_settings`:
+  - `apps/api/migrations/202609170070_module_settings.up.sql`
+  - `apps/api/migrations/202609170070_module_settings.down.sql`
+  Таблица включает:
+  - первичный ключ `id` (VARCHAR(26), проверка ULID);
+  - изоляцию арендатора `tenant_id` (VARCHAR(26) NOT NULL REFERENCES tenants(id));
+  - обязательный идентификатор модуля `module_id` (VARCHAR(128) NOT NULL);
+  - значения настроек `values` (JSONB NOT NULL DEFAULT '{}'::jsonb с проверкой `CHECK (jsonb_typeof(values) = 'object')`);
+  - отметки времени `created_at` и `updated_at` (TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  - ограничения уникальности: `UNIQUE (tenant_id, id)` и `UNIQUE (tenant_id, module_id)`;
+  - включённую и принудительную изоляцию строк: `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY` с политикой `tenant_isolation`;
+  - права доступа для приложения: `GRANT SELECT, INSERT, UPDATE, DELETE ON module_settings TO krona_app`.
+- Реализованы сборщики запросов в пакете `packages/db` (`packages/db/src/module-settings-queries.ts`):
+  - `buildModuleSettingsSelect(spec)` — чтение набора настроек арендатора для одного модуля с обязательным `tenantId` и `moduleId`, валидацией по белому списку колонок и параметризацией.
+  - `buildModuleSettingsUpsert(spec)` — сохранение набора настроек целиком с атомарной оговоркой `ON CONFLICT (tenant_id, module_id) DO UPDATE SET ...`, строгой проверкой, что `values` является объектом (запрет сериализации в строку), и параметризацией.
+  - `buildModuleSettingsDelete(spec)` — сброс настроек (настоящее физическое удаление через `DELETE FROM module_settings WHERE tenant_id = ... AND module_id = ...`).
+  - Системные колонки `MODULE_SETTINGS_SYSTEM_COLUMNS` (`id`, `tenant_id`, `module_id`, `values`, `created_at`, `updated_at`).
+  - Типы спецификаций `ModuleSettingsSelectSpec`, `ModuleSettingsUpsertSpec`, `ModuleSettingsDeleteSpec`.
+  - Заморозка всех возвращаемых объектов `{ sql, values }` и массивов параметров `values` через `Object.freeze`.
+- Экспорты вывезены в публичный вход `packages/db/src/index.ts` исключительно добавлением вывоза.
+
+### 2. Переиспользованные кирпичи
+- `buildSelectQuery` из `packages/db/src/select-query.js` — построение SELECT-запроса с проекцией колонок и предикатом WHERE.
+- `buildScopedUpsertQuery` из `packages/db/src/scoped-write.js` — атомарная вставка с оговоркой `ON CONFLICT (tenant_id, module_id) DO UPDATE SET ...` и гарантированной изоляцией арендатора.
+- `buildScopedDeleteQuery` из `packages/db/src/scoped-write.js` — физическое удаление `DELETE FROM module_settings` с предикатом `tenant_id`.
+- `buildCustomFieldColumns` из `packages/db/src/custom-field-columns.js` — формирование и валидация белого списка колонок.
+- `validatePlaceholders` из `packages/db/src/entity-record-write.js` — сторож соответствия числа позиционных плейсхолдеров `$1..$N` массиву значений `values`.
+- `Result`, `ok`, `err`, `ValidationError` из `@krona/core` — валидация спецификаций и типизированный возврат результатов.
+
+### 3. Проверка на внедрение (Критерий 5)
+- Идентификаторы арендатора (`tenantId`) и модуля (`moduleId`) валидируются на строковый тип, непустоту и отсутствие внешних пробелов.
+- Все значения связываются строго как позиционные параметры `$1..$N` массива `values`. Внедрение вредоносных SQL-литералов безопасно экранируется и не попадает в текст SQL.
+
+### 4. Гарантия отсутствия второй записи при двух сохранениях подряд (Критерий 6)
+- Уникальное ограничение таблицы в базе данных: `UNIQUE (tenant_id, module_id)`.
+- SQL-запрос `buildModuleSettingsUpsert` опирается на оговорку `ON CONFLICT (tenant_id, module_id) DO UPDATE SET ...`, атомарно обновляя существующую строку без создания дубликатов при повторном сохранении.
+
+### 5. Результаты прогонов тестов и число утверждений
+- Точечный прогон тестов задачи и входящей очереди: `npx vitest run packages/db/tests/module-settings-queries.test.ts packages/db/tests/inbox-queries.test.ts`
+  - `packages/db/tests/module-settings-queries.test.ts`: 47 тестов (47 passed, 0 failed, 0 skipped).
+  - `packages/db/tests/inbox-queries.test.ts`: 45 тестов (45 passed, 0 failed, 0 skipped).
+  - Всего: **92 теста passed**.
+- Проверка архитектурных границ: `npx vitest run tests/boundaries.test.ts` — 4 теста passed.
+- Линтер: `npx eslint .` — 0 ошибок, 0 предупреждений.
+- Проверка типов: `tsc --build` — 0 ошибок.
+- Сборка: `npm run build` (`turbo run build`) — успешно собраны 15 пакетов монорепозитория.
+
+### 6. Результаты мутационного тестирования (Критерий 3)
+Все 8 сценариев порчи проверены в коде реализации с замером точного числа упавших проверок:
+1. **Условие по арендатору убрано при чтении:**
+   - Из `buildModuleSettingsSelect` убран предикат `tenant_id`.
+   - Результат: упало **3 проверки**.
+2. **Условие по арендатору убрано при сохранении:**
+   - Из `buildModuleSettingsUpsert` убрана изоляция арендатора в `buildScopedUpsertQuery`.
+   - Результат: упало **8 проверок**.
+3. **Условие по арендатору убрано при сбросе:**
+   - Из `buildModuleSettingsDelete` убрана изоляция арендатора в `buildScopedDeleteQuery`.
+   - Результат: упало **5 проверок**.
+4. **Опознаватель модуля перестал быть обязательным:**
+   - В `extractModuleId` снята проверка обязательности `moduleId`.
+   - Результат: упало **5 проверок**.
+5. **Оговорка о конфликте убрана из сохранения:**
+   - В `buildModuleSettingsUpsert` переданы пустые `conflictColumns: []`.
+   - Результат: упало **8 проверок**.
+6. **Набор настроек уходит строкой вместо объекта:**
+   - В `buildModuleSettingsUpsert` подставлено `values: JSON.stringify(frozenValues)`.
+   - Результат: упало **2 проверки**.
+7. **Сторож соответствия мест параметров `validatePlaceholders` снят:**
+   - при чтении (`buildModuleSettingsSelect`): упала **1 проверка**;
+   - при сохранении (`buildModuleSettingsUpsert`): упала **1 проверка**;
+   - при сбросе (`buildModuleSettingsDelete`): упала **1 проверка**.
+8. **Сторож `validatePlaceholders` снят в поиске входящей очереди (долг по FND-DB-27):**
+   - В `buildInboxLookup` (`packages/db/src/inbox-queries.ts`) снята проверка `validatePlaceholders`.
+   - Результат: упала **1 проверка**.
+
+### 7. Спорные вопросы
+Спорных вопросов нет. Задача выполнена полностью, требования и ограничения соблюдены.
