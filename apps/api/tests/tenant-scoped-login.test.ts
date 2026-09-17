@@ -167,13 +167,15 @@ function tenantAuthenticationHarness(
 
   const service = new PasswordAuthenticationService(
     pool,
-    { issue },
     resolvedOptions,
-    () => currentTime,
-    () => 0,
-    async (ms: number) => {
-      delays.push(ms);
-      currentTime += ms;
+    {
+      sessionService: { issue },
+      now: () => currentTime,
+      elapsedNow: () => 0,
+      delay: async (ms: number) => {
+        delays.push(ms);
+        currentTime += ms;
+      },
     },
   );
 

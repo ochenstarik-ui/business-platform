@@ -1,3 +1,7 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -7,7 +11,7 @@ import {
   type PasswordAuthenticationOptions,
 } from '../src/password-auth.js';
 import type { SessionTokens } from '../src/session.js';
-import type { TransactionClient } from '../src/transaction.js';
+import type { SqlPool, TransactionClient } from '../src/transaction.js';
 
 type Attempt = {
   scope: 'account' | 'source';
@@ -50,9 +54,17 @@ const tokens: SessionTokens = {
   refreshExpiresAt: new Date('2026-10-05T12:00:00.000Z'),
 };
 
+function createMockPool(client: TransactionClient = { query: vi.fn(), release: vi.fn() }): SqlPool {
+  return {
+    connect: vi.fn(async () => client),
+    query: vi.fn(),
+  } as unknown as SqlPool;
+}
+
 function authenticationHarness(
   principals: readonly Principal[],
   overrides: Partial<PasswordAuthenticationOptions> = {},
+  customTokens: SessionTokens = tokens,
 ): {
   service: PasswordAuthenticationService;
   issue: ReturnType<typeof vi.fn>;
@@ -102,18 +114,20 @@ function authenticationHarness(
     return { rows: [], rowCount: null };
   });
   const client: TransactionClient = { query, release: vi.fn() };
-  const issue = vi.fn(async () => tokens);
+  const issue = vi.fn(async () => customTokens);
   const delays: number[] = [];
   const resolvedOptions = { ...options, ...overrides };
   return {
     service: new PasswordAuthenticationService(
       { connect: vi.fn(async () => client) },
-      { issue },
       resolvedOptions,
-      () => Date.parse('2026-09-05T12:00:00.000Z'),
-      () => 0,
-      async (milliseconds) => {
-        delays.push(milliseconds);
+      {
+        sessionService: { issue },
+        now: () => Date.parse('2026-09-05T12:00:00.000Z'),
+        elapsedNow: () => 0,
+        delay: async (milliseconds) => {
+          delays.push(milliseconds);
+        },
       },
     ),
     issue,
@@ -201,3 +215,222 @@ describe('password authentication', () => {
     expect(delays).toEqual([10, 10]);
   });
 });
+
+type DynamicServiceConstructor = new (...args: unknown[]) => PasswordAuthenticationService;
+const DynamicAuthService = PasswordAuthenticationService as unknown as DynamicServiceConstructor;
+
+describe('FND-API-69: sessionService injection and single call convention', () => {
+  it('Requirement 5: rejects construction when sessionService is missing, naming the field in the error message', () => {
+    const pool = createMockPool();
+
+    // 3-argument calls: (pool, options, deps)
+    expect(() => {
+      new DynamicAuthService(pool, options, {});
+    }).toThrow(/sessionService/i);
+
+    expect(() => {
+      new DynamicAuthService(pool, options, { sessionService: undefined });
+    }).toThrow(/sessionService/i);
+
+    expect(() => {
+      new DynamicAuthService(pool, options, { sessionService: null });
+    }).toThrow(/sessionService/i);
+
+    expect(() => {
+      new DynamicAuthService(pool, options, undefined);
+    }).toThrow(/sessionService/i);
+
+    // 2-argument calls: (pool, deps)
+    expect(() => {
+      new DynamicAuthService(pool, {});
+    }).toThrow(/sessionService/i);
+
+    expect(() => {
+      new DynamicAuthService(pool, { sessionService: undefined });
+    }).toThrow(/sessionService/i);
+
+    expect(() => {
+      new DynamicAuthService(pool);
+    }).toThrow(/sessionService/i);
+  });
+
+  it('Requirement 6: rejects construction when sessionService lacks issue function', () => {
+    const pool = createMockPool();
+
+    // 3-argument calls: (pool, options, deps)
+    expect(() => {
+      new DynamicAuthService(pool, options, {
+        sessionService: {},
+      });
+    }).toThrow();
+
+    expect(() => {
+      new DynamicAuthService(pool, options, {
+        sessionService: { issue: 'not-a-function' },
+      });
+    }).toThrow();
+
+    expect(() => {
+      new DynamicAuthService(pool, options, {
+        sessionService: { issue: null },
+      });
+    }).toThrow();
+
+    expect(() => {
+      new DynamicAuthService(pool, options, {
+        sessionService: { issue: 123 },
+      });
+    }).toThrow();
+
+    // 2-argument calls: (pool, deps)
+    expect(() => {
+      new DynamicAuthService(pool, {
+        sessionService: {},
+      });
+    }).toThrow();
+
+    expect(() => {
+      new DynamicAuthService(pool, {
+        sessionService: { issue: 'not-a-function' },
+      });
+    }).toThrow();
+  });
+
+  it('Requirement 7: successful login returns the exact tokens issued by the provided sessionService', async () => {
+    const uniqueTimestamp = Date.now();
+    const customTokens: SessionTokens = {
+      accessToken: `custom-dyn-access-${uniqueTimestamp}-${Math.random().toString(36).slice(2)}`,
+      refreshToken: `custom-dyn-refresh-${uniqueTimestamp}-${Math.random().toString(36).slice(2)}`,
+      accessExpiresAt: new Date(uniqueTimestamp + 900_000),
+      refreshExpiresAt: new Date(uniqueTimestamp + 2_592_000_000),
+    };
+
+    const stored = await principal('correct-password');
+    const { service, issue } = authenticationHarness([stored], {}, customTokens);
+
+    const result = await service.login(
+      'owner@example.test',
+      'correct-password',
+      '127.0.0.1',
+      'req-fnd-api-69-tokens',
+    );
+
+    // Verify tokens match the exact object returned by sessionService.issue
+    expect(result.tokens).toEqual(customTokens);
+    expect(result.tokens.accessToken).toBe(customTokens.accessToken);
+    expect(result.tokens.refreshToken).toBe(customTokens.refreshToken);
+    expect(result.tokens.accessExpiresAt.getTime()).toBe(customTokens.accessExpiresAt.getTime());
+    expect(result.tokens.refreshExpiresAt.getTime()).toBe(customTokens.refreshExpiresAt.getTime());
+
+    // Verify sessionService.issue was called once with principal / user info
+    expect(issue).toHaveBeenCalledOnce();
+  });
+
+  it('Requirement 8: verifies that no production source file contains constant/mock token strings', () => {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = dirname(__filename);
+    const apiSrcDir = resolve(__dirname, '../src');
+    const targetFilePath = resolve(apiSrcDir, 'password-auth.ts');
+
+    expect(existsSync(targetFilePath)).toBe(true);
+    const targetSource = readFileSync(targetFilePath, 'utf8');
+
+    // Zero occurrences of constant stub token strings in password-auth.ts
+    expect(targetSource).not.toContain('mock-access-token');
+    expect(targetSource).not.toContain('mock-refresh-token');
+    expect(targetSource).not.toContain('stub-access-token');
+    expect(targetSource).not.toContain('stub-refresh-token');
+    expect(targetSource).not.toMatch(/accessToken:\s*['"](?:mock|stub|const)[^'"]*['"]/i);
+    expect(targetSource).not.toMatch(/refreshToken:\s*['"](?:mock|stub|const)[^'"]*['"]/i);
+
+    // Entire apps/api/src scan: zero occurrences of mock-access-token and mock-refresh-token
+    const scanDir = (dir: string): string[] => {
+      const entries = readdirSync(dir, { withFileTypes: true });
+      const files: string[] = [];
+      for (const entry of entries) {
+        const fullPath = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          files.push(...scanDir(fullPath));
+        } else if (entry.isFile() && (entry.name.endsWith('.ts') || entry.name.endsWith('.js'))) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    };
+
+    const allSrcFiles = scanDir(apiSrcDir);
+    expect(allSrcFiles.length).toBeGreaterThan(0);
+    for (const file of allSrcFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(
+        content.includes('mock-access-token'),
+        `File ${file} contains constant mock-access-token`,
+      ).toBe(false);
+      expect(
+        content.includes('mock-refresh-token'),
+        `File ${file} contains constant mock-refresh-token`,
+      ).toBe(false);
+    }
+  });
+
+  describe('Acceptance criteria mutation guards', () => {
+    it('Mutation guard 1: отказ при отсутствии сессионной службы снят роняет прогон', () => {
+      const pool = createMockPool();
+      expect(() => {
+        new DynamicAuthService(pool, options, { sessionService: null });
+      }).toThrow(/sessionService/i);
+      expect(() => {
+        new DynamicAuthService(pool, options, {});
+      }).toThrow(/sessionService is required|required/i);
+    });
+
+    it('Mutation guard 2: отказ при службе без средства выдачи снят роняет прогон', () => {
+      const pool = createMockPool();
+      expect(() => {
+        new DynamicAuthService(pool, options, { sessionService: {} });
+      }).toThrow();
+    });
+
+    it('Mutation guard 3: выданные токены подменяются постоянными значениями роняет прогон', async () => {
+      const uniqueTokens: SessionTokens = {
+        accessToken: `dynamic-guard3-${Date.now()}`,
+        refreshToken: `dynamic-guard3-${Date.now()}`,
+        accessExpiresAt: new Date('2035-01-01T00:00:00.000Z'),
+        refreshExpiresAt: new Date('2035-02-01T00:00:00.000Z'),
+      };
+      const stored = await principal('correct-password');
+      const { service } = authenticationHarness([stored], {}, uniqueTokens);
+      const result = await service.login(
+        'owner@example.test',
+        'correct-password',
+        '127.0.0.1',
+        'req-guard-3',
+      );
+
+      expect(result.tokens.accessToken).toBe(uniqueTokens.accessToken);
+      expect(result.tokens.refreshToken).toBe(uniqueTokens.refreshToken);
+      expect(result.tokens.accessToken).not.toBe('mock-access-token');
+      expect(result.tokens.refreshToken).not.toBe('mock-refresh-token');
+    });
+
+    it('Mutation guard 4: вход возвращает токены, не совпадающие с тем, что вернула сессионная служба роняет прогон', async () => {
+      const issuedTokens: SessionTokens = {
+        accessToken: `issued-guard4-${Date.now()}`,
+        refreshToken: `issued-guard4-${Date.now()}`,
+        accessExpiresAt: new Date('2036-01-01T00:00:00.000Z'),
+        refreshExpiresAt: new Date('2036-02-01T00:00:00.000Z'),
+      };
+      const stored = await principal('correct-password');
+      const { service } = authenticationHarness([stored], {}, issuedTokens);
+      const result = await service.login(
+        'owner@example.test',
+        'correct-password',
+        '127.0.0.1',
+        'req-guard-4',
+      );
+
+      expect(result.tokens).toEqual(issuedTokens);
+    });
+  });
+});
+
