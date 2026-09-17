@@ -44,6 +44,26 @@ function getAxisLabels(html: string): string[] {
   return matches.map((m) => normalizeSpaces(m[1]!.trim()));
 }
 
+function getRevenueAxisLabels(html: string): string[] {
+  const matches = [...html.matchAll(/<text[^>]*class="[^"]*\bkrona-chart-axis-label--revenue\b[^"]*"[^>]*>([\s\S]*?)<\/text>/g)];
+  return matches.map((m) => normalizeSpaces(m[1]!.trim()));
+}
+
+function getGridLineBounds(html: string): { left: number; right: number; middle: number } {
+  const lines = [...html.matchAll(/<line\b[^>]*\bclass="[^"]*\bkrona-chart-grid-line\b[^"]*"[^>]*>/g)];
+  for (const match of lines) {
+    const lineTag = match[0];
+    const x1Match = lineTag.match(/\bx1="([^"]+)"/);
+    const x2Match = lineTag.match(/\bx2="([^"]+)"/);
+    if (x1Match && x2Match) {
+      const left = parseFloat(x1Match[1]!);
+      const right = parseFloat(x2Match[1]!);
+      return { left, right, middle: left + (right - left) / 2 };
+    }
+  }
+  return { left: 54, right: 592, middle: 323 };
+}
+
 function getTableDataCells(html: string): Array<{ date: string; revenue: string; orders: string }> {
   const rowMatches = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)];
   const rows: Array<{ date: string; revenue: string; orders: string }> = [];
@@ -310,6 +330,65 @@ describe('FND-UI-7: Revenue in RevenueOrdersChart preserves precision without bi
         `Expected axis labels to preserve two-digit fraction without float rounding (got: ${axisLabels.join(', ')})`,
       ).toBe(true);
     });
+
+    it('renders revenue axis labels in markup without currencyCode matching integer formatter with and without fractional part', () => {
+      // 1. With fractional part in top label: 1.2M (1200000 minor units)
+      const html12M = renderToStaticMarkup(
+        <RevenueOrdersChart
+          data={[{ date: '01.09', revenueMinor: '1200000', ordersCount: 1 }]}
+        />,
+      );
+      const revLabels12M = getRevenueAxisLabels(html12M);
+      expect(revLabels12M).toEqual(['0', '400k', '800k', '1.2M']);
+      expect(revLabels12M[3]).toBe('1.2M');
+      expect(revLabels12M[3]).not.toBe('1M');
+
+      // 2. Without fractional part in top label: 2M (2000000 minor units)
+      const html2M = renderToStaticMarkup(
+        <RevenueOrdersChart
+          data={[{ date: '01.09', revenueMinor: '2000000', ordersCount: 1 }]}
+        />,
+      );
+      const revLabels2M = getRevenueAxisLabels(html2M);
+      expect(revLabels2M).toEqual(['0', '666.6k', '1.3M', '2M']);
+      expect(revLabels2M[3]).toBe('2M');
+      expect(revLabels2M[3]).not.toBe('2.0M');
+      expect(revLabels2M[1]).toBe('666.6k');
+      expect(revLabels2M[2]).toBe('1.3M');
+      expect(revLabels2M[1]).not.toBe('666k');
+      expect(revLabels2M[2]).not.toBe('1M');
+
+      // 3. Both integer and fractional ticks: 1.5M (1500000 minor units)
+      const html15M = renderToStaticMarkup(
+        <RevenueOrdersChart
+          data={[{ date: '01.09', revenueMinor: '1500000', ordersCount: 1 }]}
+        />,
+      );
+      const revLabels15M = getRevenueAxisLabels(html15M);
+      expect(revLabels15M).toEqual(['0', '500k', '1M', '1.5M']);
+      expect(revLabels15M[2]).toBe('1M');
+      expect(revLabels15M[3]).toBe('1.5M');
+      expect(revLabels15M[3]).not.toBe('1M');
+    });
+
+    it('renders exact revenue axis labels in markup without currencyCode for amounts beyond Number.MAX_SAFE_INTEGER', () => {
+      // 9007199254740993000000 minor units = 9007199254740993M
+      // 9007199254740993 is MAX_SAFE_INTEGER + 2. In float, it collapses to 9007199254740992.
+      const beyondSafe = '9007199254740993000000';
+      const html = renderToStaticMarkup(
+        <RevenueOrdersChart
+          data={[{ date: '01.09', revenueMinor: beyondSafe, ordersCount: 1 }]}
+        />,
+      );
+      const revLabels = getRevenueAxisLabels(html);
+      expect(revLabels.length).toBe(4);
+      expect(revLabels[3]).toBe('9007199254740993M');
+      expect(revLabels[3]).not.toBe('9007199254740992M');
+      expect(revLabels[3]).not.toBe('9007199254740992.0M');
+      expect(revLabels[3]).not.toMatch(/e\+/);
+      expect(revLabels[3]).not.toMatch(/00000000\d/);
+      expect(revLabels[3]).not.toMatch(/99999999\d/);
+    });
   });
 
   // =========================================================================
@@ -378,6 +457,12 @@ describe('FND-UI-7: Revenue in RevenueOrdersChart preserves precision without bi
 
       // Single point's vertical coordinate must match the max coordinate of a multi-point chart with the same max
       expect(Math.abs(points[0]!.cy - twoPoints[0]!.cy)).toBeLessThanOrEqual(0.01);
+
+      // Single point's horizontal coordinate must be exactly at the center of the plot area, not displaced to left edge
+      const bounds = getGridLineBounds(html);
+      expect(points[0]!.cx).toBe(bounds.middle);
+      expect(points[0]!.cx).toBe(323);
+      expect(points[0]!.cx).not.toBe(bounds.left);
 
       // Companion table has 1 row
       const cells = getTableDataCells(html);
@@ -544,6 +629,40 @@ describe('FND-UI-7: Revenue in RevenueOrdersChart preserves precision without bi
 
       // Single point vertical coordinate must match the maximum revenue coordinate of dual points
       expect(Math.abs(pointsSingle[0]!.cy - pointsDual[0]!.cy)).toBeLessThanOrEqual(0.01);
+
+      // Single point horizontal coordinate must be centered in the plot area, not displaced to left edge
+      const boundsSingle = getGridLineBounds(htmlSingle);
+      expect(pointsSingle[0]!.cx).toBe(boundsSingle.middle);
+      expect(pointsSingle[0]!.cx).toBe(323);
+      expect(pointsSingle[0]!.cx).not.toBe(boundsSingle.left);
+    });
+
+    it('MUTATION 5: revenue axis label in markup without currencyCode is NOT built via float rounding', () => {
+      // Float rounding or Number() conversion loses precision on values beyond Number.MAX_SAFE_INTEGER
+      const beyondSafe = '9007199254740993000000'; // 9007199254740993M
+      const html = renderToStaticMarkup(
+        <RevenueOrdersChart data={[{ date: '01.09', revenueMinor: beyondSafe, ordersCount: 1 }]} />,
+      );
+      const revLabels = getRevenueAxisLabels(html);
+      expect(revLabels.length).toBe(4);
+      // Under float conversion, Number(9007199254740993000000n / 1000000n) rounds to 9007199254740992
+      expect(revLabels[3]).toBe('9007199254740993M');
+      expect(revLabels[3]).not.toBe('9007199254740992M');
+      expect(revLabels[3]).not.toBe('9007199254740992.0M');
+    });
+
+    it('MUTATION 6: short revenue axis does NOT discard fractional part (e.g. 1.2M is not truncated to 1M)', () => {
+      const html = renderToStaticMarkup(
+        <RevenueOrdersChart data={[{ date: '01.09', revenueMinor: '1200000', ordersCount: 1 }]} />,
+      );
+      const revLabels = getRevenueAxisLabels(html);
+      expect(revLabels.length).toBe(4);
+      // Top label must retain .2 and not be truncated to integer '1M'
+      expect(revLabels[3]).toBe('1.2M');
+      expect(revLabels[3]).not.toBe('1M');
+      // Sub-ticks must retain fractional parts
+      expect(revLabels[1]).toBe('400k');
+      expect(revLabels[2]).toBe('800k');
     });
   });
 
