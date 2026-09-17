@@ -11,6 +11,8 @@ import { DashboardScreen, type DashboardServiceInterface } from '../dashboard/in
 import { CompaniesScreen } from '../crm/CompaniesScreen.js';
 import type { CompaniesApiClient } from '../crm/companies-api-client.js';
 import type { ContactsApiClient } from '../crm/contacts-api-client.js';
+import { OrdersScreen } from '../orders/OrdersScreen.js';
+import type { OrdersApiClient, OrdersServiceInterface } from '../orders/index.js';
 
 export interface RouteViewProps {
   activeRoute: RouteId;
@@ -19,6 +21,7 @@ export interface RouteViewProps {
   companiesService?: CompaniesApiClient | undefined;
   settingsClient?: SettingsClientInterface | undefined;
   dashboardService?: DashboardServiceInterface | undefined;
+  ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
   className?: string | undefined;
 }
 
@@ -29,6 +32,7 @@ export function RouteView({
   companiesService,
   settingsClient,
   dashboardService,
+  ordersService,
   className = '',
 }: RouteViewProps): React.JSX.Element {
   const { t } = useTranslation(['navigation', 'common']);
@@ -56,6 +60,15 @@ export function RouteView({
     return (
       <CompaniesScreen
         companiesService={companiesService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'orders') {
+    return (
+      <OrdersScreen
+        ordersService={ordersService}
         className={className}
       />
     );

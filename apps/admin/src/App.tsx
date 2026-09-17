@@ -26,6 +26,7 @@ export interface AppLayoutProps {
   companiesService?: import('./crm/companies-api-client.js').CompaniesApiClient | undefined;
   settingsClient?: import('./settings/index.js').SettingsClientInterface | undefined;
   dashboardService?: import('./dashboard/index.js').DashboardServiceInterface | undefined;
+  ordersService?: import('./orders/index.js').OrdersApiClient | import('./orders/index.js').OrdersServiceInterface | undefined;
 }
 
 export function AppLayout({
@@ -36,6 +37,7 @@ export function AppLayout({
   companiesService,
   settingsClient,
   dashboardService,
+  ordersService,
 }: AppLayoutProps): React.JSX.Element {
   const [internalRoute, setInternalRoute] = useState<RouteId>(() => {
     if (initialRoute) return initialRoute;
@@ -85,6 +87,7 @@ export function AppLayout({
             companiesService={companiesService}
             settingsClient={settingsClient}
             dashboardService={dashboardService}
+            ordersService={ordersService}
           />
         </main>
       </div>
@@ -98,6 +101,7 @@ export interface AppContentProps {
   companiesService?: import('./crm/companies-api-client.js').CompaniesApiClient | undefined;
   settingsClient?: import('./settings/index.js').SettingsClientInterface | undefined;
   dashboardService?: import('./dashboard/index.js').DashboardServiceInterface | undefined;
+  ordersService?: import('./orders/index.js').OrdersApiClient | import('./orders/index.js').OrdersServiceInterface | undefined;
   demo?: boolean | undefined;
 }
 
@@ -107,6 +111,7 @@ export function AppContent({
   companiesService,
   settingsClient,
   dashboardService,
+  ordersService,
   demo,
 }: AppContentProps): React.JSX.Element {
   const { isAuthenticated, intendedRoute, setIntendedRoute, logout } = useAuth();
@@ -188,6 +193,7 @@ export function AppContent({
       companiesService={companiesService}
       settingsClient={settingsClient}
       dashboardService={dashboardService}
+      ordersService={ordersService}
     />
   );
 }
@@ -203,6 +209,7 @@ export interface AppProps {
   companiesService?: import('./crm/companies-api-client.js').CompaniesApiClient | undefined;
   settingsClient?: import('./settings/index.js').SettingsClientInterface | undefined;
   dashboardService?: import('./dashboard/index.js').DashboardServiceInterface | undefined;
+  ordersService?: import('./orders/index.js').OrdersApiClient | import('./orders/index.js').OrdersServiceInterface | undefined;
   demo?: boolean | undefined;
 }
 
@@ -217,6 +224,7 @@ export function App({
   companiesService,
   settingsClient,
   dashboardService,
+  ordersService,
   demo,
 }: AppProps = {}): React.JSX.Element {
   if (demo !== undefined) {
@@ -275,6 +283,7 @@ export function App({
               companiesService={companiesService}
               settingsClient={settingsClient}
               dashboardService={dashboardService}
+              ordersService={ordersService}
               demo={demo}
             />
           </AuthProvider>
