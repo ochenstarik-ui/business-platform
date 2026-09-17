@@ -179,3 +179,54 @@ export function buildInboxLookup(spec: unknown): Result<EntityRecordWrite, Valid
 
 ### 7. Спорные вопросы
 Спорных моментов и отклонений от требований нет.
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано
+- Ветка задачи: `pair2/inbox-storage`.
+- Написаны и зафиксированы тесты по тексту спецификации в `packages/db/tests/inbox-queries.test.ts` строго по требованиям задания и экспортированным сигнатурам surface-коммита.
+- Соблюдена дисциплина разделения ролей: файлы реализации `packages/db/src/**` не читались и не редактировались тестировщиком, изменения велись исключительно в `packages/db/tests/**`.
+- Прогнан полный валидационный гейт качества на ветке: `npm run lint`, `npm run typecheck`, `npx vitest run packages/db/tests/inbox-queries.test.ts`, `npx vitest run packages/db`, `tests/boundaries.test.ts`, `npm run build`, `node scripts/check-docs.mjs`, `node scripts/tasks.mjs validate` — всё зелёное, 0 падений, 0 пропусков, заглушек нет.
+- Задача перемещается из `agents/pair2/review/` в `agents/pair2/done/`.
+
+### 2. Перечень проверок набора `packages/db/tests/inbox-queries.test.ts`
+- **Экспорт и неизменяемость (поверхность):**
+  - Экспорт сборщиков `buildInboxClaim` и `buildInboxLookup`.
+  - Экспорт замороженного массива системных колонок `INBOX_SYSTEM_COLUMNS` (`id`, `tenant_id`, `consumer`, `idempotency_key`, `event_type`, `content_fingerprint`, `processed_at`).
+  - Заморозка возвращаемых объектов `{ sql, values }` и массивов `values` через `Object.isFrozen`.
+- **Миграция базы данных (`apps/api/migrations/202609170060_inbox_storage`):**
+  - `up.sql`: создание таблицы `inbox`, формат ULID для `id`, изоляция `tenant_id NOT NULL`, обязательность `consumer` и `idempotency_key`, составной уникальный ключ `(tenant_id, consumer, idempotency_key)`, уникальность `(tenant_id, id)`, индекс поиска `(tenant_id, idempotency_key)`, включение RLS с `FORCE` и политика `tenant_isolation`.
+  - `down.sql`: безопасное удаление таблицы `inbox`.
+- **Захват записи обработки `buildInboxClaim`:**
+  - Валидация спецификации: отклонение некорректных типов, обязательность `tenantId`, `consumer`, `idempotencyKey`, запрет пустых и состоящих из пробелов строк.
+  - Опциональные поля: поддержка `eventType` и `contentFingerprint` (передаются параметрами).
+  - Белый список колонок: проверка `columns` и `returning` через белый список с ошибкой `column_not_allowed`.
+  - Генерация атомарного запроса вставки `INSERT INTO inbox ... ON CONFLICT ("tenant_id", "consumer", "idempotency_key") DO NOTHING RETURNING ...` с изоляцией по `tenant_id`.
+  - Параметризация всех строковых значений и защита от SQL-инъекций (Критерий 5).
+- **Чтение отметки обработки `buildInboxLookup`:**
+  - Валидация спецификации: обязательность `tenantId`, `consumer`, `idempotencyKey`.
+  - Белый список колонок: проекция разрешённых полей.
+  - Построение запроса `SELECT ... FROM inbox WHERE tenant_id = $... AND consumer = $... AND idempotency_key = $...`.
+  - Параметризация всех значений и защита от SQL-инъекций (Критерий 5).
+- **Сторожевые проверки порч (Мутационное тестирование, Критерий 3):**
+  - guard 1: проверка наличия условия по `tenant_id` при захвате.
+  - guard 2: проверка наличия предиката по `tenant_id` при поиске.
+  - guard 3: обязательность имени потребителя (`consumer`).
+  - guard 4: обязательность ключа повторности (`idempotencyKey`).
+  - guard 5: наличие оговорки `ON CONFLICT DO NOTHING` в SQL захвата.
+  - guard 6: опора захвата на атомарную уникальность в БД (INSERT), запрет предварительного SELECT.
+  - guard 7a: сторож `validatePlaceholders` при захвате (проверка через spy на расхождение плейсхолдеров).
+  - guard 7b: сторож `validatePlaceholders` при поиске (проверка через spy на расхождение плейсхолдеров).
+  - Прямое тестирование вспомогательного валидатора `validatePlaceholders`.
+- **Проверка идемпотентности (Критерий 6):**
+  - Два последовательных вызова `buildInboxClaim` с идентичными параметрами формируют идентичные SQL-запросы с опорой на уникальное ограничение таблицы `(tenant_id, consumer, idempotency_key)` без двойной записи.
+
+### 3. Результаты гейта качества
+- `npm run lint` (`eslint .`): ✅ 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): ✅ 0 ошибок.
+- `npx vitest run packages/db/tests/inbox-queries.test.ts`: ✅ 45 passed из 45 (0 failed, 0 skipped).
+- `npx vitest run packages/db`: ✅ 26 файлов, 1565 passed из 1565 (0 failed, 0 skipped).
+- `npx vitest run tests/boundaries.test.ts`: ✅ 4 passed из 4 (архитектурные границы соблюдены).
+- `npm run build` (`turbo run build`): ✅ 15 из 15 пакетов собраны успешно.
+- `node scripts/check-docs.mjs`: ✅ 654 Markdown-файлов, замечаний нет.
+- `node scripts/tasks.mjs validate`: ✅ доска согласована.
