@@ -10,6 +10,8 @@ npm ci --prefix apps/api/runtime
 apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.core-docker.json
 apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.contracts-docker.json
 apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.config-docker.json
+cp apps/api/scripts/config-runtime-index.js apps/api/.docker/config/dist/index.js
+cp apps/api/scripts/config-runtime-index.d.ts apps/api/.docker/config/dist/index.d.ts
 apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.db-docker.json
 apps/api/runtime/node_modules/.bin/tsc --project apps/api/tsconfig.docker.json
 npm prune --omit=dev --prefix apps/api/runtime
