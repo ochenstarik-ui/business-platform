@@ -91,3 +91,56 @@
   3. После проверки порчами вернуть исходное состояние через `git checkout -- apps/api/src/members.ts`.
 - Прогнать `npx eslint .` и точечный запуск проверок, перенести задачу в `agents/pair3/done/` с описанием приёма различающей проверки и числа упавших тестов по порчам.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/members-service`
+- **Анализ замечания и исправление в `apps/api/tests/members.test.ts`:**
+  - В предыдущей версии набора проверок исключение участника (`removeMember`) вызывалось исключительно под авторизованными контекстами (`ownerAuthorizedContext` и `adminAuthorizedContext`), из-за чего страж `requirePermission(context, WRITE_MEMBERS)` на входе в `removeMember` не проверялся на отказ.
+  - Проверка права на запись сделана **различающей** несколькими дополняющими приёмами:
+    1. **Изолированный страж с наблюдателем `auditedSpy`**:
+       - В `apps/api/src/members.ts` операция исключения участника обёрнута в `this.audited.execute(WRITE_MEMBERS, ...)`. Первичный страж `requirePermission(context, WRITE_MEMBERS)` стоит строго на первой строке метода `removeMember` (до парсинга идентификатора и до вызова `audited.execute`).
+       - В тесте установлен наблюдатель `auditedSpy` на `this.audited.execute`. При вызове под `readOnlyContext` запрос отклоняется закрыто с `NotFoundError`, при этом `auditedSpy` НЕ вызывается (`expect(auditedSpy).not.toHaveBeenCalled()`), обращение к базе данных `connect` и `query` не выполняется (`expect(connect).not.toHaveBeenCalled()`, `expect(query).not.toHaveBeenCalled()`, `expect(dbConnected).toBe(false)`, `expect(dbQueried).toBe(false)`).
+       - Если первичный страж удалён из `removeMember`, метод переходит к `audited.execute(...)`, `auditedSpy` вызывается, и проверка гарантированно падает.
+    2. **Проверка порядка выполнения (страж прав ДО валидации входных данных)**:
+       - При передаче заведомо невалидного/пустого входа (`null` или `'not-a-valid-ulid'`) неавторизованный запрос (без `WRITE_MEMBERS`) обязан отклоняться закрыто с `NotFoundError` (стражем прав), а НЕ с `ValidationError` (`'id'`, `'required'` / `'invalid_ulid'`).
+       - Если страж удалён или перенесён ниже разбора идентификатора, метод бросает `ValidationError`, и проверка `expect(caught).toBeInstanceOf(NotFoundError)` гарантированно падает.
+    3. **Дифференцирующий сравнительный тест на доступ к базе данных**:
+       - При одном и том же валидном входе (`targetMemberId`):
+         - с правом (`ownerAuthorizedContext`) запрос успешно выполняет удаление и обращается к базе данных (>0 SQL-запросов);
+         - без права (`readOnlyContext`) запрос возвращает `NotFoundError` и совершает ровно 0 обращений к БД (`connect` не вызывался, 0 SQL-запросов).
+    4. **HTTP API-маршруты закрыты стражем**:
+       - Маршруты `POST /members/remove` и `POST /members/:id/remove` под контекстом без права на запись (`readonly-token`) возвращают закрытый HTTP-статус 404 (`NotFoundError`).
+- **Верификация порчами (проверено своими глазами):**
+  1. **Удаление `requirePermission(context, WRITE_MEMBERS)` из `removeMember`:**
+     - Упало **3 теста из 73**:
+       - `MembersService.removeMember > checks WRITE_MEMBERS permission BEFORE id parsing and rejects closed on null or non-ulid id` (получен `ValidationError` вместо `NotFoundError`);
+       - `Mutation guard: право на запись убрано у исключения участника роняет прогон` (упал на вызове `auditedSpy`: `expected "execute" to not be called at all, but actually been called 1 times`);
+       - `Mutation guard: право на запись у исключения перенесено ниже обращения к базе или валидации роняет прогон` (получен `ValidationError` вместо `NotFoundError`).
+  2. **Перенос `requirePermission(context, WRITE_MEMBERS)` ниже обращения к базе в `removeMember`:**
+     - Упало **3 теста из 73**:
+       - `MembersService.removeMember > checks WRITE_MEMBERS permission BEFORE id parsing and rejects closed on null or non-ulid id` (получен `ValidationError` вместо `NotFoundError`);
+       - `Mutation guard: право на запись у исключения участника роняет прогон` (вызван `auditedSpy`);
+       - `Mutation guard: право на запись у исключения перенесено ниже обращения к базе или валидации роняет прогон` (получен `ValidationError` вместо `NotFoundError`).
+  3. **Прежние пять порч (все по-прежнему красные):**
+     - Право на чтение списка убрано: упал **1 тест из 73** (`Mutation guard 1`);
+     - Право на запись убрано у смены роли: упало **2 теста из 73** (`Mutation guard 2` на `auditedSpy`, `Mutation guard 3` на порядке валидации);
+     - Роль действующего берётся из тела запроса: упал **1 тест из 73** (`Mutation guard 4`);
+     - Служба решает сама, не зовя `canAssignRole`: упало **8 тестов из 73** (6 тестов бизнес-правил ядра и 2 теста шпионов `canAssignRole`);
+     - Служба решает сама, не зовя `planMembershipRemoval`: упало **5 тестов из 73** (4 теста бизнес-правил ядра и тест шпиона `planMembershipRemoval`);
+     - Запрос уходит мимо `ApplicationTransaction`: упал **1 тест из 73** (`Mutation guard 7`);
+     - Новый корень не добавлен в настройку Caddy: упало **3 теста** (1 в `members.test.ts` `Mutation guard 8`, 2 в `serve-admin.test.ts` `FND-API-36`).
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Тестировщик создал и изменял исключительно `apps/api/tests/members.test.ts`.
+  - Файлы реализации `src/**` и пакет `packages/core/**` не изменялись (порчи для проверки выполнялись временно и сразу откатывались через `git checkout`).
+  - Все пути в отчёте оформлены в обратных кавычках без ссылочных конструкций — без круглых скобок с путём сразу после квадратных скобок с текстом.
+- **Гейт:**
+  - `npx eslint .` — чист (0 ошибок, 0 предупреждений по всему хранилищу).
+  - `npm run typecheck` (`tsc --build`) — чист (0 ошибок).
+  - `npx vitest run apps/api/tests/members.test.ts` — 73 passed (73).
+  - `npx vitest run apps/api/tests/serve-admin.test.ts -t "FND-API-36"` — 3 passed (17 skipped, 20 total).
+  - `npm run build` (`turbo run build`) — успешен (15 из 15 пакетов собраны).
+  - Пропущенных проверок в `members.test.ts` — 0.
+- **Итог:** замечание приёмки FND-API-58 полностью закрыто, задача переносится в `done/`.
+

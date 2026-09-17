@@ -892,6 +892,133 @@ describe('MembersService.removeMember: business logic & core rules', () => {
       reason: 'not_allowed',
     });
   });
+
+  it('rejects with NotFoundError when context lacks WRITE_MEMBERS permission (read-only context)', async () => {
+    let dbConnected = false;
+    const membersList = [
+      { id: actorUserId, email: 'owner@example.com', role: 'owner' as const },
+      { id: targetMemberId, email: 'target@example.com', role: 'member' as const },
+    ];
+    const { service, connect } = setupRemoveHarness(membersList);
+    connect.mockImplementation(async () => {
+      dbConnected = true;
+      return { query: vi.fn(), release: vi.fn() };
+    });
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readOnlyContext, () =>
+        service.removeMember(targetMemberId),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId: actorUserId }),
+      WRITE_MEMBERS,
+    );
+    expect(connect).not.toHaveBeenCalled();
+    expect(dbConnected).toBe(false);
+  });
+
+  it('rejects with NotFoundError when context is completely unauthorized (no permissions)', async () => {
+    const membersList = [
+      { id: actorUserId, email: 'owner@example.com', role: 'owner' as const },
+      { id: targetMemberId, email: 'target@example.com', role: 'member' as const },
+    ];
+    const { service, connect } = setupRemoveHarness(membersList);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.removeMember(targetMemberId),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId: actorUserId }),
+      WRITE_MEMBERS,
+    );
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('checks WRITE_MEMBERS permission BEFORE id parsing and rejects closed on null or non-ulid id', async () => {
+    const { service, connect } = setupRemoveHarness([]);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caughtNull: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.removeMember(null),
+      );
+    } catch (e) {
+      caughtNull = e;
+    }
+
+    expect(caughtNull).toBeInstanceOf(NotFoundError);
+    expect(caughtNull).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId: actorUserId }),
+      WRITE_MEMBERS,
+    );
+    expect(connect).not.toHaveBeenCalled();
+
+    let caughtInvalidUlid: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.removeMember('not-a-valid-ulid'),
+      );
+    } catch (e) {
+      caughtInvalidUlid = e;
+    }
+
+    expect(caughtInvalidUlid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalidUlid).not.toBeInstanceOf(ValidationError);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('differentiating permission check: with WRITE_MEMBERS accesses database, without WRITE_MEMBERS never accesses database', async () => {
+    let authorizedQueries = 0;
+    const membersList = [
+      { id: actorUserId, email: 'owner@example.com', role: 'owner' as const },
+      { id: targetMemberId, email: 'target@example.com', role: 'member' as const },
+    ];
+    const rows = membersList.map((m) => memberDbRow(m.id, m.email, m.role));
+    const query = vi.fn(async (sql: string) => {
+      authorizedQueries++;
+      if (sql.includes('SELECT') && sql.includes('FOR UPDATE')) {
+        return { rows, rowCount: rows.length };
+      }
+      if (sql.includes('DELETE FROM user_roles') || sql.includes('UPDATE users')) {
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const { service, connect } = harness(query);
+
+    // Case 1: without WRITE_MEMBERS
+    await expect(
+      runWithRequestContext(readOnlyContext, () => service.removeMember(targetMemberId)),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(connect).not.toHaveBeenCalled();
+    expect(authorizedQueries).toBe(0);
+
+    // Case 2: with WRITE_MEMBERS
+    const result = (await runWithRequestContext(ownerAuthorizedContext, () =>
+      service.removeMember(targetMemberId),
+    )) as { removedUserId: string; cause: string };
+    expect(result.removedUserId).toBe(targetMemberId);
+    expect(result.cause).toBe('removed_by_admin');
+    expect(connect).toHaveBeenCalled();
+    expect(authorizedQueries).toBeGreaterThan(0);
+  });
 });
 
 describe('HTTP API server integration: /members routes', () => {
@@ -1088,6 +1215,34 @@ describe('HTTP API server integration: /members routes', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: { removedUserId: string } };
     expect(body.data.removedUserId).toBe(targetMemberId);
+  });
+
+  it('POST /members/remove returns 404 closed when context lacks write permission', async () => {
+    const baseUrl = await startTestServer();
+    const res = await fetch(`${baseUrl}/members/remove`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer readonly-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ id: targetMemberId }),
+    });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('POST /members/:id/remove returns 404 closed when context lacks write permission', async () => {
+    const baseUrl = await startTestServer();
+    const res = await fetch(`${baseUrl}/members/${targetMemberId}/remove`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer readonly-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+
+    expect(res.status).toBe(404);
   });
 
   it('returns 415 when POST /members/role has non-json content type', async () => {
@@ -1384,5 +1539,71 @@ describe('Requirement 4: Eight Mutation Guards as specified in task criteria', (
 
     expect(paths).toContain('/members');
     expect(paths).toContain('/members/*');
+  });
+
+  it('Mutation guard: право на запись убрано у исключения участника роняет прогон (checks WRITE_MEMBERS and rejects closed before DB query or audited execute)', async () => {
+    let dbConnected = false;
+    let dbQueried = false;
+    const query = vi.fn(async () => {
+      dbQueried = true;
+      return { rows: [], rowCount: 0 };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      dbConnected = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new MembersService(transaction, cursorSecret);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(readOnlyContext, () =>
+        service.removeMember(targetMemberId),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(NotFoundError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId: actorUserId }),
+      WRITE_MEMBERS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(dbConnected).toBe(false);
+    expect(dbQueried).toBe(false);
+  });
+
+  it('Mutation guard: право на запись у исключения перенесено ниже обращения к базе или валидации роняет прогон (permission check precedes all database access and validation)', async () => {
+    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => client);
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new MembersService(transaction, cursorSecret);
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caughtError: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.removeMember(null),
+      );
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(NotFoundError);
+    expect(caughtError).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, userId: actorUserId }),
+      WRITE_MEMBERS,
+    );
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
 });
