@@ -71,3 +71,73 @@
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже девять раз — последний раз крупно: выдал две задачи на движок настроек, не заметив, что такой же движок уже есть в соседнем пакете. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка**: `pair3/entity-types-service`
+- **Пакет**: `apps/api`
+- **Коммиты**:
+  - `d6f23cb` feat(api): поверхность служб типов сущностей и определений полей (FND-API-61)
+  - `ba2c182` (мердж тестов тестера: `e1e028a`, `3cd912d`, `ba2c182`)
+  - `be2e75d` feat(api): реализация служб типов сущностей и определений полей (FND-API-61)
+
+### Что сделано
+1. **Служба типов сущностей (`EntityTypesService`)** в `apps/api/src/entity-types.ts`:
+   - Реализованы методы `list`, `get`, `listEntityTypes`, `getEntityType` исключительно на чтение через `buildEntityTypeSelect`.
+   - Проверка прав `READ_ENTITY_TYPES` (`permission('records:read')`) выполняется строго первой до обращения к БД.
+   - Изоляция арендатора берётся строго из `getRequestContext().tenantId`.
+2. **Служба определений полей (`FieldDefinitionsService`)** в `apps/api/src/field-definitions.ts`:
+   - Реализованы методы `list`, `get`, `create`, `update` и их алиасы `listFieldDefinitions`, `getFieldDefinition`, `createFieldDefinition`, `updateFieldDefinition` через сборщики `buildFieldDefinitionSelect`, `buildFieldDefinitionInsert`, `buildFieldDefinitionUpdate`.
+   - Удаление исключено.
+   - Проверка прав `READ_FIELD_DEFINITIONS` (`permission('records:read')`) для чтения и `WRITE_FIELD_DEFINITIONS` (`permission('records:write')`) для заведения и изменения.
+   - Проверка прав выполняется строго первой до обращения к БД и валидации входных данных.
+   - Валидация формы поля выполняется через `validateFieldDefinition` из `@krona/core`.
+   - Мутации (`create`, `update`) оборачиваются в аудит через `AuthorizedActionExecutor` (`audited.execute`) с событиями `field_definition.created` и `field_definition.updated`.
+   - Опознаватель арендатора берётся исключительно из контекста запроса.
+3. **Замена сырого запроса** в `apps/api/src/entity-records.ts`:
+   - Функция `fetchFieldDefinitions` переведена на сборщик `buildFieldDefinitionSelect`.
+   - Поведение чтения определений сохранено 1:1, сырой SQL устранён.
+4. **Маршрутизация и шлюз**:
+   - Пути `/entity-types` и `/field-definitions` добавлены в `BUILTIN_ROUTE_ROOTS` и обработчики `apps/api/src/server.ts`.
+   - Префиксы `/entity-types /entity-types/* /field-definitions /field-definitions/*` внесены в матчер `@api path` файла `apps/api/Caddyfile`.
+
+### Какое право взято для правки схемы и почему
+Для чтения схемы (`listEntityTypes`, `getEntityType`, `listFieldDefinitions`, `getFieldDefinition`) использовано право `records:read` (`READ_ENTITY_TYPES` и `READ_FIELD_DEFINITIONS`).
+Для изменения схемы (`createFieldDefinition`, `updateFieldDefinition`) использовано право `records:write` (`WRITE_FIELD_DEFINITIONS`).
+
+**Причина**: В пакете `@krona/core` (`packages/core/src/permissions.ts`) в настоящее время отсутствуют отдельные права `schema:read` и `schema:write`. Согласно прямому указанию требования 2 («Если подходящего права в наборе нет, не выдумывайте своё — возьмите право записи и напишите в отчёте, что нужно отдельное»), было взято право записи `records:write`. Для чистого разделения прав на уровне RBAC рекомендуется завести в ядре выделенное право `schema:write` (и при необходимости `schema:read`).
+
+### Число тестов и утверждений
+- `apps/api/tests/entity-types-fields.test.ts`: **46 тестов** (включая 10 тестов мутационных стражей), 0 пропущено, все пройдены.
+- `apps/api/tests/entity-records.test.ts`: **81 тест**, 0 пропущено, все пройдены (подтверждено: после замены сырого запроса на `buildFieldDefinitionSelect` чтение определений даёт идентичный результат).
+- `apps/api/tests/serve-admin.test.ts`: **20 тестов**, 0 пропущено, все пройдены (проверка Caddyfile и обратного прокси).
+- Общий прогон пакета `apps/api`: **67 файлов тестов**, **2673 теста пройдено**, 1 пропущен (в `mfa-verify.test.ts` по дизайну), 0 упавших.
+- `npx eslint .`: 0 ошибок, 0 предупреждений.
+- `npm run typecheck`: успешно, без ошибок компиляции TypeScript.
+
+### Мутационная проверка (самопроверка порчей исходного кода)
+Каждая порча проверялась изолированно в коде реализации с запуском тестового набора и последующим откатом:
+
+1. **Право на чтение убрано у списка типов (`EntityTypesService.list`)**:
+   - Результат: **1 тест упал** (`Mutation Guard 1: право на чтение убрано у списка типов > роняет проверку, если requirePermission убран у listEntityTypes`).
+2. **Право на чтение убрано у списка определений (`FieldDefinitionsService.list`)**:
+   - Результат: **1 тест упал** (`Mutation Guard 2: право на чтение убрано у списка определений > роняет проверку, если requirePermission убран у listFieldDefinitions`).
+3. **Право на запись убрано у заведения поля (`FieldDefinitionsService.create`)**:
+   - Результат: **1 тест упал** (`Mutation Guard 3: право на запись убрано у заведения поля > роняет проверку, если requirePermission убран у createFieldDefinition`).
+4. **Право на запись убрано у правки поля (`FieldDefinitionsService.update`)**:
+   - Результат: **1 тест упал** (`Mutation Guard 4: право на запись убрано у правки поля > роняет проверку, если requirePermission убран у updateFieldDefinition`).
+5. **Право на запись у заведения перенесено ниже обращения к базе**:
+   - Результат: **1 тест упал** (`Mutation Guard 5: право на запись у заведения перенесено ниже обращения к базе > роняет проверку, если обращение к базе опережает проверку прав`).
+6. **Арендатор взят из тела запроса/входа вместо контекста**:
+   - Результат: **3 теста упало** (`Mutation Guard 6: арендатор взят из тела/входа вместо контекста запроса`, плюс 2 функциональных теста на создание и обновление).
+7. **`validateFieldDefinition` обезврежен при заведении поля**:
+   - Результат: **2 теста упало** (`Mutation Guard 7: validateFieldDefinition обезврежен при заведении`, плюс функциональный тест валидации создания).
+8. **`validateFieldDefinition` обезврежен при правке поля**:
+   - Результат: **2 теста упало** (`Mutation Guard 8: validateFieldDefinition обезврежен при правке`, плюс функциональный тест валидации обновления).
+9. **Чтение определений пошло мимо сборщика (вернулся сырой SQL-запрос)**:
+   - Результат: **1 тест упал** (`Mutation Guard 9: чтение определений пошло мимо сборщика (сырой запрос)`).
+10. **Новый корень не добавлен в настройку Caddy (удалены маршруты из `apps/api/Caddyfile`)**:
+    - Результат: **2 теста упало** (`Mutation Guard 10: новый корень не добавлен в настройку Caddy`, а также тест валидации маршрутов в `apps/api/tests/serve-admin.test.ts`).
+
