@@ -57,24 +57,9 @@ export function getCurrencyMinorUnits(currency: string): number {
  * Preserves full precision for arbitrary magnitude numbers (e.g. exceeding 2^53 - 1).
  */
 export function minorToDecimalString(amountMinor: string | bigint | number, digits: number): string {
-  const str = String(amountMinor).trim();
-  if (!str) {
-    return digits <= 0 ? '0' : `0.${'0'.repeat(digits)}`;
-  }
-  const isNegative = str.startsWith('-');
-  const rawAbs = isNegative ? str.slice(1) : str;
-  const absStr = rawAbs.replace(/^0+(?=\d)/, '') || '0';
-
-  if (digits <= 0) {
-    return isNegative && absStr !== '0' ? `-${absStr}` : absStr;
-  }
-
-  const padded = absStr.padStart(digits + 1, '0');
-  const intPart = padded.slice(0, -digits);
-  const fracPart = padded.slice(-digits);
-  const decimalStr = `${intPart}.${fracPart}`;
-
-  return isNegative && decimalStr !== `0.${'0'.repeat(digits)}` ? `-${decimalStr}` : decimalStr;
+  void amountMinor;
+  void digits;
+  throw new Error('не реализовано: строгая проверка суммы в малых единицах');
 }
 
 /**
