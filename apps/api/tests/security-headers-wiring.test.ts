@@ -88,24 +88,32 @@ describe('API-10: wire securityHeaders to all server responses', () => {
       port: number;
       server: ReturnType<typeof createApiServer>;
     }> {
+      const mockLoginUser = {
+        id: '01J00000000000000000000001',
+        email: 'owner@example.test',
+        name: 'owner',
+        role: 'owner',
+        tenantId: '01J00000000000000000000000',
+        permissions: ['context:read'],
+      };
+      const mockLoginTokens = {
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        accessExpiresAt: new Date('2026-09-05T12:15:00.000Z'),
+        refreshExpiresAt: new Date('2026-10-05T12:00:00.000Z'),
+      };
       const server = createApiServer({
         readinessCheck: async () => ({ postgres: true, redis: true }),
         loginService: {
           login: vi.fn().mockResolvedValue({
-            user: {
-              id: '01J00000000000000000000001',
-              email: 'owner@example.test',
-              name: 'owner',
-              role: 'owner',
-              tenantId: '01J00000000000000000000000',
-              permissions: ['context:read'],
-            },
-            tokens: {
-              accessToken: 'access-token',
-              refreshToken: 'refresh-token',
-              accessExpiresAt: new Date('2026-09-05T12:15:00.000Z'),
-              refreshExpiresAt: new Date('2026-10-05T12:00:00.000Z'),
-            },
+            user: mockLoginUser,
+            tokens: mockLoginTokens,
+          }),
+        },
+        tenantLoginService: {
+          loginToTenant: vi.fn().mockResolvedValue({
+            user: mockLoginUser,
+            tokens: mockLoginTokens,
           }),
         },
         sessionService: {
@@ -372,6 +380,7 @@ describe('API-10: wire securityHeaders to all server responses', () => {
     it('Requirement 1 & 2: Success 200 response on POST /sessions/login carries all 6 security headers', async () => {
       const { port } = await startServer();
       const payload = JSON.stringify({
+        domain: 'acme',
         email: 'owner@example.test',
         password: 'valid-secret-password',
       });
