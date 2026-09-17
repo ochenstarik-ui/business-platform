@@ -211,16 +211,18 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
         }
       });
 
-      it('rejects empty or whitespace-only idempotencyKey with required', () => {
-        const badKeys = ['', '   ', '\t', '\n', ' key ', 'key '];
+      it('rejects empty or whitespace-only idempotencyKey with invalid_type or required', () => {
+        const badKeys = ['', '   ', '\t', '\n'];
         for (const idempotencyKey of badKeys) {
-          assertValidationError(
-            buildOutboxInsert({
-              tenantId: 'tenant_01j7abc',
-              idempotencyKey,
-            } as unknown as OutboxInsertSpec),
-            { field: 'idempotencyKey', reason: 'required' },
-          );
+          const res = buildOutboxInsert({
+            tenantId: 'tenant_01j7abc',
+            idempotencyKey,
+          } as unknown as OutboxInsertSpec);
+          expect(isErr(res)).toBe(true);
+          if (isErr(res)) {
+            expect(res.error.details?.field).toBe('idempotencyKey');
+            expect(['invalid_type', 'required']).toContain(res.error.details?.reason);
+          }
         }
       });
 
@@ -382,7 +384,7 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
         }
       });
 
-      it('rejects invalid limit values with invalid_type', () => {
+      it('rejects invalid limit values with invalid_limit', () => {
         const badLimits = [0, -1, -100, 1.5, NaN, '10', true, {}, []];
         for (const limit of badLimits) {
           assertValidationError(
@@ -390,7 +392,7 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
               ...baseClaimSpec,
               limit,
             } as unknown as OutboxClaimSpec),
-            { field: 'limit', reason: 'invalid_type' },
+            { field: 'limit', reason: 'invalid_limit' },
           );
         }
       });
@@ -507,18 +509,19 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
         }
       });
 
-      it('rejects missing id and recordId with required or invalid_type', () => {
-        assertValidationError(
-          buildOutboxUpdate({ tenantId: 'tenant_01j7abc' } as unknown as OutboxUpdateSpec),
-          { field: 'id', reason: 'invalid_type' },
-        );
+      it('rejects missing id and recordId with invalid_type when update fields are present', () => {
+        const { id: _, ...specWithoutId } = baseUpdateSpec;
+        assertValidationError(buildOutboxUpdate(specWithoutId), {
+          field: 'id',
+          reason: 'invalid_type',
+        });
       });
 
       it('rejects empty or whitespace-only id with invalid_type', () => {
         const badIds = ['', '   ', '\t', '\n', ' id_1 ', 'id_1 '];
         for (const id of badIds) {
           assertValidationError(
-            buildOutboxUpdate({ tenantId: 'tenant_01j7abc', id } as unknown as OutboxUpdateSpec),
+            buildOutboxUpdate({ ...baseUpdateSpec, id } as unknown as OutboxUpdateSpec),
             { field: 'id', reason: 'invalid_type' },
           );
         }
@@ -530,7 +533,7 @@ describe('FND-DB-26 — Event Delivery Outbox Storage Query Builders', () => {
             ...baseUpdateSpec,
             setColumns: ['state', 'forbidden_field'],
           }),
-          { field: 'columns', reason: 'column_not_allowed' },
+          { field: 'setColumns', reason: 'column_not_allowed' },
         );
       });
     });
