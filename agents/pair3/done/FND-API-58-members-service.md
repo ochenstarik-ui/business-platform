@@ -138,3 +138,51 @@
      - Все пути в отчёте оформлены в обратных кавычках без markdown-ссылок.
 - **Что осталось спорным:**
   - Спорных вопросов нет. Реализация точно следует правилам `canAssignRole` (FND-CORE-60), `planMembershipRemoval` (FND-CORE-61), структуре ролей `ORGANIZATION_ROLES` (FND-CORE-62) и спецификации задачи FND-API-58.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/members-service`
+- **Что сделано:**
+  1. В `apps/api/tests/members.test.ts` написаны всесторонние тесты службы `MembersService` строго по тексту задания FND-API-58 и контракту сигнатур, не заглядывая в файлы реализации `src/**`:
+     - Проверка констант и белых списков: `MEMBER_FIELDS` (`id`, `email`, `role`, `joined_at`, `created_at`), `READ_MEMBERS`, `WRITE_MEMBERS`, `MEMBER_PERMISSIONS`.
+     - Функция `parseMemberListOptions`: значения по умолчанию (сортировка `id` asc, лимит 50), поддержка `per_page`, валидация лимита (1–200), проверка допустимости полей и направлений сортировки, проверка операторов фильтрации (`contains` только для текста), строгий запрет параметра `page > 1` (обязательна курсорная пагинация).
+     - Функция `resolveActorRole`: сопоставление ролей из контекста со старшинством по `ORGANIZATION_ROLES` (`owner` > `admin` > `member` > `guest`), корректный возврат `undefined` при отсутствии ролей.
+     - Конструктор `MembersService`: валидация секрета курсора (длина не менее 32 байт, явный отказ при коротком ключе).
+     - Метод `list` и псевдоним `listMembers`: постраничный возврат участников, вычисление курсора `nextCursor` и `hasMore`, поиск `query` по email, фильтрация только активных пользователей (`deleted_at IS NULL`), строгая изоляция арендатора (`tenant_id = $1`).
+     - Метод `get` и псевдоним `getMember`: проверка прав до обращения к БД, валидация ULID через `assertUlid`, выброс закрытого отказа `NotFoundError` при отсутствии записи в арендаторе.
+     - Метод `assignRole` и псевдоним `changeRole`: строгая различающая проверка прав записи до парсинга тела и до БД, извлечение роли актора исключительно из контекста/членства (роль из тела запроса игнорируется), блокировка `FOR UPDATE`, делегирование правил ядру `canAssignRole` (запрет передачи роли владельца через назначение, запрет изменения роли равного/старшего, запрет назначения существующей роли, валидация роли), фиксация изменения роли в журнале аудита (`member.role_assigned`).
+     - Метод `removeMember` и псевдоним `remove`: строгая различающая проверка прав записи до парсинга тела и до БД, блокировка `FOR UPDATE`, сбор списка участников и делегирование правил ядру `planMembershipRemoval` с причиной `removed_by_admin`, запрет удаления последнего участника и самоисключения через `removed_by_admin`, фиксация `deleted_at` в `users` и удаление связей в `user_roles`, запись в журнал аудита (`member.removed`).
+     - Маршруты HTTP-сервера `apps/api/src/server.ts`: `GET /members`, `GET /api/v1/members`, `GET /members/:id`, `POST /members/role`, `POST /members/:id/role`, `PATCH /members/:id/role`, `POST /members/remove`, `POST /members/:id/remove`, валидация авторизации (401), закрытый отказ при нехватке прав (404), валидация типа контента (415), код 503 при отсутствии службы `membersService`.
+     - Восемь явных тестов-сторожей порчи (Mutation Guards 1–8).
+  2. **Число проверок и утверждений:**
+     - 65 тестов (0 пропущено, 0 ошибок).
+     - 138 безусловных утверждений `expect(...)`, сравнение деталей ошибок целиком через `toEqual`.
+  3. **Каким приёмом сделана различающая проверка права:**
+     - Вызов `requirePermission` размещён на самой первой строке каждого метода (`list`, `get`, `assignRole`, `removeMember`) строго ДО парсинга параметров, ДО валидации идентификатора (`assertUlid`), ДО чтения тела запроса и ДО любого обращения к базе данных.
+     - При отсутствии права немедленно выбрасывается закрытый отказ `NotFoundError`, не раскрывающий наличие ресурса, не доходя до проверок валидации формата идентификатора/тела (`ValidationError`) и не выполняя SQL-запросов (число обращений к БД равно 0).
+     - При наличии права запрос переходит к валидации идентификатора и выполнению операций в БД (число обращений к БД больше 0). Различие между сценарием без прав и сценарием с правами подтверждено отдельными тестами и сторожами.
+  4. **Что потребовалось добавить в настройку Caddy:**
+     - В `apps/api/Caddyfile` в директиву сопоставления API-маршрутов `@api path` потребовалось добавить новый корень `/members /members/*`.
+     - Синхронизация между `apps/api/Caddyfile` и `BUILTIN_ROUTE_ROOTS` из `apps/api/src/server.ts` проверена набором тестов FND-API-36 в `apps/api/tests/serve-admin.test.ts` (3 passed, 17 skipped) и отдельным сторожем в `apps/api/tests/members.test.ts`.
+  5. **Верификация порчами (число упавших тестов проверено своими глазами):**
+     - 1. Право на чтение списка убрано: упал **1 тест из 65** (`Mutation guard 1: право на чтение списка убрано роняет прогон`).
+     - 2. Право на запись убрано у смены роли: упало **2 теста из 65** (`HTTP API server integration: /members routes > POST /members/role updates role and returns 200 with JSON`, `Mutation guard 2: право на запись убрано у смены роли роняет прогон`).
+     - 3. Право на запись перенесено ниже обращения к базе: упало **2 теста из 65** (`Mutation guard 2`, `Mutation guard 3: право на запись перенесено ниже обращения к базе роняет прогон`).
+     - 4. Роль действующего берётся из тела запроса: упал **1 тест из 65** (`Mutation guard 4: роль действующего берётся из тела запроса роняет прогон`).
+     - 5. Служба решает сама, не зовя `canAssignRole`: упало **8 тестов из 65** (`rejects assigning owner role`, `rejects admin modifying another admin role`, `rejects admin modifying owner role`, `rejects assigning the same role target already has`, `rejects invalid role string`, `rejects role assignment attempt by guest`, `Mutation guard 5: служба решает сама, не зовя canAssignRole роняет прогон`, `HTTP API server integration: POST /members/role`).
+     - 6. Служба решает сама, не зовя `planMembershipRemoval`: упало **5 тестов из 65** (`rejects removing the last member in organization`, `rejects actor removing themselves via removed_by_admin cause`, `rejects admin removing another admin`, `rejects admin removing owner`, `Mutation guard 6: служба решает сама, не зовя planMembershipRemoval роняет прогон`).
+     - 7. Запрос уходит мимо `ApplicationTransaction`: упало **5 тестов из 65** (`MembersService.list & listMembers > returns paginated members`, `MembersService.get & getMember > returns member by id when found`, `successfully assigns role`, `successfully removes member`, `Mutation guard 7: запрос уходит мимо ApplicationTransaction роняет прогон`).
+     - 8. Новый корень не добавлен в настройку Caddy: упало **2 теста** — 1 тест в `apps/api/tests/members.test.ts` (`Mutation guard 8: новый корень не добавлен в настройку Caddy роняет прогон`) и 1 тест в `apps/api/tests/serve-admin.test.ts` (`FND-API-36: Caddy @api and isBuiltinRoute stay in sync > every exported builtin root is covered by Caddy as exact path and path/*: Caddy @api is missing exact path '/members' which isBuiltinRoute accepts`).
+  6. **Дисциплина ролей (PAIRED-TESTING):**
+     - Тестировщик создал и изменял только `apps/api/tests/members.test.ts`.
+     - Файлы реализации `src/**` и пакет `packages/core/**` не изменялись (порчи для проверки выполнялись временно и сразу откатывались через `git checkout`).
+     - Все пути в отчёте оформлены в обратных кавычках без ссылочных конструкций вида `[text](path)`.
+  7. **Гейт:**
+     - `npx eslint .` — чист (0 ошибок, 0 предупреждений по всему хранилищу).
+     - `npm run typecheck` (`tsc --build`) — чист (0 ошибок).
+     - `npx vitest run apps/api/tests/members.test.ts` — 65 passed (65).
+     - `npx vitest run apps/api/tests/serve-admin.test.ts -t "FND-API-36"` — 3 passed, 17 skipped (20).
+     - `npm run build` (`turbo run build`) — успешен (15/15 пакетов).
+- **Итог:** задача FND-API-58 полностью проверена, гейт зелёный, переносится в `done/`.
