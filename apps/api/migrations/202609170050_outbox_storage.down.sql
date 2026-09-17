@@ -1,0 +1,7 @@
+BEGIN;
+
+DROP TABLE IF EXISTS outbox;
+
+DELETE FROM schema_migrations WHERE version = '202609170050';
+
+COMMIT;

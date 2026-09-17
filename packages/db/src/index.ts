@@ -125,4 +125,12 @@ export {
   type FieldDefinitionUpdateSpec,
 } from './entity-type-field-queries.js';
 
-
+export {
+  buildOutboxInsert,
+  buildOutboxClaim,
+  buildOutboxUpdate,
+  OUTBOX_SYSTEM_COLUMNS,
+  type OutboxInsertSpec,
+  type OutboxClaimSpec,
+  type OutboxUpdateSpec,
+} from './outbox-queries.js';
