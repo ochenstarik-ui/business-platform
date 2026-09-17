@@ -98,3 +98,84 @@ export function buildInboxLookup(spec: unknown): Result<EntityRecordWrite, Valid
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже девять раз. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создана миграция таблицы входящей очереди дедупликации `inbox`:
+  - `apps/api/migrations/202609170060_inbox_storage.up.sql`
+  - `apps/api/migrations/202609170060_inbox_storage.down.sql`
+  Таблица содержит:
+  - первичный ключ `id` (VARCHAR(26), ULID);
+  - изоляцию арендатора `tenant_id` (VARCHAR(26) NOT NULL REFERENCES tenants(id));
+  - обязательное имя потребителя `consumer` (VARCHAR(128) NOT NULL);
+  - обязательный ключ повторности `idempotency_key` (VARCHAR(255) NOT NULL);
+  - тип события `event_type` (VARCHAR(128) NULL);
+  - отпечаток содержимого `content_fingerprint` (VARCHAR(255) NULL);
+  - метку времени первой обработки `processed_at` (TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  - ограничения уникальности: `CONSTRAINT inbox_tenant_id_uniq UNIQUE (tenant_id, id)` и `CONSTRAINT inbox_tenant_consumer_idempotency_key_uniq UNIQUE (tenant_id, consumer, idempotency_key)`;
+  - индекс поиска по арендатору и ключу: `CREATE INDEX inbox_lookup_idx ON inbox (tenant_id, idempotency_key)`;
+  - включённую и принудительную политику RLS `ENABLE ROW LEVEL SECURITY` и `FORCE ROW LEVEL SECURITY` с политикой `tenant_isolation` на основе `app.current_tenant_id`.
+- Реализованы сборщики запросов и экспорты в пакете `packages/db`:
+  - В файле `packages/db/src/inbox-queries.ts`:
+    - `buildInboxClaim(spec)` — сборщик атомарного захвата записи обработки через INSERT ... ON CONFLICT ("tenant_id", "consumer", "idempotency_key") DO NOTHING RETURNING ...
+    - `buildInboxLookup(spec)` — сборщик чтения отметки обработки события по паре (`consumer`, `idempotencyKey`) в контексте `tenantId`.
+    - Константы `INBOX_TABLE = 'inbox'`, `INBOX_SYSTEM_COLUMNS`, `INBOX_ALLOWED_COLUMNS`.
+    - Типы `InboxClaimSpec`, `InboxLookupSpec`.
+  - В файле `packages/db/src/index.ts` добавлены публичные экспорты сборщиков и их типов без оборачивания публичного API.
+
+### 2. Переиспользованные кирпичи
+В реализации использованы существующие протестированные кирпичи платформы:
+- `buildScopedUpsertQuery` из `packages/db/src/write-queries.ts` — атомарная вставка с обработкой конфликта через `ON CONFLICT (...) DO NOTHING RETURNING ...` и гарантией включения `tenant_id`.
+- `buildSelectQuery` из `packages/db/src/read-queries.ts` — безопасное построение SELECT-запроса с изоляцией по `tenant_id` и проекцией колонок.
+- `buildWhereEquals` из `packages/db/src/read-queries.ts` — безопасное построение предикатов WHERE для равенств по полям арендатора, потребителя и ключа.
+- `buildCustomFieldColumns` из `packages/db/src/read-queries.ts` — валидация запрошенных колонок по белому списку разрешённых полей (`INBOX_ALLOWED_COLUMNS`).
+- `validatePlaceholders` из `packages/db/src/write-queries.ts` — сторож соответствия позиционных плейсхолдеров `$1..$N` массиву значений `values`.
+- `quoteIdentifier`, `quoteQualifiedIdentifier` из `packages/db/src/sql-builders.ts` — безопасное экранирование идентификаторов таблиц и колонок.
+- `ensureRecord` из `@krona/core` — строгая типизация и валидация входящей спецификации.
+
+### 3. Защита от SQL-инъекций (Критерий 5)
+- Имена таблиц и колонок экранируются через `quoteIdentifier`/`quoteQualifiedIdentifier` и строго валидируются против белого списка `INBOX_ALLOWED_COLUMNS` (`id`, `tenant_id`, `consumer`, `idempotency_key`, `event_type`, `content_fingerprint`, `processed_at`).
+- Все строковые значения (`tenantId`, `consumer`, `idempotencyKey`, `eventType`, `contentFingerprint`) передаются исключительно через позиционные параметры `$1..$N` массива `values`. Внедрение вредоносных SQL-выражений (например, `'; DROP TABLE inbox; --`) в `consumer` или `idempotencyKey` безопасно биндится как строковый литерал без изменения структуры запроса.
+
+### 4. Гарантия идемпотентности при двух захватах (Критерий 6)
+- Защита от повторной обработки события обеспечена на двух неразрывных уровнях:
+  1. В схеме базы данных: составное уникальное ограничение `CONSTRAINT inbox_tenant_consumer_idempotency_key_uniq UNIQUE (tenant_id, consumer, idempotency_key)`.
+  2. В SQL-запросе захвата: конструкция `ON CONFLICT ("tenant_id", "consumer", "idempotency_key") DO NOTHING RETURNING ...`, сгенерированная кирпичом `buildScopedUpsertQuery` при `updateColumns: []`.
+- Если один и тот же потребитель повторно отправляет запрос захвата с тем же `idempotencyKey` для того же арендатора, СУБД атомарно фиксирует конфликт уникальности и не создаёт новой записи. Запрос не падает с ошибкой, а возвращает пустой набор строк (`RETURNING` ничего не возвращает), что позволяет вызывающему коду однозначно распознать повтор без состояния гонки (race condition), присущего предварительному SELECT перед INSERT.
+
+### 5. Результаты тестирования
+- Прогон тестов задачи: `npx vitest run packages/db/tests/inbox-queries.test.ts`
+  - Результат: **45 passed, 0 failed, 0 skipped**.
+- Общий прогон пакета: `npx vitest run packages/db`
+  - Результат: **26 test files passed, 1565 tests passed, 0 failed**.
+- Проверка линтера: `npx eslint .` — без ошибок и предупреждений (exit code 0).
+- Проверка типов: `tsc --build` — без ошибок (exit code 0).
+- Сборка: `turbo run build` — успешно собраны все 15 пакетов монорепозитория.
+
+### 6. Результаты мутационного тестирования (Критерий 3)
+Все 7 сценариев порчи были протестированы с фиксацией точного числа упавших проверок:
+1. **Условие по арендатору перестало добавляться при захвате:**
+   - Из `buildInboxClaim` удалена передача `tenant_id` в запись.
+   - Результат: упало **3 теста** (включая Acceptance Criteria Mutation Guard 1).
+2. **Условие по арендатору перестало добавляться при поиске:**
+   - Из `buildInboxLookup` удалён предикат равенства по `tenant_id`.
+   - Результат: упало **3 теста** (включая Acceptance Criteria Mutation Guard 2).
+3. **Имя потребителя перестало быть обязательным:**
+   - В обоих сборщиках снята проверка обязательности `consumer`.
+   - Результат: упало **4 теста** (включая Acceptance Criteria Mutation Guard 3).
+4. **Ключ повторности перестал быть обязательным:**
+   - В обоих сборщиках снята проверка обязательности `idempotencyKey`.
+   - Результат: упало **4 теста** (включая Acceptance Criteria Mutation Guard 4).
+5. **Оговорка «при конфликте ничего не делать» убрана из захвата:**
+   - Заменено на обычный INSERT без оговорки `ON CONFLICT DO NOTHING`.
+   - Результат: упало **3 теста** (включая Acceptance Criteria Mutation Guard 5).
+6. **Захват стал полагаться на предварительный поиск вместо уникальности:**
+   - Симулировано поведение проверки через SELECT вместо атомарного `ON CONFLICT DO NOTHING`.
+   - Результат: упало **11 тестов** (включая Acceptance Criteria Mutation Guard 6 и тесты генерации SQL).
+7. **Сторож соответствия мест параметров снят (`validatePlaceholders`):**
+   - а) в сборщике захвата (`buildInboxClaim`): упал **1 тест** (Acceptance Criteria Mutation Guard 7a);
+   - б) в сборщике поиска (`buildInboxLookup`): упал **1 тест** (Acceptance Criteria Mutation Guard 7b).
+
+### 7. Спорные вопросы
+Спорных моментов и отклонений от требований нет.
