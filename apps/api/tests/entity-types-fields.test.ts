@@ -1073,7 +1073,7 @@ describe('FND-API-61: Requirement 3 — entity-records uses buildFieldDefinition
           rowCount: 1,
         };
       }
-      if (sql.includes('INSERT INTO entity_records')) {
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
         return {
           rows: [
             {
