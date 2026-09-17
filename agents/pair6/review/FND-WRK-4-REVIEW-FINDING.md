@@ -69,3 +69,49 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy6-codex)
+
+- Ветка: `pair6/start-worker`
+- Задача: FND-WRK-4 (замечание приёмки)
+- Пакет: `apps/worker`
+
+### Что сделано
+
+1. **Один способ вызова startWorker:**
+   - Функция `startWorker` в `apps/worker/src/index.ts` принимает строго один объект `options` с обязательными полями: `env`, `pass`, `signalSource`, `logger`.
+   - Отсутствие любого из четырёх полей приводит к выбросу `TypeError` с указанием имени отсутствующего поля (`env`, `pass`, `signalSource`, `logger`).
+   - Удалены все позиционные перегрузки, разбор вариантов аргументов и угадывание типов по наличию случайных ключей.
+   - Опциональные поля `sleep` и `onError` могут передаваться в том же объекте настроек и пробрасываются в `WorkerLoop`.
+
+2. **Одно имя на одну вещь:**
+   - `pass`: полностью удалено имя `runPass` из `WorkerLoopOptions` и внутреннего состояния `WorkerLoop` (используется только `pass` и `passFn`).
+   - `signalSource`: удалены псевдонимы `signals` и `source` из параметров `startWorker` и `subscribeWorkerSignals`.
+   - `logger`: удалён псевдоним `log` из интерфейса настроек `StartWorkerOptions`.
+   - `wake`: удалён метод `wakeup()` из `WorkerLoop`, внутренние методы и переменные переименованы в `sleepWithWake` и `wakePromise`.
+   - `StartWorkerDependencies`: полностью удалён устаревший тип-синоним.
+   - В `WorkerLoopOptions` оставлено исключительно поле `pass`.
+
+3. **Отсутствие process и process.env по умолчанию:**
+   - В `apps/worker/src/index.ts` и `apps/worker/src/worker-loop.ts` полностью исключены любые скрытые обращения к `process.env` и глобальному `process`.
+   - Функция `subscribeWorkerSignals` требует явного объекта `signalSource`, при его отсутствии бросает `TypeError: Missing required field: signalSource`.
+   - Единственное место использования `process` во всём `apps/worker/src` — нетронутый блок прямого запуска внизу `apps/worker/src/index.ts`.
+
+4. **Поведение блока прямого запуска файла index.ts:**
+   - Блок прямого запуска внизу `apps/worker/src/index.ts` оставлен без изменений.
+   - При прямом запуске файла (`node apps/worker/dist/index.js`) он вызывает `startWorker()` без параметров. Так как `startWorker` теперь строго требует объект со всеми четырьмя обязательными полями (`env`, `pass`, `signalSource`, `logger`), вызов бросает `TypeError: startWorker requires an options object with fields: env, pass, signalSource, logger`. Поскольку вызов обёрнут в `void startWorker()` без `.catch()`, это приводит к необработанному отклонению промиса (unhandled rejection) и аварийному завершению процесса.
+
+5. **Проверки и гейты реализации:**
+   - `npx eslint .`: чисто, 0 ошибок, 0 предупреждений.
+   - `npm run typecheck` (`tsc --build`): 0 ошибок компиляции.
+   - `npm run build` (`turbo run build`): 15 пакетов собраны успешно.
+   - Архитектурные границы `npx vitest run tests/boundaries.test.ts`: все 4 теста пройдены.
+   - Поиск по `apps/worker/src` подтверждает отсутствие `runPass`, `wakeup`, `StartWorkerDependencies`, а также отсутствие `process.env` и `process` вне блока прямого запуска.
+
+### Что спорно / передача тестировщику (agy6-test)
+
+- В соответствии с `agents/PAIRED-TESTING.md`, кодер изменял исключительно `apps/worker/src/**` и не прикасался к `apps/worker/tests/**`.
+- Существующие тесты в `apps/worker/tests/start-worker.test.ts` и `apps/worker/tests/worker-loop.test.ts` писались до замечания приёмки: они проверяли позиционные вызовы, псевдонимы `runPass`/`signals`/`source`/`log`, опциональность `logger` и передачу `runPass` в `WorkerLoop`.
+- Эстафета передаётся тестировщику пары (`agy6-test`) для выполнения пункта 5 замечания приёмки: переписать тесты под единственный способ вызова с объектом, добавить проверки на обязательность каждого из четырёх полей и отсутствие обращения к настоящему `process`.
