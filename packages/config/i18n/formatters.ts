@@ -57,15 +57,62 @@ export function getCurrencyMinorUnits(currency: string): number {
  * Preserves full precision for arbitrary magnitude numbers (e.g. exceeding 2^53 - 1).
  */
 export function minorToDecimalString(amountMinor: string | bigint | number, digits: number): string {
-  const str = String(amountMinor).trim();
-  if (!str) {
-    return digits <= 0 ? '0' : `0.${'0'.repeat(digits)}`;
+  if (typeof digits !== 'number' || !Number.isInteger(digits) || digits < 0) {
+    throw new RangeError(
+      `minorToDecimalString: digits must be a non-negative integer, received ${String(digits)}`,
+    );
   }
+
+  let str: string;
+  if (typeof amountMinor === 'bigint') {
+    str = amountMinor.toString();
+  } else if (typeof amountMinor === 'number') {
+    if (Number.isNaN(amountMinor)) {
+      throw new RangeError('minorToDecimalString: amountMinor must not be NaN');
+    }
+    if (!Number.isFinite(amountMinor)) {
+      throw new RangeError(
+        `minorToDecimalString: amountMinor must be finite, received ${String(amountMinor)}`,
+      );
+    }
+    if (!Number.isSafeInteger(amountMinor)) {
+      throw new RangeError(
+        `minorToDecimalString: amountMinor number is not a safe integer: ${String(amountMinor)}`,
+      );
+    }
+    str = amountMinor.toString();
+  } else if (typeof amountMinor === 'string') {
+    const trimmed = amountMinor.trim();
+    if (!trimmed) {
+      throw new RangeError('minorToDecimalString: amountMinor string must not be empty');
+    }
+    if (trimmed.includes('.') || trimmed.includes(',')) {
+      throw new RangeError(
+        `minorToDecimalString: amountMinor string must not contain decimal separators: "${amountMinor}"`,
+      );
+    }
+    if (/\s/.test(trimmed)) {
+      throw new RangeError(
+        `minorToDecimalString: amountMinor string must not contain internal whitespace: "${amountMinor}"`,
+      );
+    }
+    if (!/^-?\d+$/.test(trimmed)) {
+      throw new RangeError(
+        `minorToDecimalString: amountMinor string must be an optional minus followed by digits only: "${amountMinor}"`,
+      );
+    }
+    str = trimmed;
+  } else {
+    throw new RangeError(
+      `minorToDecimalString: unsupported amountMinor type "${typeof amountMinor}"`,
+    );
+  }
+
   const isNegative = str.startsWith('-');
   const rawAbs = isNegative ? str.slice(1) : str;
   const absStr = rawAbs.replace(/^0+(?=\d)/, '') || '0';
 
-  if (digits <= 0) {
+  if (digits === 0) {
     return isNegative && absStr !== '0' ? `-${absStr}` : absStr;
   }
 
