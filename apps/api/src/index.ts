@@ -56,6 +56,16 @@ export {
   type RevokeInviteInput,
 } from './invites.js';
 export {
+  MEMBER_FIELDS,
+  MembersService,
+  parseMemberListOptions,
+  type ChangeMemberRoleInput,
+  type Member,
+  type MemberField,
+  type MemberListOptions,
+  type RemoveMemberInput,
+} from './members.js';
+export {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
