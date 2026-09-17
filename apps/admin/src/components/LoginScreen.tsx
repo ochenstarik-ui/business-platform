@@ -5,9 +5,9 @@ import { changeLanguage, getCurrentLocale, type SupportedLocale } from '@krona/c
 import { Alert, Button, Card, Input, Select, type SelectOption } from '@krona/ui';
 
 import { AuthError, defaultAuthClient } from '../auth/auth-client.js';
-import { registerAuthResources } from '../auth/i18n-resources.js';
 import type { AuthClientInterface, DomainLookupResult } from '../auth/types.js';
 import { useAuthSafe } from '../auth/useAuth.js';
+import { LAST_DOMAIN_KEY } from '../auth/index.js';
 import { DEMO_USER, isDemoMode, setDemoMode } from '../demo/index.js';
 
 export interface LoginScreenProps {
@@ -17,8 +17,6 @@ export interface LoginScreenProps {
   authClient?: AuthClientInterface | undefined;
   initialDomain?: string | undefined;
 }
-
-const LAST_DOMAIN_KEY = 'krona_last_domain';
 
 const getInitialDomain = (propDomain?: string): string => {
   if (propDomain) return propDomain;
@@ -48,8 +46,7 @@ export function LoginScreen({
     }
   }, [demo]);
 
-  const { t, i18n: activeI18n } = useTranslation(['common']);
-  registerAuthResources(activeI18n);
+  const { t } = useTranslation(['common']);
 
   const { preference, setTheme } = useTheme();
   const currentLocale = getCurrentLocale();
