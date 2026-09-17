@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { isOk, isErr, ValidationError, type Result } from '@krona/core';
 import * as scopedWriteModule from '../src/scoped-write.js';
 import * as scopedSelectModule from '../src/scoped-select.js';
+import * as selectQueryModule from '../src/select-query.js';
 import { validatePlaceholders } from '../src/entity-record-write.js';
 import {
   buildInboxClaim,
@@ -647,8 +648,14 @@ describe('FND-DB-27 — Inbound Event Queue & Idempotency Inbox Storage Query Bu
     });
 
     it('guard 7b (placeholders in lookup): rejects lookup with placeholder_mismatch when placeholders diverge from values length (mutation: снят validatePlaceholders при поиске)', () => {
-      const spySelect = vi.spyOn(scopedSelectModule, 'buildScopedSelectQuery');
+      const spySelect = vi.spyOn(selectQueryModule, 'buildSelectQuery');
       spySelect.mockReturnValueOnce({
+        ok: true,
+        value: 'SELECT "id" FROM "inbox" WHERE "tenant_id" = $1 AND "consumer" = $2 AND "idempotency_key" = $3 AND $99',
+      });
+
+      const spyScoped = vi.spyOn(scopedSelectModule, 'buildScopedSelectQuery');
+      spyScoped.mockReturnValueOnce({
         ok: true,
         value: {
           sql: 'SELECT "id" FROM "inbox" WHERE "tenant_id" = $1 AND "consumer" = $2 AND "idempotency_key" = $3 AND $99',
@@ -658,13 +665,10 @@ describe('FND-DB-27 — Inbound Event Queue & Idempotency Inbox Storage Query Bu
 
       try {
         const res = buildInboxLookup(baseLookupSpec);
-        if (spySelect.mock.calls.length > 0) {
-          assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
-        } else {
-          expect(validatePlaceholders('SELECT "id" FROM "inbox" WHERE "tenant_id" = $1 AND $99', 1)).toBe(false);
-        }
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
       } finally {
         spySelect.mockRestore();
+        spyScoped.mockRestore();
       }
     });
 
