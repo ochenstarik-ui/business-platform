@@ -93,3 +93,11 @@ export {
   type EntityRecordComparisonOperator,
 } from './entity-record-select.js';
 
+export {
+  buildEntityRecordInsert,
+  buildEntityRecordUpdate,
+  type EntityRecordWrite,
+  type EntityRecordInsertSpec,
+  type EntityRecordUpdateSpec,
+} from './entity-record-write.js';
+
