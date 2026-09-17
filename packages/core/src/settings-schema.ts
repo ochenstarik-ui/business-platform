@@ -7,6 +7,8 @@ export interface SettingsField {
   readonly key: string;
   readonly type: CoreFieldType;
   readonly label: string;
+  readonly required?: boolean;
+  readonly default?: string;
 }
 
 export interface SettingsGroup {
@@ -166,3 +168,11 @@ export function validateSettingsSchema(
     }),
   );
 }
+
+export function validateSettingsValues(
+  _schema: unknown,
+  _values: unknown,
+): Result<Readonly<Record<string, string | bigint | boolean>>, ValidationError> {
+  throw new Error('не реализовано');
+}
+

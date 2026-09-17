@@ -682,4 +682,5 @@ export {
   type SettingsGroup,
   type SettingsSchema,
   validateSettingsSchema,
+  validateSettingsValues,
 } from './settings-schema.js';
