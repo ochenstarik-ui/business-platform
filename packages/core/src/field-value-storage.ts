@@ -14,7 +14,8 @@ import { err, ok, type Result } from './result.js';
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-const MONEY_STORAGE_RE = /^(?:0|-?[1-9]\d*)$/;
+const MONEY_STORAGE_RE = /^[+-]?\d+$/;
+const INTEGER_STORAGE_RE = /^[+-]?\d+$/;
 
 function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
@@ -62,7 +63,7 @@ function isValidDateTimeString(val: string): boolean {
   }
   const datePart = val.slice(0, 10);
   const timePart = val.slice(11, 19);
-  
+
   const h = Number(timePart.slice(0, 2));
   const m = Number(timePart.slice(3, 5));
   const s = Number(timePart.slice(6, 8));
@@ -90,7 +91,6 @@ function isValidDateTimeString(val: string): boolean {
   }
   return true;
 }
-
 
 /**
  * Converts an in-memory entity field value to its storage representation.
@@ -243,13 +243,23 @@ export function fieldValueFromStorage(
     }
 
     case 'integer': {
-      if (typeof raw !== 'number') {
+      if (typeof raw !== 'number' && typeof raw !== 'string') {
         return fail('value', 'invalid_type');
       }
-      if (!Number.isFinite(raw) || !Number.isInteger(raw) || Object.is(raw, -0)) {
+      if (typeof raw === 'number') {
+        if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
+          return fail('value', 'invalid_value');
+        }
+        return ok(BigInt(raw));
+      }
+      if (!INTEGER_STORAGE_RE.test(raw)) {
         return fail('value', 'invalid_value');
       }
-      return ok(BigInt(raw));
+      try {
+        return ok(BigInt(raw));
+      } catch {
+        return fail('value', 'invalid_value');
+      }
     }
 
     case 'boolean': {
