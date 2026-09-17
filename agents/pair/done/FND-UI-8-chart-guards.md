@@ -92,3 +92,76 @@ FND-UI-7 принята и влита: выручка считается в це
 - `npx tsc --noEmit -p packages/ui` — ОК (0 ошибок).
 - `npx vitest run packages/ui` — ОК (17 passed из 17 файлов; 455 passed из 455 тестов).
 
+---
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Что сделано
+- По задаче FND-UI-8 («два сторожа графика не сторожат») работа выполнена строго в границах зоны ответственности тестировщика: `packages/ui/tests/**`.
+- Файлы боевого кода `packages/ui/src/**` и конфигурации не изменялись (0 строк изменено, `git status --porcelain packages/ui/src/` пуст).
+- В файле `packages/ui/tests/chart-money-precision.test.tsx` реализованы недостающие сторожевые проверки:
+  1. **Сторож положения единственной точки:**
+     - В тесте `handles single data point without crashing or layout distortion` и тесте `MUTATION 4: single point position is NOT displaced or computed differently` добавлена строгая проверка обеих опорных величин — и вертикальной, и горизонтальной (`cx` и `cy`).
+     - Горизонтальная опорная величина единственной точки явно проверена утверждением: `expect(points[0]!.cx).toBe(bounds.middle)` (значение `323`, ровно середина поля вывода между левой границей `54` и правой границей `592`), а также `expect(points[0]!.cx).not.toBe(bounds.left)`.
+  2. **Сторож подписи денежной оси в разметке без кода валюты:**
+     - Добавлен тест `renders revenue axis labels in markup without currencyCode matching integer formatter with and without fractional part`.
+     - Проверено совпадение подписей денежной оси в разметке с результатами целочисленной сборщицы:
+       - Случай с дробной частью: при значении `1 200 000` метка `1.2M` сохраняет дробную часть и не округляется до `1M`; подписи равны `['0', '400k', '800k', '1.2M']`.
+       - Случай без дробной части: при значении `2 000 000` верхняя метка равна `2M` (без лишних нулей `.0`), промежуточные метки сохраняют десятичные доли (`666.6k`, `1.3M`); подписи равны `['0', '666.6k', '1.3M', '2M']`.
+       - Смешанный случай: при значении `1 500 000` метки содержат и целые, и дробные значения: `['0', '500k', '1M', '1.5M']`.
+  3. **Сторож подписи большой суммы за пределами безопасного целого:**
+     - Добавлен тест `renders exact revenue axis labels in markup without currencyCode for amounts beyond Number.MAX_SAFE_INTEGER`.
+     - Для суммы `9007199254740993000000` (где `9007199254740993` превышает `Number.MAX_SAFE_INTEGER + 1`) верхняя подпись в разметке строго равна `9007199254740993M`. Приведение к числу или двоичное округление дало бы `9007199254740992M` либо экспоненциальную запись; тест это пресекает.
+  4. **Мутационные сторожа (прямое сопротивление порчам):**
+     - `MUTATION 4`: усилен проверкой центрирования по горизонтали.
+     - `MUTATION 5`: сторож от подмены целочисленной сборки подписи в разметке на дробное округление (`Number()` / `toFixed()` / `Math.round()`).
+     - `MUTATION 6`: сторож от отбрасывания дробной части в коротких подписях (`1.2M` -> `1M`).
+
+### 2. Число проверок и утверждений
+- Файл `packages/ui/tests/chart-money-precision.test.tsx`:
+  - 23 теста, все 23 пройдены, 0 упавших, 0 пропущенных.
+  - 123 синтаксических утверждения `expect`.
+- Пакет `packages/ui`:
+  - 17 тестовых файлов, 459 тестов успешно пройдены, 0 упавших, 0 пропущенных.
+  - 1 518 синтаксических утверждений `expect`.
+- Полный прогон монорепозитория (`npm test`):
+  - 255 тестовых файлов пройдено (1 пропущен), 12 703 теста успешно, 0 упавших, 1 пропущен.
+
+### 3. Результаты проверки обязательных порчей (мутаций)
+Каждая из обязательных порч проверена контрольным прогоном `npx vitest run packages/ui` (459 тестов):
+1. **Единственная точка смещена по горизонтали к левому краю (`padding.left` вместо середины):**
+   - Упало 2 теста из 459 (457 успешно, 2 упало).
+   - Упавшие тесты:
+     - `handles single data point without crashing or layout distortion` (expected 54 to be 323).
+     - `MUTATION 4: single point position is NOT displaced or computed differently` (expected 54 to be 323).
+2. **Подпись денежной оси в разметке собрана дробным округлением:**
+   - При подмене вызова в разметке на `.toFixed(1)`: упало 4 теста из 459 (455 успешно, 4 упало).
+     - Упавшие тесты: `renders revenue axis labels in markup without currencyCode...`, `renders exact revenue axis labels in markup without currencyCode for amounts beyond Number.MAX_SAFE_INTEGER`, `MUTATION 5: revenue axis label in markup without currencyCode is NOT built via float rounding`, `MUTATION 6: short revenue axis does NOT discard fractional part`.
+   - При подмене вызова в разметке на `Math.round`: упало 5 тестов из 459 (454 успешно, 5 упало).
+     - Упавшие тесты: `does not round axis label to integer when value has a fractional part (e.g. 1.5M)`, `renders revenue axis labels in markup without currencyCode...`, `renders exact revenue axis labels in markup without currencyCode for amounts beyond Number.MAX_SAFE_INTEGER`, `MUTATION 5`, `MUTATION 6`.
+3. **Дробная часть в короткой подписи отброшена (`${q}M` вместо `r > 0n ? `${q}.${r}M` : `${q}M``):**
+   - Упало 3 теста из 459 (456 успешно, 3 упало).
+   - Упавшие тесты:
+     - `does not round axis label to integer when value has a fractional part (e.g. 1.5M)`
+     - `renders revenue axis labels in markup without currencyCode matching integer formatter with and without fractional part`
+     - `MUTATION 6: short revenue axis does NOT discard fractional part (e.g. 1.2M is not truncated to 1M)`
+4. **Прежняя порча 1 FND-UI-7 (наибольшая выручка через приведение к числу `Number(rawMaxRevenue)`):**
+   - Упало 3 теста из 459 (456 успешно, 3 упало).
+   - Упавшие тесты: `renders exact formatted signature for revenue exceeding Number.MAX_SAFE_INTEGER`, `MUTATION 1: max revenue is NOT computed via Number() conversion`, `verifies toFixed, parseFloat, and Number( are strictly absent on money values in RevenueOrdersChart.tsx`.
+5. **Прежняя порча 2 FND-UI-7 (доля точки через приведение к числу `Number(rev) / Number(maxRevenue)`):**
+   - Упало 2 теста из 459 (457 успешно, 2 упало).
+   - Упавшие тесты: `MUTATION 1: max revenue is NOT computed via Number() conversion`, `verifies toFixed, parseFloat, and Number( are strictly absent on money values in RevenueOrdersChart.tsx`.
+
+### 4. Результаты полного гейта
+- `npm run lint` (`eslint .`): чисто, 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): чисто, 0 ошибок компиляции.
+- `npm test` (`vitest run`): 255 тестовых файлов пройдено (1 пропущен), 12 703 теста успешно, 0 упало.
+- `npm run build` (`turbo run build`): 15 пакетов из 15 успешно собраны.
+
+### 5. Дисциплина ролей и оформления
+- Границы соблюдены: модифицированы только файлы тестов в `packages/ui/tests/**`. Каталог реализации `packages/ui/src/**` не изменялся.
+- Правило оформления путей строго соблюдено: пути не оформлены ссылками (отсутствуют круглые скобки сразу после квадратных скобок).
+
+### 6. Вердикт
+Все критерии приёмки FND-UI-8 выполнены. Сторожа графика надёжно ловят все указанные порчи. Полный гейт зелёный (0 фейлов). Файл перенесён в `agents/pair/done/`.
+
