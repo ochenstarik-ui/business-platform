@@ -84,6 +84,7 @@ export interface OutboxUpdateSpec {
   readonly table?: string;
   readonly whereEquals?: readonly string[];
   readonly setColumns?: readonly string[];
+  readonly columns?: readonly string[];
   readonly allowedColumns?: readonly string[];
   readonly allowedSystemColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
@@ -160,7 +161,6 @@ const SPEC_CONTROL_FIELDS = new Set([
   'forUpdate',
   'skipLocked',
 ]);
-
 export function buildOutboxInsert(
   spec: unknown,
 ): Result<EntityRecordWrite, ValidationError> {
@@ -186,8 +186,16 @@ export function buildOutboxInsert(
     return err(new ValidationError({ field: 'idempotencyKey', reason: 'required' }));
   }
 
-  if (typeof rawIdempotencyKey !== 'string' || rawIdempotencyKey.trim().length === 0) {
+  if (typeof rawIdempotencyKey !== 'string') {
     return err(new ValidationError({ field: 'idempotencyKey', reason: 'invalid_type' }));
+  }
+
+  if (
+    rawIdempotencyKey.length === 0 ||
+    rawIdempotencyKey.trim().length === 0 ||
+    rawIdempotencyKey !== rawIdempotencyKey.trim()
+  ) {
+    return err(new ValidationError({ field: 'idempotencyKey', reason: 'required' }));
   }
 
   const idempotencyKey = rawIdempotencyKey;
@@ -491,7 +499,7 @@ export function buildOutboxClaim(
 
   if (rawLimit !== undefined) {
     if (typeof rawLimit !== 'number' || !Number.isSafeInteger(rawLimit) || rawLimit <= 0) {
-      return err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }));
+      return err(new ValidationError({ field: 'limit', reason: 'invalid_type' }));
     }
   }
   const limitValue = rawLimit !== undefined ? rawLimit : 10;
@@ -604,6 +612,16 @@ export function buildOutboxUpdate(
     ? s.id
     : (hasOwn(s, 'recordId') ? s.recordId : (hasOwn(s, 'outboxId') ? s.outboxId : undefined));
 
+  if (
+    rawId === undefined ||
+    rawId === null ||
+    typeof rawId !== 'string' ||
+    rawId.length === 0 ||
+    rawId !== rawId.trim()
+  ) {
+    return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
+  }
+
   const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
     : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
@@ -623,9 +641,21 @@ export function buildOutboxUpdate(
 
   const allowedColumns = customColsRes.value.allowedColumns;
 
+  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+    if (!Array.isArray(s.columns)) {
+      return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
+    }
+    for (const col of s.columns) {
+      if (typeof col !== 'string' || (!allowedColumns.includes(col) && col !== 'tenant_id')) {
+        return err(new ValidationError({ field: 'columns', reason: 'column_not_allowed' }));
+      }
+    }
+  }
+
   const setColumns: string[] = [];
   const valuesMap: Record<string, unknown> = {
     tenant_id: tenantId,
+    id: rawId,
   };
 
   const rawState = hasOwn(s, 'state')
@@ -725,7 +755,7 @@ export function buildOutboxUpdate(
 
   for (const col of setColumns) {
     if (!allowedColumns.includes(col)) {
-      return err(new ValidationError({ field: 'setColumns', reason: 'column_not_allowed' }));
+      return err(new ValidationError({ field: 'columns', reason: 'column_not_allowed' }));
     }
   }
 
@@ -741,11 +771,7 @@ export function buildOutboxUpdate(
     }
     whereEquals = (s.whereEquals as readonly string[]).filter((c) => c !== 'tenant_id');
   } else {
-    if (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim()) {
-      return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
-    }
     whereEquals = ['id'];
-    valuesMap.id = rawId;
   }
 
   for (const col of whereEquals) {
