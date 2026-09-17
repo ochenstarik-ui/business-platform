@@ -205,7 +205,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
       ...(id ? { id } : {}),
     });
     if (!claimRes.ok) {
-      throw claimRes.error;
+      throw 'error' in claimRes ? claimRes.error : new Error('Claim failed');
     }
 
     const claimQueryRes = await db.query(claimRes.value.sql, claimRes.value.values);
@@ -289,7 +289,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
       idempotencyKey,
     });
     if (!lookupRes.ok) {
-      throw lookupRes.error;
+      throw 'error' in lookupRes ? lookupRes.error : new Error('Lookup failed');
     }
 
     const lookupQueryRes = await db.query(lookupRes.value.sql, lookupRes.value.values);
@@ -337,7 +337,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
       ok: false,
       success: false,
       decision: 'conflict',
-      error: !decision.ok ? decision.error : undefined,
+      error: !decision.ok && 'error' in decision ? decision.error : undefined,
       errorKind: 'conflict',
     });
   } catch (error) {
