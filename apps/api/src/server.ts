@@ -600,66 +600,42 @@ export function createApiServer(options: ApiServerOptions): Server {
       void readJsonBody(request)
         .then(async (body) => {
           const hasDomain = typeof body === 'object' && body !== null && 'domain' in body;
-          if (hasDomain) {
-            const tenantLogin = options.tenantLoginService;
-            if (tenantLogin === undefined) {
-              sendJson(response, 503, { status: 'authentication_unavailable' });
-              return;
-            }
-            const domain = (body as { domain?: unknown }).domain;
-            const email = (body as { email?: unknown }).email;
-            const password = (body as { password?: unknown }).password;
-            if (
-              typeof domain !== 'string' ||
-              typeof email !== 'string' ||
-              typeof password !== 'string'
-            ) {
-              throw new InvalidCredentialsError();
-            }
-            const result = await tenantLogin.loginToTenant(
-              domain,
-              email,
-              password,
-              sourceAddress(request, trustedProxies),
-              requestId,
-            );
-            if (result.kind === 'mfa_required') {
-              sendJson(response, 200, { status: 'mfa_required', challenge: result.challenge });
-              return;
-            }
-            sendJson(response, 200, serializeLogin(result));
+          if (!hasDomain) {
+            sendJson(response, 400, { status: 'domain_required' });
             return;
           }
 
-          const login = options.loginService;
-          if (login === undefined) {
+          const domain = (body as { domain?: unknown }).domain;
+          if (domain === undefined || (typeof domain === 'string' && domain.trim() === '')) {
+            sendJson(response, 400, { status: 'domain_required' });
+            return;
+          }
+
+          const tenantLogin = options.tenantLoginService;
+          if (tenantLogin === undefined) {
             sendJson(response, 503, { status: 'authentication_unavailable' });
             return;
           }
-          const email =
-            typeof body === 'object' && body !== null && 'email' in body
-              ? (body as { email?: unknown }).email
-              : undefined;
-          const password =
-            typeof body === 'object' && body !== null && 'password' in body
-              ? (body as { password?: unknown }).password
-              : undefined;
-          if (typeof email !== 'string' || typeof password !== 'string') {
+          const email = (body as { email?: unknown }).email;
+          const password = (body as { password?: unknown }).password;
+          if (
+            typeof domain !== 'string' ||
+            typeof email !== 'string' ||
+            typeof password !== 'string'
+          ) {
             throw new InvalidCredentialsError();
           }
-          if (login.login.length <= 2) {
-            const result = await (
-              login.login as unknown as (e: string, p: string) => Promise<LoginResult>
-            )(email, password);
-            sendJson(response, 200, serializeLogin(result));
-            return;
-          }
-          const result = await login.login(
+          const result = await tenantLogin.loginToTenant(
+            domain,
             email,
             password,
             sourceAddress(request, trustedProxies),
             requestId,
           );
+          if (result.kind === 'mfa_required') {
+            sendJson(response, 200, { status: 'mfa_required', challenge: result.challenge });
+            return;
+          }
           sendJson(response, 200, serializeLogin(result));
         })
         .catch((error: unknown) => {
@@ -682,6 +658,10 @@ export function createApiServer(options: ApiServerOptions): Server {
           }
           if (error instanceof PayloadTooLargeError) {
             sendJson(response, 413, { status: 'payload_too_large' });
+            return;
+          }
+          if (error instanceof DomainRequiredError) {
+            sendJson(response, 400, { status: 'domain_required' });
             return;
           }
           if (error instanceof InvalidCredentialsError) {

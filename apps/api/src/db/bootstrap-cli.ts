@@ -12,9 +12,27 @@ import {
 import { runBootstrap } from './bootstrap-run.js';
 
 export async function readPasswordWithConfirmationFromStdin(
-  _stdin: NodeJS.ReadableStream = process.stdin,
+  stdin: NodeJS.ReadableStream = process.stdin,
 ): Promise<{ password: string; confirmation: string }> {
-  throw new Error('не реализовано: readPasswordWithConfirmationFromStdin');
+  const rl = readline.createInterface({
+    input: stdin,
+    crlfDelay: Infinity,
+    terminal: false,
+  });
+
+  const lines: string[] = [];
+  for await (const line of rl) {
+    lines.push(line.replace(/[\r\n]+$/, ''));
+    if (lines.length >= 2) {
+      break;
+    }
+  }
+  rl.close();
+
+  return {
+    password: lines[0] ?? '',
+    confirmation: lines[1] ?? '',
+  };
 }
 
 export async function readPasswordFromStdin(
@@ -47,7 +65,19 @@ export async function runBootstrapCli(
   const tenantName = env.BOOTSTRAP_TENANT_NAME ?? '';
   const email = env.BOOTSTRAP_ADMIN_EMAIL ?? '';
   const defaultLocale = env.BOOTSTRAP_DEFAULT_LOCALE;
-  const password = await readPasswordFromStdin(stdin);
+  const { password, confirmation } = await readPasswordWithConfirmationFromStdin(stdin);
+
+  if (password !== confirmation) {
+    console.log(
+      JSON.stringify({
+        level: 'error',
+        message: 'bootstrap_rejected',
+        field: 'password',
+        reason: 'confirmation_mismatch',
+      }),
+    );
+    return 1;
+  }
 
   const hashOptions = passwordHashOptionsFromEnvironment(env);
 
