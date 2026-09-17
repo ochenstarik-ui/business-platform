@@ -92,3 +92,55 @@
      - После порч восстановить файл через `git checkout -- packages/db/src/entity-record-write.ts`.
   4. Проверить сохранность прежних пяти порч из отчёта.
   5. Прогнать `npx eslint .` и точечный запуск своего файла тестов, перенести задачу в `agents/pair2/done/`.
+
+---
+
+## Отчёт тестировщика (agy2-test) по замечанию приёмки FND-DB-23
+
+### 1. Ветка и файлы
+- Ветка: `pair2/entity-record-write`
+- Файл тестов: `packages/db/tests/entity-record-write.test.ts`
+- Исходный код `packages/db/src/**` не модифицировался (все временные порчи возвращены через `git checkout -- packages/db/src/entity-record-write.ts`).
+
+### 2. Что сделано тестировщиком
+1. **Покрытие сторожа соответствия `validatePlaceholders`:**
+   - **Интеграционно в `buildEntityRecordInsert` и `buildEntityRecordUpdate`:** добавлены проверки расхождения числа плейсхолдеров и длины значений с использованием `vi.spyOn` для вложенных сборщиков `scopedWrite.buildScopedInsertQuery` и `scopedWrite.buildScopedUpdateQuery`. При возврате SQL с несовпадающим количеством параметров сборщик надёжно возвращает отказ `{ field: 'values', reason: 'placeholder_mismatch' }`. Снятие сторожа при вставке или правке гарантированно роняет эти проверки.
+   - **Прямое тестирование вынесенного сторожа `validatePlaceholders`:** добавлен блок проверок `validatePlaceholders exported helper direct verification`, тестирующий:
+     * точное соответствие мест параметров и длины значений (`$1..$N`);
+     * число плейсхолдеров больше `valuesLength` (возврат `false`);
+     * число плейсхолдеров меньше `valuesLength` (возврат `false`);
+     * некорректная длина `valuesLength` (отрицательное число, нецелое, `NaN`, `Infinity` — возврат `false`);
+     * пропуски в индексах плейсхолдеров или старт не с `$1` (возврат `false`);
+     * дубликаты индексов плейсхолдеров (возврат `false`);
+     * нулевое количество значений без плейсхолдеров (возврат `true`).
+2. **Проверка передачи колонки `fields` объектом, а не строкой:**
+   - Для `buildEntityRecordInsert` добавлена проверка `ensures fields parameter is passed as a frozen object and NEVER as a JSON string`: строго проверяется, что элемент `values` для `fields` имеет тип `object`, не равен `null`, не является массивом, не является строкой, равен переданному объекту и заморожен через `Object.isFrozen`. Дополнительно проверяется отсутствие строковых представлений полей в массиве параметров.
+   - Для `buildEntityRecordUpdate` добавлена проверка `ensures update fields parameter is passed as a frozen object and NEVER as a JSON string`: аналогичные строгие утверждения для операции обновления.
+   - Подмена `fields: Object.freeze(fieldsObject)` -> `fields: JSON.stringify(fieldsObject)` немедленно роняет обе проверки.
+3. **Общее количество проверок:**
+   - В `packages/db/tests/entity-record-write.test.ts`: 49 проверок (было 39, добавлено 10 новых проверок).
+   - В трёх файлах пакета: 131 проверка (все зелёные).
+   - Во всём пакете `packages/db/tests/`: 22 файла, 1375 проверок (все зелёные).
+
+### 3. Результаты проверки порчей (все 8 порч выполнены руками)
+1. **Снял `validatePlaceholders` при вставке:** роняет 1 проверку (`rejects insert with placeholder_mismatch error when parameter placeholder count diverges from values length (mutation: снят validatePlaceholders при вставке)`).
+2. **Снял `validatePlaceholders` при правке:** роняет 1 проверку (`rejects update with placeholder_mismatch error when parameter placeholder count diverges from values length (mutation: снят validatePlaceholders при правке)`).
+3. **Подменил объект полей на строку (`fields: JSON.stringify(fieldsObject)`):** роняет 2 проверки (по 1 проверке при вставке и при правке).
+4. **Прежняя порча 1 (колонка арендатора не передаётся при вставке):** роняет 13 проверок (ранее 12, добавилась проверка объекта полей при вставке).
+5. **Прежняя порча 2 (условие арендатора не добавляется при правке):** роняет 12 проверок (ранее 11, добавилась проверка объекта полей при правке).
+6. **Прежняя порча 3 (проверка ключа снята при вставке):** роняет 3 проверки.
+7. **Прежняя порча 4 (проверка ключа снята при правке):** роняет 3 проверки.
+8. **Прежняя порча 5 (отказ вложенного сборщика подменён):** роняет 1 проверку.
+
+Все порчи подтверждены, источник восстановлен в исходное состояние.
+
+### 4. Результаты валидационного гейта
+- `npx eslint .`: 0 ошибок, 0 предупреждений по всему репозиторию.
+- `npm run typecheck` (`tsc --build`): 0 ошибок, все пакеты компилируются.
+- `npx vitest run packages/db/tests/`: 22 файла, 1375 из 1375 проверок успешно (0 failed, 0 skipped).
+- `npm run build` (`turbo run build`): 15 из 15 пакетов собраны успешно.
+
+### 5. Дисциплина ролей (PAIRED-TESTING.md)
+- Тестировщик изменял только файл `packages/db/tests/entity-record-write.test.ts`.
+- Модули реализации `src/**` и сторонние пакеты не изменялись.
+- Ссылочных конструкций в отчёте — 0.

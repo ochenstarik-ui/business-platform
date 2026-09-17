@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as scopedWrite from '../src/scoped-write.js';
+import { validatePlaceholders } from '../src/entity-record-write.js';
 import { isOk, isErr, ValidationError, type Result } from '@krona/core';
 import {
   buildEntityRecordInsert,
@@ -282,6 +284,38 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
         expect(fieldsValue).toBeDefined();
 
         assertParameterPlaceholdersMatch(res.sql, res.values);
+      });
+
+      it('ensures fields parameter is passed as a frozen object and NEVER as a JSON string (mutation: fields подменён на JSON.stringify)', () => {
+        const spec: EntityRecordInsertSpec = {
+          tenantId: 'tenant_test',
+          entityTypeId: 'order',
+          fields: {
+            item_sku: 'SKU-100',
+            quantity: 5,
+            notes: 'deliver before noon',
+          },
+        };
+        const res = assertOk(buildEntityRecordInsert(spec));
+        const fieldsValue = res.values.find(
+          (v) => typeof v === 'object' && v !== null && !Array.isArray(v) && 'item_sku' in v,
+        ) as Record<string, unknown> | undefined;
+
+        expect(fieldsValue).toBeDefined();
+        expect(typeof fieldsValue).toBe('object');
+        expect(typeof fieldsValue).not.toBe('string');
+        expect(fieldsValue).toEqual({
+          item_sku: 'SKU-100',
+          quantity: 5,
+          notes: 'deliver before noon',
+        });
+        expect(Object.isFrozen(fieldsValue)).toBe(true);
+
+        for (const val of res.values) {
+          if (typeof val === 'string') {
+            expect(val).not.toContain('item_sku');
+          }
+        }
       });
 
       it('supports empty fields object resulting in empty object parameter', () => {
@@ -579,6 +613,37 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
 
         assertParameterPlaceholdersMatch(res.sql, res.values);
       });
+
+      it('ensures update fields parameter is passed as a frozen object and NEVER as a JSON string (mutation: fields подменён на JSON.stringify)', () => {
+        const spec: EntityRecordUpdateSpec = {
+          tenantId: 'tenant_99',
+          entityTypeId: 'customer_entity',
+          id: 'rec_88',
+          fields: {
+            custom_comment: 'Updated note here',
+            score: 95,
+          },
+        };
+        const res = assertOk(buildEntityRecordUpdate(spec));
+        const fieldsValue = res.values.find(
+          (v) => typeof v === 'object' && v !== null && !Array.isArray(v) && 'custom_comment' in v,
+        ) as Record<string, unknown> | undefined;
+
+        expect(fieldsValue).toBeDefined();
+        expect(typeof fieldsValue).toBe('object');
+        expect(typeof fieldsValue).not.toBe('string');
+        expect(fieldsValue).toEqual({
+          custom_comment: 'Updated note here',
+          score: 95,
+        });
+        expect(Object.isFrozen(fieldsValue)).toBe(true);
+
+        for (const val of res.values) {
+          if (typeof val === 'string') {
+            expect(val).not.toContain('Updated note here');
+          }
+        }
+      });
     });
 
     describe('Requirement 5: Selective system column updating and fields handling', () => {
@@ -815,6 +880,77 @@ describe('FND-DB-23 — Safe Entity Record Write Builders', () => {
       for (let i = 0; i < updatePlaceholders.length; i++) {
         expect(updatePlaceholders[i]).toBe(i + 1);
       }
+    });
+
+    it('rejects insert with placeholder_mismatch error when parameter placeholder count diverges from values length (mutation: снят validatePlaceholders при вставке)', () => {
+      const spy = vi.spyOn(scopedWrite, 'buildScopedInsertQuery');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: {
+          sql: 'INSERT INTO "entity_records" ("tenant_id", "entity_type_id", "fields") VALUES ($1, $2, $3, $4)',
+          parameterOrder: ['tenant_id', 'entity_type_id', 'fields'],
+        } as unknown as scopedWrite.ScopedWrite,
+      });
+      try {
+        const res = buildEntityRecordInsert(baseInsertSpec);
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('rejects update with placeholder_mismatch error when parameter placeholder count diverges from values length (mutation: снят validatePlaceholders при правке)', () => {
+      const spy = vi.spyOn(scopedWrite, 'buildScopedUpdateQuery');
+      spy.mockReturnValueOnce({
+        ok: true,
+        value: {
+          sql: 'UPDATE "entity_records" SET "fields" = $1 WHERE "tenant_id" = $2 AND "id" = $3 AND "extra" = $4',
+          parameterOrder: ['fields', 'tenant_id', 'id'],
+        } as unknown as scopedWrite.ScopedWrite,
+      });
+      try {
+        const res = buildEntityRecordUpdate(baseUpdateSpec);
+        assertValidationError(res, { field: 'values', reason: 'placeholder_mismatch' });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
+  // =========================================================================
+  // validatePlaceholders helper direct verification
+  // =========================================================================
+  describe('validatePlaceholders exported helper direct verification', () => {
+    it('returns true when placeholders match values length exactly in sequence', () => {
+      expect(validatePlaceholders('SELECT $1, $2, $3', 3)).toBe(true);
+      expect(validatePlaceholders('INSERT INTO t (a, b) VALUES ($1, $2)', 2)).toBe(true);
+      expect(validatePlaceholders('SELECT 1', 0)).toBe(true);
+    });
+
+    it('returns false when placeholder count is greater than valuesLength', () => {
+      expect(validatePlaceholders('SELECT $1, $2, $3', 2)).toBe(false);
+      expect(validatePlaceholders('INSERT INTO t (a) VALUES ($1, $2)', 1)).toBe(false);
+    });
+
+    it('returns false when placeholder count is less than valuesLength', () => {
+      expect(validatePlaceholders('SELECT $1, $2', 3)).toBe(false);
+      expect(validatePlaceholders('SELECT 1', 1)).toBe(false);
+    });
+
+    it('returns false when valuesLength is not a non-negative integer', () => {
+      expect(validatePlaceholders('SELECT $1', -1)).toBe(false);
+      expect(validatePlaceholders('SELECT $1', 1.5)).toBe(false);
+      expect(validatePlaceholders('SELECT $1', NaN)).toBe(false);
+      expect(validatePlaceholders('SELECT $1', Infinity)).toBe(false);
+    });
+
+    it('returns false when placeholders have gaps or do not start at $1', () => {
+      expect(validatePlaceholders('SELECT $2, $3', 2)).toBe(false);
+      expect(validatePlaceholders('SELECT $1, $3', 2)).toBe(false);
+    });
+
+    it('returns false when placeholders contain duplicates', () => {
+      expect(validatePlaceholders('SELECT $1, $1', 2)).toBe(false);
     });
   });
 });
