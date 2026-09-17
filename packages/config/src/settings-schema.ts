@@ -17,6 +17,19 @@ export type SettingsFieldType = (typeof FIELD_TYPES)[number];
 
 const FIELD_TYPE_SET: ReadonlySet<string> = new Set<string>(FIELD_TYPES);
 
+export const RESERVED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'tenant_id',
+  'created_at',
+  'updated_at',
+  'deleted_at',
+  'role_id',
+  'permission_id',
+  'user_id',
+  'owner_id',
+  'owner',
+]);
+
 export interface SettingsField {
   key: string;
   type: SettingsFieldType;
@@ -96,6 +109,10 @@ export function normalizeSettingsSchema(
       const groupKey = rawGroup.key;
       const groupLabel = rawGroup.label;
 
+      if (RESERVED_SETTINGS_KEYS.has(groupKey)) {
+        return err(new ValidationError({ field: 'groups', reason: 'reserved_group_key' }));
+      }
+
       if (seenGroupKeys.has(groupKey)) {
         return err(new ValidationError({ field: 'groups', reason: 'duplicate_group_key' }));
       }
@@ -114,6 +131,12 @@ export function normalizeSettingsSchema(
           return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
         }
 
+        const fieldKey = rawField.key;
+
+        if (RESERVED_SETTINGS_KEYS.has(fieldKey)) {
+          return err(new ValidationError({ field: 'fields', reason: 'reserved_field_key' }));
+        }
+
         if (!hasOwn(rawField, 'label') || !isNonEmptyString(rawField.label)) {
           return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
         }
@@ -126,7 +149,6 @@ export function normalizeSettingsSchema(
           return err(new ValidationError({ field: 'fields', reason: 'invalid_field_type' }));
         }
 
-        const fieldKey = rawField.key;
         const fieldType = rawField.type as SettingsFieldType;
         const fieldLabel = rawField.label;
 
