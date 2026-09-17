@@ -69,6 +69,7 @@ export interface OutboxDispatcherOptions {
   readonly tenantId: string;
   readonly deliver: OutboxDeliveryHandler;
   readonly batchSize?: number;
+  readonly concurrency?: number;
   readonly state?: DeliveryState | string;
   readonly retryPolicy?: RetryPolicy;
   readonly nowMs?: number;
@@ -109,6 +110,10 @@ function hasOwn(obj: object, prop: string): boolean {
 export async function dispatchOutboxPass(
   options: OutboxDispatcherOptions,
 ): Promise<Result<OutboxPassSummary, ValidationError>> {
+  if (options?.concurrency !== undefined) {
+    throw new Error('не реализовано');
+  }
+
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     return err(new ValidationError({ field: 'options', reason: 'invalid_type' }));
   }
