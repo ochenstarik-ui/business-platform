@@ -85,3 +85,11 @@ export {
   type JsonbFieldWhere,
 } from './jsonb-field-where.js';
 
+export {
+  buildEntityRecordSelect,
+  type EntityRecordSelect,
+  type EntityRecordSelectSpec,
+  type EntityRecordFilter,
+  type EntityRecordComparisonOperator,
+} from './entity-record-select.js';
+
