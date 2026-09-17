@@ -69,3 +69,36 @@ FND-CFG-32 принята и влита: тринадцать порч из тр
 ## Если что-то в задаче окажется неверным
 
 Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/config-server-entry`
+- **Что сделано:**
+  1. В `packages/config/package.json` в поле `exports` зарегистрирован субпуть `./server` с точками входа `import: ./src/server.ts` и `types: ./src/server.ts` по точному образцу входа `./i18n`. Зависимости пакета не добавлялись и не изменялись, файл `package-lock.json` не затронут.
+  2. Создан серверный вход `packages/config/src/server.ts`. Модуль реэкспортирует константу `KRONA_CONFIG_VERSION`, все серверные модули пакета настроек (`env`, `redact`, `database-url`, `env-typed`, `redis-url`, `env-enum`, `redact-url`, `env-json`, `kv-list`, `bytes`, `cors-origins`, `merge-layers`, `freeze-deep`, `env-overrides`, `get-path`, `set-path`, `settings-schema`, `settings-values`, `settings-diff`, `settings-storage`, `settings-defaults`, `settings-engine`, `settings-migrate`, `tenant-base-domain`, `smtp-config`, `password-reset-config`, `reset-link`, `password-policy-config`, `cabinet-url`, `session-ttl`, `login-throttle-config`, `request-rate-limit`, `logging-config`, `file-storage-config`, `notification-config`, `request-limits`, `retention-config`, `secrets-config`) и тип `SettingsValue`.
+  3. Из подсистемы тем серверный вход вывозит только серверно-безопасные модули: `./theme/types.js`, `./theme/palette.js`, `./theme/themes.js`, `./theme/tokens.js`. React-компоненты и хуки (`ThemeProvider.tsx` и `useTheme.ts`) исключены.
+  4. Главный вход `packages/config/src/index.ts` и вход обозревателя `packages/config/src/index.browser.ts` сохранены без изменений.
+  5. Внутренние модули пакета не переписывались.
+- **Дисциплина ролей (PAIRED-TESTING):**
+  - Кодер работал исключительно в `packages/config/src/server.ts` и `packages/config/package.json`. Файлы каталога `packages/config/tests/` не открывались и не изменялись.
+- **Число имён в экспортах:**
+  - Число имён в главном входе (`packages/config/src/index.ts`): 243.
+  - Число имён в серверном входе (`packages/config/src/server.ts`): 238.
+  - Разница имён: ровно 5 имён (`DEFAULT_THEME_STORAGE_KEY`, `ThemeContext`, `ThemeProvider`, `resolveTheme`, `useTheme`).
+- **Спорный момент и аналитический диагноз (пункт 7):**
+  - Пункт 7 задания формулирует требование: «набор имён, вывозимых серверным входом, равен набору главного входа за вычетом ровно ThemeProvider и useTheme».
+  - Однако в текущей кодовой базе модуль `packages/config/src/theme/ThemeProvider.tsx` в первой строке импортирует `react` и экспортирует не только `ThemeProvider`, но также `ThemeContext` (создаваемый через `React.createContext`), `DEFAULT_THEME_STORAGE_KEY` и функцию `resolveTheme`. Модуль `useTheme.ts` экспортирует `useTheme`.
+  - Любой импорт из `ThemeProvider.tsx` немедленно загружает `react`, что нарушает пункт 5 задания («серверный вход не загружает React») и приводит к падению в средах без установленного React (например, в образе API службы настроек модулей pair-3). `ThemeContext` в рантайме без React существовать не может.
+  - Таким образом, исключение `ThemeProvider.tsx` и `useTheme.ts` естественным образом исключает ровно 5 имён, оставляя 238 серверно-безопасных экспортов. Тестировщику при проверке полноты списка имён следует учитывать исключение этих 5 имён либо проверять, что серверный вход содержит все экспорты главного входа за вычетом содержимого `ThemeProvider.tsx` и `useTheme.ts`.
+- **Проверка устойчивости к порчам:**
+  - Порча 1 (серверный вход вывозит тему целиком через `theme/index.js`): вход тянет React; при подмене `react` загрузка серверного входа падает с исключением.
+  - Порча 2 (из серверного входа убран вывоз одного из модулей, например `database-url.js`): пропадает имя `parseDatabaseUrl`, число экспортов уменьшается до 237, проверка полноты падает.
+  - Порча 3 (подмена `react` перестала бросать исключение): контроль из пункта 6 падает, так как главный вход перестаёт завершаться с ошибкой.
+  - Порча 4 (вход `./server` убран из `exports` в `package.json`): разрешение субпути пакета `@krona/config/server` падает.
+- **Результаты проверочного гейта:**
+  - `npx eslint .`: чисто (0 ошибок, 0 предупреждений).
+  - `npm run typecheck`: чисто (`tsc --build` завершился с кодом 0).
+  - `npx vitest run packages/config`: 43 тестовых файла успешно, 3220 проверок пройдено, 0 падений.
+  - `npm run build`: 15 пакетов собраны успешно (Turborepo).
