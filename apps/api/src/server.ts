@@ -14,7 +14,7 @@ import { requireJsonContentType } from './content-type.js';
 import { requireJsonAccept } from './json-accept.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import { InvitesService, parseInviteListOptions } from './invites.js';
-import { MembersService, parseMemberListOptions } from './members.js';
+import { MembersService, parseMemberListOptions, READ_MEMBERS, WRITE_MEMBERS } from './members.js';
 import {
   DashboardService,
   dashboardOptionsFromEnvironment,
@@ -1103,6 +1103,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_MEMBERS);
                 const page = await members.list(parseMemberListOptions(url.searchParams));
                 sendJson(response, 200, {
                   data: page.items,
@@ -1121,6 +1122,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
                 assertJsonContentType(request);
                 const body = (await readJsonBody(request)) as Record<string, unknown>;
                 const member = await (typeof members.assignRole === 'function'
@@ -1139,6 +1141,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 sendJson(response, 503, { status: 'members_unavailable' });
                 return;
               }
+              requirePermission(authenticated.context, WRITE_MEMBERS);
               assertJsonContentType(request);
               const body = (await readJsonBody(request)) as Record<string, unknown>;
               const member = await (typeof members.assignRole === 'function'
@@ -1153,6 +1156,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
                 assertJsonContentType(request);
                 const body = (await readJsonBody(request, true)) as Record<string, unknown>;
                 const result = await (typeof members.removeMember === 'function'
@@ -1168,6 +1172,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 sendJson(response, 503, { status: 'members_unavailable' });
                 return;
               }
+              requirePermission(authenticated.context, WRITE_MEMBERS);
               assertJsonContentType(request);
               const body = (await readJsonBody(request, true)) as Record<string, unknown>;
               const result = await (typeof members.removeMember === 'function'
@@ -1183,6 +1188,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_MEMBERS);
                 const member = await (typeof members.get === 'function'
                   ? members.get(memberId)
                   : members.getMember!(memberId));
@@ -1190,6 +1196,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'PATCH') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
                 assertJsonContentType(request);
                 const body = (await readJsonBody(request)) as Record<string, unknown>;
                 const member = await (typeof members.assignRole === 'function'
@@ -1199,6 +1206,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'DELETE') {
+                requirePermission(authenticated.context, WRITE_MEMBERS);
                 const result = await (typeof members.removeMember === 'function'
                   ? members.removeMember(memberId)
                   : members.remove!(memberId));
