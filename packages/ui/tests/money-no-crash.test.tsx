@@ -118,6 +118,8 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
         }).not.toThrow();
 
         expect(html).toContain(DEFAULT_EMPTY_PLACEHOLDER);
+        expect(html).toContain('krona-empty-value');
+        expect(html).not.toContain('krona-money-value');
         expect(html).not.toBe('');
       },
     );
@@ -136,6 +138,8 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
         }).not.toThrow();
 
         expect(html).toContain(DEFAULT_EMPTY_PLACEHOLDER);
+        expect(html).toContain('krona-empty-value');
+        expect(html).not.toContain('krona-money-value');
         expect(html).not.toBe('');
       },
     );
@@ -152,14 +156,17 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
       expect(html).toContain('custom-corrupt-fallback');
       expect(html).toContain('Недоступно');
       expect(html).not.toContain(DEFAULT_EMPTY_PLACEHOLDER);
+      expect(html).not.toContain('krona-money-value');
     });
 
     it('renders default empty placeholder for null or undefined value', () => {
       const htmlNull = renderToStaticMarkup(<MoneyValue value={null} />);
       expect(htmlNull).toContain(DEFAULT_EMPTY_PLACEHOLDER);
+      expect(htmlNull).toContain('krona-empty-value');
 
       const htmlUndefined = renderToStaticMarkup(<MoneyValue value={undefined} />);
       expect(htmlUndefined).toContain(DEFAULT_EMPTY_PLACEHOLDER);
+      expect(htmlUndefined).toContain('krona-empty-value');
     });
   });
 
