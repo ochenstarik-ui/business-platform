@@ -28,3 +28,15 @@ export {
   type ProcessedOutboxRecord,
   type OutboxPassSummary,
 } from './outbox-dispatcher.js';
+export {
+  consumeInboxEvent,
+  processInboxEvent,
+  handleInboxEvent,
+  receiveInboxEvent,
+  type InboxDbClient,
+  type InboxIncomingEvent,
+  type InboxEventHandler,
+  type InboxConsumerOptions,
+  type InboxOutcome,
+  type InboxProcessResult,
+} from './inbox-consumer.js';
