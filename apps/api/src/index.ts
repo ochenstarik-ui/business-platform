@@ -72,8 +72,10 @@ export {
   WRITE_ENTITY_RECORDS,
   ENTITY_RECORD_PERMISSIONS,
   type CreateEntityRecordInput,
+  type DeleteEntityRecordInput,
   type EntityRecord,
   type EntityRecordListOptions,
+  type EntityRecordPage,
   type UpdateEntityRecordInput,
 } from './entity-records.js';
 export {

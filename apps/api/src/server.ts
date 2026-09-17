@@ -108,6 +108,10 @@ export type ApiServerOptions = Readonly<{
     | 'createEntityRecord'
     | 'update'
     | 'updateEntityRecord'
+    | 'delete'
+    | 'deleteEntityRecord'
+    | 'count'
+    | 'countEntityRecords'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -1257,13 +1261,17 @@ export function createApiServer(options: ApiServerOptions): Server {
                 const page = await (typeof entityRecords.list === 'function'
                   ? entityRecords.list(parseEntityRecordListOptions(url.searchParams))
                   : entityRecords.listEntityRecords!(parseEntityRecordListOptions(url.searchParams)));
+                const pageWithTotal = page as unknown as { total?: number; totalCount?: number };
+                const totalVal = pageWithTotal.total ?? pageWithTotal.totalCount;
                 sendJson(response, 200, {
                   data: page.items,
                   meta: {
                     request_id: requestId,
                     next_cursor: page.nextCursor,
                     has_more: page.hasMore,
+                    ...(totalVal !== undefined ? { total: totalVal, total_count: totalVal } : {}),
                   },
+                  ...(totalVal !== undefined ? { total: totalVal, total_count: totalVal } : {}),
                 });
                 return;
               }
@@ -1275,6 +1283,33 @@ export function createApiServer(options: ApiServerOptions): Server {
                   ? entityRecords.create(body)
                   : entityRecords.createEntityRecord!(body));
                 sendJson(response, 201, { data: record, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'DELETE') {
+                requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
+                let recordId =
+                  url.searchParams.get('id') ??
+                  url.searchParams.get('record_id') ??
+                  url.searchParams.get('recordId') ??
+                  '';
+                let entityTypeId =
+                  url.searchParams.get('entity_type_id') ??
+                  url.searchParams.get('entity_type') ??
+                  url.searchParams.get('type') ??
+                  '';
+                if (!recordId || !entityTypeId) {
+                  try {
+                    const body = (await readJsonBody(request, true)) as Record<string, unknown>;
+                    recordId = recordId || (body?.id as string) || (body?.recordId as string) || '';
+                    entityTypeId = entityTypeId || (body?.entity_type_id as string) || (body?.entityTypeId as string) || '';
+                  } catch {
+                    // ignore
+                  }
+                }
+                const result = await (typeof entityRecords.delete === 'function'
+                  ? entityRecords.delete(entityTypeId, recordId)
+                  : entityRecords.deleteEntityRecord!(entityTypeId, recordId));
+                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
                 return;
               }
             }
@@ -1311,6 +1346,25 @@ export function createApiServer(options: ApiServerOptions): Server {
                   ? entityRecords.update(targetEntityTypeId, recordPath.recordId, body)
                   : entityRecords.updateEntityRecord!(targetEntityTypeId, recordPath.recordId, body));
                 sendJson(response, 200, { data: record, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'DELETE') {
+                requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
+                let bodyEntityTypeId = '';
+                try {
+                  const body = (await readJsonBody(request, true)) as Record<string, unknown>;
+                  bodyEntityTypeId = (body?.entity_type_id as string) || (body?.entityTypeId as string) || '';
+                } catch {
+                  // ignore
+                }
+                const targetEntityTypeId =
+                  entityTypeId ||
+                  bodyEntityTypeId ||
+                  '';
+                const result = await (typeof entityRecords.delete === 'function'
+                  ? entityRecords.delete(targetEntityTypeId, recordPath.recordId)
+                  : entityRecords.deleteEntityRecord!(targetEntityTypeId, recordPath.recordId));
+                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
                 return;
               }
             }

@@ -21,7 +21,9 @@ import {
   READ_ENTITY_RECORDS,
   WRITE_ENTITY_RECORDS,
   type CreateEntityRecordInput,
+  type DeleteEntityRecordInput,
   type EntityRecordListOptions,
+  type EntityRecordPage,
   type UpdateEntityRecordInput,
 } from '../src/entity-records.js';
 import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
@@ -130,14 +132,18 @@ const servers: ReturnType<typeof createApiServer>[] = [];
 
 function createMockEntityRecordsService(): EntityRecordsService {
   return {
-    list: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
-    listEntityRecords: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
+    list: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false, total: 0 })),
+    listEntityRecords: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false, total: 0 })),
     get: vi.fn(),
     getEntityRecord: vi.fn(),
     create: vi.fn(),
     createEntityRecord: vi.fn(),
     update: vi.fn(),
     updateEntityRecord: vi.fn(),
+    delete: vi.fn(),
+    deleteEntityRecord: vi.fn(),
+    count: vi.fn(async () => 0),
+    countEntityRecords: vi.fn(async () => 0),
   } as unknown as EntityRecordsService;
 }
 
@@ -515,6 +521,140 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
     expect(updated.id).toBe(targetRecordId);
   });
 
+  it('Action 5 (delete): distinguishes write permission — with permission calls DB, without permission never calls DB', async () => {
+    let connectCalled = false;
+    let queryCalled = false;
+    const query = vi.fn(async () => {
+      queryCalled = true;
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'To Delete' }, {
+            deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+          }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    // Negative: without WRITE permission (read-only) -> NotFoundError, 0 connect, 0 query, audited never called
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.delete(entityTypeId, targetRecordId),
+      );
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      WRITE_ENTITY_RECORDS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    // Negative invalid input under read-only: must reject with NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.delete('', ''),
+      );
+    } catch (err) {
+      caughtInvalid = err;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+
+    // Positive: with WRITE permission -> DB is queried and audited.execute is invoked
+    const deleted = await runWithRequestContext(writeOnlyAuthorizedContext, () =>
+      service.delete(entityTypeId, targetRecordId),
+    );
+    expect(connectCalled).toBe(true);
+    expect(queryCalled).toBe(true);
+    expect(auditedSpy).toHaveBeenCalled();
+    expect(deleted.id).toBe(targetRecordId);
+  });
+
+  it('Action 6 (count): distinguishes read permission — with permission calls DB, without permission never calls DB', async () => {
+    let connectCalled = false;
+    let queryCalled = false;
+    const query = vi.fn(async () => {
+      queryCalled = true;
+      return { rows: [{ count: '10' }], rowCount: 1 };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new EntityRecordsService(transaction, cursorSecret);
+
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    // Negative: without READ permission (write-only) -> NotFoundError, 0 connect, 0 query
+    let caught: unknown;
+    try {
+      await runWithRequestContext(writeOnlyAuthorizedContext, () =>
+        service.count({ entityTypeId }),
+      );
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      READ_ENTITY_RECORDS,
+    );
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    // Negative invalid input under write-only: must reject with NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(writeOnlyAuthorizedContext, () =>
+        service.count({ entityTypeId: '' }),
+      );
+    } catch (err) {
+      caughtInvalid = err;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+
+    // Positive: with READ permission -> DB is called
+    const total = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.count({ entityTypeId }),
+    );
+    expect(connectCalled).toBe(true);
+    expect(queryCalled).toBe(true);
+    expect(connect).toHaveBeenCalled();
+    expect(query).toHaveBeenCalled();
+    expect(total).toBe(10);
+  });
+
   it('Permission check precedes all validation and DB access for invalid input', async () => {
     const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
     const client: TransactionClient = { query, release: vi.fn() };
@@ -568,6 +708,28 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
     }
     expect(caughtUpdate).toBeInstanceOf(NotFoundError);
     expect(caughtUpdate).not.toBeInstanceOf(ValidationError);
+
+    let caughtDelete: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.delete('', ''),
+      );
+    } catch (err) {
+      caughtDelete = err;
+    }
+    expect(caughtDelete).toBeInstanceOf(NotFoundError);
+    expect(caughtDelete).not.toBeInstanceOf(ValidationError);
+
+    let caughtCount: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.count({ entityTypeId: '' }),
+      );
+    } catch (err) {
+      caughtCount = err;
+    }
+    expect(caughtCount).toBeInstanceOf(NotFoundError);
+    expect(caughtCount).not.toBeInstanceOf(ValidationError);
 
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
@@ -654,6 +816,104 @@ describe('EntityRecordsService.list & listEntityRecords', () => {
     const page = await runWithRequestContext(readOnlyAuthorizedContext, () =>
       service.listEntityRecords({ entityTypeId, limit: 10 }),
     );
+    expect(page.items.length).toBe(1);
+    expect(page.items[0]!.id).toBe(targetRecordId);
+  });
+});
+
+describe('EntityRecordsService.count & countEntityRecords', () => {
+  it('counts entity records using buildEntityRecordCount with scoped tenant isolation', async () => {
+    let capturedSql = '';
+    let capturedValues: readonly unknown[] = [];
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      capturedSql = sql;
+      capturedValues = values ?? [];
+      return { rows: [{ count: '42' }], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    const total = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.count({ entityTypeId }),
+    );
+
+    expect(total).toBe(42);
+    expect(capturedSql.toLowerCase()).toContain('count');
+    expect(capturedSql).toContain('entity_records');
+    expect(capturedSql).toContain('deleted_at');
+    expect(capturedValues).toContain(tenantId);
+    expect(capturedValues).toContain(entityTypeId);
+  });
+
+  it('enforces tenant isolation in count: uses context tenantId and ignores foreign tenantId in options', async () => {
+    let capturedCountValues: readonly unknown[] = [];
+    const query = vi.fn(async (_sql: string, values?: readonly unknown[]) => {
+      capturedCountValues = values ?? [];
+      return { rows: [{ count: '7' }], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.count({
+        entityTypeId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as EntityRecordListOptions),
+    );
+
+    expect(capturedCountValues).toContain(tenantId);
+    expect(capturedCountValues).not.toContain(otherTenantId);
+  });
+
+  it('rejects if entityTypeId is missing in count call', async () => {
+    const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
+
+    let err: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.count({ entityTypeId: '' }),
+      );
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
+  });
+
+  it('supports countEntityRecords alias', async () => {
+    const query = vi.fn(async () => ({ rows: [{ count: '15' }], rowCount: 1 }));
+    const { service } = harness(query);
+
+    const total = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.countEntityRecords({ entityTypeId }),
+    );
+
+    expect(total).toBe(15);
+  });
+});
+
+describe('EntityRecordsService.list with count integration', () => {
+  it('returns EntityRecordPage containing total matching records assembled via buildEntityRecordCount with matching conditions', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.toLowerCase().includes('count')) {
+        return { rows: [{ count: '25' }], rowCount: 1 };
+      }
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'First' }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const { service } = harness(query);
+
+    const page = await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({ entityTypeId, limit: 10 }),
+    );
+
+    expect((page as EntityRecordPage).total).toBe(25);
     expect(page.items.length).toBe(1);
     expect(page.items[0]!.id).toBe(targetRecordId);
   });
@@ -1066,6 +1326,325 @@ describe('EntityRecordsService.update & updateEntityRecord', () => {
   });
 });
 
+describe('EntityRecordsService.delete & deleteEntityRecord', () => {
+  it('soft-deletes entity record using buildEntityRecordDelete, returning updated record', async () => {
+    const capturedSqls: string[] = [];
+    let capturedValues: readonly unknown[] = [];
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      capturedSqls.push(sql);
+      if (sql.toUpperCase().includes('UPDATE')) {
+        capturedValues = values ?? [];
+      }
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Soft Deleted' }, {
+            deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+          }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const { service } = harness(query);
+
+    const result = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.delete(entityTypeId, targetRecordId),
+    );
+
+    expect(result.id).toBe(targetRecordId);
+    expect(result.entityTypeId).toBe(entityTypeId);
+    const updateSql = capturedSqls.find((s) => s.toUpperCase().includes('UPDATE')) ?? '';
+    expect(updateSql).toContain('deleted_at');
+    expect(capturedSqls.every((s) => !s.toUpperCase().includes('DELETE FROM'))).toBe(true);
+    expect(capturedValues).toContain(tenantId);
+    expect(capturedValues).toContain(entityTypeId);
+    expect(capturedValues).toContain(targetRecordId);
+  });
+
+  it('supports DeleteEntityRecordInput object parameter', async () => {
+    const query = vi.fn(async () => ({
+      rows: [
+        entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Soft Deleted' }, {
+          deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+        }),
+      ],
+      rowCount: 1,
+    }));
+    const { service } = harness(query);
+
+    const result = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.delete({ entityTypeId, id: targetRecordId }),
+    );
+
+    expect(result.id).toBe(targetRecordId);
+  });
+
+  it('throws NotFoundError if record does not exist or tenant does not match during delete', async () => {
+    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
+    const { service } = harness(query);
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.delete(entityTypeId, targetRecordId),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+  });
+
+  it('enforces tenant isolation in delete: uses context tenantId and ignores foreign tenantId in input', async () => {
+    let capturedDeleteValues: readonly unknown[] = [];
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      if (sql.toUpperCase().includes('UPDATE')) {
+        capturedDeleteValues = values ?? [];
+      }
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Soft Deleted' }, {
+            deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+          }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.delete({
+        entityTypeId,
+        id: targetRecordId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as DeleteEntityRecordInput),
+    );
+
+    expect(capturedDeleteValues).toContain(tenantId);
+    expect(capturedDeleteValues).not.toContain(otherTenantId);
+  });
+
+  it('rejects delete if entityTypeId or recordId is missing', async () => {
+    const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
+
+    let err1: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.delete({ entityTypeId: '', id: targetRecordId }),
+      );
+    } catch (e) {
+      err1 = e;
+    }
+    expect(err1).toBeInstanceOf(ValidationError);
+    expect((err1 as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
+
+    let err2: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.delete({ entityTypeId, id: '' }),
+      );
+    } catch (e) {
+      err2 = e;
+    }
+    expect(err2).toBeInstanceOf(ValidationError);
+    expect((err2 as ValidationError).details).toEqual({
+      field: 'id',
+      reason: 'required',
+    });
+  });
+
+  it('supports deleteEntityRecord alias', async () => {
+    const query = vi.fn(async () => ({
+      rows: [
+        entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Soft Deleted' }, {
+          deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+        }),
+      ],
+      rowCount: 1,
+    }));
+    const { service } = harness(query);
+
+    const result = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.deleteEntityRecord(entityTypeId, targetRecordId),
+    );
+
+    expect(result.id).toBe(targetRecordId);
+  });
+});
+
+describe('EntityRecordsService field validation rules on create and update', () => {
+  function sampleFieldDefsWithRules() {
+    return [
+      {
+        key: 'title',
+        field_type: 'text',
+        is_required: true,
+        label: 'Title',
+        validation_rules: { min_length: 5 },
+      },
+      {
+        key: 'price',
+        field_type: 'money',
+        is_required: false,
+        label: 'Price',
+        validation_rules: { min: 100n },
+      },
+      {
+        key: 'count',
+        field_type: 'integer',
+        is_required: false,
+        label: 'Count',
+        validation_rules: {},
+      },
+    ];
+  }
+
+  it('create applies field validation rules: succeeds when rules pass', async () => {
+    let insertCalled = false;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefsWithRules(), rowCount: 3 };
+      }
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
+        insertCalled = true;
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Valid Title', price: '200' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    const record = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.create({
+        entityTypeId,
+        fields: { title: 'Valid Title', price: 200n },
+      }),
+    );
+
+    expect(insertCalled).toBe(true);
+    expect(record.id).toBe(targetRecordId);
+  });
+
+  it('create applies field validation rules: succeeds when field has no validation rules', async () => {
+    let insertCalled = false;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+      }
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
+        insertCalled = true;
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'No Rules Test' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    const record = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.create({
+        entityTypeId,
+        fields: { title: 'No Rules Test' },
+      }),
+    );
+
+    expect(insertCalled).toBe(true);
+    expect(record.id).toBe(targetRecordId);
+  });
+
+  it('create applies field validation rules: rejects request when rule fails and does not execute INSERT', async () => {
+    let insertCalled = false;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefsWithRules(), rowCount: 3 };
+      }
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
+        insertCalled = true;
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.create({
+          entityTypeId,
+          fields: { title: 'Tiny', price: 200n }, // 'Tiny' length 4 < 5
+        }),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(ValidationError);
+    expect(insertCalled).toBe(false);
+  });
+
+  it('update applies field validation rules: succeeds when rules pass', async () => {
+    let updateCalled = false;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefsWithRules(), rowCount: 3 };
+      }
+      if (sql.includes('UPDATE') && sql.includes('entity_records')) {
+        updateCalled = true;
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Updated Title' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    const record = await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.update(entityTypeId, targetRecordId, {
+        fields: { title: 'Updated Title' },
+      }),
+    );
+
+    expect(updateCalled).toBe(true);
+    expect(record.id).toBe(targetRecordId);
+  });
+
+  it('update applies field validation rules: rejects request when rule fails and does not execute UPDATE', async () => {
+    let updateCalled = false;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefsWithRules(), rowCount: 3 };
+      }
+      if (sql.includes('UPDATE') && sql.includes('entity_records')) {
+        updateCalled = true;
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.update(entityTypeId, targetRecordId, {
+          fields: { title: 'Tiny' }, // length 4 < 5
+        }),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(ValidationError);
+    expect(updateCalled).toBe(false);
+  });
+});
+
 describe('Requirement 6: Money precision on values greater than Number.MAX_SAFE_INTEGER', () => {
   it('preserves exact precision for money values above Number.MAX_SAFE_INTEGER through storage and back', async () => {
     const largeMoney = 9007199254740992000123n;
@@ -1261,6 +1840,73 @@ describe('HTTP API server integration: /entity-records routes', () => {
     const response = await fetch(`${baseUrl}/entity-records?entity_type_id=${entityTypeId}`, {
       headers: {
         authorization: 'Bearer unauthorized-token',
+        accept: 'application/json',
+      },
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it('DELETE /entity-records/:entityTypeId/:recordId returns 200 with deleted record for authorized user', async () => {
+    const mockService = createMockEntityRecordsService();
+    (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      id: targetRecordId,
+      entityTypeId,
+      tenantId,
+      fields: { title: 'Deleted Record' },
+      createdAt: '2026-09-01T10:00:00.000Z',
+      updatedAt: '2026-09-01T10:00:00.000Z',
+      deletedAt: '2026-09-17T12:00:00.000Z',
+    });
+    const baseUrl = await startTestServer(mockService);
+
+    const response = await fetch(`${baseUrl}/entity-records/${entityTypeId}/${targetRecordId}`, {
+      method: 'DELETE',
+      headers: {
+        authorization: 'Bearer admin-token',
+        accept: 'application/json',
+      },
+    });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: { id: string } };
+    expect(body.data.id).toBe(targetRecordId);
+  });
+
+  it('DELETE /entity-records?entity_type_id=...&id=... returns 200 with deleted record', async () => {
+    const mockService = createMockEntityRecordsService();
+    (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      id: targetRecordId,
+      entityTypeId,
+      tenantId,
+      fields: { title: 'Deleted Record' },
+      createdAt: '2026-09-01T10:00:00.000Z',
+      updatedAt: '2026-09-01T10:00:00.000Z',
+      deletedAt: '2026-09-17T12:00:00.000Z',
+    });
+    const baseUrl = await startTestServer(mockService);
+
+    const response = await fetch(
+      `${baseUrl}/entity-records?entity_type_id=${entityTypeId}&id=${targetRecordId}`,
+      {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: { id: string } };
+    expect(body.data.id).toBe(targetRecordId);
+  });
+
+  it('DELETE /entity-records rejects unauthorized (readonly) requests with 404', async () => {
+    const baseUrl = await startTestServer();
+    const response = await fetch(`${baseUrl}/entity-records/${entityTypeId}/${targetRecordId}`, {
+      method: 'DELETE',
+      headers: {
+        authorization: 'Bearer readonly-token',
         accept: 'application/json',
       },
     });
@@ -1695,5 +2341,354 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
 
     expect(caddyContent).toContain('/entity-records');
     expect(caddyContent).toContain('/entity-records/*');
+  });
+
+  it('Mutation guard 11: право на запись убрано у удаления роняет прогон', async () => {
+    let connectCalled = false;
+    let queryCalled = false;
+    const query = vi.fn(async () => {
+      queryCalled = true;
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Guard 11' }, {
+            deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+          }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+
+    const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.delete(entityTypeId, targetRecordId),
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(requirePermissionSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId }),
+      WRITE_ENTITY_RECORDS,
+    );
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+  });
+
+  it('Mutation guard 12: право на запись у удаления перенесено ниже обращения к базе роняет прогон', async () => {
+    let connectCalled = false;
+    let queryCalled = false;
+    const query = vi.fn(async () => {
+      queryCalled = true;
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Guard 12' }, {
+            deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+          }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const client: TransactionClient = { query, release: vi.fn() };
+    const connect = vi.fn(async () => {
+      connectCalled = true;
+      return client;
+    });
+    const transaction = new ApplicationTransaction({ connect });
+    const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.delete(entityTypeId, targetRecordId),
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(auditedSpy).not.toHaveBeenCalled();
+
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.delete('', ''),
+      );
+    } catch (err) {
+      caughtInvalid = err;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+  });
+
+  it('Mutation guard 13: удаление стало жёстким вместо мягкого роняет прогон', async () => {
+    const capturedSqls: string[] = [];
+    const query = vi.fn(async (sql: string) => {
+      capturedSqls.push(sql);
+      return {
+        rows: [
+          entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Guard 13' }, {
+            deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+          }),
+        ],
+        rowCount: 1,
+      };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.delete(entityTypeId, targetRecordId),
+    );
+
+    const updateSql = capturedSqls.find((s) => s.toUpperCase().includes('UPDATE')) ?? '';
+    expect(updateSql).toContain('deleted_at');
+    expect(capturedSqls.every((s) => !s.toUpperCase().includes('DELETE FROM'))).toBe(true);
+  });
+
+  it('Mutation guard 14: счёт считает без условий отбора (число расходится со строками) роняет прогон', async () => {
+    let countSql = '';
+    let countValues: readonly unknown[] = [];
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      if (sql.toLowerCase().includes('count')) {
+        countSql = sql;
+        countValues = values ?? [];
+        return { rows: [{ count: '10' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({
+        entityTypeId,
+        limit: 10,
+        customFieldKeys: ['title'],
+        filter: { field: 'title', op: 'eq', value: 'Specific' },
+      } as unknown as EntityRecordListOptions),
+    );
+
+    expect(countSql).toContain('fields');
+    expect(countValues).toContain('title');
+    expect(countValues).toContain('Specific');
+  });
+
+  it('Mutation guard 15: счёт перестал отсекать удалённые роняет прогон', async () => {
+    let countSql = '';
+    const query = vi.fn(async (sql: string) => {
+      if (sql.toLowerCase().includes('count')) {
+        countSql = sql;
+        return { rows: [{ count: '10' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.count({ entityTypeId }),
+    );
+
+    expect(countSql).toContain('deleted_at');
+  });
+
+  it('Mutation guard 16: правила перестали применяться при создании роняет прогон', async () => {
+    const rulesSpy = vi.spyOn(core, 'applyFieldValidationRules');
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return {
+          rows: [
+            {
+              key: 'title',
+              field_type: 'text',
+              is_required: true,
+              label: 'Title',
+              validation_rules: { min_length: 3 },
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('entity_records')) {
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Guard 16' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.create({
+        entityTypeId,
+        fields: { title: 'Guard 16' },
+      }),
+    );
+
+    expect(rulesSpy).toHaveBeenCalledWith('Guard 16', 'text', { min_length: 3 });
+  });
+
+  it('Mutation guard 17: правила перестали применяться при правке роняет прогон', async () => {
+    const rulesSpy = vi.spyOn(core, 'applyFieldValidationRules');
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return {
+          rows: [
+            {
+              key: 'title',
+              field_type: 'text',
+              is_required: true,
+              label: 'Title',
+              validation_rules: { min_length: 3 },
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('entity_records')) {
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Guard 17' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.update(entityTypeId, targetRecordId, {
+        fields: { title: 'Guard 17' },
+      }),
+    );
+
+    expect(rulesSpy).toHaveBeenCalledWith('Guard 17', 'text', { min_length: 3 });
+  });
+
+  it('Mutation guard 18: отказ правила подменён успехом роняет прогон', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('field_definitions')) {
+        return {
+          rows: [
+            {
+              key: 'title',
+              field_type: 'text',
+              is_required: true,
+              label: 'Title',
+              validation_rules: { min_length: 20 },
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    let caught: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
+        service.create({
+          entityTypeId,
+          fields: { title: 'Too short' },
+        }),
+      );
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(ValidationError);
+    expect((caught as ValidationError).details).toEqual({
+      field: 'value',
+      reason: 'rule_violated',
+      rule: 'min_length',
+    });
+  });
+
+  it('Mutation guard 19: арендатор для счёта берётся из параметров вместо контекста роняет прогон', async () => {
+    let capturedCountValues: readonly unknown[] = [];
+    const query = vi.fn(async (_sql: string, values?: readonly unknown[]) => {
+      capturedCountValues = values ?? [];
+      return { rows: [{ count: '1' }], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.count({
+        entityTypeId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as EntityRecordListOptions),
+    );
+
+    expect(capturedCountValues).toContain(tenantId);
+    expect(capturedCountValues).not.toContain(otherTenantId);
+  });
+
+  it('Mutation guard 20: удалённая запись перестаёт попадать в список и в счёт, но строка не исчезает', async () => {
+    let deleteSql = '';
+    let selectSql = '';
+    let countSql = '';
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('UPDATE') && sql.includes('entity_records')) {
+        deleteSql = sql;
+        return {
+          rows: [
+            entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Soft' }, {
+              deleted_at: new Date('2026-09-17T12:00:00.000Z'),
+            }),
+          ],
+          rowCount: 1,
+        };
+      }
+      if (sql.toLowerCase().includes('count')) {
+        countSql = sql;
+        return { rows: [{ count: '0' }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT') && sql.includes('entity_records')) {
+        selectSql = sql;
+        return { rows: [], rowCount: 0 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.delete(entityTypeId, targetRecordId),
+    );
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({ entityTypeId, limit: 10 }),
+    );
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.count({ entityTypeId }),
+    );
+
+    expect(deleteSql).toContain('UPDATE');
+    expect(deleteSql).toContain('deleted_at');
+    expect(deleteSql).not.toContain('DELETE FROM');
+
+    expect(selectSql).toContain('deleted_at');
+    expect(countSql).toContain('deleted_at');
   });
 });

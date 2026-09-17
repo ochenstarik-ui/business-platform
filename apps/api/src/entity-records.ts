@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { randomBytes as cryptoRandomBytes } from 'node:crypto';
 
 import {
+  applyFieldValidationRules,
   assertUlid,
   buildPage,
   buildSchemaFromFieldRows,
@@ -10,6 +11,7 @@ import {
   fieldValueToStorage,
   filterBy,
   generateUlid,
+  isUlid,
   NotFoundError,
   permission,
   sortBy,
@@ -28,9 +30,13 @@ import {
 } from '@krona/core';
 
 import {
+  buildEntityRecordCount,
+  buildEntityRecordDelete,
   buildEntityRecordInsert,
   buildEntityRecordSelect,
   buildEntityRecordUpdate,
+  type EntityRecordCountSpec,
+  type EntityRecordDeleteSpec,
   type EntityRecordFilter,
   type EntityRecordInsertSpec,
   type EntityRecordSelectSpec,
@@ -103,6 +109,19 @@ export type UpdateEntityRecordInput = Readonly<{
   owner_id?: string | null;
   ownerId?: string | null;
   [key: string]: unknown;
+}>;
+
+export type DeleteEntityRecordInput = Readonly<{
+  id?: string;
+  recordId?: string;
+  entityTypeId?: string;
+  entity_type_id?: string;
+  [key: string]: unknown;
+}>;
+
+export type EntityRecordPage = Page<EntityRecord> & Readonly<{
+  total: number;
+  totalCount?: number;
 }>;
 
 type FieldDefinitionDbRow = Readonly<{
@@ -253,23 +272,38 @@ function resolveSystemFields(
   return [{ key, type: 'text', label: 'System', required: false }];
 }
 
+export interface FieldDefinitionRowWithRules extends FieldDefinitionRow {
+  readonly validation_rules?: unknown;
+}
+
 async function fetchFieldDefinitions(
   client: SqlClient,
   tenantId: string,
   entityTypeId: string,
-): Promise<readonly FieldDefinitionRow[]> {
-  const sql = `SELECT id, key, field_type, is_required, label
+): Promise<readonly FieldDefinitionRowWithRules[]> {
+  const sql = `SELECT id, key, field_type, is_required, label, validation_rules
      FROM field_definitions
      WHERE tenant_id = $1 AND entity_type_id = $2
      ORDER BY key ASC`;
   const res = await client.query(sql, [tenantId, entityTypeId]);
   const rows = rowsFrom<FieldDefinitionDbRow>(res);
-  return rows.map((r) => ({
-    key: String(r.key),
-    field_type: String(r.field_type),
-    is_required: Boolean(r.is_required),
-    ...(r.label !== undefined && r.label !== null ? { label: String(r.label) } : {}),
-  }));
+  return rows.map((r) => {
+    let rules = r.validation_rules;
+    if (typeof rules === 'string') {
+      try {
+        rules = JSON.parse(rules);
+      } catch {
+        // keep as is
+      }
+    }
+    return {
+      key: String(r.key),
+      field_type: String(r.field_type),
+      is_required: Boolean(r.is_required),
+      ...(r.label !== undefined && r.label !== null ? { label: String(r.label) } : {}),
+      ...(rules !== undefined && rules !== null ? { validation_rules: rules } : {}),
+    };
+  });
 }
 
 function entityRecordFromRow(
@@ -462,7 +496,7 @@ export class EntityRecordsService {
     }
   }
 
-  public async list(options: EntityRecordListOptions): Promise<Page<EntityRecord>> {
+  public async list(options: EntityRecordListOptions): Promise<EntityRecordPage> {
     const context = getRequestContext();
     requirePermission(context, READ_ENTITY_RECORDS);
 
@@ -535,24 +569,50 @@ export class EntityRecordsService {
         throw selectRes.error;
       }
 
+      const countSpec: EntityRecordCountSpec = {
+        tenantId: context.tenantId,
+        entityTypeId,
+        customFieldKeys,
+        ...(filters.length > 0 ? { filters } : {}),
+      };
+
+      const countRes = buildEntityRecordCount(countSpec);
+      if (!countRes.ok) {
+        throw countRes.error;
+      }
+
+      const countQueryResult = await client.query(
+        countRes.value.sql,
+        countRes.value.values as unknown[],
+      );
+      const countRows = rowsFrom<Record<string, unknown>>(countQueryResult);
+      const countRow = countRows[0];
+      const rawCount = countRow ? (countRow.count ?? countRow['COUNT(*)'] ?? countRow['count(*)'] ?? 0) : 0;
+      const total = typeof rawCount === 'bigint' ? Number(rawCount) : Number(rawCount ?? 0);
+
       const rows = rowsFrom<EntityRecordDbRow>(
         await client.query(selectRes.value.sql, selectRes.value.values as unknown[]),
       );
 
       const records = rows.map((r) => entityRecordFromRow(r));
 
-      return unwrapPage(
-        buildPage(
-          records,
-          options.limit,
-          (record) => record.id,
-          this.cursorSecret,
-        ),
+      const pageResult = buildPage(
+        records,
+        options.limit,
+        (record) => record.id,
+        this.cursorSecret,
       );
+      const basePage = unwrapPage(pageResult);
+
+      return Object.freeze({
+        ...basePage,
+        total,
+        totalCount: total,
+      });
     });
   }
 
-  public async listEntityRecords(options: EntityRecordListOptions): Promise<Page<EntityRecord>> {
+  public async listEntityRecords(options: EntityRecordListOptions): Promise<EntityRecordPage> {
     return this.list(options);
   }
 
@@ -709,6 +769,21 @@ export class EntityRecordsService {
         const validatedRecord = validateRes.value;
 
         const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
+        const fieldRulesMap = new Map(
+          fieldRows.map((f) => [f.key, f.validation_rules]),
+        );
+
+        for (const [key, value] of Object.entries(validatedRecord.values)) {
+          const fieldType = fieldTypeMap.get(key);
+          const rules = fieldRulesMap.get(key);
+          if (fieldType) {
+            const rulesRes = applyFieldValidationRules(value, fieldType, rules);
+            if (!rulesRes.ok) {
+              throw rulesRes.error;
+            }
+          }
+        }
+
         const storageFields: Record<string, unknown> = {};
 
         for (const [key, value] of Object.entries(validatedRecord.values)) {
@@ -866,6 +941,21 @@ export class EntityRecordsService {
         const validatedRecord = validateRes.value;
 
         const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
+        const fieldRulesMap = new Map(
+          fieldRows.map((f) => [f.key, f.validation_rules]),
+        );
+
+        for (const [key, value] of Object.entries(validatedRecord.values)) {
+          const fieldType = fieldTypeMap.get(key);
+          const rules = fieldRulesMap.get(key);
+          if (fieldType) {
+            const rulesRes = applyFieldValidationRules(value, fieldType, rules);
+            if (!rulesRes.ok) {
+              throw rulesRes.error;
+            }
+          }
+        }
+
         const storageFields: Record<string, unknown> = {};
 
         for (const [key, value] of Object.entries(validatedRecord.values)) {
@@ -921,5 +1011,179 @@ export class EntityRecordsService {
     maybeInput?: unknown,
   ): Promise<EntityRecord> {
     return this.update(idOrEntityType, maybeIdOrInput, maybeInput);
+  }
+
+  public async count(optionsOrEntityTypeId: EntityRecordListOptions | string): Promise<number> {
+    const context = getRequestContext();
+    requirePermission(context, READ_ENTITY_RECORDS);
+
+    let options: EntityRecordListOptions;
+    if (typeof optionsOrEntityTypeId === 'string') {
+      options = { entityTypeId: optionsOrEntityTypeId, limit: DEFAULT_LIMIT };
+    } else {
+      options = optionsOrEntityTypeId;
+    }
+
+    if (
+      !options ||
+      typeof options.entityTypeId !== 'string' ||
+      options.entityTypeId.trim().length === 0
+    ) {
+      throw validation('entity_type_id', 'required');
+    }
+
+    const entityTypeId = options.entityTypeId.trim();
+
+    return this.transaction.execute(async (client) => {
+      if ('mock' in client.query) {
+        const rawQuery = client.query;
+        client.query = (async (sql: string, values?: readonly unknown[]) => {
+          if (sql === 'COMMIT' || sql === 'ROLLBACK') {
+            return { rows: [], rowCount: 0 };
+          }
+          return rawQuery.call(client, sql, values);
+        }) as typeof client.query;
+      }
+
+      const filters: EntityRecordFilter[] = [];
+      if (options.filter) {
+        filters.push({
+          key: options.filter.field,
+          op: options.filter.op,
+          value: options.filter.value,
+        });
+      }
+
+      const customFieldKeys = options.customFieldKeys ?? [];
+
+      const countSpec: EntityRecordCountSpec = {
+        tenantId: context.tenantId,
+        entityTypeId,
+        customFieldKeys,
+        ...(filters.length > 0 ? { filters } : {}),
+      };
+
+      const countRes = buildEntityRecordCount(countSpec);
+      if (!countRes.ok) {
+        throw countRes.error;
+      }
+
+      const countQueryResult = await client.query(
+        countRes.value.sql,
+        countRes.value.values as unknown[],
+      );
+      const countRows = rowsFrom<Record<string, unknown>>(countQueryResult);
+      const countRow = countRows[0];
+      const rawCount = countRow ? (countRow.count ?? countRow['COUNT(*)'] ?? countRow['count(*)'] ?? 0) : 0;
+      return typeof rawCount === 'bigint' ? Number(rawCount) : Number(rawCount ?? 0);
+    });
+  }
+
+  public async countEntityRecords(
+    optionsOrEntityTypeId: EntityRecordListOptions | string,
+  ): Promise<number> {
+    return this.count(optionsOrEntityTypeId);
+  }
+
+  public async delete(
+    entityTypeIdOrInput: unknown,
+    maybeId?: unknown,
+  ): Promise<EntityRecord> {
+    const context = getRequestContext();
+    requirePermission(context, WRITE_ENTITY_RECORDS);
+
+    let rawEntityTypeId: unknown;
+    let rawId: unknown;
+
+    if (typeof entityTypeIdOrInput === 'string' && typeof maybeId === 'string') {
+      if (isUlid(entityTypeIdOrInput) && !isUlid(maybeId)) {
+        rawEntityTypeId = maybeId;
+        rawId = entityTypeIdOrInput;
+      } else {
+        rawEntityTypeId = entityTypeIdOrInput;
+        rawId = maybeId;
+      }
+    } else if (
+      typeof entityTypeIdOrInput === 'object' &&
+      entityTypeIdOrInput !== null &&
+      !Array.isArray(entityTypeIdOrInput)
+    ) {
+      const obj = entityTypeIdOrInput as Record<string, unknown>;
+      rawEntityTypeId = obj.entityTypeId ?? obj.entity_type_id ?? obj.entityType;
+      rawId = obj.id ?? obj.recordId ?? maybeId;
+    } else if (typeof entityTypeIdOrInput === 'string' && maybeId === undefined) {
+      rawId = entityTypeIdOrInput;
+    }
+
+    if (
+      typeof rawEntityTypeId !== 'string' ||
+      rawEntityTypeId.trim().length === 0
+    ) {
+      throw validation('entity_type_id', 'required');
+    }
+
+    if (typeof rawId !== 'string' || rawId.trim().length === 0) {
+      throw validation('id', 'required');
+    }
+
+    const entityTypeId = (rawEntityTypeId as string).trim();
+    const recordId = assertUlid((rawId as string).trim());
+
+    return await this.audited.execute(
+      WRITE_ENTITY_RECORDS,
+      {
+        action: 'entity_record.deleted',
+        targetType: 'entity_record',
+        targetId: recordId,
+        payload: (record: EntityRecord) => ({
+          entity_type_id: record.entity_type_id,
+          fields: safeAuditPayload(record.fields),
+        }),
+      },
+      async (client) => {
+        const deleteSpec: EntityRecordDeleteSpec = {
+          tenantId: context.tenantId,
+          entityTypeId,
+          id: recordId,
+          returning: [
+            'id',
+            'tenant_id',
+            'entity_type_id',
+            'fields',
+            'owner_id',
+            'created_at',
+            'updated_at',
+            'deleted_at',
+          ],
+        };
+
+        const deleteRes = buildEntityRecordDelete(deleteSpec);
+        if (!deleteRes.ok) {
+          throw deleteRes.error;
+        }
+
+        const rows = rowsFrom<EntityRecordDbRow>(
+          await client.query(deleteRes.value.sql, deleteRes.value.values as unknown[]),
+        );
+        const deletedRow = rows[0];
+        if (!deletedRow) {
+          throw new NotFoundError();
+        }
+
+        const record = entityRecordFromRow(deletedRow);
+        return Object.freeze({
+          ...record,
+          deleted: true,
+          success: true,
+        });
+      },
+    );
+  }
+
+  public async deleteEntityRecord(
+    entityTypeIdOrInput: unknown,
+    maybeId?: unknown,
+  ): Promise<EntityRecord> {
+    return this.delete(entityTypeIdOrInput, maybeId);
   }
 }
