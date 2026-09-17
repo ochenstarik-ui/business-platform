@@ -988,4 +988,166 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       expect(summary.deliveredCount).toBe(0);
     });
   });
+
+  // ===========================================================================
+  // 14. Acceptance Finding Guards: Reviewer Mutations (Замечание приёмки FND-WRK-1)
+  // ===========================================================================
+  describe('Acceptance Finding Guards: Reviewer Mutations (Замечание приёмки FND-WRK-1)', () => {
+    it('finding guard 1: next attempt time strictly matches core plan/failDelivery and is null for poisoned (время следующей попытки)', async () => {
+      const db = new MockOutboxDb();
+      const eventIdTransient = '01J80000000000000000000001';
+      const eventIdPoisoned = '01J80000000000000000000002';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: eventIdTransient, state: 'pending', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: eventIdPoisoned, state: 'pending', attempt_count: 0 }),
+      ];
+
+      const fixedNowMs = 1_700_000_000_000;
+      const fixedRandomVal = 0.25;
+      const fixedRandom = () => fixedRandomVal;
+      const policy: RetryPolicy = {
+        baseDelayMs: 3_000,
+        maxDelayMs: 60_000,
+        maxAttempts: 4,
+        jitterFraction: 0.2,
+      };
+
+      // Exact core delay calculation via computeRetryDelayMs (underlying planEventDelivery / failDelivery)
+      const expectedDelayRes = computeRetryDelayMs(policy, 1, fixedRandomVal);
+      expect(isOk(expectedDelayRes)).toBe(true);
+      const expectedDelayMs = isOk(expectedDelayRes) ? expectedDelayRes.value : 3000;
+      const expectedNextAttemptMs = fixedNowMs + expectedDelayMs;
+      const expectedNextAttemptIso = new Date(expectedNextAttemptMs).toISOString();
+
+      // Arbitrary formula like nowMs + 123456789 ms must NOT match
+      const arbitraryFormulaMs = fixedNowMs + 123456789;
+      const arbitraryFormulaIso = new Date(arbitraryFormulaMs).toISOString();
+
+      const deliver: OutboxDeliveryHandler = (event) => {
+        if (event.id === eventIdTransient) {
+          return { success: false, errorKind: 'transient', error: 'Network timeout' };
+        }
+        return { success: false, errorKind: 'permanent', error: 'Bad schema' };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        retryPolicy: policy,
+        nowMs: fixedNowMs,
+        random: fixedRandom,
+      });
+
+      const summary = assertOk(res);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.poisonedCount).toBe(1);
+
+      // 1. Check transient record next attempt time
+      const transientRec = summary.records.find((r) => r.id === eventIdTransient);
+      expect(transientRec).toBeDefined();
+      expect(transientRec!.newState).toBe('delayed');
+      expect(transientRec!.nextAttemptAtMs).toBe(expectedNextAttemptMs);
+      expect(transientRec!.nextAttemptAtMs).not.toBe(arbitraryFormulaMs);
+
+      // 2. Check transient DB update parameters contain exact ISO timestamp and not arbitrary offset
+      const delayedUpdate = db.updateCalls.find(
+        (call) => call.params?.includes('delayed') && call.params?.includes(eventIdTransient),
+      );
+      expect(delayedUpdate).toBeDefined();
+      expect(delayedUpdate!.params).toContain(expectedNextAttemptIso);
+      expect(delayedUpdate!.params).not.toContain(arbitraryFormulaIso);
+
+      // 3. Check poisoned record next attempt time is strictly null
+      const poisonedRec = summary.records.find((r) => r.id === eventIdPoisoned);
+      expect(poisonedRec).toBeDefined();
+      expect(poisonedRec!.newState).toBe('poisoned');
+      expect(poisonedRec!.nextAttemptAtMs).toBeNull();
+
+      // 4. Check poisoned DB update parameters have null for next_attempt_at
+      const poisonedUpdate = db.updateCalls.find(
+        (call) => call.params?.includes('poisoned') && call.params?.includes(eventIdPoisoned),
+      );
+      expect(poisonedUpdate).toBeDefined();
+      expect(poisonedUpdate!.params).toContain(null);
+      expect(poisonedUpdate!.params).not.toContain(arbitraryFormulaIso);
+    });
+
+    it('finding guard 2: poisoned events are filtered at selection and not claimed into batch (отравленное событие при отборе)', async () => {
+      const db = new MockOutboxDb();
+      const poisonedEventId = '01J80000000000000000000001';
+      db.rowsToClaim = [
+        makeSampleOutboxRow({
+          id: poisonedEventId,
+          state: 'poisoned',
+          attempt_count: 5,
+        }),
+      ];
+
+      const deliver = vi.fn().mockResolvedValue({ success: true });
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      const summary = assertOk(res);
+      // Guard at selection (eligibleRows): poisoned rows MUST NOT be claimed as eligible
+      expect(summary.claimedCount).toBe(0);
+      expect(summary.records.length).toBe(0);
+      expect(summary.deliveredCount).toBe(0);
+      expect(summary.delayedCount).toBe(0);
+      expect(summary.poisonedCount).toBe(0);
+      expect(summary.skippedCount).toBe(0);
+
+      // No delivery calls and no DB mutations
+      expect(deliver).not.toHaveBeenCalled();
+      expect(db.updateCalls.length).toBe(0);
+    });
+
+    it('finding guard 3: poisoned events in processing loop are skipped and not delivered (отравленное событие при разборе)', async () => {
+      const db = new MockOutboxDb();
+      const eventId = '01J80000000000000000000001';
+
+      // Dynamic state getter: allows the row to pass eligible rows selection as 'pending',
+      // but inside the loop presents state: 'poisoned' to test the second guard in the loop.
+      let stateAccess = 0;
+      let attemptAccessCount = 0;
+      const poisonedInLoopRow = {
+        ...makeSampleOutboxRow({ id: eventId }),
+        get state() {
+          stateAccess++;
+          return stateAccess === 1 ? 'pending' : 'poisoned';
+        },
+        get attempt_count() {
+          attemptAccessCount++;
+          return 5;
+        },
+      };
+
+      db.rowsToClaim = [poisonedInLoopRow];
+
+      const deliver = vi.fn().mockResolvedValue({ success: true });
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      const summary = assertOk(res);
+      // Claimed passed selection, but inside the loop it was intercepted by currentState === 'poisoned' guard
+      expect(summary.claimedCount).toBe(1);
+      expect(summary.skippedCount).toBe(1);
+      expect(summary.deliveredCount).toBe(0);
+      expect(summary.records.length).toBe(0);
+
+      // The loop guard MUST skip immediately and never proceed to reading attempt count or constructing delivery record
+      expect(attemptAccessCount).toBe(0);
+
+      // Must never have delivered or modified DB
+      expect(deliver).not.toHaveBeenCalled();
+      expect(db.updateCalls.length).toBe(0);
+    });
+  });
 });

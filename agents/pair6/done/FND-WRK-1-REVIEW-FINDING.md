@@ -110,3 +110,38 @@
 3. Добавить проверку фильтрации уже отравленного события при поштучном разборе в цикле обработки (убедиться, что доставка не вызывалась, состояние не менялось, событие учтено в `skippedCount`).
 4. Проверить каждую из трёх порч вручную, убедиться, что они роняют проверочный набор, и зафиксировать число упавших проверок по каждой порче в итоговом отчёте тестера.
 
+---
+
+## Отчёт тестировщика (agy6-test)
+
+- **Ветка**: `pair6/outbox-dispatcher`
+- **Пакет**: `apps/worker`
+- **Файл проверок**: `apps/worker/tests/outbox-dispatcher.test.ts`
+
+### Что сделано
+1. В строгом соответствии с правилом `agents/PAIRED-TESTING.md`, тестировщик правил исключительно `apps/worker/tests/**`, исходный код реализации `src/**` остался нетронутым.
+2. Прежние 34 проверки сохранены без изменений.
+3. Добавлен блок `Acceptance Finding Guards: Reviewer Mutations (Замечание приёмки FND-WRK-1)` с 3 новыми проверками:
+   - `finding guard 1: next attempt time strictly matches core plan/failDelivery and is null for poisoned (время следующей попытки)`: сверяет точное значение вычисленного времени следующей попытки с формулой ядра `computeRetryDelayMs` / `failDelivery` / `planEventDelivery`, сверяет ISO-метку в параметрах SQL-запроса `buildOutboxUpdate` и убеждается, что при постоянном отказе / исчерпании попыток время следующей попытки строго `null`, а не произвольная формула (`nowMs + 123456789`).
+   - `finding guard 2: poisoned events are filtered at selection and not claimed into batch (отравленное событие при отборе)`: подаёт в выборку БД строку со статусом `poisoned` и проверяет, что на этапе формирования `eligibleRows` отравленное событие не захватывается в работу (`summary.claimedCount === 0`, `summary.records.length === 0`, доставка не вызывалась, мутаций в БД нет).
+   - `finding guard 3: poisoned events in processing loop are skipped and not delivered (отравленное событие при разборе)`: с помощью динамического состояния объекта передаёт событие через отбор в цикл обработки и проверяет, что сторож внутри цикла немедленно перехватывает отравленное событие, учитывает его в `summary.skippedCount === 1` и прерывает обработку без вызова доставки, без изменения состояния в БД и без чтения параметров повторов.
+4. Общее число тестов в `apps/worker/tests/outbox-dispatcher.test.ts` составило 37 (все 37 зелёные).
+
+### Мутационное тестирование (проверено вручную с обезвреживанием на месте)
+Каждая из трёх порч проверена в исходном коде:
+1. **Время следующей попытки** (замена формулы на `nowMs + 123456789`):
+   - Упало проверок: **1** (`finding guard 1: next attempt time strictly matches core plan/failDelivery and is null for poisoned`).
+2. **Отравленное событие при отборе** (снятие проверки `rowState === 'poisoned'` при отборе `eligibleRows`):
+   - Упало проверок: **1** (`finding guard 2: poisoned events are filtered at selection and not claimed into batch`).
+3. **Отравленное событие при разборе** (снятие сторожа внутри цикла разбора строк):
+   - Упало проверок: **1** (`finding guard 3: poisoned events in processing loop are skipped and not delivered`).
+
+### Результаты полного гейта на ветке pair6/outbox-dispatcher
+- `npm run lint` (`eslint .`) — чисто, 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`) — чисто, 0 ошибок компиляции.
+- `npm test` — все 237 файлов проверок пройдены (12 151 passed, 0 failed, 1 skipped); в `apps/worker/tests/outbox-dispatcher.test.ts` — 37 из 37 зелёные.
+- `npm run build` (`turbo run build`) — 15 из 15 пакетов собраны успешно.
+- `npm run test:boundaries` — 4 из 4 архитектурных инвариантов соблюдены.
+- `node scripts/check-docs.mjs` — замечаний нет.
+
+Файл замечания перенесён в `agents/pair6/done/FND-WRK-1-REVIEW-FINDING.md`. Гейт полосы полностью пройден.
