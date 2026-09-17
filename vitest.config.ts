@@ -4,6 +4,12 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    environmentMatchGlobs: [
+      ['apps/admin/**', 'jsdom'],
+    ],
+    testTransformMode: {
+      ssr: ['**'],
+    },
     include: [
       'tests/**/*.test.ts',
       'tests/**/*.test.tsx',
