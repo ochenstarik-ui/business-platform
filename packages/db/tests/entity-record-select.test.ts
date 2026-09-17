@@ -6,6 +6,10 @@ import {
   type EntityRecordSelectSpec,
   type EntityRecordComparisonOperator,
 } from '../src/index.js';
+import {
+  ENTITY_RECORDS_SYSTEM_COLUMNS,
+  ENTITY_RECORD_OPERATORS,
+} from '../src/entity-record-select.js';
 
 describe('FND-DB-22 — buildEntityRecordSelect: safe entity record selection query builder', () => {
   function assertOk(
@@ -554,6 +558,50 @@ describe('FND-DB-22 — buildEntityRecordSelect: safe entity record selection qu
       };
       const val = assertOk(buildEntityRecordSelect(spec));
       assertParameterPlaceholdersMatch(val.sql, val.values);
+    });
+  });
+
+  describe('Public exports: ENTITY_RECORDS_SYSTEM_COLUMNS and ENTITY_RECORD_OPERATORS (FND-DB-23 requirement)', () => {
+    it('ENTITY_RECORDS_SYSTEM_COLUMNS is frozen and contains all standard system columns', () => {
+      expect(Object.isFrozen(ENTITY_RECORDS_SYSTEM_COLUMNS)).toBe(true);
+      expect(Array.isArray(ENTITY_RECORDS_SYSTEM_COLUMNS)).toBe(true);
+      expect([...ENTITY_RECORDS_SYSTEM_COLUMNS]).toEqual([
+        'id',
+        'tenant_id',
+        'entity_type_id',
+        'fields',
+        'owner_id',
+        'created_at',
+        'updated_at',
+        'deleted_at',
+      ]);
+    });
+
+    it('ENTITY_RECORD_OPERATORS is frozen and contains all comparison operators mapping to SQL', () => {
+      expect(Object.isFrozen(ENTITY_RECORD_OPERATORS)).toBe(true);
+      const expectedOperators: Record<string, string> = {
+        '=': '=',
+        eq: '=',
+        '!=': '!=',
+        '<>': '!=',
+        neq: '!=',
+        '>': '>',
+        gt: '>',
+        '>=': '>=',
+        gte: '>=',
+        '<': '<',
+        lt: '<',
+        '<=': '<=',
+        lte: '<=',
+      };
+
+      // Must contain all expected operators (mutation test criterion: ENTITY_RECORD_OPERATORS потерял действие сравнения)
+      expect(Object.keys(ENTITY_RECORD_OPERATORS).sort()).toEqual(
+        Object.keys(expectedOperators).sort(),
+      );
+      for (const [action, sqlOp] of Object.entries(expectedOperators)) {
+        expect(ENTITY_RECORD_OPERATORS[action]).toBe(sqlOp);
+      }
     });
   });
 });
