@@ -71,6 +71,20 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
+function deepFreeze<T>(obj: T): T {
+  if (obj === null || typeof obj !== 'object' || Object.isFrozen(obj)) {
+    return obj;
+  }
+  Object.getOwnPropertyNames(obj).forEach((prop) => {
+    if (prop === 'db' || prop === 'client') return;
+    const val = (obj as Record<string, unknown>)[prop];
+    if (val !== null && typeof val === 'object') {
+      deepFreeze(val);
+    }
+  });
+  return Object.freeze(obj);
+}
+
 export async function consumeInboxEvent<TPayload = unknown>(
   options: InboxConsumerOptions<TPayload>,
   event?: InboxIncomingEvent<TPayload>,
@@ -211,7 +225,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
 
     if (claimRows.length > 0) {
       // 5. First time: invoke handler in same transaction
-      const dispatchedEvent: InboxIncomingEvent<TPayload> = Object.freeze({
+      const dispatchedEvent: InboxIncomingEvent<TPayload> = deepFreeze({
         ...ev,
         idempotencyKey,
         eventType,
@@ -245,7 +259,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
 
       if (handlerFailed) {
         await db.query('ROLLBACK');
-        return Object.freeze({
+        return deepFreeze({
           outcome: 'failed',
           status: 'failed',
           idempotencyKey,
@@ -258,7 +272,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
       }
 
       await db.query('COMMIT');
-      return Object.freeze({
+      return deepFreeze({
         outcome: 'processed',
         status: 'processed',
         idempotencyKey,
@@ -305,7 +319,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
 
     if (decision.ok && decision.value === 'replay') {
       await db.query('COMMIT');
-      return Object.freeze({
+      return deepFreeze({
         outcome: 'replay',
         status: 'replay',
         idempotencyKey,
@@ -316,7 +330,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
     }
 
     await db.query('ROLLBACK');
-    return Object.freeze({
+    return deepFreeze({
       outcome: 'conflict',
       status: 'conflict',
       idempotencyKey,
