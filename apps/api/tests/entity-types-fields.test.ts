@@ -681,7 +681,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
     expect(keyError).toBeInstanceOf(ValidationError);
     expect((keyError as ValidationError).details).toEqual({
       field: 'key',
-      reason: 'invalid_format',
+      reason: 'invalid_key',
     });
 
     let typeError: unknown;
@@ -700,7 +700,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
     expect(typeError).toBeInstanceOf(ValidationError);
     expect((typeError as ValidationError).details).toEqual({
       field: 'type',
-      reason: 'unsupported_type',
+      reason: 'unknown_type',
     });
   });
 
@@ -846,7 +846,7 @@ describe('FND-API-61: FieldDefinitionsService', () => {
     expect(typeError).toBeInstanceOf(ValidationError);
     expect((typeError as ValidationError).details).toEqual({
       field: 'type',
-      reason: 'unsupported_type',
+      reason: 'unknown_type',
     });
   });
 });
