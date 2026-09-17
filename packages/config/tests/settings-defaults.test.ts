@@ -5,6 +5,7 @@ import {
   extractSettingsDefaults,
   applySettingsDefaults,
   validateSettingsValues,
+  isUnsafeKey,
   type SettingsValue,
   type NormalizedSettingsSchema,
 } from '../src/index.js';
@@ -633,4 +634,28 @@ describe('FND-CFG-5 — extractSettingsDefaults / applySettingsDefaults', () => 
       expect(val.values.policy).toBe('{}');
     });
   });
+
+  describe('Requirement 9: isUnsafeKey prototype pollution guard (FND-CFG-32)', () => {
+    it('returns true for prototype pollution dangerous keys: __proto__, constructor, prototype', () => {
+      expect(isUnsafeKey('__proto__')).toBe(true);
+      expect(isUnsafeKey('constructor')).toBe(true);
+      expect(isUnsafeKey('prototype')).toBe(true);
+    });
+
+    it('returns false for safe application, configuration, and regular keys', () => {
+      expect(isUnsafeKey('site_title')).toBe(false);
+      expect(isUnsafeKey('theme')).toBe(false);
+      expect(isUnsafeKey('enabled')).toBe(false);
+      expect(isUnsafeKey('max_retries')).toBe(false);
+      expect(isUnsafeKey('quota')).toBe(false);
+      expect(isUnsafeKey('toString')).toBe(false);
+      expect(isUnsafeKey('valueOf')).toBe(false);
+      expect(isUnsafeKey('hasOwnProperty')).toBe(false);
+      expect(isUnsafeKey('')).toBe(false);
+      expect(isUnsafeKey('proto')).toBe(false);
+      expect(isUnsafeKey('__proto')).toBe(false);
+      expect(isUnsafeKey('constructor_name')).toBe(false);
+    });
+  });
 });
+
