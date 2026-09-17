@@ -16,24 +16,18 @@ import {
 export const WORKER_APP_NAME = 'krona-worker';
 
 export interface StartWorkerOptions {
-  readonly env?: unknown;
-  readonly pass?: WorkerPassFn;
-  readonly runPass?: WorkerPassFn;
-  readonly signalSource?: ProcessSignalSource;
-  readonly signals?: ProcessSignalSource;
-  readonly source?: ProcessSignalSource;
-  readonly logger?: {
-    log?: (...args: readonly unknown[]) => void;
-    info?: (...args: readonly unknown[]) => void;
-    error?: (...args: readonly unknown[]) => void;
-    warn?: (...args: readonly unknown[]) => void;
+  readonly env: unknown;
+  readonly pass: WorkerPassFn;
+  readonly signalSource: ProcessSignalSource;
+  readonly logger: {
+    readonly info?: (...args: readonly unknown[]) => void;
+    readonly warn?: (...args: readonly unknown[]) => void;
+    readonly error?: (...args: readonly unknown[]) => void;
+    readonly log?: (...args: readonly unknown[]) => void;
   } | ((...args: readonly unknown[]) => void);
-  readonly log?: (...args: readonly unknown[]) => void;
   readonly sleep?: (ms: number) => Promise<void> | void;
   readonly onError?: (error: unknown) => Promise<void> | void;
 }
-
-export type StartWorkerDependencies = StartWorkerOptions;
 
 export interface WorkerInstance {
   readonly loop: WorkerLoop;
@@ -42,135 +36,54 @@ export interface WorkerInstance {
   stop(): Promise<WorkerStopResult>;
 }
 
-function extractExtraOptions(startOpts: StartWorkerOptions): Partial<WorkerLoopOptions> {
-  return {
-    ...(startOpts.sleep !== undefined ? { sleep: startOpts.sleep } : {}),
-    ...(startOpts.onError !== undefined ? { onError: startOpts.onError } : {}),
-  };
-}
-
-function parseStartWorkerArgs(
-  optionsOrEnv?: StartWorkerOptions | unknown,
-  maybePass?: WorkerPassFn,
-  maybeSignalSource?: ProcessSignalSource,
-  maybeLogger?: StartWorkerOptions['logger'],
-): {
-  env: unknown;
-  pass: WorkerPassFn | undefined;
-  signalSource: ProcessSignalSource | undefined;
-  logger: StartWorkerOptions['logger'] | undefined;
-  extraOptions: Partial<WorkerLoopOptions>;
-} {
-  if (typeof optionsOrEnv === 'function') {
-    return {
-      env: process.env,
-      pass: optionsOrEnv as WorkerPassFn,
-      signalSource: maybeSignalSource ?? (maybePass as unknown as ProcessSignalSource),
-      logger: maybeLogger,
-      extraOptions: {},
-    };
-  }
-
-  if (typeof maybePass === 'function') {
-    return {
-      env: optionsOrEnv,
-      pass: maybePass,
-      signalSource: maybeSignalSource,
-      logger: maybeLogger,
-      extraOptions: {},
-    };
-  }
-
-  if (optionsOrEnv !== null && typeof optionsOrEnv === 'object') {
-    const opts = optionsOrEnv as Record<string, unknown>;
-    const hasOptionsKeys =
-      'pass' in opts ||
-      'runPass' in opts ||
-      'signalSource' in opts ||
-      'signals' in opts ||
-      'source' in opts ||
-      'logger' in opts ||
-      'log' in opts ||
-      'sleep' in opts ||
-      'onError' in opts;
-
-    if (hasOptionsKeys) {
-      const startOpts = optionsOrEnv as StartWorkerOptions;
-      return {
-        env: 'env' in startOpts ? startOpts.env : process.env,
-        pass: startOpts.pass ?? startOpts.runPass,
-        signalSource: startOpts.signalSource ?? startOpts.signals ?? startOpts.source,
-        logger: startOpts.logger ?? startOpts.log,
-        extraOptions: extractExtraOptions(startOpts),
-      };
-    }
-
-    if ('env' in opts) {
-      const startOpts = optionsOrEnv as StartWorkerOptions;
-      return {
-        env: startOpts.env,
-        pass: startOpts.pass ?? startOpts.runPass,
-        signalSource: startOpts.signalSource ?? startOpts.signals ?? startOpts.source,
-        logger: startOpts.logger ?? startOpts.log,
-        extraOptions: extractExtraOptions(startOpts),
-      };
-    }
-
-    return {
-      env: optionsOrEnv,
-      pass: undefined,
-      signalSource: maybeSignalSource,
-      logger: maybeLogger,
-      extraOptions: {},
-    };
-  }
-
-  return {
-    env: optionsOrEnv !== undefined ? optionsOrEnv : process.env,
-    pass: maybePass,
-    signalSource: maybeSignalSource,
-    logger: maybeLogger,
-    extraOptions: {},
-  };
-}
-
 export async function startWorker(
-  optionsOrEnv?: StartWorkerOptions | unknown,
-  maybePass?: WorkerPassFn,
-  maybeSignalSource?: ProcessSignalSource,
-  maybeLogger?: StartWorkerOptions['logger'],
+  options?: StartWorkerOptions,
 ): Promise<WorkerInstance> {
-  const { env, pass, signalSource, logger, extraOptions } = parseStartWorkerArgs(
-    optionsOrEnv,
-    maybePass,
-    maybeSignalSource,
-    maybeLogger,
-  );
+  if (options === undefined || options === null || typeof options !== 'object') {
+    throw new TypeError('startWorker requires an options object with fields: env, pass, signalSource, logger');
+  }
 
-  const configResult = loadWorkerConfig(env);
+  const opts = options as unknown as Record<string, unknown>;
+
+  if (opts.env === undefined) {
+    throw new TypeError('Missing required field: env');
+  }
+
+  if (opts.pass === undefined) {
+    throw new TypeError('Missing required field: pass');
+  }
+  if (typeof opts.pass !== 'function') {
+    throw new TypeError('Field pass must be a function');
+  }
+
+  if (opts.signalSource === undefined) {
+    throw new TypeError('Missing required field: signalSource');
+  }
+
+  if (opts.logger === undefined) {
+    throw new TypeError('Missing required field: logger');
+  }
+
+  const configResult = loadWorkerConfig(opts.env);
   if (!configResult.ok) {
     throw configResult.error;
   }
   const config = configResult.value;
 
-  if (logger) {
-    const logFn =
-      typeof logger === 'function'
-        ? logger
-        : typeof logger.info === 'function'
-          ? logger.info.bind(logger)
-          : typeof logger.log === 'function'
-            ? logger.log.bind(logger)
-            : undefined;
-    if (logFn) {
-      logFn(`[${WORKER_APP_NAME}] Starting...`);
-    }
+  const logger = opts.logger;
+  if (typeof logger === 'function') {
+    logger(`[${WORKER_APP_NAME}] Starting...`);
+  } else if (logger && typeof (logger as Record<string, unknown>).info === 'function') {
+    ((logger as Record<string, unknown>).info as (...args: readonly unknown[]) => void)(`[${WORKER_APP_NAME}] Starting...`);
+  } else if (logger && typeof (logger as Record<string, unknown>).log === 'function') {
+    ((logger as Record<string, unknown>).log as (...args: readonly unknown[]) => void)(`[${WORKER_APP_NAME}] Starting...`);
   }
 
   const loopOptions: WorkerLoopOptions = {
     config,
-    ...extraOptions,
-    ...(pass !== undefined ? { pass } : {}),
+    pass: opts.pass as WorkerPassFn,
+    ...(typeof opts.sleep === 'function' ? { sleep: opts.sleep as (ms: number) => Promise<void> | void } : {}),
+    ...(typeof opts.onError === 'function' ? { onError: opts.onError as (error: unknown) => Promise<void> | void } : {}),
   };
 
   const loop = new WorkerLoop(loopOptions);
@@ -200,7 +113,7 @@ export async function startWorker(
 
   unsubscribeSignals = subscribeWorkerSignals(
     stopWorker,
-    signalSource,
+    opts.signalSource as ProcessSignalSource,
   );
 
   const loopPromise = loop.start();

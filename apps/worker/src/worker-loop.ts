@@ -16,7 +16,6 @@ export interface WorkerLoopOptions {
   readonly batchSize?: number;
   readonly concurrency?: number;
   readonly shutdownGraceMs?: number;
-  readonly runPass?: WorkerPassFn;
   readonly pass?: WorkerPassFn;
   readonly sleep?: (ms: number) => Promise<void> | void;
   readonly onError?: (error: unknown) => Promise<void> | void;
@@ -127,7 +126,7 @@ export class WorkerLoop {
   private readonly batchSize: number;
   private readonly concurrency: number;
   private readonly shutdownGraceMs: number;
-  private readonly runPassFn: WorkerPassFn;
+  private readonly passFn: WorkerPassFn;
   private readonly sleepFn: (ms: number) => Promise<void> | void;
   private readonly isCustomSleep: boolean;
   private readonly onErrorFn?: ((error: unknown) => Promise<void> | void) | undefined;
@@ -143,11 +142,10 @@ export class WorkerLoop {
     if (!options || typeof options !== 'object') {
       throw new TypeError('WorkerLoop options must be provided');
     }
-    const passCandidate = options.runPass ?? options.pass;
-    if (typeof passCandidate !== 'function') {
+    if (typeof options.pass !== 'function') {
       throw new TypeError('WorkerLoop requires a pass function');
     }
-    this.runPassFn = passCandidate;
+    this.passFn = options.pass;
 
     const cfg = options.config;
     this.pollIntervalMs = cfg?.pollIntervalMs ?? options.pollIntervalMs ?? 5000;
@@ -181,10 +179,6 @@ export class WorkerLoop {
     }
   }
 
-  public wakeup(): void {
-    this.wake();
-  }
-
   public async start(): Promise<void> {
     if (this.isStarted && !this.isStoppedState) {
       return this.loopPromise ?? Promise.resolve();
@@ -216,7 +210,7 @@ export class WorkerLoop {
       let passFailed = false;
 
       try {
-        const passExecution = Promise.resolve().then(() => this.runPassFn());
+        const passExecution = Promise.resolve().then(() => this.passFn());
         this.currentPassPromise = passExecution;
         const result = await passExecution;
 
@@ -252,12 +246,12 @@ export class WorkerLoop {
 
       const needsPause = passFailed || claimedCount < this.batchSize;
       if (needsPause) {
-        await this.sleepWithWakeup(this.pollIntervalMs);
+        await this.sleepWithWake(this.pollIntervalMs);
       }
     }
   }
 
-  private async sleepWithWakeup(ms: number): Promise<void> {
+  private async sleepWithWake(ms: number): Promise<void> {
     if (this.isStoppedState) {
       return;
     }
@@ -274,7 +268,7 @@ export class WorkerLoop {
           }, ms);
         });
 
-    const wakeupPromise = new Promise<void>((resolve) => {
+    const wakePromise = new Promise<void>((resolve) => {
       wakeResolve = resolve;
       this.wakeSleep = () => {
         if (defaultTimer !== null) {
@@ -286,7 +280,7 @@ export class WorkerLoop {
     });
 
     try {
-      await Promise.race([sleepPromise, wakeupPromise]);
+      await Promise.race([sleepPromise, wakePromise]);
     } finally {
       if (defaultTimer !== null) {
         clearTimeout(defaultTimer);
@@ -355,11 +349,11 @@ export class WorkerLoop {
 }
 
 export function subscribeWorkerSignals(
-  targetOrSource: WorkerSignalTarget | ProcessSignalSource,
-  maybeSource?: ProcessSignalSource | WorkerSignalTarget,
+  targetOrSignalSource: WorkerSignalTarget | ProcessSignalSource,
+  maybeSignalSource?: ProcessSignalSource | WorkerSignalTarget,
 ): () => void {
   let target: { stop: () => Promise<unknown> | unknown } | (() => Promise<unknown> | unknown) | undefined;
-  let source: ProcessSignalSource | undefined;
+  let signalSource: ProcessSignalSource | undefined;
 
   const isSignalEmitter = (val: unknown): val is ProcessSignalSource => {
     if (val === null || typeof val !== 'object') {
@@ -385,19 +379,25 @@ export function subscribeWorkerSignals(
     return false;
   };
 
-  if (isTarget(targetOrSource)) {
-    target = targetOrSource;
-    if (isSignalEmitter(maybeSource)) {
-      source = maybeSource;
+  if (isTarget(targetOrSignalSource)) {
+    target = targetOrSignalSource;
+    if (isSignalEmitter(maybeSignalSource)) {
+      signalSource = maybeSignalSource;
     }
-  } else if (isSignalEmitter(targetOrSource)) {
-    source = targetOrSource;
-    if (isTarget(maybeSource)) {
-      target = maybeSource;
+  } else if (isSignalEmitter(targetOrSignalSource)) {
+    signalSource = targetOrSignalSource;
+    if (isTarget(maybeSignalSource)) {
+      target = maybeSignalSource;
     }
   }
 
-  const actualSource = source ?? (process as unknown as ProcessSignalSource);
+  if (!signalSource) {
+    throw new TypeError('Missing required field: signalSource');
+  }
+  if (!target) {
+    throw new TypeError('Missing required target');
+  }
+
   const stopListener = (): void => {
     if (typeof target === 'function') {
       void target();
@@ -406,13 +406,13 @@ export function subscribeWorkerSignals(
     }
   };
 
-  const signals = ['SIGTERM', 'SIGINT'] as const;
+  const WORKER_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 
-  for (const signal of signals) {
-    if (typeof actualSource.on === 'function') {
-      actualSource.on(signal, stopListener);
-    } else if (typeof actualSource.addListener === 'function') {
-      actualSource.addListener(signal, stopListener);
+  for (const sig of WORKER_SIGNALS) {
+    if (typeof signalSource.on === 'function') {
+      signalSource.on(sig, stopListener);
+    } else if (typeof signalSource.addListener === 'function') {
+      signalSource.addListener(sig, stopListener);
     }
   }
 
@@ -424,11 +424,11 @@ export function subscribeWorkerSignals(
     }
     unsubscribed = true;
 
-    for (const signal of signals) {
-      if (typeof actualSource.off === 'function') {
-        actualSource.off(signal, stopListener);
-      } else if (typeof actualSource.removeListener === 'function') {
-        actualSource.removeListener(signal, stopListener);
+    for (const sig of WORKER_SIGNALS) {
+      if (typeof signalSource.off === 'function') {
+        signalSource.off(sig, stopListener);
+      } else if (typeof signalSource.removeListener === 'function') {
+        signalSource.removeListener(sig, stopListener);
       }
     }
   };
