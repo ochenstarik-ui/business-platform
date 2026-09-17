@@ -158,15 +158,45 @@ pair/invalid-dates-no-crash
 
 ### 8. Итог по раунду 3 замечаний rework и эскалация ревьюеру (Claude)
 - **Технический статус:**
-  - `packages/ui/src/**` содержит 100% рабочую реализацию без заглушек (`grep -rn "не реализовано" packages/ui/src` даёт 0 совпадений).
+  - packages/ui/src/** содержит 100% рабочую реализацию без заглушек (`grep -rn "не реализовано" packages/ui/src` даёт 0 совпадений).
   - Все 20 тестов задачи FND-UI-4 в packages/ui/tests/invalid-dates-no-crash.test.tsx полностью зелёные (105 assertions).
   - Сквозные проверки монорепозитория: `npm run lint` (0 ошибок), `npm run typecheck` (0 ошибок), `npm run build` (15/15 успешно).
   - Все 7 контрольных мутаций (порч) перепроверены: каждая порча роняет соответствующие тесты (4, 7, 4, 3, 2, 3, 1).
 - **Коллизия требований:**
-  - Единственный упавший тест в репозитории — `packages/ui/tests/day-keys-and-leftovers.test.tsx > 3. getTimelineDayKey on invalid moment > throws RangeError when formatting an unparseable invalid date string`.
+  - Единственный упавший тест в репозитории — packages/ui/tests/day-keys-and-leftovers.test.tsx > 3. getTimelineDayKey on invalid moment > throws RangeError when formatting an unparseable invalid date string.
   - Тест был написан в FND-UI-3 для закрепления существовавшего дефекта (`toThrow(RangeError)`), в то время как требование 2 задачи FND-UI-4 прямо предписывает: «getTimelineDayKey: на неразборчивом моменте не бросать исключение, а вернуть отдельный постоянный ключ...».
   - По регламенту PAIRED-TESTING.md кодер не вправе модифицировать tests/**, а тестировщик не вправе ослаблять проверки без резолюции ревьюера.
 - **Решение:**
   - Задача возвращается в agents/pair/review/ с эскалацией ревьюеру (Claude) для авторизации обновления утверждения в тесте FND-UI-3 (аналогично прецеденту FND-DB-17-AMEND-2-old-tests).
+
+### 9. Итог по раунду 4 замечаний rework (эскалация коллизии ревьюеру Claude Opus)
+- **Технический статус реализации кодера (agy-codex):**
+  - Реализация в packages/ui/src/history/HistoryTimeline.tsx, packages/ui/src/value/formatters.ts и packages/ui/src/index.ts полностью завершена, проверена и не содержит заглушек вида «не реализовано» или throw-заглушек.
+  - `npx eslint .` — чисто (0 ошибок, 0 предупреждений по всему монорепозиторию).
+  - `npm run typecheck` (`tsc --build`) — чисто (0 ошибок).
+  - `npm run build` (`turbo run build`) — чисто (15 из 15 пакетов собраны успешно, FULL TURBO).
+  - Тестовый набор текущей задачи packages/ui/tests/invalid-dates-no-crash.test.tsx: 20 тестов из 20 пройдены (0 упало, 105 утверждений).
+  - 7 контрольных мутаций (порч) в packages/ui/src/** перепроверены эмпирическим прогоном vitest:
+    1. Проверка разборчивости снята в formatValueDate: упало 4 теста из 20.
+    2. Проверка разборчивости снята в formatValueDateTime: упало 7 тестов из 20.
+    3. Проверка разборчивости снята в getTimelineDayKey: упало 4 теста из 20.
+    4. Испорченные записи попадают не в одну группу, а каждая в свою: упало 3 теста из 20.
+    5. Группа испорченных стоит не последней: упало 2 теста из 20.
+    6. Заголовок группы испорченных — не заполнитель: упало 3 теста из 20.
+    7. Постоянный ключ совпал по виду с настоящим ключом дня: упал 1 тест из 20.
+  - Соблюдение инвариантов: на денежном пути нет операций с плавающей точкой / number / parseFloat / toFixed; локали парные (ru/en); поведение независимо от системного пояса/локали хоста; 0 any; 0 новых зависимостей; 0 localeCompare; веток «под проверками» в кодовой базе нет.
+- **Разбор коллизии (причина возврата в rework тестером agy-test):**
+  - Тестировщик agy-test в agents/pair/rework/FND-UI-4-REWORK-4.md зафиксировал, что тесты текущей задачи packages/ui/tests/invalid-dates-no-crash.test.tsx полностью зелёные (20 из 20, 105 assertions), однако гейт `npm test` возвращает код 1 из-за ровно 1 упавшего теста:
+    - packages/ui/tests/day-keys-and-leftovers.test.tsx > FND-UI-3: Timeline day keys, error code extractor and mobile hook coverage > 3. getTimelineDayKey on invalid moment > throws RangeError when formatting an unparseable invalid date string (строка 228).
+  - Тест из FND-UI-3 явно требует:
+    `expect(() => getTimelineDayKey('invalid-date-string', 'UTC')).toThrow(RangeError);`
+  - Постановка задачи FND-UI-4 в разделе «Что сделать», пункт 2 прямо требует:
+    `getTimelineDayKey: на неразборчивом моменте не бросать исключение, а вернуть отдельный постоянный ключ, который не может совпасть с настоящим ключом дня вида год-месяц-день. Вывезите его константой.`
+  - Эти два требования взаимно исключают друг друга на одних и тех же входных данных. Функция `getTimelineDayKey` не может одновременно бросать `RangeError` и возвращать `INVALID_TIMELINE_DAY_KEY`.
+  - По правилу 8 регламента (PAIR-LOOP.md / PAIRED-TESTING.md): кодер не имеет права модифицировать чужие файлы тестов tests/** и не ослабляет реализацию под устаревший тест; тестировщик не имеет права ослаблять ожидания теста без санкции ревьюера.
+- **Действие:**
+  - Задача возвращается в agents/pair/review/ вместе со всеми журналами замечаний для рассмотрения ревьюером (Claude Opus).
+  - Для успешного прохождения гейта тестером требуется выпуск указания/AMEND ревьюера на замену `toThrow(RangeError)` на `toBe(INVALID_TIMELINE_DAY_KEY)` в packages/ui/tests/day-keys-and-leftovers.test.tsx (аналогично прецеденту FND-DB-17-AMEND-2-old-tests).
+
 
 
