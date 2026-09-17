@@ -257,6 +257,216 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
       expect(html).toContain('Item Two');
       expect(html).toContain('Item Three');
     });
+
+    it('opens the correct order when orderNumber of one matches id of another (collision disambiguation)', () => {
+      const orderA: OrderDto = {
+        id: 'COLLISION-ALPHA-ID',
+        orderNumber: 'COLLISION-BETA-ID',
+        customerName: 'Customer Alpha Collision',
+        date: '2026-03-01T10:00:00.000Z',
+        status: 'new',
+        amount: {
+          amount_minor: '10000',
+          currency_code: 'RUB',
+        },
+        items: [
+          {
+            id: 'item-coll-alpha',
+            name: 'Unique Item Alpha Specific',
+            quantity: 1,
+            priceMinor: '10000',
+            totalMinor: '10000',
+          },
+        ],
+      };
+
+      const orderB: OrderDto = {
+        id: 'COLLISION-BETA-ID',
+        orderNumber: 'COLLISION-ALPHA-ID',
+        customerName: 'Customer Beta Collision',
+        date: '2026-03-02T11:00:00.000Z',
+        status: 'completed',
+        amount: {
+          amount_minor: '20000',
+          currency_code: 'RUB',
+        },
+        items: [
+          {
+            id: 'item-coll-beta',
+            name: 'Unique Item Beta Specific',
+            quantity: 1,
+            priceMinor: '20000',
+            totalMinor: '20000',
+          },
+        ],
+      };
+
+      // Order B is placed first in the list so that orderNumber matches before id in buggy implementations
+      const onSelectOrder = vi.fn();
+      const { unmount } = renderInteractive(
+        <OrdersScreen initialOrders={[orderB, orderA]} onSelectOrder={onSelectOrder} />,
+      );
+
+      // 1. Click on Order A (identified by unique customer name in table)
+      const alphaRow = screen.getByText('Customer Alpha Collision');
+      fireEvent.click(alphaRow);
+
+      // Must display Order A and NOT Order B
+      expect(screen.getByText('Customer Alpha Collision')).toBeDefined();
+      expect(screen.getByText('Unique Item Alpha Specific')).toBeDefined();
+      expect(screen.queryByText('Customer Beta Collision')).toBeNull();
+      expect(screen.queryByText('Unique Item Beta Specific')).toBeNull();
+      expect(onSelectOrder).toHaveBeenLastCalledWith('COLLISION-ALPHA-ID');
+
+      // Back to list
+      const backBtn = screen.getByRole('button', { name: /назад|back/i });
+      fireEvent.click(backBtn);
+
+      // 2. Click on Order B
+      const betaRow = screen.getByText('Customer Beta Collision');
+      fireEvent.click(betaRow);
+
+      // Must display Order B and NOT Order A
+      expect(screen.getByText('Customer Beta Collision')).toBeDefined();
+      expect(screen.getByText('Unique Item Beta Specific')).toBeDefined();
+      expect(screen.queryByText('Customer Alpha Collision')).toBeNull();
+      expect(screen.queryByText('Unique Item Alpha Specific')).toBeNull();
+      expect(onSelectOrder).toHaveBeenLastCalledWith('COLLISION-BETA-ID');
+
+      unmount();
+    });
+
+    it('finds order strictly by id in OrdersApiClient and returns null when queried by orderNumber or #hash', async () => {
+      const client = new OrdersApiClient({ demo: true });
+      const response = await client.listOrders();
+      const orders = Array.isArray(response) ? response : (response as { items: OrderDto[] }).items;
+      expect(orders.length).toBeGreaterThan(0);
+      const firstOrder = orders[0];
+
+      // Query by id succeeds
+      const byId = await client.getOrder(firstOrder.id);
+      expect(byId).not.toBeNull();
+      expect(byId?.id).toBe(firstOrder.id);
+
+      // Query by orderNumber returns null because lookup is strictly by id (Requirement 4)
+      if (firstOrder.orderNumber !== firstOrder.id) {
+        const byNumber = await client.getOrder(firstOrder.orderNumber);
+        expect(byNumber).toBeNull();
+
+        const byHash = await client.getOrder(`#${firstOrder.orderNumber}`);
+        expect(byHash).toBeNull();
+      }
+    });
+  });
+
+  // =========================================================================
+  // Status Label & Namespace Isolation (FND-ADM-3 Requirements 1, 2 & Mutation Guard)
+  // =========================================================================
+  describe('Status Label & Namespace Isolation (FND-ADM-3 Requirements 1, 2)', () => {
+    it('uses only single status label source from orders namespace and falls back to raw status when untranslated, never second source', () => {
+      // Register a trap translation in the second source namespace (common:dashboard.orders.status)
+      i18n.addResourceBundle(
+        'ru',
+        'common',
+        {
+          dashboard: {
+            orders: {
+              status: {
+                custom_untranslated_status: 'TRAP_SECOND_SOURCE_LABEL',
+              },
+            },
+          },
+        },
+        true,
+        true,
+      );
+
+      const orderWithCustomStatus: OrderDto = {
+        id: '01JCUSTOMSTATUS00000000001',
+        orderNumber: 'ORD-CUSTOM-01',
+        customerName: 'Status Test User',
+        date: '2026-03-01T10:00:00.000Z',
+        status: 'custom_untranslated_status',
+        amount: {
+          amount_minor: '5000',
+          currency_code: 'RUB',
+        },
+        items: [],
+      };
+
+      // 1. In OrdersScreen table:
+      const screenHtml = renderWithProviders(
+        <OrdersScreen initialOrders={[orderWithCustomStatus]} />,
+      );
+      expect(screenHtml).toContain('custom_untranslated_status');
+      expect(screenHtml).not.toContain('TRAP_SECOND_SOURCE_LABEL');
+
+      // 2. In OrderDetailsCard:
+      const cardHtml = renderWithProviders(
+        <OrderDetailsCard order={orderWithCustomStatus} />,
+      );
+      expect(cardHtml).toContain('custom_untranslated_status');
+      expect(cardHtml).not.toContain('TRAP_SECOND_SOURCE_LABEL');
+    });
+
+    it('displays localized status labels from canonical orders namespace in ru and en for table and details', async () => {
+      await changeLanguage('ru');
+      const orderPaid: OrderDto = {
+        id: '01JPAID0000000000000000001',
+        orderNumber: 'ORD-PAID-01',
+        customerName: 'Paid Order User',
+        date: '2026-03-01T10:00:00.000Z',
+        status: 'paid',
+        amount: { amount_minor: '1000', currency_code: 'RUB' },
+        items: [],
+      };
+
+      const cardHtmlRu = renderWithProviders(<OrderDetailsCard order={orderPaid} />);
+      expect(cardHtmlRu).toContain('Оплачен');
+
+      const screenHtmlRu = renderWithProviders(<OrdersScreen initialOrders={[orderPaid]} />);
+      expect(screenHtmlRu).toContain('Оплачен');
+
+      await changeLanguage('en');
+      const cardHtmlEn = renderWithProviders(<OrderDetailsCard order={orderPaid} />);
+      expect(cardHtmlEn).toContain('Paid');
+
+      const screenHtmlEn = renderWithProviders(<OrdersScreen initialOrders={[orderPaid]} />);
+      expect(screenHtmlEn).toContain('Paid');
+    });
+  });
+
+  // =========================================================================
+  // Single Currency Key (FND-ADM-3 Requirement 3)
+  // =========================================================================
+  describe('Single Currency Key (FND-ADM-3 Requirement 3)', () => {
+    it('strictly reads currency_code and ignores legacy currency property', () => {
+      const orderWithBoth: OrderDto = {
+        id: '01JCURR0000000000000000001',
+        orderNumber: 'ORD-CURR-01',
+        customerName: 'Currency Test User',
+        date: '2026-03-01T10:00:00.000Z',
+        status: 'new',
+        amount: {
+          amount_minor: '10000',
+          currency_code: 'EUR',
+          currency: 'USD',
+        } as unknown as OrderDto['amount'],
+        items: [
+          {
+            id: 'it-curr',
+            name: 'Currency Item',
+            quantity: 1,
+            priceMinor: '10000',
+            totalMinor: '10000',
+          },
+        ],
+      };
+
+      const html = renderWithProviders(<OrderDetailsCard order={orderWithBoth} />);
+      expect(html).toMatch(/€|EUR/);
+      expect(html).not.toMatch(/\$|USD/);
+    });
   });
 
   // =========================================================================
@@ -465,6 +675,62 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
           `Forbidden deep import from @krona/ui found in ${filePath}: "${match?.[0]}". Must import via public '@krona/ui' package entry!`,
         ).toBeNull();
       }
+    });
+
+    it('verifies registration of orders namespace occurs exactly once and no common:dashboard.orders or currency fallbacks exist', () => {
+      const ordersSrcDir = fileURLToPath(new URL('../src/orders', import.meta.url));
+      const sourceFiles = getFilesRecursively(ordersSrcDir);
+
+      let totalAddResourceBundleCalls = 0;
+      let commonNamespaceRegistrations = 0;
+      let secondaryStatusLookups = 0;
+      let legacyCurrencyLookups = 0;
+      let catchSwallowBlocks = 0;
+
+      for (const filePath of sourceFiles) {
+        const content = readFileSync(filePath, 'utf8');
+
+        // Check for common:dashboard.orders
+        if (content.includes('common:dashboard.orders')) {
+          secondaryStatusLookups++;
+        }
+
+        // Check for .currency fallback or currency property access on amount
+        // e.g. .currency or { currency?: string }
+        const currencyMatches = content.match(/\b(?:order\.amount\??\.)?currency\b(?!\w|_code)/g);
+        if (currencyMatches) {
+          legacyCurrencyLookups += currencyMatches.length;
+        }
+
+        // Check addResourceBundle occurrences
+        const addBundleMatches = content.match(/addResourceBundle\s*\(/g);
+        if (addBundleMatches) {
+          totalAddResourceBundleCalls += addBundleMatches.length;
+        }
+
+        // Check registration into 'common'
+        if (content.match(/addResourceBundle\s*\([^,]+,\s*['"]common['"]/)) {
+          commonNamespaceRegistrations++;
+        }
+
+        // Check for try/catch swallowing around addResourceBundle
+        if (filePath.endsWith('i18n.ts') && /try\s*\{[^}]*addResourceBundle[^}]*\}\s*catch/s.test(content)) {
+          catchSwallowBlocks++;
+        }
+      }
+
+      // Criterion 1: Zero occurrences of common:dashboard.orders
+      expect(secondaryStatusLookups, 'Expected zero occurrences of common:dashboard.orders').toBe(0);
+
+      // Criterion 1: Zero occurrences of legacy currency access
+      expect(legacyCurrencyLookups, 'Expected zero occurrences of legacy currency access').toBe(0);
+
+      // Criterion 1: Registration of orders namespace exactly once (ru and en => 2 calls total, no common)
+      expect(commonNamespaceRegistrations, 'Expected zero registrations of orders in common namespace').toBe(0);
+      expect(totalAddResourceBundleCalls, 'Expected exactly 2 addResourceBundle calls (ru and en)').toBe(2);
+
+      // Requirement 5: No try/catch swallowing around i18n registration
+      expect(catchSwallowBlocks, 'Expected no try/catch swallowing in i18n registration').toBe(0);
     });
   });
 });
