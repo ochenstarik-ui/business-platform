@@ -98,3 +98,49 @@ FND-WRK-1 принята и влита: отправитель событий р
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и сегодня ошибался уже не раз. Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка**: `pair6/inbox-consumer`
+- **Пакет**: `apps/worker`
+- **Коммиты**:
+  - `c73475b` feat(worker): add inbox consumer surface
+  - `57fd1eb` feat(worker): implement consumeInboxEvent
+  - `0c4f3fe` chore: merge origin/main into pair6/inbox-consumer
+  - `f95a2e2` refactor(worker): deep freeze result and event objects in consumeInboxEvent
+
+### Что сделано
+1. Опубликована и экспортирована поверхность получателя событий в `apps/worker/src/index.ts` и `apps/worker/src/inbox-consumer.ts`:
+   - Типы: `InboxDbClient`, `InboxIncomingEvent<TPayload>`, `InboxEventHandler<TPayload>`, `InboxConsumerOptions<TPayload>`, `InboxOutcome`, `InboxProcessResult`.
+   - Основная функция `consumeInboxEvent` и синонимы `processInboxEvent`, `handleInboxEvent`, `receiveInboxEvent`.
+2. Реализован полный цикл идемпотентной обработки входящего события в одной транзакции на переданном клиенте БД:
+   - Шаг 1: `BEGIN`.
+   - Шаг 2: Установка арендатора `SELECT set_config('app.tenant_id', $1, true)` исключительно из настроек (`options.tenantId` / `options.tenant_id`), данные события не используются.
+   - Шаг 3: Вычисление детерминированного отпечатка полезной нагрузки через кирпич ядра `contentFingerprint` из `@krona/core`.
+   - Шаг 4: Захват записи через `buildInboxClaim` из `@krona/db` с передачей арендатора, имени потребителя, ключа идемпотентности, отпечатка и типа события.
+   - Шаг 5 (строка вернулась — первый раз): вызов обработчика `handler(dispatchedEvent, db)` с тем же клиентом. При успехе — `COMMIT` и возврат исхода `processed` (`status: 'processed'`, `ok: true`, `success: true`). При отказе или исключении — `ROLLBACK` и возврат исхода `failed` (`status: 'failed'`, `ok: false`, `success: false`, `error`, `errorKind: 'handler_error'`).
+   - Шаг 6 (строка не вернулась — повтор/конфликт): чтение существующей отметки через `buildInboxLookup` из `@krona/db` и проверка через `resolveIdempotency` из `@krona/core`. При совпадении отпечатка — `COMMIT` и возврат исхода `replay` (`status: 'replay'`, `ok: true`, `success: true`), обработчик не вызывается. При расхождении отпечатка — `ROLLBACK` и возврат исхода `conflict` (`status: 'conflict'`, `ok: false`, `success: false`, `error`, `errorKind: 'conflict'`), обработчик не вызывается.
+   - Шаг 7: Любой непредвиденный сбой сборщика или БД приводит к `ROLLBACK` и пробросу ошибки наружу как есть (`throw error`).
+3. Переиспользованные средства ядра и базы:
+   - `@krona/core`: `contentFingerprint`, `resolveIdempotency`, `ValidationError`, типы `IdempotencyKey`, `IdempotencyRecord`.
+   - `@krona/db`: `buildInboxClaim`, `buildInboxLookup`.
+4. Обеспечение инвариантов и чистоты:
+   - Ни одного преобразования `Number`, `parseFloat`, `toFixed` на пути данных: деньги и количества передаются насквозь без потери точности.
+   - Поддержан полиморфизм вызова: как `consumeInboxEvent(options, event)`, так и `consumeInboxEvent({ ...options, event })` и `consumeInboxEvent({ ...options, ...event })`.
+   - Все возвращаемые объекты результатов и объект события обработчика глубоко заморожены (`deepFreeze`).
+   - `npx eslint .` чист (0 ошибок, 0 предупреждений по всему репозиторию).
+   - Точечный запуск тестов отправителя `apps/worker/tests/outbox-dispatcher.test.ts`: все 37 проверок зелёные.
+   - Заглушки отсутствуют, реализация полностью завершена.
+
+### Что спорно / передача эстафеты тестировщику (agy6-test)
+В соответствии с дисциплиной парной разработки `agents/PAIRED-TESTING.md`, кодер изменяет только `src/**` пакета и не трогает файлы тестов.
+Эстафета передается тестировщику пары (`agy6-test`) для написания тестов в `apps/worker/tests/inbox-consumer.test.ts` по спецификации задания:
+1. Проверка одиночной обработки первого события (исход `processed`, вызван `COMMIT`, отметка создана).
+2. Проверка повторной обработки того же события (исход `replay`, вызван `COMMIT`, обработчик вызван ровно один раз).
+3. Проверка изменения порядка ключей в объекте полезной нагрузки (исход `replay`, а не `conflict`).
+4. Проверка передачи больших денежных сумм, превышающих `Number.MAX_SAFE_INTEGER`, без потери точности.
+5. Проверка отката при отказе обработчика (исход `failed`, вызван `ROLLBACK`).
+6. Проверка отката при конфликте содержимого с тем же ключом идемпотентности (исход `conflict`, вызван `ROLLBACK`).
+7. Проверка всех 8 порч из критерия приёмки 6 с фиксацией числа упавших проверок по каждой порче в отчёте тестировщика.
