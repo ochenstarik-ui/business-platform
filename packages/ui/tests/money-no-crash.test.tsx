@@ -6,8 +6,10 @@ import {
   DEFAULT_EMPTY_PLACEHOLDER,
   formatMoneyTransport,
   MoneyValue,
+  type MoneyErrorHandler,
+  type FormatMoneyTransportOptions,
+  type MoneyValueProps,
 } from '../src/index.js';
-import type { MoneyErrorHandler, FormatMoneyTransportOptions } from '../src/value/formatters.js';
 import { readFileSync, readdirSync } from 'fs';
 import { resolve } from 'path';
 
@@ -255,10 +257,19 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
         expect(result).toBe(DEFAULT_EMPTY_PLACEHOLDER);
         expect(errorHandler).toHaveBeenCalledTimes(1);
 
-        // Verify handler was called with error or context
+        // Verify handler was called with error and single context object (2 arguments only)
         const firstCallArgs = errorHandler.mock.calls[0];
         expect(firstCallArgs).toBeDefined();
-        expect(firstCallArgs.length).toBeGreaterThan(0);
+        expect(firstCallArgs.length).toBe(2);
+        const [err, ctx] = firstCallArgs;
+        expect(err).toBeDefined();
+        expect(ctx).toBeDefined();
+        expect(ctx?.amount_minor).toBe(value);
+        expect(ctx?.currency_code).toBe('RUB');
+        const ctxRecord = ctx as Record<string, unknown> | undefined;
+        expect(ctxRecord?.amount).toBeUndefined();
+        expect(ctxRecord?.amountMinor).toBeUndefined();
+        expect(ctxRecord?.currency).toBeUndefined();
       },
     );
 
@@ -276,6 +287,17 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
 
       expect(result).toBe(DEFAULT_EMPTY_PLACEHOLDER);
       expect(errorHandler).toHaveBeenCalledTimes(1);
+      const firstCallArgs = errorHandler.mock.calls[0];
+      expect(firstCallArgs).toBeDefined();
+      expect(firstCallArgs.length).toBe(2);
+      expect(firstCallArgs[1]).toEqual({
+        amount_minor: 'corrupted.123',
+        currency_code: 'RUB',
+      });
+      const ctxObj = firstCallArgs[1] as Record<string, unknown> | undefined;
+      expect(ctxObj?.amount).toBeUndefined();
+      expect(ctxObj?.amountMinor).toBeUndefined();
+      expect(ctxObj?.currency).toBeUndefined();
     });
 
     it('does NOT call onError in formatMoneyTransport on valid amounts', () => {
@@ -305,8 +327,127 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
 
         expect(html).toContain(DEFAULT_EMPTY_PLACEHOLDER);
         expect(errorHandler).toHaveBeenCalledTimes(1);
+        const firstCallArgs = errorHandler.mock.calls[0];
+        expect(firstCallArgs).toBeDefined();
+        expect(firstCallArgs.length).toBe(2);
+        expect(firstCallArgs[1]?.amount_minor).toBe(value);
+        expect(firstCallArgs[1]?.currency_code).toBe('RUB');
+        const ctxObj = firstCallArgs[1] as Record<string, unknown> | undefined;
+        expect(ctxObj?.amount).toBeUndefined();
+        expect(ctxObj?.amountMinor).toBeUndefined();
+        expect(ctxObj?.currency).toBeUndefined();
       },
     );
+
+    it('calls onError in MoneyValue when using amountMinor and currencyCode props', () => {
+      const errorHandler = vi.fn<MoneyErrorHandler>();
+
+      const html = renderToStaticMarkup(
+        <MoneyValue
+          amountMinor="corrupted.value"
+          currencyCode="USD"
+          onError={errorHandler}
+        />,
+      );
+
+      expect(html).toContain(DEFAULT_EMPTY_PLACEHOLDER);
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      const firstCallArgs = errorHandler.mock.calls[0];
+      expect(firstCallArgs).toBeDefined();
+      expect(firstCallArgs.length).toBe(2);
+      expect(firstCallArgs[1]?.amount_minor).toBe('corrupted.value');
+      expect(firstCallArgs[1]?.currency_code).toBe('USD');
+      const ctxObj = firstCallArgs[1] as Record<string, unknown> | undefined;
+      expect(ctxObj?.amount).toBeUndefined();
+      expect(ctxObj?.amountMinor).toBeUndefined();
+      expect(ctxObj?.currency).toBeUndefined();
+    });
+
+    it('does not catch or double-invoke when onError itself throws in MoneyValue', () => {
+      const throwingHandler = vi.fn(() => {
+        throw new Error('user handler threw');
+      });
+
+      expect(() => {
+        renderToStaticMarkup(
+          <MoneyValue
+            value={{ amount_minor: 'corrupted', currency_code: 'RUB' }}
+            onError={throwingHandler}
+          />,
+        );
+      }).toThrow('user handler threw');
+
+      expect(throwingHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('verifies the caught error object in formatMoneyTransport is not modified with extra properties', () => {
+      let capturedError: unknown;
+      const errorHandler = vi.fn<MoneyErrorHandler>((err) => {
+        capturedError = err;
+      });
+
+      formatMoneyTransport(
+        { amount_minor: '123.45', currency_code: 'RUB' },
+        { onError: errorHandler },
+      );
+
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      expect(capturedError).toBeDefined();
+
+      const errObj = capturedError as Record<string, unknown>;
+      expect(errObj.amount).toBeUndefined();
+      expect(errObj.amount_minor).toBeUndefined();
+      expect(errObj.amountMinor).toBeUndefined();
+      expect(errObj.currency).toBeUndefined();
+      expect(errObj.currency_code).toBeUndefined();
+
+      const ownKeys = Object.getOwnPropertyNames(capturedError);
+      expect(ownKeys).not.toContain('amount');
+      expect(ownKeys).not.toContain('amount_minor');
+      expect(ownKeys).not.toContain('amountMinor');
+      expect(ownKeys).not.toContain('currency');
+      expect(ownKeys).not.toContain('currency_code');
+    });
+
+    it('handles frozen error objects without mutating or throwing', () => {
+      const frozenError = Object.freeze(new RangeError('custom frozen error'));
+      let capturedError: unknown;
+      const errorHandler = vi.fn<MoneyErrorHandler>((err) => {
+        capturedError = err;
+      });
+
+      const badTransport = {
+        get amount_minor() {
+          throw frozenError;
+        },
+        currency_code: 'RUB',
+      };
+
+      let result = '';
+      expect(() => {
+        result = formatMoneyTransport(
+          badTransport as unknown as { amount_minor: unknown; currency_code?: string },
+          { onError: errorHandler },
+        );
+      }).not.toThrow();
+
+      expect(result).toBe(DEFAULT_EMPTY_PLACEHOLDER);
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+      expect(capturedError).toBe(frozenError);
+    });
+
+    it('allows importing MoneyErrorHandler, FormatMoneyTransportOptions, MoneyValueProps from package entry and passing onError to MoneyValue', () => {
+      const errorHandler: MoneyErrorHandler = vi.fn((_error, _context) => {});
+      const props: MoneyValueProps = {
+        amountMinor: 'corrupted',
+        currencyCode: 'RUB',
+        onError: errorHandler,
+      };
+
+      const html = renderToStaticMarkup(<MoneyValue {...props} />);
+      expect(html).toContain(DEFAULT_EMPTY_PLACEHOLDER);
+      expect(errorHandler).toHaveBeenCalledTimes(1);
+    });
 
     it('does NOT call onError in MoneyValue on valid amounts', () => {
       const errorHandler = vi.fn<MoneyErrorHandler>();
@@ -400,6 +541,43 @@ describe('FND-UI-5: Corrupted money amount does not crash display or formatters'
       }
 
       checkDir(srcDir);
+    });
+
+    it('verifies MoneyValueProps is declared exactly once across packages/ui/src', () => {
+      const srcDir = resolve(__dirname, '../src');
+      let count = 0;
+
+      function scan(dir: string): void {
+        const entries = readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          const fullPath = resolve(dir, entry.name);
+          if (entry.isDirectory()) {
+            scan(fullPath);
+          } else if (entry.isFile() && (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx'))) {
+            const content = readFileSync(fullPath, 'utf8');
+            const matches = content.match(/\b(?:interface|type)\s+MoneyValueProps\b/g);
+            if (matches) {
+              count += matches.length;
+            }
+          }
+        }
+      }
+
+      scan(srcDir);
+      expect(count).toBe(1);
+    });
+
+    it('verifies package entry exports MoneyErrorHandler, FormatMoneyTransportOptions, and MoneyValueProps with onError', () => {
+      const indexPath = resolve(__dirname, '../src/index.ts');
+      const indexContent = readFileSync(indexPath, 'utf8');
+      expect(indexContent).toMatch(/\bexport\s+(?:type\s+)?\{[^}]*\bMoneyErrorHandler\b/);
+      expect(indexContent).toMatch(/\bexport\s+(?:type\s+)?\{[^}]*\bFormatMoneyTransportOptions\b/);
+      expect(indexContent).toMatch(/\bexport\s+(?:type\s+)?\{[^}]*\bMoneyValueProps\b/);
+
+      const typesPath = resolve(__dirname, '../src/value/types.ts');
+      const rawTypesContent = readFileSync(typesPath, 'utf8');
+      const typesContentWithoutComments = rawTypesContent.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+      expect(typesContentWithoutComments).toMatch(/interface\s+MoneyValueProps\b[\s\S]*?\bonError\s*\?:/);
     });
   });
 });
