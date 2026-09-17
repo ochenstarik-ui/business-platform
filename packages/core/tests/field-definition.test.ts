@@ -6,6 +6,7 @@ import {
   type CoreFieldType,
   ValidationError,
 } from '../src/index';
+import { KEY_RE, RESERVED_KEYS } from '../src/field-definition.js';
 
 function errorOf(input: unknown): { field?: string; reason?: string } | undefined {
   const r = validateFieldDefinition(input);
@@ -702,4 +703,78 @@ describe('validateFieldDefinition', () => {
       }
     });
   });
+
+  describe('KEY_RE and RESERVED_KEYS exports (FND-CORE-64)', () => {
+    describe('RESERVED_KEYS', () => {
+      it('contains exactly the 6 canonical system keys', () => {
+        expect(RESERVED_KEYS).toBeInstanceOf(Set);
+        expect(RESERVED_KEYS.size).toBe(6);
+        expect(RESERVED_KEYS.has('id')).toBe(true);
+        expect(RESERVED_KEYS.has('tenant_id')).toBe(true);
+        expect(RESERVED_KEYS.has('created_at')).toBe(true);
+        expect(RESERVED_KEYS.has('updated_at')).toBe(true);
+        expect(RESERVED_KEYS.has('deleted_at')).toBe(true);
+        expect(RESERVED_KEYS.has('version')).toBe(true);
+        expect(Array.from(RESERVED_KEYS).sort()).toEqual([
+          'created_at',
+          'deleted_at',
+          'id',
+          'tenant_id',
+          'updated_at',
+          'version',
+        ]);
+      });
+
+      it('does not contain non-reserved entity keys', () => {
+        const nonReserved = ['title', 'status', 'name', 'user_id', 'is_active', 'amount'];
+        for (const key of nonReserved) {
+          expect(RESERVED_KEYS.has(key)).toBe(false);
+        }
+      });
+    });
+
+    describe('KEY_RE', () => {
+      it('rejects keys starting with uppercase latin letter', () => {
+        const uppercaseStarts = ['Field', 'Key', 'Contract', 'A', 'Z', 'Name_1'];
+        for (const key of uppercaseStarts) {
+          expect(KEY_RE.test(key)).toBe(false);
+        }
+      });
+
+      it('rejects keys containing uppercase latin letters anywhere', () => {
+        const uppercaseInside = ['contractNumber', 'field_Name', 'keyA', 'myKey', 'aB'];
+        for (const key of uppercaseInside) {
+          expect(KEY_RE.test(key)).toBe(false);
+        }
+      });
+
+      it('accepts valid lowercase keys with numbers and underscores up to 63 chars', () => {
+        expect(KEY_RE.test('a')).toBe(true);
+        expect(KEY_RE.test('z')).toBe(true);
+        expect(KEY_RE.test('key_1')).toBe(true);
+        expect(KEY_RE.test('contract_number')).toBe(true);
+        expect(KEY_RE.test('a' + '0'.repeat(62))).toBe(true);
+      });
+
+      it('rejects keys exceeding 63 characters', () => {
+        expect(KEY_RE.test('a' + '0'.repeat(63))).toBe(false);
+        expect(KEY_RE.test('a' + 'x'.repeat(100))).toBe(false);
+      });
+
+      it('rejects keys starting with digits, underscores, spaces or special chars', () => {
+        const badStarts = ['1key', '0field', '_key', '-key', ' key', ''];
+        for (const key of badStarts) {
+          expect(KEY_RE.test(key)).toBe(false);
+        }
+      });
+
+      it('rejects keys containing non-alphanumeric/non-underscore characters', () => {
+        const badChars = ['field-name', 'field name', 'field.name', 'field$name', 'field@key'];
+        for (const key of badChars) {
+          expect(KEY_RE.test(key)).toBe(false);
+        }
+      });
+    });
+  });
 });
+
