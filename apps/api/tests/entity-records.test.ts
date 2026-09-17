@@ -21,6 +21,8 @@ import {
   READ_ENTITY_RECORDS,
   WRITE_ENTITY_RECORDS,
   type CreateEntityRecordInput,
+  type EntityRecordListOptions,
+  type UpdateEntityRecordInput,
 } from '../src/entity-records.js';
 import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
 import {
@@ -227,11 +229,41 @@ describe('parseEntityRecordListOptions', () => {
   });
 
   it('rejects if entity_type_id is absent, null or whitespace', () => {
-    expect(() => parseEntityRecordListOptions(new URLSearchParams())).toThrow(ValidationError);
-    expect(() => parseEntityRecordListOptions(new URLSearchParams({ entity_type_id: '   ' }))).toThrow(
-      ValidationError,
-    );
-    expect(() => parseEntityRecordListOptions({})).toThrow(ValidationError);
+    let err1: unknown;
+    try {
+      parseEntityRecordListOptions(new URLSearchParams());
+    } catch (e) {
+      err1 = e;
+    }
+    expect(err1).toBeInstanceOf(ValidationError);
+    expect((err1 as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
+
+    let err2: unknown;
+    try {
+      parseEntityRecordListOptions(new URLSearchParams({ entity_type_id: '   ' }));
+    } catch (e) {
+      err2 = e;
+    }
+    expect(err2).toBeInstanceOf(ValidationError);
+    expect((err2 as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
+
+    let err3: unknown;
+    try {
+      parseEntityRecordListOptions({});
+    } catch (e) {
+      err3 = e;
+    }
+    expect(err3).toBeInstanceOf(ValidationError);
+    expect((err3 as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
   });
 
   it('enforces limit boundary constraints (defaults to 50, max 100, min 1)', () => {
@@ -254,7 +286,17 @@ describe('EntityRecordsService constructor & cursor secret validation', () => {
   it('throws ValidationError if cursor secret is shorter than 32 characters', () => {
     const client: TransactionClient = { query: vi.fn(), release: vi.fn() };
     const transaction = new ApplicationTransaction({ connect: vi.fn(async () => client) });
-    expect(() => new EntityRecordsService(transaction, 'too-short')).toThrow(ValidationError);
+    let err: unknown;
+    try {
+      new EntityRecordsService(transaction, 'too-short');
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).details).toEqual({
+      field: 'cursor_secret',
+      reason: 'invalid_secret',
+    });
   });
 });
 
@@ -424,8 +466,10 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
     });
     const transaction = new ApplicationTransaction({ connect });
     const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
 
-    // Negative: without WRITE permission -> NotFoundError, 0 connect, 0 query
+    // Negative: without WRITE permission -> NotFoundError, 0 connect, 0 query, audited.execute never called
     let caught: unknown;
     try {
       await runWithRequestContext(readOnlyAuthorizedContext, () =>
@@ -437,12 +481,29 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
       caught = err;
     }
     expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
     expect(connectCalled).toBe(false);
     expect(queryCalled).toBe(false);
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
 
-    // Positive: with WRITE permission -> DB is queried
+    // Negative with invalid input: without WRITE permission -> still NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.update('', targetRecordId, { fields: { title: 'Item A Updated' } }),
+      );
+    } catch (err) {
+      caughtInvalid = err;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+
+    // Positive: with WRITE permission -> DB is queried and audited.execute is invoked
     const updated = await runWithRequestContext(writeOnlyAuthorizedContext, () =>
       service.update(entityTypeId, targetRecordId, {
         fields: { title: 'Item A Updated' },
@@ -450,6 +511,7 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
     );
     expect(connectCalled).toBe(true);
     expect(queryCalled).toBe(true);
+    expect(auditedSpy).toHaveBeenCalled();
     expect(updated.id).toBe(targetRecordId);
   });
 
@@ -459,8 +521,10 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
     const connect = vi.fn(async () => client);
     const transaction = new ApplicationTransaction({ connect });
     const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
 
-    // Without permission, calling with invalid/empty entityTypeId must reject with NotFoundError, not ValidationError
+    // Without permission, calling with invalid/empty input must reject with NotFoundError, not ValidationError
     let caughtList: unknown;
     try {
       await runWithRequestContext(unauthorizedContext, () =>
@@ -470,6 +534,18 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
       caughtList = err;
     }
     expect(caughtList).toBeInstanceOf(NotFoundError);
+    expect(caughtList).not.toBeInstanceOf(ValidationError);
+
+    let caughtGet: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.get('', ''),
+      );
+    } catch (err) {
+      caughtGet = err;
+    }
+    expect(caughtGet).toBeInstanceOf(NotFoundError);
+    expect(caughtGet).not.toBeInstanceOf(ValidationError);
 
     let caughtCreate: unknown;
     try {
@@ -480,9 +556,22 @@ describe('Requirement 1: Distinguishing Permission Checks for All 4 Actions', ()
       caughtCreate = err;
     }
     expect(caughtCreate).toBeInstanceOf(NotFoundError);
+    expect(caughtCreate).not.toBeInstanceOf(ValidationError);
+
+    let caughtUpdate: unknown;
+    try {
+      await runWithRequestContext(unauthorizedContext, () =>
+        service.update('', '', null),
+      );
+    } catch (err) {
+      caughtUpdate = err;
+    }
+    expect(caughtUpdate).toBeInstanceOf(NotFoundError);
+    expect(caughtUpdate).not.toBeInstanceOf(ValidationError);
 
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+    expect(auditedSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -517,13 +606,42 @@ describe('EntityRecordsService.list & listEntityRecords', () => {
     expect(capturedValues).toContain(entityTypeId);
   });
 
+  it('enforces tenant isolation in list: uses context tenantId and ignores foreign tenantId in options', async () => {
+    let capturedListValues: readonly unknown[] = [];
+    const query = vi.fn(async (_sql: string, values?: readonly unknown[]) => {
+      capturedListValues = values ?? [];
+      return { rows: [], rowCount: 0 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.list({
+        entityTypeId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+        limit: 10,
+      } as unknown as EntityRecordListOptions),
+    );
+
+    expect(capturedListValues).toContain(tenantId);
+    expect(capturedListValues).not.toContain(otherTenantId);
+  });
+
   it('rejects if entityTypeId is missing in list call', async () => {
     const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
-    await expect(
-      runWithRequestContext(readOnlyAuthorizedContext, () =>
+    let err: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
         service.list({ entityTypeId: '', limit: 10 }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
   });
 
   it('supports listEntityRecords alias', async () => {
@@ -580,11 +698,43 @@ describe('EntityRecordsService.get & getEntityRecord', () => {
     ).rejects.toThrow(NotFoundError);
   });
 
+  it('enforces tenant isolation in get: uses context tenantId and ignores foreign tenantId in parameters', async () => {
+    let capturedGetValues: readonly unknown[] = [];
+    const query = vi.fn(async (_sql: string, values?: readonly unknown[]) => {
+      capturedGetValues = values ?? [];
+      return {
+        rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Found Item' })],
+        rowCount: 1,
+      };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      service.get({
+        entityTypeId,
+        id: targetRecordId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as Record<string, unknown>),
+    );
+
+    expect(capturedGetValues).toContain(tenantId);
+    expect(capturedGetValues).not.toContain(otherTenantId);
+  });
+
   it('rejects if entityTypeId is missing in get call', async () => {
     const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
-    await expect(
-      runWithRequestContext(readOnlyAuthorizedContext, () => service.get('', targetRecordId)),
-    ).rejects.toThrow(ValidationError);
+    let err: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () => service.get('', targetRecordId));
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
   });
 
   it('supports getEntityRecord alias', async () => {
@@ -653,6 +803,40 @@ describe('EntityRecordsService.create & createEntityRecord', () => {
     expect(auditLogged).toBe(true);
   });
 
+  it('enforces tenant isolation in create: uses context tenantId and ignores foreign tenantId in input', async () => {
+    let capturedInsertValues: readonly unknown[] = [];
+    let capturedFieldDefValues: readonly unknown[] = [];
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      if (sql.includes('field_definitions')) {
+        capturedFieldDefValues = values ?? [];
+        return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+      }
+      if (sql.includes('INSERT INTO') && sql.includes('entity_records')) {
+        capturedInsertValues = values ?? [];
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'New' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.create({
+        entityTypeId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+        fields: { title: 'New' },
+      } as unknown as CreateEntityRecordInput),
+    );
+
+    expect(capturedInsertValues).toContain(tenantId);
+    expect(capturedInsertValues).not.toContain(otherTenantId);
+    expect(capturedFieldDefValues).toContain(tenantId);
+    expect(capturedFieldDefValues).not.toContain(otherTenantId);
+  });
+
   it('rejects creation when required field is missing in input values', async () => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('field_definitions')) {
@@ -662,26 +846,42 @@ describe('EntityRecordsService.create & createEntityRecord', () => {
     });
     const { service } = harness(query);
 
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let err: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.create({
           entityTypeId,
           fields: { price: 500n },
         }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).details).toEqual({
+      field: 'input',
+      reason: 'required_field_missing',
+    });
   });
 
   it('rejects creation if entityTypeId is missing or empty', async () => {
     const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let err: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.create({
           entityTypeId: '',
           fields: { title: 'Test' },
         }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
   });
 
   it('supports createEntityRecord alias', async () => {
@@ -778,19 +978,68 @@ describe('EntityRecordsService.update & updateEntityRecord', () => {
     ).rejects.toThrow(NotFoundError);
   });
 
+  it('enforces tenant isolation in update: uses context tenantId and ignores foreign tenantId in input', async () => {
+    let capturedUpdateValues: readonly unknown[] = [];
+    let capturedFieldDefValues: readonly unknown[] = [];
+    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      if (sql.includes('field_definitions')) {
+        capturedFieldDefValues = values ?? [];
+        return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+      }
+      if (sql.includes('UPDATE') && sql.includes('entity_records')) {
+        capturedUpdateValues = values ?? [];
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Updated' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service } = harness(query);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      service.update(entityTypeId, targetRecordId, {
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+        fields: { title: 'Updated' },
+      } as unknown as UpdateEntityRecordInput),
+    );
+
+    expect(capturedUpdateValues).toContain(tenantId);
+    expect(capturedUpdateValues).not.toContain(otherTenantId);
+    expect(capturedFieldDefValues).toContain(tenantId);
+    expect(capturedFieldDefValues).not.toContain(otherTenantId);
+  });
+
   it('rejects update if entityTypeId or recordId is missing', async () => {
     const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let err1: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.update('', targetRecordId, { fields: { title: 'Test' } }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      err1 = e;
+    }
+    expect(err1).toBeInstanceOf(ValidationError);
+    expect((err1 as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
 
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let err2: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.update(entityTypeId, '', { fields: { title: 'Test' } }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      err2 = e;
+    }
+    expect(err2).toBeInstanceOf(ValidationError);
+    expect((err2 as ValidationError).details).toEqual({
+      field: 'id',
+      reason: 'required',
+    });
   });
 
   it('supports updateEntityRecord alias', async () => {
@@ -1060,6 +1309,8 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
     });
     const transaction = new ApplicationTransaction({ connect });
     const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
 
     const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
@@ -1073,16 +1324,22 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
     }
 
     expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
     expect(requirePermissionSpy).toHaveBeenCalledWith(
       expect.objectContaining({ tenantId }),
       WRITE_ENTITY_RECORDS,
     );
+    expect(auditedSpy).not.toHaveBeenCalled();
     expect(connectCalled).toBe(false);
   });
 
   it('Mutation guard 3: право на запись убрано у правки роняет прогон', async () => {
     let connectCalled = false;
-    const query = vi.fn(async () => ({ rows: sampleFieldDefinitionRows(), rowCount: 5 }));
+    let queryCalled = false;
+    const query = vi.fn(async () => {
+      queryCalled = true;
+      return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+    });
     const client: TransactionClient = { query, release: vi.fn() };
     const connect = vi.fn(async () => {
       connectCalled = true;
@@ -1090,9 +1347,12 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
     });
     const transaction = new ApplicationTransaction({ connect });
     const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
 
     const requirePermissionSpy = vi.spyOn(auth, 'requirePermission');
 
+    // Case 1: valid input under read-only context -> primary guard throws NotFoundError before audited.execute
     let caught: unknown;
     try {
       await runWithRequestContext(readOnlyAuthorizedContext, () =>
@@ -1103,11 +1363,31 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
     }
 
     expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caught).not.toBeInstanceOf(ValidationError);
     expect(requirePermissionSpy).toHaveBeenCalledWith(
       expect.objectContaining({ tenantId }),
       WRITE_ENTITY_RECORDS,
     );
+    expect(auditedSpy).not.toHaveBeenCalled();
     expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    // Case 2: invalid input under read-only context -> primary guard must reject with NotFoundError before validation
+    let caughtInvalid: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.update('', targetRecordId, { fields: { title: 'Updated' } }),
+      );
+    } catch (err) {
+      caughtInvalid = err;
+    }
+    expect(caughtInvalid).toBeInstanceOf(NotFoundError);
+    expect(caughtInvalid).not.toBeInstanceOf(ValidationError);
+    expect(auditedSpy).not.toHaveBeenCalled();
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
   });
 
   it('Mutation guard 4: право на запись перенесено ниже обращения к базе роняет прогон', async () => {
@@ -1124,26 +1404,93 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
     });
     const transaction = new ApplicationTransaction({ connect });
     const service = new EntityRecordsService(transaction, cursorSecret);
+    const audited = (service as unknown as { audited: { execute: (...args: unknown[]) => unknown } }).audited;
+    const auditedSpy = vi.spyOn(audited, 'execute');
 
-    let caught: unknown;
+    // Create: must fail before connect or query or audited.execute
+    let caughtCreate: unknown;
     try {
       await runWithRequestContext(unauthorizedContext, () =>
         service.create({ entityTypeId, fields: { title: 'Should fail immediately' } }),
       );
     } catch (err) {
-      caught = err;
+      caughtCreate = err;
     }
 
-    expect(caught).toBeInstanceOf(NotFoundError);
+    expect(caughtCreate).toBeInstanceOf(NotFoundError);
+    expect(caughtCreate).not.toBeInstanceOf(ValidationError);
     expect(connectCalled).toBe(false);
     expect(queryCalled).toBe(false);
     expect(connect).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+    expect(auditedSpy).not.toHaveBeenCalled();
+
+    // Update: must fail before connect or query or audited.execute
+    let caughtUpdate: unknown;
+    try {
+      await runWithRequestContext(readOnlyAuthorizedContext, () =>
+        service.update(entityTypeId, targetRecordId, { fields: { title: 'Should fail immediately' } }),
+      );
+    } catch (err) {
+      caughtUpdate = err;
+    }
+
+    expect(caughtUpdate).toBeInstanceOf(NotFoundError);
+    expect(caughtUpdate).not.toBeInstanceOf(ValidationError);
+    expect(connectCalled).toBe(false);
+    expect(queryCalled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(auditedSpy).not.toHaveBeenCalled();
   });
 
   it('Mutation guard 5: опознаватель арендатора берётся из тела запроса вместо контекста роняет прогон', async () => {
+    // 1. List tenant isolation
+    let capturedListValues: readonly unknown[] = [];
+    const queryList = vi.fn(async (_sql: string, values?: readonly unknown[]) => {
+      capturedListValues = values ?? [];
+      return { rows: [], rowCount: 0 };
+    });
+    const { service: listService } = harness(queryList);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      listService.list({
+        entityTypeId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+        limit: 10,
+      } as unknown as EntityRecordListOptions),
+    );
+
+    expect(capturedListValues).toContain(tenantId);
+    expect(capturedListValues).not.toContain(otherTenantId);
+
+    // 2. Get tenant isolation
+    let capturedGetValues: readonly unknown[] = [];
+    const queryGet = vi.fn(async (_sql: string, values?: readonly unknown[]) => {
+      capturedGetValues = values ?? [];
+      return {
+        rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Get test' })],
+        rowCount: 1,
+      };
+    });
+    const { service: getService } = harness(queryGet);
+
+    await runWithRequestContext(readOnlyAuthorizedContext, () =>
+      getService.get({
+        entityTypeId,
+        id: targetRecordId,
+        tenantId: otherTenantId,
+        tenant_id: otherTenantId,
+      } as unknown as Record<string, unknown>),
+    );
+
+    expect(capturedGetValues).toContain(tenantId);
+    expect(capturedGetValues).not.toContain(otherTenantId);
+
+    // 3. Create tenant isolation
     let insertedTenantId = '';
-    const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+    const queryCreate = vi.fn(async (sql: string, values?: readonly unknown[]) => {
       if (sql.includes('field_definitions')) {
         return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
       }
@@ -1156,10 +1503,10 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
       }
       return { rows: [], rowCount: 1 };
     });
-    const { service } = harness(query);
+    const { service: createService } = harness(queryCreate);
 
     await runWithRequestContext(readWriteAuthorizedContext, () =>
-      service.create({
+      createService.create({
         entityTypeId,
         tenant_id: otherTenantId,
         tenantId: otherTenantId,
@@ -1169,34 +1516,95 @@ describe('Requirement 4: Ten Mutation Guards as specified in task criteria', () 
 
     expect(insertedTenantId).toBe(tenantId);
     expect(insertedTenantId).not.toBe(otherTenantId);
+
+    // 4. Update tenant isolation
+    let updatedTenantId = '';
+    const queryUpdate = vi.fn(async (sql: string, values?: readonly unknown[]) => {
+      if (sql.includes('field_definitions')) {
+        return { rows: sampleFieldDefinitionRows(), rowCount: 5 };
+      }
+      if (sql.includes('UPDATE') && sql.includes('entity_records')) {
+        updatedTenantId = (values?.find((v) => v === tenantId || v === otherTenantId) as string) ?? '';
+        return {
+          rows: [entityRecordDbRow(targetRecordId, entityTypeId, { title: 'Tenant update' })],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const { service: updateService } = harness(queryUpdate);
+
+    await runWithRequestContext(readWriteAuthorizedContext, () =>
+      updateService.update(entityTypeId, targetRecordId, {
+        entityTypeId,
+        tenant_id: otherTenantId,
+        tenantId: otherTenantId,
+        fields: { title: 'Tenant update' },
+      } as unknown as UpdateEntityRecordInput),
+    );
+
+    expect(updatedTenantId).toBe(tenantId);
+    expect(updatedTenantId).not.toBe(otherTenantId);
   });
 
   it('Mutation guard 6: тип сущности перестал быть обязательным роняет прогон', async () => {
     const { service } = harness(vi.fn(async () => ({ rows: [], rowCount: 0 })));
 
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let errList: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.list({ entityTypeId: '', limit: 10 }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      errList = e;
+    }
+    expect(errList).toBeInstanceOf(ValidationError);
+    expect((errList as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
 
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let errGet: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.get('', targetRecordId),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      errGet = e;
+    }
+    expect(errGet).toBeInstanceOf(ValidationError);
+    expect((errGet as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
 
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let errCreate: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.create({ entityTypeId: '', fields: { title: 'Test' } }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      errCreate = e;
+    }
+    expect(errCreate).toBeInstanceOf(ValidationError);
+    expect((errCreate as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
 
-    await expect(
-      runWithRequestContext(readWriteAuthorizedContext, () =>
+    let errUpdate: unknown;
+    try {
+      await runWithRequestContext(readWriteAuthorizedContext, () =>
         service.update('', targetRecordId, { fields: { title: 'Test' } }),
-      ),
-    ).rejects.toThrow(ValidationError);
+      );
+    } catch (e) {
+      errUpdate = e;
+    }
+    expect(errUpdate).toBeInstanceOf(ValidationError);
+    expect((errUpdate as ValidationError).details).toEqual({
+      field: 'entity_type_id',
+      reason: 'required',
+    });
   });
 
   it('Mutation guard 7: служба проверяет значения сама, не зовя validateEntityRecord роняет прогон', async () => {
