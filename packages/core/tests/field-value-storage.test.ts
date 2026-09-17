@@ -231,7 +231,6 @@ describe('field-value-storage (FND-CORE-64)', () => {
 
     it('parses stored string back to bigint without precision loss', () => {
       expect(fieldValueFromStorage('1500', 'money')).toEqual(ok(1500n));
-      expect(fieldValueFromStorage('+1500', 'money')).toEqual(ok(1500n));
       expect(fieldValueFromStorage('0', 'money')).toEqual(ok(0n));
       expect(fieldValueFromStorage('-99', 'money')).toEqual(ok(-99n));
     });
@@ -259,7 +258,7 @@ describe('field-value-storage (FND-CORE-64)', () => {
     });
 
     it('rejects invalid money strings from storage with value/invalid_value', () => {
-      const badStrings = ['abc', '12.34', '1e5', '', '  ', '100a', '0x10', '++100', '--100'];
+      const badStrings = ['abc', '12.34', '1e5', '', '  ', '100a', '0x10', '++100', '--100', '+1500'];
       for (const raw of badStrings) {
         expect(errorDetailsOf(fieldValueFromStorage(raw, 'money'))).toEqual({
           field: 'value',
@@ -284,13 +283,38 @@ describe('field-value-storage (FND-CORE-64)', () => {
       }
     });
 
-    it('rejects invalid integer values from storage with value/invalid_value', () => {
-      const badValues = ['abc', '12.34', '', '1e5', 42.5, -3.14, NaN, Infinity, -Infinity];
-      for (const raw of badValues) {
-        expect(errorDetailsOf(fieldValueFromStorage(raw, 'integer'))).toEqual({
-          field: 'value',
-          reason: 'invalid_value',
-        });
+    it('rejects invalid integer values from storage with proper error kind', () => {
+      const probe = fieldValueToStorage(1n, 'integer');
+      expect(probe.ok).toBe(true);
+      if (probe.ok) {
+        const storageType = typeof probe.value;
+        if (storageType === 'number') {
+          for (const badType of ['abc', '12', true, false, null, undefined, {}, []]) {
+            expect(errorDetailsOf(fieldValueFromStorage(badType, 'integer'))).toEqual({
+              field: 'value',
+              reason: 'invalid_type',
+            });
+          }
+          for (const badVal of [42.5, -3.14, NaN, Infinity, -Infinity]) {
+            expect(errorDetailsOf(fieldValueFromStorage(badVal, 'integer'))).toEqual({
+              field: 'value',
+              reason: 'invalid_value',
+            });
+          }
+        } else {
+          for (const badType of [42, true, false, null, undefined, {}, []]) {
+            expect(errorDetailsOf(fieldValueFromStorage(badType, 'integer'))).toEqual({
+              field: 'value',
+              reason: 'invalid_type',
+            });
+          }
+          for (const badVal of ['abc', '12.34', '', '1e5']) {
+            expect(errorDetailsOf(fieldValueFromStorage(badVal, 'integer'))).toEqual({
+              field: 'value',
+              reason: 'invalid_value',
+            });
+          }
+        }
       }
     });
   });
