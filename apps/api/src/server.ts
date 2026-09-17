@@ -31,6 +31,11 @@ import {
   WRITE_FIELD_DEFINITIONS,
 } from './field-definitions.js';
 import {
+  ModuleSettingsService,
+  READ_MODULE_SETTINGS,
+  WRITE_MODULE_SETTINGS,
+} from './module-settings.js';
+import {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
@@ -139,6 +144,21 @@ export type ApiServerOptions = Readonly<{
     | 'createFieldDefinition'
     | 'update'
     | 'updateFieldDefinition'
+  >;
+  moduleSettingsService?: Pick<
+    ModuleSettingsService,
+    | 'getSchema'
+    | 'getSettingsSchema'
+    | 'getValues'
+    | 'getSettingsValues'
+    | 'get'
+    | 'saveValues'
+    | 'saveSettingsValues'
+    | 'setValues'
+    | 'save'
+    | 'resetValues'
+    | 'resetSettingsValues'
+    | 'reset'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -470,6 +490,19 @@ function fieldDefinitionPathIds(
   return undefined;
 }
 
+export function moduleSettingsPath(pathname: string): {
+  moduleId: string;
+  action?: 'schema' | 'values' | 'reset';
+} | undefined {
+  const match = /^\/module-settings\/([a-zA-Z0-9._-]+)(?:\/(schema|values|reset))?$/.exec(pathname);
+  if (!match) return undefined;
+  const action = match[2] as 'schema' | 'values' | 'reset' | undefined;
+  return {
+    moduleId: decodeURIComponent(match[1]!),
+    ...(action !== undefined ? { action } : {}),
+  };
+}
+
 /** Exact roots of built-in HTTP routes (single source for Caddy sync). */
 export const BUILTIN_ROUTE_ROOTS = [
   '/health',
@@ -486,6 +519,7 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/entity-records',
   '/entity-types',
   '/field-definitions',
+  '/module-settings',
 ] as const;
 
 export function isBuiltinRoute(pathname: string): boolean {
@@ -1529,6 +1563,77 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            const moduleSettings = options.moduleSettingsService;
+            const settingsPath = moduleSettingsPath(pathname);
+            if (pathname === '/module-settings' || pathname.startsWith('/module-settings/')) {
+              if (moduleSettings === undefined) {
+                sendJson(response, 503, { status: 'module_settings_unavailable' });
+                return;
+              }
+              if (settingsPath !== undefined) {
+                const { moduleId, action } = settingsPath;
+                if (action === 'schema') {
+                  if (request.method === 'GET') {
+                    requirePermission(authenticated.context, READ_MODULE_SETTINGS);
+                    const schema = await (typeof moduleSettings.getSchema === 'function'
+                      ? moduleSettings.getSchema(moduleId)
+                      : moduleSettings.getSettingsSchema!(moduleId));
+                    sendJson(response, 200, { data: schema, meta: { request_id: requestId } });
+                    return;
+                  }
+                } else if (action === 'reset') {
+                  if (request.method === 'POST' || request.method === 'DELETE') {
+                    requirePermission(authenticated.context, WRITE_MODULE_SETTINGS);
+                    const values = await (typeof moduleSettings.resetValues === 'function'
+                      ? moduleSettings.resetValues(moduleId)
+                      : typeof moduleSettings.resetSettingsValues === 'function'
+                        ? moduleSettings.resetSettingsValues(moduleId)
+                        : moduleSettings.reset!(moduleId));
+                    sendJson(response, 200, { data: values, meta: { request_id: requestId } });
+                    return;
+                  }
+                } else {
+                  if (request.method === 'GET') {
+                    requirePermission(authenticated.context, READ_MODULE_SETTINGS);
+                    const values = await (typeof moduleSettings.getValues === 'function'
+                      ? moduleSettings.getValues(moduleId)
+                      : typeof moduleSettings.getSettingsValues === 'function'
+                        ? moduleSettings.getSettingsValues(moduleId)
+                        : moduleSettings.get!(moduleId));
+                    sendJson(response, 200, { data: values, meta: { request_id: requestId } });
+                    return;
+                  }
+                  if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
+                    requirePermission(authenticated.context, WRITE_MODULE_SETTINGS);
+                    assertJsonContentType(request);
+                    const body = (await readJsonBody(request)) as Record<string, unknown>;
+                    const payload =
+                      body && typeof body === 'object' && 'values' in body && body.values !== undefined
+                        ? body.values
+                        : body;
+                    const values = await (typeof moduleSettings.saveValues === 'function'
+                      ? moduleSettings.saveValues(moduleId, payload)
+                      : typeof moduleSettings.saveSettingsValues === 'function'
+                        ? moduleSettings.saveSettingsValues(moduleId, payload)
+                        : typeof moduleSettings.setValues === 'function'
+                          ? moduleSettings.setValues(moduleId, payload)
+                          : moduleSettings.save!(moduleId, payload));
+                    sendJson(response, 200, { data: values, meta: { request_id: requestId } });
+                    return;
+                  }
+                  if (request.method === 'DELETE') {
+                    requirePermission(authenticated.context, WRITE_MODULE_SETTINGS);
+                    const values = await (typeof moduleSettings.resetValues === 'function'
+                      ? moduleSettings.resetValues(moduleId)
+                      : typeof moduleSettings.resetSettingsValues === 'function'
+                        ? moduleSettings.resetSettingsValues(moduleId)
+                        : moduleSettings.reset!(moduleId));
+                    sendJson(response, 200, { data: values, meta: { request_id: requestId } });
+                    return;
+                  }
+                }
+              }
+            }
             const contacts = options.contactsService;
             if (pathname === '/contacts') {
               if (contacts === undefined) {
@@ -1811,6 +1916,10 @@ export async function startApi(): Promise<void> {
   );
   const entityTypesService = new EntityTypesService(new ApplicationTransaction(pool));
   const fieldDefinitionsService = new FieldDefinitionsService(new ApplicationTransaction(pool));
+  const moduleSettingsService = new ModuleSettingsService(
+    new ApplicationTransaction(pool),
+    ...(moduleHost !== undefined ? [moduleHost] : []),
+  );
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -1827,6 +1936,7 @@ export async function startApi(): Promise<void> {
     entityRecordsService,
     entityTypesService,
     fieldDefinitionsService,
+    moduleSettingsService,
     dashboardService,
     ordersService,
     historyService,
