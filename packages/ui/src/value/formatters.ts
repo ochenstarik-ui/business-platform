@@ -69,38 +69,70 @@ export function formatMoneyTransport(
     handler = maybeHandler;
   }
 
-  if (handler !== undefined) {
-    throw new Error('not implemented: money error handler');
+  if (!handler && transport && typeof transport === 'object') {
+    handler =
+      (transport as { onError?: MoneyErrorHandler; onInvalid?: MoneyErrorHandler }).onError ??
+      (transport as { onError?: MoneyErrorHandler; onInvalid?: MoneyErrorHandler }).onInvalid;
   }
 
-  const rawTransport = transport as {
-    amount_minor?: unknown;
-    currency_code?: unknown;
-  };
+  let rawAmount: unknown;
+  let currency = 'RUB';
 
-  if (
-    transport === null ||
-    transport === undefined ||
-    typeof transport !== 'object' ||
-    !isValidMoneyValue(rawTransport.amount_minor)
-  ) {
-    throw new Error('not implemented: corrupted money');
+  try {
+    if (transport === null || transport === undefined || typeof transport !== 'object') {
+      throw new RangeError('formatMoneyTransport: transport must be an object');
+    }
+
+    const rawTransport = transport as {
+      amount_minor?: unknown;
+      currency_code?: unknown;
+    };
+
+    rawAmount = rawTransport.amount_minor;
+
+    const rawCurrency =
+      typeof rawTransport.currency_code === 'string'
+        ? rawTransport.currency_code.trim()
+        : rawTransport.currency_code;
+    currency = (rawCurrency || 'RUB').toString().toUpperCase();
+    const digits = getCurrencyMinorUnits(currency);
+
+    const decimalStr = minorToDecimalString(
+      rawAmount as string | bigint | number,
+      digits,
+    );
+    const intlLocale = getIntlLocale(locale || getCurrentLocale());
+
+    const formatter = new Intl.NumberFormat(intlLocale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+
+    return formatter.format(decimalStr as unknown as bigint);
+  } catch (caughtError) {
+    if (typeof handler === 'function') {
+      const err =
+        caughtError instanceof Error
+          ? caughtError
+          : new RangeError(String(caughtError));
+      if (err && typeof err === 'object') {
+        try {
+          const errObj = err as unknown as Record<string, unknown>;
+          errObj.amount = rawAmount;
+          errObj.amount_minor = rawAmount;
+          errObj.amountMinor = rawAmount;
+          errObj.currency = currency;
+          errObj.currency_code = currency;
+        } catch {
+          // ignore if non-extensible
+        }
+      }
+      handler(err, rawAmount, { amount_minor: rawAmount, currency_code: currency });
+    }
+    return DEFAULT_EMPTY_PLACEHOLDER;
   }
-
-  const rawCurrency = typeof rawTransport.currency_code === 'string' ? rawTransport.currency_code : undefined;
-  const currency = (rawCurrency || 'RUB').toUpperCase();
-  const digits = getCurrencyMinorUnits(currency);
-  const decimalStr = minorToDecimalString(rawTransport.amount_minor as string | bigint | number, digits);
-  const intlLocale = getIntlLocale(locale || getCurrentLocale());
-
-  const formatter = new Intl.NumberFormat(intlLocale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-
-  return formatter.format(decimalStr as unknown as bigint);
 }
 
 export function isValidDateValue(value: unknown): boolean {

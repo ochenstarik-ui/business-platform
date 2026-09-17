@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatMoneyTransport, isValidMoneyValue } from '../value/formatters.js';
+import { formatMoneyTransport, DEFAULT_EMPTY_PLACEHOLDER } from '../value/formatters.js';
 import type { MoneyErrorHandler } from '../value/formatters.js';
 import type { MoneyValueProps as BaseMoneyValueProps } from '../value/types.js';
 import { EmptyValue } from './EmptyValue.js';
@@ -23,9 +23,6 @@ export function MoneyValue({
   ...rest
 }: MoneyValueProps): React.JSX.Element {
   const handler = onError ?? onInvalid ?? onInvalidAmount;
-  if (handler !== undefined) {
-    throw new Error('not implemented: money error handler in MoneyValue');
-  }
 
   const rawAmount = value?.amount_minor ?? amountMinor;
   const resolvedCurrency = value?.currency_code ?? currencyCode ?? 'RUB';
@@ -34,17 +31,26 @@ export function MoneyValue({
     return <>{placeholder ?? <EmptyValue className={className} />}</>;
   }
 
-  if (!isValidMoneyValue(rawAmount)) {
-    throw new Error('not implemented: corrupted money in MoneyValue');
+  let formatted: string;
+  try {
+    formatted = formatMoneyTransport(
+      {
+        amount_minor: rawAmount,
+        currency_code: resolvedCurrency,
+      },
+      locale,
+      handler,
+    );
+  } catch (err) {
+    if (typeof handler === 'function') {
+      handler(err, rawAmount);
+    }
+    return <>{placeholder ?? <EmptyValue className={className} />}</>;
   }
 
-  const formatted = formatMoneyTransport(
-    {
-      amount_minor: rawAmount as string | bigint | number,
-      currency_code: resolvedCurrency,
-    },
-    locale,
-  );
+  if (formatted === DEFAULT_EMPTY_PLACEHOLDER) {
+    return <>{placeholder ?? <EmptyValue className={className} />}</>;
+  }
 
   const classes = ['krona-money-value', className].filter(Boolean).join(' ');
 
