@@ -150,3 +150,51 @@ export function buildFieldDefinitionUpdate(spec: unknown): Result<EntityRecordWr
 
 ### 5. Что осталось спорным
 Спорных моментов нет. Все требования FND-DB-25 полностью соблюдены, тесты зелёные, гейты пройдены.
+
+## Отчёт тестировщика (agy2-test)
+
+### 1. Что сделано
+- Ветка задачи: `pair2/entity-type-field-queries`.
+- Написаны и зафиксированы тесты по тексту спецификации в `packages/db/tests/entity-type-field-queries.test.ts` на шаге 2 петли пары до появления реализации, строго по тексту задания и сигнатурам.
+- Вся работа велась строго в рамках роли тестировщика: файлы `packages/db/src/**` не читались и не редактировались, изменения вносились исключительно в `packages/db/tests/**`.
+- Прогнан полный валидационный гейт качества на ветке: все проверки зелёные, 0 падений, 0 пропусков, заглушек нет.
+- Задача перемещена из `agents/pair2/review/` в `agents/pair2/done/`.
+
+### 2. Перечень проверок набора `packages/db/tests/entity-type-field-queries.test.ts`
+- **Экспорт и неизменяемость (Requirement 8):**
+  - Экспорт 4 функций (`buildEntityTypeSelect`, `buildFieldDefinitionSelect`, `buildFieldDefinitionInsert`, `buildFieldDefinitionUpdate`).
+  - Экспорт констант колонок (`ENTITY_TYPES_SYSTEM_COLUMNS`, `FIELD_DEFINITIONS_SYSTEM_COLUMNS`).
+  - Проверка заморозки возвращаемых результатов и массивов `values` через `Object.isFrozen`.
+- **Изоляция арендатора (Requirement 1, Guards 1-4):**
+  - Обязательность `tenantId` для всех 4 функций, отказ `{ field: 'tenantId', reason: 'invalid_type' }` при отсутствии или невалидном значении.
+  - Наличие условий `tenant_id = $...` в WHERE для SELECT/UPDATE и списка колонок/значений для INSERT.
+- **Область видимости определений полей (Requirement 2, Guard 5):**
+  - Обязательность `entityTypeId` для функций работы с определениями полей (`buildFieldDefinitionSelect`, `buildFieldDefinitionInsert`, `buildFieldDefinitionUpdate`).
+  - Отказ `{ field: 'entityTypeId', reason: 'invalid_type' }` при отсутствии или пустом значении.
+- **Белый список колонок (Requirement 3, Guard 6a-6d):**
+  - Применение `buildCustomFieldColumns` для валидации колонок.
+  - Отказ `{ field: 'columns', reason: 'column_not_allowed' }` при попытке запросить или обновить незарегистрированную колонку.
+- **Правило ключа поля (Requirement 5, Guard 7):**
+  - Проверка ключа существующим эталонным правилом `isValidFieldKey` из `packages/db/src/custom-field-columns.ts`.
+  - Отказ `{ field: 'key', reason: 'invalid_key' }` на невалидные форматы ключей.
+  - Запрет зарезервированных системных ключей (`id`, `tenant_id`, `created_at`, `updated_at`, `deleted_at`, `version`) с отказом `{ field: 'key', reason: 'reserved_key' }`.
+- **Сверка типа поля с ядром (Requirement 6, Guard 8):**
+  - Валидация через ядро `@krona/core` (`validateFieldDefinition`), приём строго 7 типов платформы (`text`, `integer`, `boolean`, `date`, `datetime`, `money`, `json`).
+  - Отказ `{ field: 'field_type', reason: 'unknown_type' }` на любые типы вне набора ядра.
+- **Сторож плейсхолдеров и сквозная параметризация (Requirement 4, Guard 9a-9d):**
+  - Контроль соответствия и непрерывности параметров `$1..$N` через вывозной сторож `validatePlaceholders`.
+  - Отказ `{ field: 'values', reason: 'placeholder_mismatch' }` при расхождении мест параметров и длины значений.
+- **Возврат отказов вложенных сборщиков (Requirement 7):**
+  - Прозрачный возврат ошибок вложенных сборщиков без мутаций структуры отказа.
+- **Защита от SQL-инъекций (Критерий 6):**
+  - Проверка параметризации опасных полезных нагрузок в `tenantId`, `entityTypeId`, `key`, строковых значениях для всех сборщиков.
+- **Сторож публичного входа (Критерий 7):**
+  - Проверка сохранения и прямого экспорта всех предшествующих кирпичей `packages/db`.
+
+### 3. Результаты гейта на ветке
+- `npm run lint`: ✅ 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): ✅ 0 ошибок.
+- `npx vitest run packages/db/tests/entity-type-field-queries.test.ts`: ✅ 46 passed из 46 (0 failed, 0 skipped).
+- `npx vitest run packages/db`: ✅ 24 файла, 1467 passed из 1467 (0 failed, 0 skipped).
+- `npm run build` (`turbo run build`): ✅ 15 из 15 пакетов успешно собраны.
+
