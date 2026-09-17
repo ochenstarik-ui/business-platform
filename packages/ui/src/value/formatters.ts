@@ -13,17 +13,84 @@ export const DEFAULT_EMPTY_PLACEHOLDER = '—';
 
 export { minorToDecimalString } from '@krona/config/i18n';
 
+export type MoneyErrorHandler = (
+  error: unknown,
+  rawAmount?: unknown,
+  context?: { amount_minor?: unknown; currency_code?: string },
+) => void;
+
+export interface FormatMoneyTransportOptions {
+  locale?: string;
+  onError?: MoneyErrorHandler;
+  onInvalid?: MoneyErrorHandler;
+  onInvalidAmount?: MoneyErrorHandler;
+}
+
+export function isValidMoneyValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'bigint') return true;
+  if (typeof value === 'number') {
+    return !Number.isNaN(value) && Number.isFinite(value) && Number.isSafeInteger(value);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    if (trimmed.includes('.') || trimmed.includes(',')) return false;
+    if (/\s/.test(trimmed)) return false;
+    return /^-?\d+$/.test(trimmed);
+  }
+  return false;
+}
+
 /**
  * Formats a MoneyTransport or amount_minor + currency_code via Intl.NumberFormat
  * with strict preservation of arbitrary-precision integers.
  */
 export function formatMoneyTransport(
-  transport: MoneyTransport | { amount_minor: string | bigint; currency_code: string },
-  locale?: string,
+  transport: MoneyTransport | { amount_minor: string | bigint | number | unknown; currency_code?: string | unknown },
+  localeOrOptionsOrHandler?: string | MoneyErrorHandler | FormatMoneyTransportOptions,
+  maybeHandler?: MoneyErrorHandler,
 ): string {
-  const currency = (transport.currency_code || 'RUB').toUpperCase();
+  let locale: string | undefined;
+  let handler: MoneyErrorHandler | undefined;
+
+  if (typeof localeOrOptionsOrHandler === 'function') {
+    handler = localeOrOptionsOrHandler;
+  } else if (localeOrOptionsOrHandler && typeof localeOrOptionsOrHandler === 'object') {
+    locale = localeOrOptionsOrHandler.locale;
+    handler =
+      localeOrOptionsOrHandler.onError ??
+      localeOrOptionsOrHandler.onInvalid ??
+      localeOrOptionsOrHandler.onInvalidAmount;
+  } else if (typeof localeOrOptionsOrHandler === 'string') {
+    locale = localeOrOptionsOrHandler;
+    handler = maybeHandler;
+  } else {
+    handler = maybeHandler;
+  }
+
+  if (handler !== undefined) {
+    throw new Error('not implemented: money error handler');
+  }
+
+  const rawTransport = transport as {
+    amount_minor?: unknown;
+    currency_code?: unknown;
+  };
+
+  if (
+    transport === null ||
+    transport === undefined ||
+    typeof transport !== 'object' ||
+    !isValidMoneyValue(rawTransport.amount_minor)
+  ) {
+    throw new Error('not implemented: corrupted money');
+  }
+
+  const rawCurrency = typeof rawTransport.currency_code === 'string' ? rawTransport.currency_code : undefined;
+  const currency = (rawCurrency || 'RUB').toUpperCase();
   const digits = getCurrencyMinorUnits(currency);
-  const decimalStr = minorToDecimalString(transport.amount_minor, digits);
+  const decimalStr = minorToDecimalString(rawTransport.amount_minor as string | bigint | number, digits);
   const intlLocale = getIntlLocale(locale || getCurrentLocale());
 
   const formatter = new Intl.NumberFormat(intlLocale, {
