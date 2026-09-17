@@ -6,6 +6,7 @@ export { useAuth, useAuthSafe } from './useAuth.js';
 export { AuthClient, AuthError, defaultAuthClient } from './auth-client.js';
 export type { AuthClientOptions } from './auth-client.js';
 
+export { registerAuthResources, extraCommonRu, extraCommonEn } from './i18n-resources.js';
 
 export type {
   AuthClientInterface,
@@ -13,5 +14,6 @@ export type {
   AuthState,
   AuthStatus,
   AuthTokens,
+  DomainLookupResult,
   SessionUser,
 } from './types.js';
