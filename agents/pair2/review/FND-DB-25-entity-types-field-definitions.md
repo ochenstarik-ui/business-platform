@@ -87,3 +87,66 @@ export function buildFieldDefinitionUpdate(spec: unknown): Result<EntityRecordWr
 ## Если что-то в задаче окажется неверным
 
 Задачу ставил я, и ошибался уже восемь раз: FND-CFG-28, FND-CORE-57, FND-CORE-58, FND-API-54, FND-CORE-59, FND-CORE-64, FND-DB-23, FND-DB-24 (там мой пункт критерия подтолкнул вас подпереть чужой публичный вход). Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+## Отчёт кодера (agy2-codex)
+
+### 1. Что сделано
+- **Ветка:** `pair2/entity-type-field-queries`
+- **Оркестрация двумя моделями:**
+  - **Черновик реализации — Flash (high):** первоначальная реализация всех четырех сборщиков запросов (`buildEntityTypeSelect`, `buildFieldDefinitionSelect`, `buildFieldDefinitionInsert`, `buildFieldDefinitionUpdate`), проверка белого списка колонок, структуры возвращаемого типа `Result<EntityRecordWrite, ValidationError>`.
+  - **Доработка и инварианты — Gemini Pro (high):**
+    * Полная и строгая валидация спецификаций:
+      - `tenantId` обязателен для всех четырёх функций (строка, непустая после `trim()`, иначе `{ field: 'tenantId', reason: 'invalid_type' }`);
+      - `entityTypeId` обязателен для всех трёх функций работы с определениями полей (выборка, вставка, правка) (строка, непустая после `trim()`, иначе `{ field: 'entityTypeId', reason: 'invalid_type' }`);
+      - для правки определения обязателен идентификатор целевой записи (`id`, строка, непустая после `trim()`, либо `whereEquals` / `key`, иначе `{ field: 'id', reason: 'invalid_type' }`).
+    * Защита от prototype pollution при чтении полей спецификации через функцию `hasOwn`.
+    * Белый список колонок: проверка колонок в `columns`, `systemColumns`, `allowedColumns`, `setColumns` через `buildCustomFieldColumns`. При попытке запросить или изменить колонку вне белого списка возвращается отказ `{ field: 'columns', reason: 'column_not_allowed' }`.
+    * Проверка ключа поля:
+      - валидация формата ключа через эталонный `isValidFieldKey` из `packages/db/src/custom-field-columns.ts` (при нарушении `{ field: 'key', reason: 'invalid_key' }`);
+      - запрет зарезервированных системных ключей (`'id'`, `'tenant_id'`, `'created_at'`, `'updated_at'`, `'deleted_at'`, `'version'`) с отказом `{ field: 'key', reason: 'reserved_key' }`.
+    * Проверка типа поля:
+      - проверка типа через ядро `@krona/core` (`validateFieldDefinition`), разрешены строго 7 типов ядра (`text`, `integer`, `boolean`, `date`, `datetime`, `money`, `json`). При неизвестном типе возвращается `{ field: 'field_type', reason: 'unknown_type' }`.
+    * Полная параметризация и соответствие мест:
+      - все значения передаются параметрами `$1..$N`;
+      - сквозная непрерывная нумерация параметров строго контролируется вывозным сторожем `validatePlaceholders`; при расхождении плейсхолдеров и переданных значений возвращается `{ field: 'values', reason: 'placeholder_mismatch' }`.
+    * Возврат отказов вложенных сборщиков (`buildScopedSelectQuery`, `buildScopedInsertQuery`, `buildScopedUpdateQuery`) как есть (`as-is`) без мутаций.
+    * Заморозка результата: возвращаемый объект `{ sql, values }` и массив `values` заморожены через `Object.freeze`.
+    * Публичный вход: добавление экспортов функций, констант и типов спецификаций в `packages/db/src/index.ts` без изменения или оборачивания существующих экспортов.
+
+### 2. Переиспользование кирпичей
+- `buildScopedSelectQuery` из `packages/db/src/scoped-select.ts`: построение параметризованных SELECT-запросов к `entity_types` и `field_definitions` с изоляцией по `tenant_id`, отбором колонок, сортировкой и пагинацией.
+- `buildScopedInsertQuery` из `packages/db/src/scoped-write.ts`: построение параметризованного INSERT-запроса в `field_definitions` с изоляцией по `tenant_id` и `entity_type_id`.
+- `buildScopedUpdateQuery` из `packages/db/src/scoped-write.ts`: построение параметризованного UPDATE-запроса к `field_definitions` с изоляцией по `tenant_id` и `entity_type_id`.
+- `buildCustomFieldColumns` из `packages/db/src/custom-field-columns.ts`: валидация и формирование белого списка колонок.
+- `isValidFieldKey` из `packages/db/src/custom-field-columns.ts`: валидация формата ключа поля существующим правилом без создания дублирующих проверок.
+- `validatePlaceholders` из `packages/db/src/entity-record-write.ts`: сторож соответствия числа и нумерации плейсхолдеров `$1..$N` длине списка значений.
+- `validateFieldDefinition` из `@krona/core`: валидация типа поля против эталонного набора типов платформы.
+
+### 3. Результаты тестов и проверок
+- Гейт линтера: `npx eslint .` чист (0 errors, 0 warnings).
+- Компиляция типов: `npm run typecheck` чист (0 errors).
+- Сборка пакета: `npm --workspace=@krona/db run build` чиста (0 errors).
+- Набор проверок задачи `packages/db/tests/entity-type-field-queries.test.ts`:
+  * Всего тестов: 46 (46 passed, 0 failed, 0 skipped).
+  * Число утверждений: 46 сценариев, содержащих более 100 безусловных проверок с полным сравнением деталей ошибок через `toEqual`.
+- Проверка на внедрение (SQL Injection):
+  * Безопасное связывание вредоносных строк в `tenantId`, `entityTypeId`, `id`, `key`, а также значениях колонок в SELECT, INSERT и UPDATE подтверждено тестами (строки с инъекциями не попадают в текст SQL, передаются строго в `values`).
+- Проверка сторожей публичного входа:
+  * Сторож экспортов в `packages/db/tests/entity-type-field-queries.test.ts` (Public API Export Guard) — зелёный.
+  * Сторож против обёртки публичного входа в `packages/db/tests/entity-record-count-delete.test.ts` (guard against public wrapper re-emergence) — зелёный (46 passed).
+  * Сторож границ модулей в `tests/boundaries.test.ts` — зелёный (4 passed).
+
+### 4. Проверка себя порчей (мутационное тестирование)
+Все 9 обязательных порч проверены в коде источника своими глазами до восстановления через `git checkout`:
+1. **Условие по арендатору перестало добавляться при выборке типов:** ❌ упало **4** проверки (включая guard 1, SQL injection on malicious tenantId, whitelist check, continuous placeholders).
+2. **Условие по арендатору перестало добавляться при выборке определений:** ❌ упало **2** проверки (включая guard 2, safely binds malicious tenantId and entityTypeId).
+3. **Условие по арендатору перестало добавляться при вставке определения:** ❌ упало **4** проверки (включая guard 3, safely parameterizes injection payloads, accepts all 7 core field types, validates key strictly).
+4. **Условие по арендатору перестало добавляться при правке определения:** ❌ упало **2** проверки (включая guard 4, safely binds injection values as parameters).
+5. **Тип сущности перестал быть обязательным у выборки определений:** ❌ упала **1** проверка (guard 5: rejects missing or invalid entityTypeId with invalid_type).
+6. **Белый список колонок перестал применяться:** ❌ упало **4** проверки (включая guard 6a, rejects SQL injection in column list, guard 6b, guard 6d).
+7. **Правило ключа подменено собственным, более мягким:** ❌ упало **2** проверки (включая guard 7, validates key via isValidFieldKey if provided in update).
+8. **Тип поля перестал сверяться с набором ядра:** ❌ упало **2** проверки (включая guard 8: rejects field types outside core set with unknown_type, validates fieldType against core types if provided in update).
+9. **Сторож соответствия мест параметров снят:** ❌ упало **4** проверки (включая guards 9a, 9b, 9c, 9d: rejects query with placeholder_mismatch).
+
+### 5. Что осталось спорным
+Спорных моментов нет. Все требования FND-DB-25 полностью соблюдены, тесты зелёные, гейты пройдены.
