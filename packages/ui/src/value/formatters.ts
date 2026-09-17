@@ -13,27 +13,69 @@ export const DEFAULT_EMPTY_PLACEHOLDER = '—';
 
 export { minorToDecimalString } from '@krona/config/i18n';
 
+export type MoneyErrorHandler = (
+  error: unknown,
+  context?: { amount_minor?: unknown; currency_code?: string },
+) => void;
+
+export interface FormatMoneyTransportOptions {
+  locale?: string | undefined;
+  onError?: MoneyErrorHandler | undefined;
+}
+
 /**
  * Formats a MoneyTransport or amount_minor + currency_code via Intl.NumberFormat
  * with strict preservation of arbitrary-precision integers.
  */
 export function formatMoneyTransport(
-  transport: MoneyTransport | { amount_minor: string | bigint; currency_code: string },
-  locale?: string,
+  transport: MoneyTransport | { amount_minor: string | bigint | unknown; currency_code?: string | unknown },
+  options?: FormatMoneyTransportOptions,
 ): string {
-  const currency = (transport.currency_code || 'RUB').toUpperCase();
-  const digits = getCurrencyMinorUnits(currency);
-  const decimalStr = minorToDecimalString(transport.amount_minor, digits);
-  const intlLocale = getIntlLocale(locale || getCurrentLocale());
+  const locale = options?.locale;
+  const handler = options?.onError;
 
-  const formatter = new Intl.NumberFormat(intlLocale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  let rawAmount: unknown;
+  let currency = 'RUB';
 
-  return formatter.format(decimalStr as unknown as bigint);
+  try {
+    if (transport === null || transport === undefined || typeof transport !== 'object') {
+      throw new RangeError('formatMoneyTransport: transport must be an object');
+    }
+
+    const rawTransport = transport as {
+      amount_minor?: unknown;
+      currency_code?: unknown;
+    };
+
+    rawAmount = rawTransport.amount_minor;
+
+    const rawCurrency =
+      typeof rawTransport.currency_code === 'string'
+        ? rawTransport.currency_code.trim()
+        : rawTransport.currency_code;
+    currency = (rawCurrency || 'RUB').toString().toUpperCase();
+    const digits = getCurrencyMinorUnits(currency);
+
+    const decimalStr = minorToDecimalString(
+      rawAmount as string | bigint,
+      digits,
+    );
+    const intlLocale = getIntlLocale(locale || getCurrentLocale());
+
+    const formatter = new Intl.NumberFormat(intlLocale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+
+    return formatter.format(decimalStr as unknown as bigint);
+  } catch (caughtError) {
+    if (typeof handler === 'function') {
+      handler(caughtError, { amount_minor: rawAmount, currency_code: currency });
+    }
+    return DEFAULT_EMPTY_PLACEHOLDER;
+  }
 }
 
 export function isValidDateValue(value: unknown): boolean {

@@ -91,7 +91,7 @@ describe('KRONA-DEV-27 Value Display & Entity Cards (W-27)', () => {
         amount_minor: '500',
         currency_code: 'JPY',
       };
-      const formatted = normalizeSpaces(formatMoneyTransport(transport, 'ru-RU'));
+      const formatted = normalizeSpaces(formatMoneyTransport(transport, { locale: 'ru-RU' }));
       expect(formatted).toContain('500');
       expect(formatted).toContain('¥');
     });
@@ -101,7 +101,7 @@ describe('KRONA-DEV-27 Value Display & Entity Cards (W-27)', () => {
         amount_minor: '12345',
         currency_code: 'BHD',
       };
-      const formatted = normalizeSpaces(formatMoneyTransport(transport, 'en-US'));
+      const formatted = normalizeSpaces(formatMoneyTransport(transport, { locale: 'en-US' }));
       expect(formatted).toContain('12.345');
     });
 

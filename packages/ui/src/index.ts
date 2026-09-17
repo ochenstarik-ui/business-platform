@@ -166,6 +166,10 @@ export {
   getStatusVariant,
 } from './value/formatters.js';
 export type {
+  MoneyErrorHandler,
+  FormatMoneyTransportOptions,
+} from './value/formatters.js';
+export type {
   EmptyValueProps,
   MoneyValueProps,
   DateValueProps,
