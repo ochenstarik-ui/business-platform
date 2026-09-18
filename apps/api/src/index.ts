@@ -129,6 +129,24 @@ export {
   type ModuleSettingsManifests,
 } from './module-settings.js';
 export {
+  INSTALLED_MODULE_STATES,
+  isInstalledModuleState,
+  isTenantOwner,
+  ModuleInstallConflictError,
+  ModuleInvalidInputError,
+  MODULES_PERMISSIONS,
+  ModulesService,
+  READ_MODULES,
+  requireSettingsRead,
+  requireTenantOwner,
+  type InstalledModuleRecord,
+  type InstalledModuleState,
+  type InstallModuleInput,
+  type ModuleConflictItem,
+  type RemoveModuleInput,
+  type SetModuleStateInput,
+} from './modules.js';
+export {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
