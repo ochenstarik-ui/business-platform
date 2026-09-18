@@ -676,3 +676,13 @@ export {
   evaluatePlanChange,
   describePlanChangeRefusal,
 } from './plan-change.js';
+
+export {
+  type ExistingEntityType,
+  type EntityConflictKind,
+  type EntityConflict,
+  type ModuleEntityPlan,
+  type BuildModuleEntityPlanInput,
+  buildModuleEntityPlan,
+} from './module-entity-plan.js';
+
