@@ -107,14 +107,22 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
     delete process.env.VITE_DEMO;
     delete process.env.MODE;
     setDemoMode(false);
+    if (typeof window !== 'undefined') {
+      window.location.hash = '';
+    }
   });
 
   afterEach(async () => {
     cleanup();
+    if (typeof window !== 'undefined') {
+      window.location.hash = '';
+    }
     await changeLanguage('ru');
     process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
     setDemoMode(false);
+    vi.clearAllTimers();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -793,6 +801,8 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
 
           // Advance past debounce delay (another 200ms => 350ms total)
           await vi.advanceTimersByTimeAsync(200);
+          await Promise.resolve();
+          await Promise.resolve();
 
           // Exactly one call occurred
           expect(
@@ -833,6 +843,8 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
 
           fireEvent.change(input, { target: { value: '' } });
           await vi.advanceTimersByTimeAsync(250);
+          await Promise.resolve();
+          await Promise.resolve();
 
           expect(listOrders.mock.calls.length).toBe(callsBefore + 1);
           const lastParams = listOrders.mock.calls[listOrders.mock.calls.length - 1]?.[0];
@@ -878,6 +890,8 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
           const input = screen.getByPlaceholderText(/поиск|search/i);
           fireEvent.change(input, { target: { value: 'Alice' } });
           await vi.advanceTimersByTimeAsync(200);
+          await Promise.resolve();
+          await Promise.resolve();
 
           expect(screen.getByText('ORD-2026-001')).toBeDefined();
           expect(screen.getByText('Alice Johnson')).toBeDefined();
@@ -887,6 +901,8 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
           // Search for ORD-2026-002
           fireEvent.change(input, { target: { value: '002' } });
           await vi.advanceTimersByTimeAsync(200);
+          await Promise.resolve();
+          await Promise.resolve();
 
           expect(screen.getByText('ORD-2026-002')).toBeDefined();
           expect(screen.getByText('Bob Smith')).toBeDefined();
@@ -1165,6 +1181,8 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
           const input = screen.getByPlaceholderText(/поиск|search/i);
           fireEvent.change(input, { target: { value: 'SearchQueryGuard' } });
           await vi.advanceTimersByTimeAsync(250);
+          await Promise.resolve();
+          await Promise.resolve();
 
           const lastCallParams = listOrders.mock.calls[listOrders.mock.calls.length - 1]?.[0];
           // If mutated to omit query: lastCallParams.query is undefined or ''
