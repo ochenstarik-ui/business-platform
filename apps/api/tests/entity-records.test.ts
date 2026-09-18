@@ -2915,3 +2915,445 @@ describe('FND-API-63: Transaction lifecycle and tenant isolation in EntityRecord
   });
 });
 
+describe('FND-API-71: одно имя на довод в путях записей и никаких молчаливых проглатываний', () => {
+  function sampleDeletedRecordData() {
+    return {
+      id: targetRecordId,
+      entityTypeId,
+      tenantId,
+      fields: { title: 'Deleted Record' },
+      createdAt: '2026-09-01T10:00:00.000Z',
+      updatedAt: '2026-09-01T10:00:00.000Z',
+      deletedAt: '2026-09-17T12:00:00.000Z',
+    };
+  }
+
+  describe('Требование 5: удаление по единственному принятому имени довода работает', () => {
+    it('удаление через строку запроса по именам entity_type_id и id возвращает 200', async () => {
+      const mockService = createMockEntityRecordsService();
+      (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(sampleDeletedRecordData());
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(
+        `${baseUrl}/entity-records?entity_type_id=${entityTypeId}&id=${targetRecordId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+          },
+        },
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { data: { id: string } };
+      expect(body.data.id).toBe(targetRecordId);
+      expect(mockService.delete).toHaveBeenCalledTimes(1);
+      expect(mockService.delete).toHaveBeenCalledWith(entityTypeId, targetRecordId);
+    });
+
+    it('удаление через тело по именам entity_type_id и id возвращает 200', async () => {
+      const mockService = createMockEntityRecordsService();
+      (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(sampleDeletedRecordData());
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          entity_type_id: entityTypeId,
+          id: targetRecordId,
+        }),
+      });
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { data: { id: string } };
+      expect(body.data.id).toBe(targetRecordId);
+      expect(mockService.delete).toHaveBeenCalledTimes(1);
+      expect(mockService.delete).toHaveBeenCalledWith(entityTypeId, targetRecordId);
+    });
+
+    it('удаление через путь /entity-records/:entityTypeId/:recordId работает', async () => {
+      const mockService = createMockEntityRecordsService();
+      (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(sampleDeletedRecordData());
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records/${entityTypeId}/${targetRecordId}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+        },
+      });
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { data: { id: string } };
+      expect(body.data.id).toBe(targetRecordId);
+      expect(mockService.delete).toHaveBeenCalledTimes(1);
+      expect(mockService.delete).toHaveBeenCalledWith(entityTypeId, targetRecordId);
+    });
+
+    it('пустое тело при удалении допустимо, если довод пришёл в строке запроса', async () => {
+      const mockService = createMockEntityRecordsService();
+      (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(sampleDeletedRecordData());
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(
+        `${baseUrl}/entity-records?entity_type_id=${entityTypeId}&id=${targetRecordId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+            'content-type': 'application/json',
+          },
+          body: '',
+        },
+      );
+
+      expect(response.status).toBe(200);
+      expect(mockService.delete).toHaveBeenCalledWith(entityTypeId, targetRecordId);
+    });
+
+    it('пустое тело при удалении допустимо, если довод пришёл в пути', async () => {
+      const mockService = createMockEntityRecordsService();
+      (mockService.delete as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(sampleDeletedRecordData());
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records/${entityTypeId}/${targetRecordId}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      });
+
+      expect(response.status).toBe(200);
+      expect(mockService.delete).toHaveBeenCalledWith(entityTypeId, targetRecordId);
+    });
+  });
+
+  describe('Требование 6: удаление со старым именем довода отказывает, а не срабатывает молча', () => {
+    it.each([
+      ['entity_type', `entity_type=${entityTypeId}&id=${targetRecordId}`],
+      ['type', `type=${entityTypeId}&id=${targetRecordId}`],
+      ['recordId', `entity_type_id=${entityTypeId}&recordId=${targetRecordId}`],
+      ['record_id', `entity_type_id=${entityTypeId}&record_id=${targetRecordId}`],
+      ['entity_type и recordId', `entity_type=${entityTypeId}&recordId=${targetRecordId}`],
+    ])('отказывает при старом имени довода в строке запроса: %s', async (_name, queryString) => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records?${queryString}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+        },
+      });
+
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(response.status).not.toBe(200);
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['entity_type', { entity_type: entityTypeId, id: targetRecordId }],
+      ['type', { type: entityTypeId, id: targetRecordId }],
+      ['entityTypeId', { entityTypeId, id: targetRecordId }],
+      ['recordId', { entity_type_id: entityTypeId, recordId: targetRecordId }],
+      ['record_id', { entity_type_id: entityTypeId, record_id: targetRecordId }],
+      ['entityTypeId и recordId', { entityTypeId, recordId: targetRecordId }],
+    ])('отказывает при старом имени довода в теле: %s', async (_name, payload) => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(response.status).not.toBe(200);
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it('отказывает при старом имени entity_type или type для пути /entity-records/:recordId', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const res1 = await fetch(`${baseUrl}/entity-records/${targetRecordId}?entity_type=${entityTypeId}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+        },
+      });
+      expect(res1.status).toBeGreaterThanOrEqual(400);
+      expect(mockService.delete).not.toHaveBeenCalled();
+
+      const res2 = await fetch(`${baseUrl}/entity-records/${targetRecordId}?type=${entityTypeId}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+        },
+      });
+      expect(res2.status).toBeGreaterThanOrEqual(400);
+      expect(mockService.delete).not.toHaveBeenCalled();
+
+      const res3 = await fetch(`${baseUrl}/entity-records/${targetRecordId}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ entityTypeId }),
+      });
+      expect(res3.status).toBeGreaterThanOrEqual(400);
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Требование 7: негодное тело на удалении даёт отказ, и запись остаётся на месте', () => {
+    it('негодный JSON в теле при DELETE /entity-records даёт отказ с причиной invalid_body и не вызывает удаление', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: '{"malformed": json-is-broken',
+      });
+
+      expect(response.status).toBe(400);
+      const json = (await response.json()) as { status?: string };
+      expect(json.status).toBe('invalid_body');
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it('негодный JSON в теле при наличии параметров в URL не проглатывается, а даёт отказ', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(
+        `${baseUrl}/entity-records?entity_type_id=${entityTypeId}&id=${targetRecordId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+            'content-type': 'application/json',
+          },
+          body: '{"unclosed": "brace"',
+        },
+      );
+
+      expect(response.status).toBe(400);
+      const json = (await response.json()) as { status?: string };
+      expect(json.status).toBe('invalid_body');
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it('негодный JSON в теле при вызове /entity-records/:entityTypeId/:recordId даёт отказ', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records/${entityTypeId}/${targetRecordId}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: 'NOT_JSON',
+      });
+
+      expect(response.status).toBe(400);
+      const json = (await response.json()) as { status?: string };
+      expect(json.status).toBe('invalid_body');
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['массив', '[1, 2, 3]'],
+      ['число', '42'],
+      ['строка', '"some string"'],
+      ['null', 'null'],
+      ['пустой объект без доводов', '{}'],
+    ])('недопустимое значение тела (%s) даёт отказ и сохраняет запись', async (_label, rawBody) => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const response = await fetch(`${baseUrl}/entity-records`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: rawBody,
+      });
+
+      expect(response.status).toBe(400);
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Критерий 4: Сторожа мутаций (четыре обязательных сценария порчи)', () => {
+    it('Mutation guard 1 (FND-API-71): снова принимается старое написание довода роняет прогон', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const queryChecks = [
+        `entity_type=${entityTypeId}&id=${targetRecordId}`,
+        `type=${entityTypeId}&id=${targetRecordId}`,
+        `entity_type_id=${entityTypeId}&recordId=${targetRecordId}`,
+      ];
+
+      for (const qs of queryChecks) {
+        const res = await fetch(`${baseUrl}/entity-records?${qs}`, {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+          },
+        });
+        expect(res.status).toBeGreaterThanOrEqual(400);
+      }
+
+      const bodyChecks = [
+        { entity_type: entityTypeId, id: targetRecordId },
+        { type: entityTypeId, id: targetRecordId },
+        { entityTypeId, id: targetRecordId },
+        { entity_type_id: entityTypeId, recordId: targetRecordId },
+      ];
+
+      for (const payload of bodyChecks) {
+        const res = await fetch(`${baseUrl}/entity-records`, {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        expect(res.status).toBeGreaterThanOrEqual(400);
+      }
+
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it('Mutation guard 2 (FND-API-71): негодное тело снова проглатывается роняет прогон', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const res = await fetch(
+        `${baseUrl}/entity-records/${entityTypeId}/${targetRecordId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+            'content-type': 'application/json',
+          },
+          body: '{ invalid_json_syntax: true, ',
+        },
+      );
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { status?: string };
+      expect(body.status).toBe('invalid_body');
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it('Mutation guard 3 (FND-API-71): удаление идёт с пустым опознавателем роняет прогон', async () => {
+      const mockService = createMockEntityRecordsService();
+      const baseUrl = await startTestServer(mockService);
+
+      const resEmptyIdQuery = await fetch(
+        `${baseUrl}/entity-records?entity_type_id=${entityTypeId}&id=`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+          },
+        },
+      );
+      expect(resEmptyIdQuery.status).toBeGreaterThanOrEqual(400);
+
+      const resMissingIdQuery = await fetch(
+        `${baseUrl}/entity-records?entity_type_id=${entityTypeId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+          },
+        },
+      );
+      expect(resMissingIdQuery.status).toBeGreaterThanOrEqual(400);
+
+      const resEmptyIdBody = await fetch(`${baseUrl}/entity-records`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer admin-token',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ entity_type_id: entityTypeId, id: '' }),
+      });
+      expect(resEmptyIdBody.status).toBeGreaterThanOrEqual(400);
+
+      expect(mockService.delete).not.toHaveBeenCalled();
+    });
+
+    it('Mutation guard 4 (FND-API-71): удаление зовёт средство под вторым именем роняет прогон', async () => {
+      const deleteSpy = vi.fn().mockResolvedValue(sampleDeletedRecordData());
+      const deleteEntityRecordSpy = vi.fn().mockResolvedValue(sampleDeletedRecordData());
+
+      const mockService = {
+        ...createMockEntityRecordsService(),
+        delete: deleteSpy,
+        deleteEntityRecord: deleteEntityRecordSpy,
+      } as unknown as EntityRecordsService;
+
+      const baseUrl = await startTestServer(mockService);
+
+      const res = await fetch(
+        `${baseUrl}/entity-records?entity_type_id=${entityTypeId}&id=${targetRecordId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer admin-token',
+            accept: 'application/json',
+          },
+        },
+      );
+
+      expect(res.status).toBe(200);
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith(entityTypeId, targetRecordId);
+      expect(deleteEntityRecordSpy).not.toHaveBeenCalled();
+    });
+  });
+});
+
