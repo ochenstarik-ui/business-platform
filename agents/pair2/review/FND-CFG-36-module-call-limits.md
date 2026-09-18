@@ -69,3 +69,29 @@ parseModuleCallLimits(env: unknown): Result<ModuleCallLimits, ValidationError>
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/module-call-limits`
+- **Что сделано:**
+  1. Создан модуль `packages/config/src/module-call-limits.ts`:
+     - Описан интерфейс `ModuleCallLimits` с полями `timeoutMs`, `maxResponseBytes`, `maxAttempts`.
+     - Реализована функция `parseModuleCallLimits(env: unknown): Result<ModuleCallLimits, ValidationError>`.
+     - Значения по умолчанию при отсутствии переменной или пустой строке: `timeoutMs = 10000`, `maxResponseBytes = 1048576`, `maxAttempts = 5`.
+     - Валидация строго по правилам пакета: внешние пробелы обрезаются, внутренние пробелы запрещены, числа строго целочисленные (`STRICT_INT_REGEX = /^\+?\d+$/` и `Number.isSafeInteger`).
+     - Проверка диапазонов: `timeoutMs` от 100 до 120000; `maxResponseBytes` от 1024 до 67108864; `maxAttempts` от 1 до 20.
+     - Ошибки возвращаются как `new ValidationError({ field: <имя_переменной>, reason: 'invalid_value' })` без утечки сырых данных.
+     - Результат заморожен через `Object.freeze`.
+     - Одно имя на вещь: читаются строго `KRONA_MODULE_TIMEOUT_MS`, `KRONA_MODULE_MAX_RESPONSE_BYTES`, `KRONA_MODULE_MAX_ATTEMPTS`; никаких алиасов и резервных чтений.
+  2. Добавлен вывоз `export * from './module-call-limits.js';` в `packages/config/src/index.ts`.
+  3. Добавлен вывоз `export * from './module-call-limits.js';` в `packages/config/src/server.ts` для поддержки серверного входа без React.
+  4. Дисциплина ролей (PAIRED-TESTING): кодер работал исключительно в `packages/config/src/**`. Файлы тестов не читались и не изменялись.
+  5. Оркестрация: черновик реализован на Flash (high), доработка и аудит краевых случаев и инвариантов проведены с Gemini Pro (high).
+- **Результаты локального прогона проверок:**
+  - `npx eslint packages/config`: чисто (0 ошибок, 0 предупреждений).
+  - `npm run typecheck`: чисто (`tsc --build` успешен, код возврата 0).
+  - `npm test -- packages/config`: 45 тестовых файлов пройдено, 3353 теста успешно, 0 падений (включая проверку полноты `server-entry.test.ts`).
+- **Что спорно:**
+  Спорных моментов нет. Все требования задания FND-CFG-36 и правила пакета выполнены точно.
