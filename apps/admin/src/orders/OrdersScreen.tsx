@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Badge,
@@ -7,6 +8,7 @@ import {
   DataTable,
   EmptyState,
   ErrorState,
+  Input,
   LoadingState,
   MoneyValue,
   type BadgeVariant,
@@ -17,7 +19,7 @@ import { useAuthSafe } from '../auth/index.js';
 import { DEFAULT_DEMO_ORDERS } from './demo-orders.js';
 import { OrderDetailsCard } from './OrderDetailsCard.js';
 import { OrdersApiClient } from './orders-api-client.js';
-import type { OrderDto, OrderSortField, OrdersServiceInterface } from './types.js';
+import type { ListOrdersParams, OrderDto, OrderSortField, OrdersServiceInterface } from './types.js';
 
 export interface OrdersScreenProps {
   ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
@@ -40,16 +42,58 @@ export interface ParsedOrdersHash {
   cursor: string | null;
 }
 
-export function parseOrdersHash(_hash: string): ParsedOrdersHash {
-  throw new Error('не реализовано: parseOrdersHash');
+export function parseOrdersHash(hash: string): ParsedOrdersHash {
+  const result: ParsedOrdersHash = {
+    orderId: null,
+    query: '',
+    cursor: null,
+  };
+
+  if (!hash) return result;
+
+  const queryIndex = hash.indexOf('?');
+  const path = (queryIndex !== -1 ? hash.slice(0, queryIndex) : hash).replace(/^#\/?/, '');
+  const parts = path.split('/');
+
+  if (parts[0] === 'orders' && parts[1] && parts[1].length > 0) {
+    result.orderId = decodeURIComponent(parts[1]);
+  }
+
+  const queryString = queryIndex !== -1 ? hash.slice(queryIndex + 1) : '';
+  if (queryString) {
+    const params = new URLSearchParams(queryString);
+    const q = params.get('q');
+    if (q) {
+      result.query = q;
+    }
+    const cursor = params.get('cursor');
+    if (cursor) {
+      result.cursor = cursor;
+    }
+  }
+
+  return result;
 }
 
-export function buildOrdersHash(_options: {
+export function buildOrdersHash(options: {
   orderId?: string | null | undefined;
   query?: string | undefined;
   cursor?: string | null | undefined;
 }): string {
-  throw new Error('не реализовано: buildOrdersHash');
+  const params = new URLSearchParams();
+  if (options.query && options.query.trim()) {
+    params.set('q', options.query.trim());
+  }
+  if (options.cursor && options.cursor.trim()) {
+    params.set('cursor', options.cursor.trim());
+  }
+
+  const basePath = options.orderId
+    ? `#orders/${encodeURIComponent(options.orderId)}`
+    : '#orders';
+
+  const qStr = params.toString();
+  return qStr ? `${basePath}?${qStr}` : basePath;
 }
 
 function getStatusBadgeVariant(status: string): BadgeVariant {
@@ -76,8 +120,12 @@ export function OrdersScreen({
   ordersService,
   orderId: propOrderId,
   initialOrders,
+  initialCursor,
+  initialHasMore,
   initialLoading,
   initialError,
+  initialQuery,
+  debounceMs = 200,
   onNavigateBack,
   onSelectOrder,
   className = '',
@@ -98,24 +146,128 @@ export function OrdersScreen({
     if (typeof window !== 'undefined') {
       return parseOrdersHash(window.location.hash);
     }
-    return { orderId: null };
+    return { orderId: null, query: '', cursor: null };
+  }, []);
+
+  const isMountedRef = React.useRef(false);
+  const searchQueryRef = React.useRef<string>(initialQuery ?? initialFromHash.query);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && window.location.hash.includes('?')) {
+        window.location.hash = window.location.hash.split('?')[0] || '';
+      }
+    };
   }, []);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(
     () => propOrderId ?? initialFromHash.orderId,
   );
+  const [searchQuery, setSearchQuery] = useState<string>(
+    () => initialQuery ?? initialFromHash.query,
+  );
+  const [appliedQuery, setAppliedQuery] = useState<string>(
+    () => initialQuery ?? initialFromHash.query,
+  );
+  const appliedQueryRef = React.useRef<string>(appliedQuery);
+  appliedQueryRef.current = appliedQuery;
 
   const [orders, setOrders] = useState<readonly OrderDto[]>(() => {
     if (initialOrders !== undefined) return initialOrders;
-    return DEFAULT_DEMO_ORDERS;
+    if (!ordersService) return DEFAULT_DEMO_ORDERS;
+    return [];
   });
 
+  const [nextCursor, setNextCursor] = useState<Cursor | null>(() => {
+    if (initialCursor) return initialCursor as Cursor;
+    if (initialFromHash.cursor) return initialFromHash.cursor as unknown as Cursor;
+    return null;
+  });
+  const [hasMore, setHasMore] = useState<boolean>(
+    () => initialHasMore ?? Boolean(initialCursor ?? initialFromHash.cursor),
+  );
   const [isLoading, setIsLoading] = useState<boolean>(
     () => initialLoading ?? false,
   );
+  const [isFetchingNextPage, setIsFetchingNextPage] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(() => initialError ?? null);
   const [singleOrder, setSingleOrder] = useState<OrderDto | null>(null);
 
+  const loadOrders = useCallback(
+    async (queryToFetch: string) => {
+      setAppliedQuery(queryToFetch);
+      if (initialOrders !== undefined) return;
+
+      setIsLoading(true);
+      setError(null);
+      try {
+        const params: ListOrdersParams = {
+          query: queryToFetch,
+        };
+        const res = await service.listOrders(params);
+        const items = Array.isArray(res) ? res : (res?.items ?? []);
+        const rawNextCursor = Array.isArray(res) ? null : (res?.nextCursor ?? null);
+        const resolvedHasMore = Array.isArray(res)
+          ? false
+          : Boolean(res?.hasMore ?? Boolean(rawNextCursor));
+        flushSync(() => {
+          setOrders(items);
+          setNextCursor(rawNextCursor ? (rawNextCursor as Cursor) : null);
+          setHasMore(resolvedHasMore && Boolean(rawNextCursor));
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [service, initialOrders],
+  );
+
+  // Synchronize search query with debounce
+  useEffect(() => {
+    if (!isMountedRef.current) {
+      isMountedRef.current = true;
+      void loadOrders(searchQuery);
+      return;
+    }
+
+    if (debounceMs <= 0) {
+      void loadOrders(searchQuery);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void loadOrders(searchQuery);
+    }, debounceMs);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchQuery, debounceMs, loadOrders]);
+
+  const updateUrl = useCallback(
+    (nextQuery: string) => {
+      if (typeof window === 'undefined') return;
+      const targetHash = buildOrdersHash({ query: nextQuery });
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    },
+    [],
+  );
+
+  const handleSearchChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const nextQuery = e.target.value;
+      searchQueryRef.current = nextQuery;
+      setSearchQuery(nextQuery);
+      updateUrl(nextQuery);
+    },
+    [updateUrl],
+  );
+
+  // Sync prop changes
   useEffect(() => {
     if (propOrderId !== undefined) {
       setSelectedOrderId(propOrderId);
@@ -128,20 +280,67 @@ export function OrdersScreen({
     }
   }, [initialOrders]);
 
-  const loadOrders = useCallback(async () => {
-    if (initialOrders !== undefined) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await service.listOrders();
-      const items = Array.isArray(res) ? res : (res?.items ?? []);
-      setOrders(items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoading(false);
+  useEffect(() => {
+    if (initialQuery !== undefined) {
+      searchQueryRef.current = initialQuery;
+      setSearchQuery(initialQuery);
     }
-  }, [service, initialOrders]);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    if (initialLoading !== undefined) {
+      setIsLoading(initialLoading);
+    }
+  }, [initialLoading]);
+
+  useEffect(() => {
+    if (initialError !== undefined) {
+      setError(initialError);
+    }
+  }, [initialError]);
+
+  useEffect(() => {
+    if (initialCursor !== undefined) {
+      setNextCursor(initialCursor ? (initialCursor as Cursor) : null);
+    }
+  }, [initialCursor]);
+
+  useEffect(() => {
+    if (initialHasMore !== undefined) {
+      setHasMore(initialHasMore);
+    }
+  }, [initialHasMore]);
+
+  const handleRetry = useCallback(async () => {
+    void loadOrders(appliedQueryRef.current);
+  }, [loadOrders]);
+
+  const handleLoadMore = useCallback(
+    async (cursor: Cursor | string) => {
+      if (isFetchingNextPage || !cursor) return;
+      setIsFetchingNextPage(true);
+      try {
+        const params: ListOrdersParams = {
+          cursor: String(cursor),
+          query: appliedQueryRef.current,
+        };
+        const res = await service.listOrders(params);
+        const newItems = Array.isArray(res) ? res : (res?.items ?? []);
+        const rawNextCursor = Array.isArray(res) ? null : (res?.nextCursor ?? null);
+        const resolvedHasMore = Array.isArray(res)
+          ? false
+          : Boolean(res?.hasMore ?? Boolean(rawNextCursor));
+        setOrders((prev) => [...prev, ...newItems]);
+        setNextCursor(rawNextCursor ? (rawNextCursor as Cursor) : null);
+        setHasMore(resolvedHasMore && Boolean(rawNextCursor));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setIsFetchingNextPage(false);
+      }
+    },
+    [isFetchingNextPage, service],
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -150,6 +349,10 @@ export function OrdersScreen({
       const parsed = parseOrdersHash(window.location.hash);
       if (parsed.orderId !== selectedOrderId) {
         setSelectedOrderId(parsed.orderId);
+      }
+      if (parsed.query !== searchQueryRef.current) {
+        searchQueryRef.current = parsed.query;
+        setSearchQuery(parsed.query);
       }
     };
 
@@ -165,13 +368,16 @@ export function OrdersScreen({
       onSelectOrder?.(id);
       if (typeof window !== 'undefined') {
         try {
-          window.location.hash = `#/orders/${encodeURIComponent(id)}`;
+          window.location.hash = buildOrdersHash({
+            orderId: id,
+            query: searchQuery,
+          });
         } catch {
           // ignore
         }
       }
     },
-    [onSelectOrder],
+    [onSelectOrder, searchQuery],
   );
 
   const handleBackToList = useCallback(() => {
@@ -180,18 +386,39 @@ export function OrdersScreen({
     onNavigateBack?.();
     if (typeof window !== 'undefined') {
       try {
-        window.location.hash = '#/orders';
+        window.location.hash = buildOrdersHash({
+          query: searchQuery,
+        });
       } catch {
         // ignore
       }
     }
-  }, [onNavigateBack]);
+  }, [onNavigateBack, searchQuery]);
+
+  const displayedOrders = useMemo(() => {
+    if (initialOrders !== undefined) {
+      let result = [...orders];
+      if (appliedQuery.trim()) {
+        const q = appliedQuery.trim().toLowerCase();
+        result = result.filter(
+          (o) =>
+            (o.orderNumber ?? '').toLowerCase().includes(q) ||
+            (o.customerName ?? '').toLowerCase().includes(q) ||
+            (o.id ?? '').toLowerCase().includes(q),
+        );
+      }
+      return result;
+    }
+    return orders;
+  }, [orders, initialOrders, appliedQuery]);
 
   const selectedOrder = useMemo(() => {
     if (!selectedOrderId) return null;
-    const found = orders.find((o) => o.id === selectedOrderId);
+    const found =
+      displayedOrders.find((o) => o.id === selectedOrderId) ??
+      orders.find((o) => o.id === selectedOrderId);
     return found ?? singleOrder;
-  }, [selectedOrderId, orders, singleOrder]);
+  }, [selectedOrderId, displayedOrders, orders, singleOrder]);
 
   useEffect(() => {
     if (!selectedOrderId || selectedOrder) return;
@@ -323,6 +550,28 @@ export function OrdersScreen({
         boxSizing: 'border-box',
       }}
     >
+      <div
+        className="krona-orders-toolbar"
+        data-testid="orders-toolbar"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '16px',
+          marginBottom: '16px',
+        }}
+      >
+        <div style={{ flex: 1, maxWidth: '380px' }}>
+          <Input
+            id="orders-search-input"
+            data-testid="orders-search-input"
+            aria-label={t('orders:search.label')}
+            placeholder={t('orders:search.placeholder')}
+            value={searchQuery}
+            onChange={handleSearchChange}
+          />
+        </div>
+      </div>
+
       <Card
         header={
           <div
@@ -354,20 +603,20 @@ export function OrdersScreen({
           </div>
         }
       >
-        {isLoading && orders.length === 0 ? (
+        {isLoading && displayedOrders.length === 0 ? (
           <div style={{ padding: '32px 20px' }}>
             <LoadingState />
           </div>
-        ) : error && orders.length === 0 ? (
+        ) : error && displayedOrders.length === 0 ? (
           <div style={{ padding: '32px 20px' }}>
             <ErrorState
               title={t('orders:error.title')}
               message={error}
-              onRetry={loadOrders}
+              onRetry={handleRetry}
               retryLabel={t('orders:error.retry')}
             />
           </div>
-        ) : orders.length === 0 ? (
+        ) : displayedOrders.length === 0 ? (
           <div style={{ padding: '32px 20px' }} data-testid="orders-empty-state">
             <EmptyState
               title={t('orders:empty.title')}
@@ -378,14 +627,25 @@ export function OrdersScreen({
           <div data-testid="orders-table-wrapper">
             <DataTable<OrderDto, OrderSortField>
               columns={columns}
-              data={orders}
+              data={displayedOrders}
               getRowId={(row) => row.id}
               onRowClick={(row) => handleSelectOrder(row.id)}
               emptyTitle={t('orders:empty.title')}
               emptyDescription={t('orders:empty.description')}
               isLoading={isLoading}
               error={error}
-              onRetry={loadOrders}
+              onRetry={handleRetry}
+              nextCursor={nextCursor}
+              hasMore={Boolean(hasMore && nextCursor)}
+              onLoadMore={nextCursor ? handleLoadMore : undefined}
+              isFetchingNextPage={isFetchingNextPage}
+              footer={
+                hasMore && nextCursor ? (
+                  <span className="krona-sr-only" data-testid="orders-load-more-indicator">
+                    {t('orders:pagination.loadMore')}
+                  </span>
+                ) : undefined
+              }
             />
           </div>
         )}
