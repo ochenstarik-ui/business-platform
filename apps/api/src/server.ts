@@ -58,10 +58,8 @@ import { type ModuleHost, normalizeApiPath } from './module-host.js';
 import { resolveModuleHostFromEnvironment } from './module-host-env.js';
 import {
   type ModuleAddressResolver,
-  type ModuleAddressResolverFn,
   type ModuleDispatchFetch,
   type ModuleDispatchLogger,
-  type ModuleDispatchLoggerFn,
   forwardRequestToModule,
 } from './module-dispatch.js';
 import {
@@ -165,13 +163,10 @@ export type ApiServerOptions = Readonly<{
   /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
   moduleHost?: ModuleHost;
   /** Решатель адреса службы модуля. */
-  moduleAddressResolver?: ModuleAddressResolver | ModuleAddressResolverFn;
-  resolveModuleAddress?: ModuleAddressResolverFn;
-  moduleResolver?: ModuleAddressResolver | ModuleAddressResolverFn;
+  moduleAddressResolver?: ModuleAddressResolver;
   moduleDispatchTimeoutMs?: number;
-  moduleTimeoutMs?: number;
   moduleFetch?: ModuleDispatchFetch;
-  moduleLogger?: ModuleDispatchLogger | ModuleDispatchLoggerFn;
+  moduleLogger?: ModuleDispatchLogger;
   /** Множество доверенных посредников для определения адреса источника. */
   trustedProxies?: ReadonlySet<string>;
 }>;
@@ -1005,10 +1000,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
 
               if (outcome.kind === 'proceed') {
-                const resolver =
-                  options.moduleAddressResolver ??
-                  options.resolveModuleAddress ??
-                  options.moduleResolver;
+                const resolver = options.moduleAddressResolver;
                 if (resolver !== undefined) {
                   await forwardRequestToModule({
                     request,
@@ -1020,7 +1012,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                     userId: authenticated.context.userId,
                     requestId,
                     resolver,
-                    timeoutMs: options.moduleDispatchTimeoutMs ?? options.moduleTimeoutMs,
+                    timeoutMs: options.moduleDispatchTimeoutMs,
                     fetch: options.moduleFetch,
                     logger: options.moduleLogger,
                     bodyBuffer: requestBodyBuffer,

@@ -1,17 +1,8 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 
-export type ModuleAddressResolverFn = (
+export type ModuleAddressResolver = (
   moduleId: string,
 ) => Promise<string | null | undefined> | string | null | undefined;
-
-export interface ModuleAddressResolverObject {
-  resolveAddress?: ModuleAddressResolverFn | undefined;
-  resolveModuleAddress?: ModuleAddressResolverFn | undefined;
-  get?: ((moduleId: string) => Promise<string | null | undefined> | string | null | undefined) | undefined;
-  [key: string]: unknown;
-}
-
-export type ModuleAddressResolver = ModuleAddressResolverFn | ModuleAddressResolverObject;
 
 export type ModuleDispatchFetch = (
   input: string | URL | Request,
@@ -19,22 +10,13 @@ export type ModuleDispatchFetch = (
 ) => Promise<Response>;
 
 export interface ModuleDispatchFailureRecord {
-  readonly module_id?: string | undefined;
-  readonly moduleId?: string | undefined;
-  readonly status_code?: number | undefined;
-  readonly statusCode?: number | undefined;
+  readonly module_id: string;
+  readonly status_code: number;
   readonly reason: string;
 }
 
-export interface ModuleDispatchLogger {
-  readonly error?: ((...args: readonly unknown[]) => void) | undefined;
-  readonly warn?: ((...args: readonly unknown[]) => void) | undefined;
-  readonly info?: ((...args: readonly unknown[]) => void) | undefined;
-  readonly log?: ((...args: readonly unknown[]) => void) | undefined;
-}
-
-export type ModuleDispatchLoggerFn = (
-  record: ModuleDispatchFailureRecord | Record<string, unknown>,
+export type ModuleDispatchLogger = (
+  record: ModuleDispatchFailureRecord,
 ) => void;
 
 export interface ModuleDispatchRequest {
@@ -53,7 +35,6 @@ export interface ModuleDispatchRequest {
 
 export interface ModuleDispatchResponse {
   readonly statusCode: number;
-  readonly status: number;
   readonly ok: boolean;
   readonly contentType?: string | null | undefined;
   readonly headers: Record<string, string>;
@@ -65,15 +46,9 @@ export interface ModuleDispatchResponse {
 
 export interface ModuleDispatchOptions {
   readonly resolver?: ModuleAddressResolver | undefined;
-  readonly resolveAddress?: ModuleAddressResolverFn | undefined;
-  readonly resolveModuleAddress?: ModuleAddressResolverFn | undefined;
-  readonly moduleResolver?: ModuleAddressResolver | undefined;
-  readonly addressResolver?: ModuleAddressResolver | undefined;
   readonly timeoutMs?: number | undefined;
-  readonly timeout?: number | undefined;
   readonly fetch?: ModuleDispatchFetch | undefined;
-  readonly fetcher?: ModuleDispatchFetch | undefined;
-  readonly logger?: ModuleDispatchLogger | ModuleDispatchLoggerFn | undefined;
+  readonly logger?: ModuleDispatchLogger | undefined;
 }
 
 export interface ForwardToModuleOptions extends ModuleDispatchOptions {
@@ -114,46 +89,20 @@ const AUTH_CREDENTIAL_HEADERS = new Set([
 const DEFAULT_TIMEOUT_MS = 10000;
 
 function logFailure(
-  logger: ModuleDispatchLogger | ModuleDispatchLoggerFn | undefined,
+  logger: ModuleDispatchLogger | undefined,
   record: ModuleDispatchFailureRecord,
 ): void {
-  const safeRecord: ModuleDispatchFailureRecord = Object.freeze({
-    module_id: record.module_id ?? record.moduleId,
-    moduleId: record.moduleId ?? record.module_id,
-    status_code: record.status_code ?? record.statusCode,
-    statusCode: record.statusCode ?? record.status_code,
-    reason: record.reason,
-  });
-
   if (typeof logger === 'function') {
-    logger(safeRecord);
+    logger(record);
     return;
-  }
-  if (typeof logger === 'object' && logger !== null) {
-    if (typeof logger.warn === 'function') {
-      logger.warn(safeRecord);
-      return;
-    }
-    if (typeof logger.log === 'function') {
-      logger.log(safeRecord);
-      return;
-    }
-    if (typeof logger.error === 'function') {
-      logger.error(safeRecord);
-      return;
-    }
-    if (typeof logger.info === 'function') {
-      logger.info(safeRecord);
-      return;
-    }
   }
 
   console.warn(
     JSON.stringify({
       level: 'warn',
-      module_id: safeRecord.module_id,
-      status_code: safeRecord.status_code,
-      reason: safeRecord.reason,
+      module_id: record.module_id,
+      status_code: record.status_code,
+      reason: record.reason,
     }),
   );
 }
@@ -165,33 +114,15 @@ export async function resolveModuleTargetAddress(
   if (!resolver || !moduleId) {
     return undefined;
   }
+  if (typeof resolver !== 'function') {
+    return undefined;
+  }
   try {
-    if (typeof resolver === 'function') {
-      const result = await resolver(moduleId);
-      return typeof result === 'string' && result.trim().length > 0 ? result.trim() : undefined;
-    }
-    if (typeof resolver === 'object' && resolver !== null) {
-      if (typeof resolver.resolveAddress === 'function') {
-        const result = await resolver.resolveAddress(moduleId);
-        return typeof result === 'string' && result.trim().length > 0 ? result.trim() : undefined;
-      }
-      if (typeof resolver.resolveModuleAddress === 'function') {
-        const result = await resolver.resolveModuleAddress(moduleId);
-        return typeof result === 'string' && result.trim().length > 0 ? result.trim() : undefined;
-      }
-      if (typeof resolver.get === 'function') {
-        const result = await resolver.get(moduleId);
-        return typeof result === 'string' && result.trim().length > 0 ? result.trim() : undefined;
-      }
-      if (moduleId in resolver) {
-        const value = (resolver as Record<string, unknown>)[moduleId];
-        return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
-      }
-    }
+    const result = await resolver(moduleId);
+    return typeof result === 'string' && result.trim().length > 0 ? result.trim() : undefined;
   } catch {
     return undefined;
   }
-  return undefined;
 }
 
 export function buildTargetUrl(baseAddress: string, rest: string, search?: string): string {
@@ -289,7 +220,6 @@ function createDispatchResponse(
 ): ModuleDispatchResponse {
   return Object.freeze({
     statusCode,
-    status: statusCode,
     ok: statusCode >= 200 && statusCode < 300,
     contentType,
     headers,
@@ -310,7 +240,7 @@ function createErrorResponse(
   statusCode: number,
   reason: string,
 ): ModuleDispatchResponse {
-  const json = JSON.stringify({ status: reason, reason });
+  const json = JSON.stringify({ status: reason });
   const body = Buffer.from(json, 'utf-8');
   return createDispatchResponse(
     statusCode,
@@ -324,19 +254,14 @@ export async function dispatchToModule(
   request: ModuleDispatchRequest,
   options?: ModuleDispatchOptions,
 ): Promise<ModuleDispatchResponse> {
-  const activeResolver =
-    options?.resolver ??
-    options?.resolveAddress ??
-    options?.resolveModuleAddress ??
-    options?.moduleResolver ??
-    options?.addressResolver;
+  const activeResolver = options?.resolver;
 
   const resolvedAddress = await resolveModuleTargetAddress(activeResolver, request.moduleId);
 
   if (!resolvedAddress) {
     logFailure(options?.logger, {
-      moduleId: request.moduleId,
-      statusCode: 503,
+      module_id: request.moduleId,
+      status_code: 503,
       reason: 'module_unavailable',
     });
     return createErrorResponse(503, 'module_unavailable');
@@ -370,11 +295,9 @@ export async function dispatchToModule(
   const timeoutMs =
     typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
       ? options.timeoutMs
-      : typeof options?.timeout === 'number' && options.timeout > 0
-        ? options.timeout
-        : DEFAULT_TIMEOUT_MS;
+      : DEFAULT_TIMEOUT_MS;
 
-  const fetchFn = options?.fetch ?? options?.fetcher ?? globalThis.fetch;
+  const fetchFn = options?.fetch ?? globalThis.fetch;
 
   const controller = new AbortController();
   let isTimedOut = false;
@@ -403,8 +326,8 @@ export async function dispatchToModule(
 
     if (response.status >= 400) {
       logFailure(options?.logger, {
-        moduleId: request.moduleId,
-        statusCode: response.status,
+        module_id: request.moduleId,
+        status_code: response.status,
         reason: `http_${response.status}`,
       });
     }
@@ -423,16 +346,16 @@ export async function dispatchToModule(
 
     if (isAbort) {
       logFailure(options?.logger, {
-        moduleId: request.moduleId,
-        statusCode: 504,
+        module_id: request.moduleId,
+        status_code: 504,
         reason: 'gateway_timeout',
       });
       return createErrorResponse(504, 'gateway_timeout');
     }
 
     logFailure(options?.logger, {
-      moduleId: request.moduleId,
-      statusCode: 502,
+      module_id: request.moduleId,
+      status_code: 502,
       reason: 'bad_gateway',
     });
     return createErrorResponse(502, 'bad_gateway');
