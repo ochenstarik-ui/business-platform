@@ -7,7 +7,6 @@ import {
   fromTransport,
   generateUlid,
   NotFoundError,
-  permission,
   priceOrder,
   toTransport,
   ValidationError,
@@ -30,9 +29,10 @@ import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
+import { PERMISSION_ORDERS_READ, PERMISSION_ORDERS_WRITE } from './permissions.js';
 
-const READ_ORDERS = permission('orders:read');
-const WRITE_ORDERS = permission('orders:write');
+const READ_ORDERS = PERMISSION_ORDERS_READ;
+const WRITE_ORDERS = PERMISSION_ORDERS_WRITE;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 

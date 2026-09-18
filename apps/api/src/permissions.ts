@@ -65,6 +65,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<OrganizationRole, readonl
   ]),
 });
 
-export function getRolePermissions(_role: OrganizationRole): readonly Permission[] {
-  throw new Error('не реализовано');
+export function getRolePermissions(role: OrganizationRole): readonly Permission[] {
+  const perms = DEFAULT_ROLE_PERMISSIONS[role];
+  if (perms !== undefined) {
+    return perms;
+  }
+  return Object.freeze([]);
 }

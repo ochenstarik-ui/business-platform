@@ -17,7 +17,6 @@ import {
   isUlid,
   NotFoundError,
   partitionKey,
-  permission,
   sortBy,
   validateEntityRecord,
   ValidationError,
@@ -262,9 +261,11 @@ export function buildEntityRecordOutboxInsert(
   return buildOutboxInsert(outboxSpec);
 }
 
-export const READ_ENTITY_RECORDS = permission('records:read');
+import { PERMISSION_RECORDS_READ, PERMISSION_RECORDS_WRITE } from './permissions.js';
 
-export const WRITE_ENTITY_RECORDS = permission('records:write');
+export const READ_ENTITY_RECORDS = PERMISSION_RECORDS_READ;
+
+export const WRITE_ENTITY_RECORDS = PERMISSION_RECORDS_WRITE;
 
 export const ENTITY_RECORD_PERMISSIONS = Object.freeze([
   READ_ENTITY_RECORDS,

@@ -1,4 +1,9 @@
-import { assertUlid, ConflictError, permission } from '@krona/core';
+import { assertUlid, ConflictError } from '@krona/core';
+import {
+  PERMISSION_CONTACTS_READ,
+  PERMISSION_CONTACTS_WRITE,
+  PERMISSION_ORDERS_READ,
+} from '../permissions.js';
 
 import { psql } from './psql.js';
 import { CompaniesService } from '../companies.js';
@@ -167,9 +172,9 @@ const context: RequestContext = {
   userId: assertUlid(userA),
   roles: [],
   permissions: [
-    permission('contacts:read'),
-    permission('contacts:write'),
-    permission('orders:read'),
+    PERMISSION_CONTACTS_READ,
+    PERMISSION_CONTACTS_WRITE,
+    PERMISSION_ORDERS_READ,
   ],
   locale: 'en-US',
   requestId: '01J0000000000000000000002A',

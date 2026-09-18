@@ -10,7 +10,6 @@ import {
   isOrganizationRole,
   NotFoundError,
   ORGANIZATION_ROLES,
-  permission,
   planMembershipRemoval,
   sortBy,
   ValidationError,
@@ -33,12 +32,19 @@ import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
+import {
+  PERMISSION_MEMBERS_READ,
+  PERMISSION_MEMBERS_WRITE,
+  PERMISSION_ORGANIZATION_READ,
+  PERMISSION_ORGANIZATION_WRITE,
+} from './permissions.js';
+
 export const READ_MEMBERS = {
-  anyOf: [permission('members:read'), permission('organization:read')],
+  anyOf: [PERMISSION_MEMBERS_READ, PERMISSION_ORGANIZATION_READ],
 } as const;
 
 export const WRITE_MEMBERS = {
-  anyOf: [permission('members:write'), permission('organization:write')],
+  anyOf: [PERMISSION_MEMBERS_WRITE, PERMISSION_ORGANIZATION_WRITE],
 } as const;
 
 export const MEMBER_PERMISSIONS = {

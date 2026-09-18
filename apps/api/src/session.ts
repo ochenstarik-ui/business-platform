@@ -10,6 +10,7 @@ import {
 import { assertUlid, permission } from '@krona/core';
 
 import { AuthorizedActionExecutor } from './audit.js';
+import { PERMISSION_SESSION_REVOKE } from './permissions.js';
 import { runWithRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
@@ -260,7 +261,7 @@ export class SessionService {
   public async revoke(authenticated: AuthenticatedSession): Promise<void> {
     await runWithRequestContext(authenticated.context, () =>
       this.authorizedActions.execute(
-        permission('session:revoke'),
+        PERMISSION_SESSION_REVOKE,
         {
           action: 'session.revoked',
           targetType: 'session',

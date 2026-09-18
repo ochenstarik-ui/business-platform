@@ -4,7 +4,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   ConflictError,
   NotFoundError,
-  permission,
   ValidationError,
 } from '@krona/core';
 
@@ -28,6 +27,7 @@ import {
   SlugTakenError,
   isUniqueViolation,
 } from './entity-types.js';
+import { PERMISSION_CONTEXT_READ } from './permissions.js';
 import {
   FieldDefinitionsService,
   READ_FIELD_DEFINITIONS,
@@ -1097,7 +1097,7 @@ export function createApiServer(options: ApiServerOptions): Server {
             }
 
             if (request.method === 'GET' && pathname === '/context') {
-              requirePermission(authenticated.context, permission('context:read'));
+              requirePermission(authenticated.context, PERMISSION_CONTEXT_READ);
               sendJson(response, 200, authenticated.context);
               return;
             }

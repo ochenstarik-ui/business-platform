@@ -5,7 +5,6 @@ import {
   filterBy,
   generateUlid,
   NotFoundError,
-  permission,
   sortBy,
   ValidationError,
   type Cursor,
@@ -23,9 +22,10 @@ import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
+import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissions.js';
 
-const READ_COMPANIES = permission('contacts:read');
-const WRITE_COMPANIES = permission('contacts:write');
+const READ_COMPANIES = PERMISSION_CONTACTS_READ;
+const WRITE_COMPANIES = PERMISSION_CONTACTS_WRITE;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const COMPANY_HISTORY_FIELDS = ['name', 'tax_number', 'custom_fields'] as const;

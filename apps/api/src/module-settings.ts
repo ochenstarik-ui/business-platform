@@ -3,7 +3,6 @@ import {
   NotFoundError,
   ValidationError,
   generateUlid,
-  permission,
 } from '@krona/core';
 import {
   type NormalizedSettingsSchema,
@@ -26,16 +25,22 @@ import { type ModuleHost } from './module-host.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
 
+import {
+  PERMISSION_ORGANIZATION_READ,
+  PERMISSION_ORGANIZATION_WRITE,
+  PERMISSION_SETTINGS_READ,
+  PERMISSION_SETTINGS_WRITE,
+} from './permissions.js';
+
 export const READ_MODULE_SETTINGS = {
-  anyOf: [permission('settings:read'), permission('organization:read')],
+  anyOf: [PERMISSION_SETTINGS_READ, PERMISSION_ORGANIZATION_READ],
 } as const;
 
 export const WRITE_MODULE_SETTINGS = {
-  anyOf: [permission('settings:write'), permission('organization:write')],
+  anyOf: [PERMISSION_SETTINGS_WRITE, PERMISSION_ORGANIZATION_WRITE],
 } as const;
 
-export const PERMISSION_SETTINGS_READ = permission('settings:read');
-export const PERMISSION_SETTINGS_WRITE = permission('settings:write');
+export { PERMISSION_SETTINGS_READ, PERMISSION_SETTINGS_WRITE };
 
 export const MODULE_SETTINGS_PERMISSIONS = Object.freeze([
   READ_MODULE_SETTINGS,

@@ -7,7 +7,6 @@ import {
   assertUlid,
   generateUlid,
   isUlid,
-  permission,
 } from '@krona/core';
 import {
   type EntityTypeSelectSpec,
@@ -21,8 +20,9 @@ import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
 
 export { isTenantOwner, requireTenantOwner } from './modules.js';
+import { PERMISSION_RECORDS_READ } from './permissions.js';
 
-export const READ_ENTITY_TYPES = permission('records:read');
+export const READ_ENTITY_TYPES = PERMISSION_RECORDS_READ;
 
 export const ENTITY_TYPE_PERMISSIONS = Object.freeze([
   READ_ENTITY_TYPES,

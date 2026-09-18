@@ -3,7 +3,6 @@ import {
   buildFieldHistory,
   createDomainEvent,
   encodeCursor,
-  permission,
   ValidationError,
   type Cursor,
   type FieldHistoryEntry,
@@ -15,8 +14,9 @@ import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapCursor } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
+import { PERMISSION_CONTACTS_READ } from './permissions.js';
 
-const READ_HISTORY = permission('contacts:read');
+const READ_HISTORY = PERMISSION_CONTACTS_READ;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
