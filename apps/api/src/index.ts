@@ -105,8 +105,13 @@ export {
   EntityTypesService,
   READ_ENTITY_TYPES,
   ENTITY_TYPE_PERMISSIONS,
+  SlugTakenError,
+  isTenantOwner,
+  requireTenantOwner,
   type EntityType,
   type EntityTypeListOptions,
+  type CreateEntityTypeInput,
+  type CreatedEntityType,
 } from './entity-types.js';
 export {
   FieldDefinitionsService,

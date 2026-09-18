@@ -1,9 +1,11 @@
 import {
   type SortSpec,
   type Ulid,
+  ConflictError,
   NotFoundError,
   ValidationError,
   assertUlid,
+  generateUlid,
   isUlid,
   permission,
 } from '@krona/core';
@@ -13,7 +15,7 @@ import {
 } from '@krona/db';
 
 import { requirePermission } from './authorization.js';
-import { getRequestContext } from './request-context.js';
+import { getRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
 
 export const READ_ENTITY_TYPES = permission('records:read');
@@ -21,6 +23,48 @@ export const READ_ENTITY_TYPES = permission('records:read');
 export const ENTITY_TYPE_PERMISSIONS = Object.freeze([
   READ_ENTITY_TYPES,
 ] as const);
+
+export type CreateEntityTypeInput = Readonly<{
+  slug: string;
+  name: string;
+  [key: string]: unknown;
+}>;
+
+export type CreatedEntityType = Readonly<{
+  id: Ulid;
+  slug: string;
+  name: string;
+  is_system: boolean;
+  created_at: string;
+  updated_at: string;
+}>;
+
+export class SlugTakenError extends ConflictError {
+  public constructor() {
+    super({ reason: 'slug_taken' });
+    this.name = 'SlugTakenError';
+  }
+}
+
+export function isTenantOwner(context: RequestContext): boolean {
+  if (Array.isArray(context.roles)) {
+    if (context.roles.some((r) => r === 'owner' || r === 'role:owner')) {
+      return true;
+    }
+  }
+  if (Array.isArray(context.permissions)) {
+    if (context.permissions.some((p) => p === 'owner' || p === 'role:owner')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function requireTenantOwner(context: RequestContext): void {
+  if (!isTenantOwner(context)) {
+    throw new NotFoundError();
+  }
+}
 
 export type EntityType = Readonly<{
   id: Ulid;
@@ -91,10 +135,13 @@ function entityTypeFromRow(row: EntityTypeDbRow): EntityType {
 }
 
 export class EntityTypesService {
-  public constructor(private readonly transaction: ApplicationTransaction) {}
+  public constructor(
+    private readonly transaction: ApplicationTransaction,
+    private readonly createId: () => Ulid = generateUlid,
+  ) {}
 
-  public static fromPool(pool: SqlPool): EntityTypesService {
-    return new EntityTypesService(new ApplicationTransaction(pool));
+  public static fromPool(pool: SqlPool, createId?: () => Ulid): EntityTypesService {
+    return new EntityTypesService(new ApplicationTransaction(pool), createId);
   }
 
   public async list(options?: EntityTypeListOptions): Promise<readonly EntityType[]> {
@@ -193,5 +240,9 @@ export class EntityTypesService {
 
   public async getEntityType(idOrSlugOrInput: unknown): Promise<EntityType> {
     return this.get(idOrSlugOrInput);
+  }
+
+  public async create(_input: CreateEntityTypeInput): Promise<CreatedEntityType> {
+    throw new Error('Not implemented');
   }
 }

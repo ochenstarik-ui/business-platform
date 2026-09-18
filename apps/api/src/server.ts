@@ -1514,6 +1514,9 @@ export function createApiServer(options: ApiServerOptions): Server {
                 });
                 return;
               }
+              if (request.method === 'POST') {
+                throw new Error('Not implemented');
+              }
             }
             const entityTypeId = entityTypePathId(pathname);
             if (entityTypeId !== undefined) {
