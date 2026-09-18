@@ -883,16 +883,28 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
 
     it('guard 5: fails if transient and permanent errors are treated the same (временный отказ и постоянный обрабатываются одинаково)', async () => {
       const db = new MockOutboxDb();
+      const idTransient1 = '01J80000000000000000000001';
+      const idTransientRemainder = '01J80000000000000000000002';
+      const idPermanent1 = '01J80000000000000000000003';
+      const idPermanentRemainder = '01J80000000000000000000004';
+
       db.rowsToClaim = [
-        makeSampleOutboxRow({ id: '01J80000000000000000000001', attempt_count: 0 }),
-        makeSampleOutboxRow({ id: '01J80000000000000000000002', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: idTransient1, partition_key: 'part-guard5-transient', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: idTransientRemainder, partition_key: 'part-guard5-transient', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: idPermanent1, partition_key: 'part-guard5-permanent', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: idPermanentRemainder, partition_key: 'part-guard5-permanent', attempt_count: 0 }),
       ];
 
+      const attemptedIds: string[] = [];
       const deliver: OutboxDeliveryHandler = (event) => {
-        if (event.id === '01J80000000000000000000001') {
+        attemptedIds.push(event.id);
+        if (event.id === idTransient1) {
           return { success: false, errorKind: 'transient', error: 'Network blip' };
         }
-        return { success: false, errorKind: 'permanent', error: 'Invalid message syntax' };
+        if (event.id === idPermanent1) {
+          return { success: false, errorKind: 'permanent', error: 'Invalid message syntax' };
+        }
+        return { success: true };
       };
 
       const res = await dispatchOutboxPass({
@@ -902,8 +914,19 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       });
 
       const summary = assertOk(res);
-      const rec1 = summary.records.find((r) => r.id === '01J80000000000000000000001');
-      const rec2 = summary.records.find((r) => r.id === '01J80000000000000000000002');
+      expect(summary.claimedCount).toBe(4);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.poisonedCount).toBe(1);
+      expect(summary.deliveredCount).toBe(0);
+      expect(summary.skippedCount).toBe(2);
+      expect(summary.records.length).toBe(2);
+
+      expect(attemptedIds).toEqual([idTransient1, idPermanent1]);
+      expect(attemptedIds).not.toContain(idTransientRemainder);
+      expect(attemptedIds).not.toContain(idPermanentRemainder);
+
+      const rec1 = summary.records.find((r) => r.id === idTransient1);
+      const rec2 = summary.records.find((r) => r.id === idPermanent1);
 
       // They MUST NOT have the same new state
       expect(rec1?.newState).toBe('delayed');
@@ -996,11 +1019,15 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
     it('finding guard 1: next attempt time strictly matches core plan/failDelivery and is null for poisoned (время следующей попытки)', async () => {
       const db = new MockOutboxDb();
       const eventIdTransient = '01J80000000000000000000001';
-      const eventIdPoisoned = '01J80000000000000000000002';
+      const eventIdTransientRemainder = '01J80000000000000000000002';
+      const eventIdPoisoned = '01J80000000000000000000003';
+      const eventIdPoisonedRemainder = '01J80000000000000000000004';
 
       db.rowsToClaim = [
-        makeSampleOutboxRow({ id: eventIdTransient, state: 'pending', attempt_count: 0 }),
-        makeSampleOutboxRow({ id: eventIdPoisoned, state: 'pending', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: eventIdTransient, partition_key: 'part-fg1-transient', state: 'pending', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: eventIdTransientRemainder, partition_key: 'part-fg1-transient', state: 'pending', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: eventIdPoisoned, partition_key: 'part-fg1-poisoned', state: 'pending', attempt_count: 0 }),
+        makeSampleOutboxRow({ id: eventIdPoisonedRemainder, partition_key: 'part-fg1-poisoned', state: 'pending', attempt_count: 0 }),
       ];
 
       const fixedNowMs = 1_700_000_000_000;
@@ -1024,11 +1051,16 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       const arbitraryFormulaMs = fixedNowMs + 123456789;
       const arbitraryFormulaIso = new Date(arbitraryFormulaMs).toISOString();
 
+      const attemptedIds: string[] = [];
       const deliver: OutboxDeliveryHandler = (event) => {
+        attemptedIds.push(event.id);
         if (event.id === eventIdTransient) {
           return { success: false, errorKind: 'transient', error: 'Network timeout' };
         }
-        return { success: false, errorKind: 'permanent', error: 'Bad schema' };
+        if (event.id === eventIdPoisoned) {
+          return { success: false, errorKind: 'permanent', error: 'Bad schema' };
+        }
+        return { success: true };
       };
 
       const res = await dispatchOutboxPass({
@@ -1041,8 +1073,15 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       });
 
       const summary = assertOk(res);
+      expect(summary.claimedCount).toBe(4);
       expect(summary.delayedCount).toBe(1);
       expect(summary.poisonedCount).toBe(1);
+      expect(summary.skippedCount).toBe(2);
+      expect(summary.records.length).toBe(2);
+
+      expect(attemptedIds).toEqual([eventIdTransient, eventIdPoisoned]);
+      expect(attemptedIds).not.toContain(eventIdTransientRemainder);
+      expect(attemptedIds).not.toContain(eventIdPoisonedRemainder);
 
       // 1. Check transient record next attempt time
       const transientRec = summary.records.find((r) => r.id === eventIdTransient);
@@ -1526,6 +1565,293 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       expect(poisonedRecords.length).toBe(1);
       expect(delayedRecords[0].id).toBe(p2_e1);
       expect(poisonedRecords[0].id).toBe(p3_e1);
+    });
+  });
+
+  // ===========================================================================
+  // 16. FND-WRK-6 — Unconditional Partition Stop
+  // ===========================================================================
+  describe('FND-WRK-6 — Unconditional Partition Stop', () => {
+    it('halts partition on failure in the middle under single-concurrency: subsequent event in same partition is not delivered in this pass (requirement 5)', async () => {
+      const db = new MockOutboxDb();
+      const p1 = 'partition-mid-failure';
+      const evt1 = '01J80000000000000000000001';
+      const evt2 = '01J80000000000000000000002';
+      const evt3 = '01J80000000000000000000003';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: evt1, partition_key: p1 }),
+        makeSampleOutboxRow({ id: evt2, partition_key: p1 }),
+        makeSampleOutboxRow({ id: evt3, partition_key: p1 }),
+      ];
+
+      const attemptedIds: string[] = [];
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        attemptedIds.push(event.id);
+        if (event.id === evt2) {
+          return { success: false, errorKind: 'transient', error: 'Mid-partition failure' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      const summary = assertOk(res);
+      expect(attemptedIds).toEqual([evt1, evt2]);
+      expect(attemptedIds).not.toContain(evt3);
+
+      expect(summary.claimedCount).toBe(3);
+      expect(summary.deliveredCount).toBe(1);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.poisonedCount).toBe(0);
+      expect(summary.skippedCount).toBe(1);
+      expect(summary.records.length).toBe(2);
+      expect(summary.records[0]!.id).toBe(evt1);
+      expect(summary.records[0]!.newState).toBe('delivered');
+      expect(summary.records[1]!.id).toBe(evt2);
+      expect(summary.records[1]!.newState).toBe('delayed');
+    });
+
+    it('delivers other partitions completely when a partition halts on failure under single-concurrency (requirement 6)', async () => {
+      const db = new MockOutboxDb();
+      const failPart = 'partition-will-fail';
+      const okPart1 = 'partition-ok-one';
+      const okPart2 = 'partition-ok-two';
+
+      const pFail_e1 = '01J80000000000000000000011';
+      const pFail_e2 = '01J80000000000000000000012';
+      const pFail_e3 = '01J80000000000000000000013';
+
+      const pOk1_e1 = '01J80000000000000000000021';
+      const pOk1_e2 = '01J80000000000000000000022';
+
+      const pOk2_e1 = '01J80000000000000000000031';
+      const pOk2_e2 = '01J80000000000000000000032';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: pFail_e1, partition_key: failPart }),
+        makeSampleOutboxRow({ id: pFail_e2, partition_key: failPart }),
+        makeSampleOutboxRow({ id: pFail_e3, partition_key: failPart }),
+        makeSampleOutboxRow({ id: pOk1_e1, partition_key: okPart1 }),
+        makeSampleOutboxRow({ id: pOk1_e2, partition_key: okPart1 }),
+        makeSampleOutboxRow({ id: pOk2_e1, partition_key: okPart2 }),
+        makeSampleOutboxRow({ id: pOk2_e2, partition_key: okPart2 }),
+      ];
+
+      const attemptedIds: string[] = [];
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        attemptedIds.push(event.id);
+        if (event.id === pFail_e2) {
+          return { success: false, errorKind: 'transient', error: 'Failure in failPart' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      const summary = assertOk(res);
+      expect(attemptedIds).not.toContain(pFail_e3);
+      expect(attemptedIds).toContain(pOk1_e1);
+      expect(attemptedIds).toContain(pOk1_e2);
+      expect(attemptedIds).toContain(pOk2_e1);
+      expect(attemptedIds).toContain(pOk2_e2);
+
+      expect(summary.claimedCount).toBe(7);
+      expect(summary.deliveredCount).toBe(5);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.poisonedCount).toBe(0);
+      expect(summary.skippedCount).toBe(1);
+      expect(summary.records.length).toBe(6);
+    });
+
+    it('guard 1: fails if partition stop depends on concurrency setting (остановка раздела снова зависит от настройки)', async () => {
+      const db = new MockOutboxDb();
+      const p1 = 'partition-no-concurrency-option';
+      const evt1 = '01J80000000000000000000001';
+      const evt2 = '01J80000000000000000000002';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: evt1, partition_key: p1 }),
+        makeSampleOutboxRow({ id: evt2, partition_key: p1 }),
+      ];
+
+      const attemptedIds: string[] = [];
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        attemptedIds.push(event.id);
+        if (event.id === evt1) {
+          return { success: false, errorKind: 'permanent', error: 'Fatal schema error' };
+        }
+        return { success: true };
+      };
+
+      // concurrency is explicitly undefined (default sequential delivery)
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      const summary = assertOk(res);
+      expect(attemptedIds).toEqual([evt1]);
+      expect(attemptedIds).not.toContain(evt2);
+
+      expect(summary.claimedCount).toBe(2);
+      expect(summary.deliveredCount).toBe(0);
+      expect(summary.delayedCount).toBe(0);
+      expect(summary.poisonedCount).toBe(1);
+      expect(summary.skippedCount).toBe(1);
+      expect(summary.records.length).toBe(1);
+    });
+
+    it('guard 2: fails if partition continues delivery after failure (раздел после отказа продолжает доставку)', async () => {
+      const db = new MockOutboxDb();
+      const p1 = 'partition-must-halt';
+      const e1 = '01J80000000000000000000001';
+      const e2 = '01J80000000000000000000002';
+      const e3 = '01J80000000000000000000003';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: e1, partition_key: p1 }),
+        makeSampleOutboxRow({ id: e2, partition_key: p1 }),
+        makeSampleOutboxRow({ id: e3, partition_key: p1 }),
+      ];
+
+      let postFailureDeliveryAttempted = false;
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        if (event.id === e2 || event.id === e3) {
+          postFailureDeliveryAttempted = true;
+        }
+        if (event.id === e1) {
+          return { success: false, errorKind: 'transient', error: 'First event fails' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      assertOk(res);
+      expect(postFailureDeliveryAttempted).toBe(false);
+    });
+
+    it('guard 3: fails if remainder of halted partition is not accounted in skippedCount (остаток раздела не попадает в пропущенные)', async () => {
+      const db = new MockOutboxDb();
+      const p1 = 'partition-skipped-test';
+      const rows = [
+        makeSampleOutboxRow({ id: '01J80000000000000000000001', partition_key: p1 }),
+        makeSampleOutboxRow({ id: '01J80000000000000000000002', partition_key: p1 }),
+        makeSampleOutboxRow({ id: '01J80000000000000000000003', partition_key: p1 }),
+        makeSampleOutboxRow({ id: '01J80000000000000000000004', partition_key: p1 }),
+      ];
+      db.rowsToClaim = rows;
+
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        if (event.id === '01J80000000000000000000001') {
+          return { success: false, errorKind: 'transient', error: 'Fail first' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      const summary = assertOk(res);
+      expect(summary.claimedCount).toBe(4);
+      expect(summary.delayedCount).toBe(1);
+      expect(summary.deliveredCount).toBe(0);
+      expect(summary.skippedCount).toBe(3);
+      expect(summary.records.length).toBe(1);
+    });
+
+    it('guard 4: fails if failure in one partition stops other independent partitions (отказ в одном разделе останавливает другие)', async () => {
+      const db = new MockOutboxDb();
+      const failPartition = 'failing-partition';
+      const okPartition = 'healthy-partition';
+
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: '01J80000000000000000000001', partition_key: failPartition }),
+        makeSampleOutboxRow({ id: '01J80000000000000000000002', partition_key: failPartition }),
+        makeSampleOutboxRow({ id: '01J80000000000000000000003', partition_key: okPartition }),
+      ];
+
+      let okPartitionDelivered = false;
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        if (event.id === '01J80000000000000000000001') {
+          return { success: false, errorKind: 'permanent', error: 'Fail' };
+        }
+        if (event.id === '01J80000000000000000000003') {
+          okPartitionDelivered = true;
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      const summary = assertOk(res);
+      expect(okPartitionDelivered).toBe(true);
+      expect(summary.deliveredCount).toBe(1);
+      expect(summary.poisonedCount).toBe(1);
+      expect(summary.skippedCount).toBe(1);
+    });
+
+    it('guard 5: fails if intra-partition order is violated before partition halts on failure (порядок внутри раздела нарушен)', async () => {
+      const db = new MockOutboxDb();
+      const pk = 'ordered-partition';
+      const lowId = '01J80000000000000000000001';
+      const midId = '01J80000000000000000000002';
+      const highId = '01J80000000000000000000003';
+
+      // Rows claimed in reverse order
+      db.rowsToClaim = [
+        makeSampleOutboxRow({ id: highId, partition_key: pk }),
+        makeSampleOutboxRow({ id: midId, partition_key: pk }),
+        makeSampleOutboxRow({ id: lowId, partition_key: pk }),
+      ];
+
+      const deliverySequence: string[] = [];
+      const deliver: OutboxDeliveryHandler = async (event) => {
+        deliverySequence.push(event.id);
+        if (event.id === midId) {
+          return { success: false, errorKind: 'transient', error: 'Mid fail' };
+        }
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+        concurrency: 1,
+      });
+
+      const summary = assertOk(res);
+      // Delivery must strictly start with lowId, then midId (which fails), highId is skipped
+      expect(deliverySequence).toEqual([lowId, midId]);
+      expect(summary.records.map((r) => r.id)).toEqual([lowId, midId]);
+      expect(summary.skippedCount).toBe(1);
     });
   });
 });
