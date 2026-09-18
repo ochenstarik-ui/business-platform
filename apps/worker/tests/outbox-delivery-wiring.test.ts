@@ -116,7 +116,7 @@ describe('FND-WRK-10 — подключение сетевой доставки 
     db.rowsToClaim = [makeSampleOutboxRow()];
 
     const resolvedAddress = 'http://staff-module.internal:8080';
-    const resolver = vi.fn().mockReturnValue(resolvedAddress);
+    const resolver = vi.fn().mockReturnValue({ state: 'enabled', address: resolvedAddress });
     const mockFetch = vi.fn().mockResolvedValue(makeMockResponse(200));
 
     const res = await dispatchOutboxPass({
@@ -192,7 +192,7 @@ describe('FND-WRK-10 — подключение сетевой доставки 
     const res = await dispatchOutboxPass({
       db,
       tenantId: TENANT_ID,
-      resolver: () => 'http://staff-module.internal:8080',
+      resolver: () => ({ state: 'enabled', address: 'http://staff-module.internal:8080' }),
       fetch: mockFetch,
       moduleId: 'krona-staff',
       nowMs: FIXED_NOW_MS,
@@ -247,7 +247,7 @@ describe('FND-WRK-10 — подключение сетевой доставки 
     const res = await dispatchOutboxPass({
       db,
       tenantId: TENANT_ID,
-      resolver: () => 'http://staff-module.internal:8080',
+      resolver: () => ({ state: 'enabled', address: 'http://staff-module.internal:8080' }),
       fetch: mockFetch,
       moduleId: 'krona-staff',
       retryPolicy: policy,
@@ -294,7 +294,7 @@ describe('FND-WRK-10 — подключение сетевой доставки 
     const res = await dispatchOutboxPass({
       db,
       tenantId: TENANT_ID,
-      resolver: () => 'http://staff-module.internal:8080',
+      resolver: () => ({ state: 'enabled', address: 'http://staff-module.internal:8080' }),
       fetch: mockFetch,
       moduleId: 'krona-staff',
       nowMs: FIXED_NOW_MS,
@@ -332,7 +332,7 @@ describe('FND-WRK-10 — подключение сетевой доставки 
   it('6. решатель вернул пусто — сетевого запроса нет, событие не считается доставленным', async () => {
     const db = new MockOutboxDb();
     db.rowsToClaim = [makeSampleOutboxRow()];
-    const resolver = vi.fn().mockReturnValue(null);
+    const resolver = vi.fn().mockReturnValue({ state: 'not_installed' });
     const mockFetch = vi.fn().mockResolvedValue(makeMockResponse(200));
 
     const res = await dispatchOutboxPass({
@@ -367,7 +367,7 @@ describe('FND-WRK-10 — подключение сетевой доставки 
   it('7. заданы и resolver, и deliver — настройки отвергаются: один способ доставки, а не два', async () => {
     const db = new MockOutboxDb();
     db.rowsToClaim = [makeSampleOutboxRow()];
-    const resolver = vi.fn().mockReturnValue('http://staff-module.internal:8080');
+    const resolver = vi.fn().mockReturnValue({ state: 'enabled', address: 'http://staff-module.internal:8080' });
     const deliver = vi.fn().mockResolvedValue({ success: true });
     const mockFetch = vi.fn().mockResolvedValue(makeMockResponse(200));
 
@@ -447,5 +447,194 @@ describe('FND-WRK-10 — подключение сетевой доставки 
     expect(errorDetails(error).field).toBe('resolver');
     expect(deliver).not.toHaveBeenCalled();
     expect(db.queries.length).toBe(0);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 9. Выключенный модуль (disabled) даёт временный отказ: событие отложено на повтор
+  // ---------------------------------------------------------------------------
+
+  it('9. выключенный модуль (state: disabled) даёт временный отказ: событие отложено на повтор', async () => {
+    const db = new MockOutboxDb();
+    db.rowsToClaim = [makeSampleOutboxRow({ attempt_count: 0 })];
+    const resolver = vi.fn().mockReturnValue({ state: 'disabled' });
+    const mockFetch = vi.fn();
+
+    const res = await dispatchOutboxPass({
+      db,
+      tenantId: TENANT_ID,
+      resolver,
+      fetch: mockFetch,
+      moduleId: 'disabled-module',
+      nowMs: FIXED_NOW_MS,
+      random: () => 0,
+    });
+
+    expect(isOk(res)).toBe(true);
+    const summary = unwrapOk(res);
+    expect(resolver).toHaveBeenCalledTimes(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    expect(summary.claimedCount).toBe(1);
+    expect(summary.deliveredCount).toBe(0);
+    expect(summary.delayedCount).toBe(1);
+    expect(summary.poisonedCount).toBe(0);
+    expect(summary.records.length).toBe(1);
+
+    const record = summary.records[0];
+    expect(record?.newState).toBe('delayed');
+    expect(record?.attemptCount).toBe(1);
+    expect(record?.lastErrorKind).toBe('transient');
+    expect(record?.nextAttemptAtMs).not.toBeNull();
+
+    const delayedUpdate = db.updateCalls.find((call) => call.params?.includes('delayed'));
+    expect(delayedUpdate).toBeDefined();
+    expect(delayedUpdate?.params).toContain('transient');
+    expect(delayedUpdate?.params).toContain(1);
+
+    const poisonedUpdate = db.updateCalls.find((call) => call.params?.includes('poisoned'));
+    expect(poisonedUpdate).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 10. Неустановленный модуль (not_installed) даёт окончательный отказ: событие отравлено
+  // ---------------------------------------------------------------------------
+
+  it('10. неустановленный модуль (state: not_installed) даёт окончательный отказ: повторов нет', async () => {
+    const db = new MockOutboxDb();
+    db.rowsToClaim = [makeSampleOutboxRow({ attempt_count: 0 })];
+    const resolver = vi.fn().mockReturnValue({ state: 'not_installed' });
+    const mockFetch = vi.fn();
+
+    const res = await dispatchOutboxPass({
+      db,
+      tenantId: TENANT_ID,
+      resolver,
+      fetch: mockFetch,
+      moduleId: 'missing-module',
+      nowMs: FIXED_NOW_MS,
+      random: () => 0,
+    });
+
+    expect(isOk(res)).toBe(true);
+    const summary = unwrapOk(res);
+    expect(resolver).toHaveBeenCalledTimes(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    expect(summary.claimedCount).toBe(1);
+    expect(summary.deliveredCount).toBe(0);
+    expect(summary.delayedCount).toBe(0);
+    expect(summary.poisonedCount).toBe(1);
+    expect(summary.records.length).toBe(1);
+
+    const record = summary.records[0];
+    expect(record?.newState).toBe('poisoned');
+    expect(record?.attemptCount).toBe(1);
+    expect(record?.lastErrorKind).toBe('permanent');
+    expect(record?.nextAttemptAtMs).toBeNull();
+
+    const poisonedUpdate = db.updateCalls.find((call) => call.params?.includes('poisoned'));
+    expect(poisonedUpdate).toBeDefined();
+    expect(poisonedUpdate?.params).toContain('permanent');
+    expect(poisonedUpdate?.params).toContain(1);
+
+    const delayedUpdate = db.updateCalls.find((call) => call.params?.includes('delayed'));
+    expect(delayedUpdate).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 11. Голая строка от решателя отвергается — отказ ValidationError с полем resolver
+  // ---------------------------------------------------------------------------
+
+  it('11. голая строка от решателя отвергается — отказ ValidationError с полем resolver', async () => {
+    const db = new MockOutboxDb();
+    db.rowsToClaim = [makeSampleOutboxRow()];
+    const resolver = vi.fn().mockReturnValue('http://staff-module.internal:8080');
+    const mockFetch = vi.fn().mockResolvedValue(makeMockResponse(200));
+
+    const res = await dispatchOutboxPass({
+      db,
+      tenantId: TENANT_ID,
+      resolver: resolver as unknown as ModuleAddressResolver,
+      fetch: mockFetch,
+      moduleId: 'krona-staff',
+      nowMs: FIXED_NOW_MS,
+    });
+
+    expect(isErr(res)).toBe(true);
+    const error = unwrapErr(res);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(errorDetails(error).field).toBe('resolver');
+    expect(mockFetch).not.toHaveBeenCalled();
+    const deliveredUpdate = db.updateCalls.find((call) => call.params?.includes('delivered'));
+    expect(deliveredUpdate).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 12. Второе имя поля адреса (url) отвергается — отказ ValidationError с полем resolver
+  // ---------------------------------------------------------------------------
+
+  it('12. второе имя поля адреса (url) отвергается — отказ ValidationError с полем resolver', async () => {
+    const db = new MockOutboxDb();
+    db.rowsToClaim = [makeSampleOutboxRow()];
+    const resolver = vi.fn().mockReturnValue({ state: 'enabled', url: 'http://staff-module.internal:8080' });
+    const mockFetch = vi.fn().mockResolvedValue(makeMockResponse(200));
+
+    const res = await dispatchOutboxPass({
+      db,
+      tenantId: TENANT_ID,
+      resolver: resolver as unknown as ModuleAddressResolver,
+      fetch: mockFetch,
+      moduleId: 'krona-staff',
+      nowMs: FIXED_NOW_MS,
+    });
+
+    expect(isErr(res)).toBe(true);
+    const error = unwrapErr(res);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(errorDetails(error).field).toBe('resolver');
+    expect(mockFetch).not.toHaveBeenCalled();
+    const deliveredUpdate = db.updateCalls.find((call) => call.params?.includes('delivered'));
+    expect(deliveredUpdate).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 13. Ответ неизвестного вида отвергается отказом ValidationError с полем resolver
+  // ---------------------------------------------------------------------------
+
+  it('13. ответ неизвестного вида отвергается отказом ValidationError с полем resolver', async () => {
+    const invalidResponses: unknown[] = [
+      { state: 'other' },
+      { state: 'enabled' },
+      { address: 'http://svc:1' },
+      ['http://svc:1'],
+      42,
+      true,
+      null,
+      undefined,
+    ];
+
+    for (const invalidResponse of invalidResponses) {
+      const db = new MockOutboxDb();
+      db.rowsToClaim = [makeSampleOutboxRow()];
+      const resolver = vi.fn().mockReturnValue(invalidResponse);
+      const mockFetch = vi.fn().mockResolvedValue(makeMockResponse(200));
+
+      const res = await dispatchOutboxPass({
+        db,
+        tenantId: TENANT_ID,
+        resolver: resolver as unknown as ModuleAddressResolver,
+        fetch: mockFetch,
+        moduleId: 'krona-staff',
+        nowMs: FIXED_NOW_MS,
+      });
+
+      expect(isErr(res)).toBe(true);
+      const error = unwrapErr(res);
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(errorDetails(error).field).toBe('resolver');
+      expect(mockFetch).not.toHaveBeenCalled();
+      const deliveredUpdate = db.updateCalls.find((call) => call.params?.includes('delivered'));
+      expect(deliveredUpdate).toBeUndefined();
+    }
   });
 });

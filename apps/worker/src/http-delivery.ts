@@ -1,26 +1,14 @@
-import type { DeliveryErrorKind } from '@krona/core';
+import { ValidationError, type DeliveryErrorKind } from '@krona/core';
 import type { OutboxDispatchedEvent, OutboxDeliveryResult } from './outbox-dispatcher.js';
 
-export interface ModuleAddressResolution {
-  readonly address?: string | null | undefined;
-  readonly url?: string | null | undefined;
-  readonly reason?: string | null | undefined;
-  readonly status?: string | null | undefined;
-  readonly disabled?: boolean | undefined;
-  readonly enabled?: boolean | undefined;
-}
-
-export type ModuleAddressResolutionResult =
-  | string
-  | null
-  | undefined
-  | ModuleAddressResolution
-  | readonly [string | null | undefined, string | null | undefined];
+export type ModuleAddress =
+  | { readonly state: 'enabled'; readonly address: string }
+  | { readonly state: 'disabled' }
+  | { readonly state: 'not_installed' };
 
 export type ModuleAddressResolver = (
   moduleId: string,
-) => Promise<ModuleAddressResolutionResult> | ModuleAddressResolutionResult;
-
+) => Promise<ModuleAddress> | ModuleAddress;
 
 export interface DeliveryFailureRecord {
   readonly eventId: string;
@@ -148,84 +136,26 @@ function assembleUrl(baseUrl: string, path?: string, endpoint?: string): string 
   return `${cleanBase}/${cleanExtra}`;
 }
 
-interface ParsedResolution {
-  readonly address?: string | undefined;
-  readonly disabled: boolean;
-  readonly reason?: string | undefined;
-  readonly resolved: boolean;
-}
-
-function parseModuleResolution(res: unknown): ParsedResolution {
-  if (res === null || res === undefined) {
-    return { disabled: false, resolved: false };
-  }
-  if (typeof res === 'string') {
-    const trimmed = res.trim();
-    const lower = trimmed.toLowerCase();
-    if (
-      lower === 'disabled' ||
-      lower === 'module_disabled' ||
-      lower === 'выключен' ||
-      lower === 'отключен'
-    ) {
-      return { disabled: true, reason: trimmed, resolved: true };
-    }
-    if (
-      lower === 'not_installed' ||
-      lower === 'unknown_module' ||
-      lower === 'не установлен' ||
-      lower === 'не_установлен'
-    ) {
-      return { disabled: false, reason: trimmed, resolved: true };
-    }
-    if (trimmed.length > 0) {
-      return { address: trimmed, disabled: false, resolved: true };
-    }
-    return { disabled: false, resolved: false };
-  }
-  if (Array.isArray(res)) {
-    const addr = typeof res[0] === 'string' && res[0].trim().length > 0 ? res[0].trim() : undefined;
-    const reasonStr = typeof res[1] === 'string' ? res[1].trim() : undefined;
-    const lower = reasonStr?.toLowerCase() ?? '';
-    const disabled =
-      lower === 'disabled' ||
-      lower === 'module_disabled' ||
-      lower === 'выключен' ||
-      lower === 'отключен';
-    return { address: addr, disabled, reason: reasonStr, resolved: true };
-  }
-  if (typeof res === 'object') {
+export function parseModuleResolution(res: unknown): ModuleAddress {
+  if (res && typeof res === 'object' && !Array.isArray(res)) {
     const obj = res as Record<string, unknown>;
-    let addr: string | undefined = undefined;
-    if (typeof obj.address === 'string' && obj.address.trim().length > 0) {
-      addr = obj.address.trim();
-    } else if (typeof obj.url === 'string' && obj.url.trim().length > 0) {
-      addr = obj.url.trim();
+    if ('url' in obj) {
+      throw new ValidationError({ field: 'resolver', reason: 'invalid_field' });
     }
-
-    const rawReason = typeof obj.reason === 'string' ? obj.reason.trim() : undefined;
-    const reasonLower = rawReason?.toLowerCase() ?? '';
-    const rawStatus = typeof obj.status === 'string' ? obj.status.trim() : undefined;
-    const statusLower = rawStatus?.toLowerCase() ?? '';
-
-    const disabled =
-      reasonLower === 'disabled' ||
-      reasonLower === 'module_disabled' ||
-      reasonLower === 'выключен' ||
-      reasonLower === 'отключен' ||
-      statusLower === 'disabled' ||
-      statusLower === 'отключен' ||
-      obj.disabled === true ||
-      obj.enabled === false;
-
-    return {
-      address: addr,
-      disabled,
-      reason: rawReason ?? (disabled ? 'module_disabled' : undefined),
-      resolved: Boolean(addr || disabled || rawReason || rawStatus),
-    };
+    if (obj.state === 'enabled') {
+      if (typeof obj.address === 'string' && obj.address.trim().length > 0) {
+        return Object.freeze({
+          state: 'enabled',
+          address: obj.address.trim(),
+        });
+      }
+    } else if (obj.state === 'disabled') {
+      return Object.freeze({ state: 'disabled' });
+    } else if (obj.state === 'not_installed') {
+      return Object.freeze({ state: 'not_installed' });
+    }
   }
-  return { disabled: false, resolved: false };
+  throw new ValidationError({ field: 'resolver', reason: 'invalid_resolution' });
 }
 
 export async function deliverHttpEvent(
@@ -236,62 +166,23 @@ export async function deliverHttpEvent(
 
   let resolvedAddress: string | undefined = undefined;
   let isModuleDisabled = false;
-  let failureReason: string | undefined = undefined;
   const explicitModuleId = findModuleId(event, options);
 
   if (typeof options?.resolver === 'function') {
-    const tryResolve = async (id: string): Promise<ParsedResolution> => {
-      try {
-        const raw = await options!.resolver!(id);
-        return parseModuleResolution(raw);
-      } catch (err: unknown) {
-        const errObj = err !== null && typeof err === 'object' ? (err as Record<string, unknown>) : {};
-        const errMsg = typeof errObj['message'] === 'string' ? errObj['message'].toLowerCase() : '';
-        const errReason = typeof errObj['reason'] === 'string' ? errObj['reason'].toLowerCase() : '';
-        if (
-          errReason === 'disabled' ||
-          errReason === 'выключен' ||
-          errReason === 'module_disabled' ||
-          errMsg.includes('disabled') ||
-          errMsg.includes('выключен')
-        ) {
-          return {
-            disabled: true,
-            reason: typeof errObj['reason'] === 'string' ? errObj['reason'] : 'module_disabled',
-            resolved: true,
-          };
-        }
-        return { disabled: false, resolved: false };
-      }
-    };
+    const targetId = explicitModuleId ?? event?.event_type;
+    const raw = await options.resolver(targetId);
+    const resolution = parseModuleResolution(raw);
 
-    let resolution: ParsedResolution | undefined = undefined;
-    if (explicitModuleId) {
-      resolution = await tryResolve(explicitModuleId);
-    } else if (event?.event_type) {
-      resolution = await tryResolve(event.event_type);
-      if (!resolution.resolved && event.event_type.includes('.')) {
-        const firstPart = event.event_type.split('.')[0]!;
-        resolution = await tryResolve(firstPart);
-      }
-      if (!resolution.resolved && event.event_type.startsWith('ru.krona.')) {
-        const parts = event.event_type.split('.');
-        if (parts.length >= 3) {
-          resolution = await tryResolve(`${parts[0]}.${parts[1]}.${parts[2]}`);
-        }
-      }
-    }
-
-    if (resolution) {
+    if (resolution.state === 'disabled') {
+      isModuleDisabled = true;
+    } else if (resolution.state === 'enabled') {
       resolvedAddress = resolution.address;
-      isModuleDisabled = resolution.disabled;
-      failureReason = resolution.reason;
     }
   }
 
   if (typeof resolvedAddress !== 'string' || resolvedAddress.trim().length === 0) {
     const errorKind: DeliveryErrorKind = isModuleDisabled ? 'transient' : 'permanent';
-    const reason = failureReason ?? (isModuleDisabled ? 'module_disabled' : 'unknown_module');
+    const reason = isModuleDisabled ? 'module_disabled' : 'unknown_module';
     const failureRecord: DeliveryFailureRecord = Object.freeze({
       eventId,
       statusCode: null,

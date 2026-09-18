@@ -473,6 +473,10 @@ export async function dispatchOutboxPass(
       try {
         deliveryResult = await deliverFn(dispatchedEvent);
       } catch (deliveryError) {
+        if (deliveryError instanceof ValidationError) {
+          fatalError = deliveryError;
+          break;
+        }
         const isPerm =
           deliveryError !== null &&
           typeof deliveryError === 'object' &&
@@ -685,6 +689,6 @@ export const dispatchOutboxBatch = dispatchOutboxPass;
 export { planEventDelivery };
 export type {
   ModuleAddressResolver,
-  ModuleAddressResolution,
-  ModuleAddressResolutionResult,
+  ModuleAddress,
 } from './http-delivery.js';
+
