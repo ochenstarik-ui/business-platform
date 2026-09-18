@@ -2,6 +2,7 @@ import { isDemoMode } from '../demo/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
   FieldsApiClient,
+  parseErrorResponse,
   type EntityTypeDto,
   type FieldsApiClientOptions,
   type ListResult,
@@ -11,8 +12,9 @@ import {
 // what the platform created is hidden. The rows live in the shared records table.
 export type DirectoryDto = EntityTypeDto;
 
-// Lowercase latin letters, digits and underscore, starts with a letter, at most 63 chars.
-// The screen checks this before sending and never rewrites what the user typed.
+// Lowercase latin letters, digits and underscore, starts with a letter, at most 63 chars:
+// the shape the API accepts. The screen derives the identifier from the name with
+// slugifyIdentifier from @krona/core, which yields exactly this shape.
 const SLUG_PATTERN = /^[a-z][a-z0-9_]{0,62}$/;
 
 export function isValidSlug(value: string): boolean {
@@ -55,34 +57,6 @@ function toDirectoryDto(raw: unknown): DirectoryDto {
     created_at: readString(record, 'created_at'),
     updated_at: readString(record, 'updated_at'),
   };
-}
-
-async function parseErrorResponse(response: Response): Promise<ApiError> {
-  let body: unknown = null;
-  try {
-    body = await response.json();
-  } catch {
-    // Non-JSON response body fallback
-  }
-
-  const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
-  const error =
-    record?.['error'] && typeof record['error'] === 'object'
-      ? (record['error'] as Record<string, unknown>)
-      : null;
-
-  const code =
-    (typeof record?.['status'] === 'string' ? record['status'] : undefined) ??
-    (typeof error?.['reason'] === 'string' ? error['reason'] : undefined) ??
-    (typeof record?.['code'] === 'string' ? record['code'] : undefined) ??
-    `HTTP_${response.status}`;
-
-  const message =
-    (typeof error?.['message'] === 'string' ? error['message'] : undefined) ??
-    (typeof record?.['message'] === 'string' ? record['message'] : undefined) ??
-    code;
-
-  return new ApiError(code, message, response.status, body);
 }
 
 export type DirectoriesApiClientOptions = FieldsApiClientOptions;

@@ -214,6 +214,31 @@ function input(testId: string): HTMLInputElement {
   return screen.getByTestId(testId) as HTMLInputElement;
 }
 
+// The label is the only text the form takes; the key is derived from it.
+function fillLabel(label: string): void {
+  fireEvent.change(screen.getByTestId('add-field-label-input'), { target: { value: label } });
+}
+
+function chooseKind(kind: string): void {
+  fireEvent.change(screen.getByTestId('add-field-type-select'), { target: { value: kind } });
+}
+
+function submitButton(): HTMLButtonElement {
+  return screen.getByTestId('add-field-submit-btn') as HTMLButtonElement;
+}
+
+function keyPreview(): HTMLElement {
+  return screen.getByTestId('add-field-key-preview');
+}
+
+function derivedKey(): string | null {
+  return screen.queryByTestId('add-field-key')?.textContent ?? null;
+}
+
+function addError(): string | null {
+  return screen.queryByTestId('add-field-error')?.textContent ?? null;
+}
+
 describe('ADM-3 Fields screen', () => {
   beforeEach(async () => {
     await changeLanguage('ru');
@@ -296,7 +321,9 @@ describe('ADM-3 Fields screen', () => {
     expect(input(`field-type-${GUESTS_ID}`).value).toBe(fieldsRu.fieldTypes.integer);
   });
 
-  it('3. adding a field sends POST /field-definitions with { entity_type_id, key, field_type, is_required, label }', async () => {
+  // ADM-9: the owner types the label only. The key is derived from it by slugifyIdentifier
+  // from @krona/core, shown read-only, and sent as it was shown.
+  it('3. adding a field sends POST /field-definitions with { entity_type_id, key, field_type, is_required, label }, the key derived from the label', async () => {
     const { fetchFn, calls } = createStubFetch({
       ...defaultHandlers(),
       'POST /field-definitions': createHandler(),
@@ -308,15 +335,19 @@ describe('ADM-3 Fields screen', () => {
       expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
     });
 
-    const submit = screen.getByTestId('add-field-submit-btn') as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
+    expect(submitButton().disabled).toBe(true);
+    expect(screen.queryByTestId('add-field-key-input')).toBeNull();
+    expect(derivedKey()).toBeNull();
+    expect(keyPreview().textContent).toBe(fieldsRu.add.keyHint);
 
-    fireEvent.change(screen.getByTestId('add-field-key-input'), { target: { value: 'table_no' } });
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('add-field-type-select'), { target: { value: 'integer' } });
-    expect(submit.disabled).toBe(false);
+    fillLabel(' Номер стола ');
+    expect(submitButton().disabled).toBe(true);
+    expect(derivedKey()).toBe('nomer_stola');
+    expect(screen.getByTestId('add-field-key').tagName).toBe('CODE');
+    expect(keyPreview().textContent).toBe(`${fieldsRu.add.keyPreview}nomer_stola`);
+    chooseKind('integer');
+    expect(submitButton().disabled).toBe(false);
     fireEvent.click(screen.getByTestId('add-field-required-checkbox'));
-    fireEvent.change(screen.getByTestId('add-field-label-input'), { target: { value: 'Номер стола' } });
     fireEvent.submit(screen.getByTestId('add-field-form'));
 
     await vi.waitFor(() => {
@@ -326,7 +357,7 @@ describe('ADM-3 Fields screen', () => {
     const createCall = findCall(calls, 'POST', '/field-definitions')[0]!;
     expect(createCall.body).toEqual({
       entity_type_id: BOOKING_ID,
-      key: 'table_no',
+      key: 'nomer_stola',
       field_type: 'integer',
       is_required: true,
       label: 'Номер стола',
@@ -339,21 +370,24 @@ describe('ADM-3 Fields screen', () => {
       'label',
     ]);
     expect(createCall.search).toBe('');
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
 
     await vi.waitFor(() => {
       expect(screen.getByTestId('field-row-01JFIELD000000000000000CREATED')).toBeDefined();
     });
-    expect(input('field-key-01JFIELD000000000000000CREATED').value).toBe('table_no');
+    expect(input('field-key-01JFIELD000000000000000CREATED').value).toBe('nomer_stola');
     expect(input('field-type-01JFIELD000000000000000CREATED').value).toBe(fieldsRu.fieldTypes.integer);
     expect(input('field-required-01JFIELD000000000000000CREATED').checked).toBe(true);
     expect(input('field-label-01JFIELD000000000000000CREATED').value).toBe('Номер стола');
     expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(2);
 
-    expect(input('add-field-key-input').value).toBe('');
+    expect(input('add-field-label-input').value).toBe('');
+    expect(derivedKey()).toBeNull();
+    expect(keyPreview().textContent).toBe(fieldsRu.add.keyHint);
     expect((screen.getByTestId('add-field-type-select') as HTMLSelectElement).value).toBe('');
     expect(input('add-field-required-checkbox').checked).toBe(false);
-    expect(input('add-field-label-input').value).toBe('');
-    expect(screen.queryByTestId('add-field-error')).toBeNull();
+    expect(submitButton().disabled).toBe(true);
+    expect(addError()).toBeNull();
     expect(findCall(calls, 'GET', '/field-definitions')).toHaveLength(1);
   });
 
@@ -370,8 +404,9 @@ describe('ADM-3 Fields screen', () => {
     });
     expect(screen.getByTestId(`entity-type-system-${CONTACT_ID}`)).toBeDefined();
 
-    fireEvent.change(screen.getByTestId('add-field-key-input'), { target: { value: 'vip' } });
-    fireEvent.change(screen.getByTestId('add-field-type-select'), { target: { value: 'boolean' } });
+    fillLabel('VIP');
+    expect(derivedKey()).toBe('vip');
+    chooseKind('boolean');
     fireEvent.submit(screen.getByTestId('add-field-form'));
 
     await vi.waitFor(() => {
@@ -382,11 +417,230 @@ describe('ADM-3 Fields screen', () => {
       key: 'vip',
       field_type: 'boolean',
       is_required: false,
-      label: '',
+      label: 'VIP',
     });
     await vi.waitFor(() => {
       expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(3);
     });
+  });
+
+  it('3b. the label "Цена" gives the key the core derives (tsena) and a taken key gets a numeric tail', async () => {
+    const { fetchFn, calls } = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': createHandler(),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await selectEntityType(BOOKING_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
+    });
+
+    // The key of a stored field of this type is taken; a label that maps onto it gets _2.
+    expect(input(`field-key-${GUESTS_ID}`).value).toBe('guests');
+    fillLabel('Guests');
+    expect(derivedKey()).toBe('guests_2');
+    fillLabel('Гостей');
+    expect(derivedKey()).toBe('gostey');
+
+    // A key of another type does not count: the contact's phone is free here.
+    fillLabel('Phone');
+    expect(derivedKey()).toBe('phone');
+
+    fillLabel('Цена');
+    expect(derivedKey()).toBe('tsena');
+    chooseKind('money');
+    fireEvent.click(screen.getByTestId('add-field-required-checkbox'));
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'POST', '/field-definitions')).toHaveLength(1);
+    });
+    const createCall = findCall(calls, 'POST', '/field-definitions')[0]!;
+    expect(createCall.body).toEqual({
+      entity_type_id: BOOKING_ID,
+      key: 'tsena',
+      field_type: 'money',
+      is_required: true,
+      label: 'Цена',
+    });
+    expect(Object.keys(createCall.body as object)).toEqual([
+      'entity_type_id',
+      'key',
+      'field_type',
+      'is_required',
+      'label',
+    ]);
+
+    await vi.waitFor(() => {
+      expect(input('field-key-01JFIELD000000000000000CREATED').value).toBe('tsena');
+    });
+    // The one just added is taken from now on.
+    fillLabel('Цена');
+    expect(derivedKey()).toBe('tsena_2');
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('3c. the form has no key input; the label is its first field', async () => {
+    const { fetchFn } = createStubFetch(defaultHandlers());
+    renderScreen(createClient(fetchFn));
+
+    await selectEntityType(BOOKING_ID);
+    const form = await vi.waitFor(() => screen.getByTestId('add-field-form'));
+
+    expect(screen.queryByTestId('add-field-key-input')).toBeNull();
+    const controls = Array.from(form.querySelectorAll('input, select, textarea')).map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    expect(controls).toEqual([
+      'add-field-label-input',
+      'add-field-type-select',
+      'add-field-required-checkbox',
+    ]);
+    expect(form.querySelectorAll('input[type="hidden"]')).toHaveLength(0);
+    expect(form.querySelector('label')!.textContent).toBe(fieldsRu.add.labelLabel);
+    expect(form.textContent).not.toContain('phone');
+    expect(keyPreview().getAttribute('aria-live')).toBe('polite');
+    expect(keyPreview().textContent).toBe(fieldsRu.add.keyHint);
+    expect(keyPreview().querySelectorAll('input')).toHaveLength(0);
+  });
+
+  it('3d. an empty label or one of punctuation only: no request is sent and the message is visible', async () => {
+    const { fetchFn, calls } = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': createHandler(),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await selectEntityType(BOOKING_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
+    });
+    chooseKind('text');
+
+    expect(submitButton().disabled).toBe(true);
+    expect(addError()).toBeNull();
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+    expect(addError()).toBe(fieldsRu.add.emptyLabel);
+    expect(screen.getByTestId('add-field-error').getAttribute('role')).toBe('alert');
+
+    fillLabel('   ');
+    expect(submitButton().disabled).toBe(true);
+    expect(derivedKey()).toBeNull();
+    expect(keyPreview().textContent).toBe(fieldsRu.add.keyHint);
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+    expect(addError()).toBe(fieldsRu.add.emptyLabel);
+
+    const badLabels = ['...', '—', '!!!', '« »', '?!', '_'];
+    for (const label of badLabels) {
+      fillLabel(label);
+      expect(submitButton().disabled).toBe(true);
+      expect(derivedKey()).toBeNull();
+      expect(keyPreview().textContent).toBe(fieldsRu.add.unslugifiable);
+      fireEvent.submit(screen.getByTestId('add-field-form'));
+      expect(addError()).toBe(fieldsRu.add.unslugifiable);
+      expect(input('add-field-label-input').value).toBe(label);
+    }
+
+    expect(findCall(calls, 'POST', '/field-definitions')).toHaveLength(0);
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(1);
+
+    // One digit is enough for a key; it gets a letter in front.
+    fillLabel('1С');
+    expect(derivedKey()).toBe('x1s');
+    expect(submitButton().disabled).toBe(false);
+  });
+
+  it('3e. a refusal shows the reason the API returned, not a faceless line', async () => {
+    // The `errors` shape of the shared handler: the field and the reason are shown.
+    const first = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': () =>
+        jsonResponse(422, {
+          errors: [
+            {
+              code: 'VALIDATION_ERROR',
+              message: 'VALIDATION_ERROR',
+              details: { field: 'key', reason: 'duplicate' },
+            },
+          ],
+        }),
+    });
+    renderScreen(createClient(first.fetchFn));
+    await selectEntityType(BOOKING_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
+    });
+    fillLabel('Цена');
+    chooseKind('money');
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-field-error')).toBeDefined();
+    });
+    expect(addError()).toBe(`${fieldsRu.add.error}: key: duplicate`);
+    expect(addError()).not.toBe(fieldsRu.add.error);
+    expect(findCall(first.calls, 'POST', '/field-definitions')).toHaveLength(1);
+    expect(input('add-field-label-input').value).toBe('Цена');
+    expect(derivedKey()).toBe('tsena');
+
+    // A message from the API is shown as it came.
+    cleanup();
+    const second = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': () =>
+        jsonResponse(400, { error: { reason: 'label_too_long', message: 'Подпись длиннее 200 знаков' } }),
+    });
+    renderScreen(createClient(second.fetchFn));
+    await selectEntityType(BOOKING_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
+    });
+    fillLabel('Цена');
+    chooseKind('money');
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-field-error')).toBeDefined();
+    });
+    expect(addError()).toBe(`${fieldsRu.add.error}: Подпись длиннее 200 знаков`);
+
+    // Known reasons are put in the user's words.
+    cleanup();
+    const third = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': () => jsonResponse(400, { status: 'invalid_body' }),
+    });
+    renderScreen(createClient(third.fetchFn));
+    await selectEntityType(BOOKING_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
+    });
+    fillLabel('Цена');
+    chooseKind('money');
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-field-error')).toBeDefined();
+    });
+    expect(addError()).toBe(fieldsRu.add.reasons.invalid_body);
+
+    cleanup();
+    const fourth = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': () => jsonResponse(404, { status: 'not_found' }),
+    });
+    renderScreen(createClient(fourth.fetchFn));
+    await selectEntityType(BOOKING_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${GUESTS_ID}`)).toBeDefined();
+    });
+    fillLabel('Цена');
+    chooseKind('money');
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-field-error')).toBeDefined();
+    });
+    expect(addError()).toBe(fieldsRu.add.reasons.not_found);
+    expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(1);
   });
 
   it('4. the value kind select offers exactly the seven kinds and nothing is chosen by default', async () => {
@@ -497,7 +751,8 @@ describe('ADM-3 Fields screen', () => {
     expect(input(`field-key-${PHONE_ID}`).value).toBe('phone');
     expect((screen.getByTestId(`field-save-btn-${PHONE_ID}`) as HTMLButtonElement).disabled).toBe(true);
 
-    expect(input('add-field-key-input').disabled).toBe(false);
+    expect(screen.queryByTestId('add-field-key-input')).toBeNull();
+    expect(input('add-field-label-input').disabled).toBe(false);
     expect((screen.getByTestId('add-field-type-select') as HTMLSelectElement).disabled).toBe(false);
   });
 
@@ -632,8 +887,10 @@ describe('ADM-3 Fields screen', () => {
     expect(input(`field-key-${BIRTH_ID}`).value).toBe('birth_date');
     expect(screen.queryByTestId(`field-row-${GUESTS_ID}`)).toBeNull();
 
-    fireEvent.change(screen.getByTestId('add-field-key-input'), { target: { value: 'vip' } });
-    fireEvent.change(screen.getByTestId('add-field-type-select'), { target: { value: 'boolean' } });
+    expect(screen.queryByTestId('add-field-key-input')).toBeNull();
+    fillLabel('VIP');
+    expect(derivedKey()).toBe('vip');
+    chooseKind('boolean');
     fireEvent.submit(screen.getByTestId('add-field-form'));
 
     await vi.waitFor(() => {
@@ -644,7 +901,7 @@ describe('ADM-3 Fields screen', () => {
       key: 'vip',
       field_type: 'boolean',
       is_required: false,
-      label: '',
+      label: 'VIP',
     });
     await vi.waitFor(() => {
       expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(3);

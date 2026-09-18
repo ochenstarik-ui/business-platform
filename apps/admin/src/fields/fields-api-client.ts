@@ -118,7 +118,15 @@ function toFieldDefinitionDto(raw: unknown): FieldDefinitionDto {
   };
 }
 
-async function parseErrorResponse(response: Response): Promise<ApiError> {
+function stringAt(record: Record<string, unknown> | null, key: string): string | undefined {
+  const value = record?.[key];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+// The API answers a refusal in one of three shapes: `{ status }`, `{ error: { reason, message? } }`
+// or `{ errors: [{ code, message, details: { field?, reason? } }] }`. Whatever the shape, the
+// reason ends up in `code` and a readable line in `message`, so a screen can show why.
+export async function parseErrorResponse(response: Response): Promise<ApiError> {
   let body: unknown = null;
   try {
     body = await response.json();
@@ -131,17 +139,29 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
     record?.['error'] && typeof record['error'] === 'object'
       ? (record['error'] as Record<string, unknown>)
       : null;
+  const errors = Array.isArray(record?.['errors']) ? (record['errors'] as unknown[]) : [];
+  const first = errors.length > 0 ? toRecord(errors[0]) : null;
+  const firstDetails = first ? toRecord(first['details']) : null;
 
   const code =
-    (typeof record?.['status'] === 'string' ? record['status'] : undefined) ??
-    (typeof error?.['reason'] === 'string' ? error['reason'] : undefined) ??
-    (typeof record?.['code'] === 'string' ? record['code'] : undefined) ??
+    stringAt(record, 'status') ??
+    stringAt(error, 'reason') ??
+    stringAt(record, 'code') ??
+    stringAt(firstDetails, 'reason') ??
+    stringAt(first, 'code') ??
     `HTTP_${response.status}`;
 
+  // A message that merely repeats the code says nothing; the field and reason say more.
+  const firstMessage = stringAt(first, 'message');
+  const firstLine =
+    firstMessage !== undefined && firstMessage !== stringAt(first, 'code')
+      ? firstMessage
+      : [stringAt(firstDetails, 'field'), stringAt(firstDetails, 'reason')]
+          .filter((part): part is string => part !== undefined)
+          .join(': ') || undefined;
+
   const message =
-    (typeof error?.['message'] === 'string' ? error['message'] : undefined) ??
-    (typeof record?.['message'] === 'string' ? record['message'] : undefined) ??
-    code;
+    stringAt(error, 'message') ?? stringAt(record, 'message') ?? firstLine ?? code;
 
   return new ApiError(code, message, response.status, body);
 }
