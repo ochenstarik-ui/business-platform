@@ -4,30 +4,65 @@ import type {
   FilterDef,
   FilterValue,
   FilterValues,
-  MoneyRangeFilterDef,
   NumberRangeFilterDef,
   NumberRangeValue,
 } from './types.js';
 
 export function isMoneyRangeFilter<Fields extends string = string>(
-  _filter: FilterDef<Fields>,
-): _filter is (NumberRangeFilterDef<Fields> | MoneyRangeFilterDef<Fields>) {
-  throw new Error('не реализовано: isMoneyRangeFilter');
+  filter: FilterDef<Fields>,
+): boolean {
+  if (filter.type === 'money-range') return true;
+  if (filter.type === 'number-range') {
+    const num = filter as NumberRangeFilterDef<Fields>;
+    return num.isMoney === true || num.money === true;
+  }
+  return false;
+}
+
+export function isValidMoneyBoundary(val: unknown): val is string {
+  if (typeof val !== 'string') return false;
+  if (val === '') return false;
+  return /^-?\d+$/.test(val);
 }
 
 export function compareMoneyBoundaries(
-  _a: string | bigint | number | undefined,
-  _b: string | bigint | number | undefined,
+  a: string | bigint | number | undefined,
+  b: string | bigint | number | undefined,
 ): number {
-  throw new Error('не реализовано: compareMoneyBoundaries');
+  if (a === undefined && b === undefined) return 0;
+  if (a === undefined) return -1;
+  if (b === undefined) return 1;
+  try {
+    const aBig = typeof a === 'bigint' ? a : BigInt(a);
+    const bBig = typeof b === 'bigint' ? b : BigInt(b);
+    if (aBig < bBig) return -1;
+    if (aBig > bBig) return 1;
+    return 0;
+  } catch {
+    const aStr = String(a);
+    const bStr = String(b);
+    if (aStr < bStr) return -1;
+    if (aStr > bStr) return 1;
+    return 0;
+  }
 }
 
 export function compareRangeBoundaries(
-  _min: number | string | undefined,
-  _max: number | string | undefined,
-  _isMoney = false,
+  min: number | string | undefined,
+  max: number | string | undefined,
+  isMoney = false,
 ): number {
-  throw new Error('не реализовано: compareRangeBoundaries');
+  if (min === undefined && max === undefined) return 0;
+  if (min === undefined) return -1;
+  if (max === undefined) return 1;
+  if (isMoney) {
+    return compareMoneyBoundaries(min, max);
+  }
+  const a = Number(min);
+  const b = Number(max);
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 export function isFilterValueEmpty(value: FilterValue): boolean {
@@ -41,8 +76,8 @@ export function isFilterValueEmpty(value: FilterValue): boolean {
     const d = value as DateRangeValue & NumberRangeValue;
     const hasFrom = d.from !== undefined && d.from !== '';
     const hasTo = d.to !== undefined && d.to !== '';
-    const hasMin = d.min !== undefined;
-    const hasMax = d.max !== undefined;
+    const hasMin = d.min !== undefined && d.min !== '';
+    const hasMax = d.max !== undefined && d.max !== '';
     return !hasFrom && !hasTo && !hasMin && !hasMax;
   }
   return false;
@@ -84,10 +119,10 @@ export function serializeFilterValues<Fields extends string>(
       if (range.to !== undefined && range.to !== '') {
         params.set(`${key}_to`, String(range.to));
       }
-      if (range.min !== undefined) {
+      if (range.min !== undefined && range.min !== '') {
         params.set(`${key}_min`, String(range.min));
       }
-      if (range.max !== undefined) {
+      if (range.max !== undefined && range.max !== '') {
         params.set(`${key}_max`, String(range.max));
       }
     } else {
@@ -129,16 +164,22 @@ export function deserializeFilterValues<Fields extends string>(
         result[field] = { from, to };
       }
     } else if (filter.type === 'number-range' || filter.type === 'money-range') {
-      const isMoney = filter.type === 'money-range' || (filter as NumberRangeFilterDef<Fields>).isMoney === true || (filter as NumberRangeFilterDef<Fields>).money === true;
-      if (isMoney) {
-        throw new Error('не реализовано: deserializeFilterValues money-range');
-      }
+      const isMoney = isMoneyRangeFilter(filter);
       const minRaw = params.get(`${field}_min`);
       const maxRaw = params.get(`${field}_max`);
-      const min = minRaw !== null && minRaw !== '' ? Number(minRaw) : undefined;
-      const max = maxRaw !== null && maxRaw !== '' ? Number(maxRaw) : undefined;
-      if (min !== undefined || max !== undefined) {
-        result[field] = { min, max };
+
+      if (isMoney) {
+        const min = minRaw !== null && isValidMoneyBoundary(minRaw) ? minRaw : undefined;
+        const max = maxRaw !== null && isValidMoneyBoundary(maxRaw) ? maxRaw : undefined;
+        if (min !== undefined || max !== undefined) {
+          result[field] = { min, max };
+        }
+      } else {
+        const min = minRaw !== null && minRaw !== '' ? Number(minRaw) : undefined;
+        const max = maxRaw !== null && maxRaw !== '' ? Number(maxRaw) : undefined;
+        if (min !== undefined || max !== undefined) {
+          result[field] = { min, max };
+        }
       }
     }
   }
@@ -194,16 +235,16 @@ export function toFilterSpecs<Fields extends string>(
           value: range.to,
         });
       }
-    } else if (filter.type === 'number-range') {
+    } else if (filter.type === 'number-range' || filter.type === 'money-range') {
       const range = val as NumberRangeValue;
-      if (range.min !== undefined) {
+      if (range.min !== undefined && range.min !== '') {
         specs.push({
           field: filter.field,
           op: 'gte',
           value: range.min,
         });
       }
-      if (range.max !== undefined) {
+      if (range.max !== undefined && range.max !== '') {
         specs.push({
           field: filter.field,
           op: 'lte',

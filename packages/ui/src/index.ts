@@ -132,6 +132,7 @@ export {
   countActiveFilters,
   isFilterValueEmpty,
   isMoneyRangeFilter,
+  isValidMoneyBoundary,
   compareMoneyBoundaries,
   compareRangeBoundaries,
 } from './filter/serialization.js';
