@@ -23,6 +23,7 @@ import {
   buildOutboxUpdate,
 } from '@krona/db';
 import {
+  deliverHttpEvent,
   type ModuleAddressResolver,
   type HttpDeliveryFetch,
   type HttpDeliveryLogger,
@@ -122,6 +123,14 @@ export async function dispatchOutboxPass(
     db,
     tenantId,
     deliver,
+    resolver,
+    fetch: fetchFn,
+    timeoutMs,
+    logger,
+    moduleId,
+    path: deliveryPath,
+    endpoint,
+    headers,
     batchSize,
     concurrency,
     state: requestedState,
@@ -139,14 +148,28 @@ export async function dispatchOutboxPass(
     return err(new ValidationError({ field: 'db', reason: 'invalid_type' }));
   }
 
-  if (options.resolver !== undefined) {
-    throw new Error('не реализовано');
+  if (resolver !== undefined && typeof resolver !== 'function') {
+    return err(new ValidationError({ field: 'resolver', reason: 'invalid_type' }));
   }
 
-  if (typeof deliver !== 'function') {
+  if (typeof resolver !== 'function' && typeof deliver !== 'function') {
     return err(new ValidationError({ field: 'deliver', reason: 'invalid_type' }));
   }
-  const deliverFn: OutboxDeliveryHandler = deliver;
+
+  const deliverFn: OutboxDeliveryHandler =
+    typeof resolver === 'function'
+      ? (event: OutboxDispatchedEvent) =>
+          deliverHttpEvent(event, {
+            resolver,
+            ...(fetchFn !== undefined ? { fetch: fetchFn } : {}),
+            ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            ...(logger !== undefined ? { logger } : {}),
+            ...(moduleId !== undefined ? { moduleId } : {}),
+            ...(deliveryPath !== undefined ? { path: deliveryPath } : {}),
+            ...(endpoint !== undefined ? { endpoint } : {}),
+            ...(headers !== undefined ? { headers } : {}),
+          })
+      : deliver!;
 
   if (batchSize !== undefined) {
     if (typeof batchSize !== 'number' || !isFinite(batchSize) || batchSize % 1 !== 0 || batchSize < 1) {
