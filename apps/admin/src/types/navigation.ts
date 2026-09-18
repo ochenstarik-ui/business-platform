@@ -19,11 +19,7 @@ export type RouteId =
   | 'ai-team'
   | 'settings'
   | 'settings/profile'
-  | 'modules'
-  | 'module-settings'
-  | 'directories'
-  | 'fields'
-  | 'records';
+  | 'directories';
 
 
 export interface NavItem {
@@ -32,6 +28,8 @@ export interface NavItem {
   path: string;
 }
 
+// Modules and their settings are the platform owner's business, not the tenant's, so they
+// are not offered here. Fields and records belong to a directory and are reached through it.
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'dashboard', labelKey: 'navigation:dashboard', path: '#/dashboard' },
   { id: 'crm', labelKey: 'navigation:crm', path: '#/crm' },
@@ -46,17 +44,19 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'site', labelKey: 'navigation:site', path: '#/site' },
   { id: 'ai-team', labelKey: 'navigation:aiTeam', path: '#/ai-team' },
   { id: 'settings', labelKey: 'navigation:settings', path: '#/settings' },
-  { id: 'modules', labelKey: 'navigation:modules', path: '#/modules' },
-  { id: 'module-settings', labelKey: 'navigation:moduleSettings', path: '#/module-settings' },
   { id: 'directories', labelKey: 'navigation:directories', path: '#/directories' },
-  { id: 'fields', labelKey: 'navigation:fields', path: '#/fields' },
-  { id: 'records', labelKey: 'navigation:records', path: '#/records' },
 ] as const;
 
 export const DEFAULT_ROUTE: RouteId = 'dashboard';
 
+export const DIRECTORIES_PATH = '#/directories';
+
+function cleanHashPath(hash: string): string {
+  return hash.replace(/^#\/?/, '').split('?')[0]?.replace(/\/+$/, '') ?? '';
+}
+
 export function parseRouteFromHash(hash: string): RouteId {
-  const cleanPath = hash.replace(/^#\/?/, '').split('?')[0]?.replace(/\/+$/, '') ?? '';
+  const cleanPath = cleanHashPath(hash);
   if (cleanPath === 'settings/profile' || cleanPath.startsWith('settings/profile/')) {
     return 'settings/profile';
   }
@@ -65,6 +65,9 @@ export function parseRouteFromHash(hash: string): RouteId {
   }
   if (cleanPath === 'crm/contacts' || cleanPath.startsWith('crm/contacts/')) {
     return 'contacts';
+  }
+  if (cleanPath === 'directories' || cleanPath.startsWith('directories/')) {
+    return 'directories';
   }
   const topSegment = cleanPath.split('/')[0] ?? '';
   const validRoutes: RouteId[] = [
@@ -83,14 +86,39 @@ export function parseRouteFromHash(hash: string): RouteId {
     'site',
     'ai-team',
     'settings',
-    'modules',
-    'module-settings',
     'directories',
-    'fields',
-    'records',
   ];
   if (validRoutes.includes(topSegment as RouteId)) {
     return topSegment as RouteId;
   }
   return DEFAULT_ROUTE;
+}
+
+// The two sections of one directory's page. Fields come first: without them there is
+// nothing to write a record into.
+export type DirectorySection = 'fields' | 'records';
+
+export interface ParsedDirectoryHash {
+  // The directory identifier (its slug) from `#/directories/<slug>`; null on the list itself.
+  slug: string | null;
+  section: DirectorySection;
+}
+
+export const DIRECTORY_LIST: ParsedDirectoryHash = { slug: null, section: 'fields' };
+
+export function parseDirectoryHash(hash: string): ParsedDirectoryHash {
+  const parts = cleanHashPath(hash).split('/');
+  const slug = parts[1];
+  if (parts[0] !== 'directories' || slug === undefined || slug === '') {
+    return DIRECTORY_LIST;
+  }
+  return {
+    slug: decodeURIComponent(slug),
+    section: parts[2] === 'records' ? 'records' : 'fields',
+  };
+}
+
+export function buildDirectoryHash(slug: string, section: DirectorySection = 'fields'): string {
+  const base = `${DIRECTORIES_PATH}/${encodeURIComponent(slug)}`;
+  return section === 'records' ? `${base}/records` : base;
 }
