@@ -170,4 +170,21 @@ export {
   type ProcessSignalSource,
   type WorkerSignalTarget,
 } from './worker-loop.js';
+export {
+  deliverHttpEvent,
+  deliverEventToModule,
+  deliverToModule,
+  httpDeliveryHandler,
+  createHttpDeliveryHandler,
+  createModuleDeliveryHandler,
+  type ModuleAddressResolver,
+  type ModuleAddressResolverFn,
+  type ModuleAddressResolverObject,
+  type HttpDeliveryOptions,
+  type HttpDeliveryHandler,
+  type HttpDeliveryFetch,
+  type HttpDeliveryLogger,
+  type HttpDeliveryLoggerFn,
+  type DeliveryFailureRecord,
+} from './http-delivery.js';
 
