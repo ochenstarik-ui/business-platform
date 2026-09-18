@@ -8,16 +8,12 @@ import * as selectQueryModule from '../src/select-query.js';
 import * as writeQueryModule from '../src/write-query.js';
 import * as deleteQueryModule from '../src/delete-query.js';
 import { validatePlaceholders } from '../src/entity-record-write.js';
+import * as db from '../src/index.js';
 import {
   buildInstalledModuleSelect,
   buildInstalledModulesSelect,
-  buildInstalledModuleSelectAll,
   buildInstalledModuleUpsert,
   buildInstalledModuleDelete,
-  buildModuleRegistrySelect,
-  buildModuleRegistrySelectAll,
-  buildModuleRegistryUpsert,
-  buildModuleRegistryDelete,
   INSTALLED_MODULES_SYSTEM_COLUMNS,
   INSTALLED_MODULE_STATES,
   type InstalledModuleSystemColumn,
@@ -29,7 +25,7 @@ import {
   type EntityRecordWrite,
 } from '../src/index.js';
 
-describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', () => {
+describe('FND-DB-30 / FND-DB-31 — Installed Modules Registry Query Builders & Migration', () => {
   function assertOk(
     result: Result<EntityRecordWrite, ValidationError>,
   ): EntityRecordWrite {
@@ -82,20 +78,20 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
   }
 
   const baseSelectSpec: InstalledModuleSelectSpec = {
-    tenantId: 'tenant_01j7abc',
-    moduleId: 'ru.krona.staff',
+    tenant_id: 'tenant_01j7abc',
+    module_id: 'ru.krona.staff',
   };
 
   const baseSelectAllSpec: InstalledModulesSelectSpec = {
-    tenantId: 'tenant_01j7abc',
+    tenant_id: 'tenant_01j7abc',
   };
 
   const baseUpsertSpec: InstalledModuleUpsertSpec = {
-    tenantId: 'tenant_01j7abc',
-    moduleId: 'ru.krona.staff',
-    serviceUrl: 'http://staff-service.internal:8080',
-    installedVersion: '1.2.0',
-    apiPrefix: '/api/v1/staff',
+    tenant_id: 'tenant_01j7abc',
+    module_id: 'ru.krona.staff',
+    service_url: 'http://staff-service.internal:8080',
+    installed_version: '1.2.0',
+    api_prefix: '/api/v1/staff',
     state: 'installed',
     manifest: {
       id: 'ru.krona.staff',
@@ -105,28 +101,28 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
   };
 
   const baseDeleteSpec: InstalledModuleDeleteSpec = {
-    tenantId: 'tenant_01j7abc',
-    moduleId: 'ru.krona.staff',
+    tenant_id: 'tenant_01j7abc',
+    module_id: 'ru.krona.staff',
   };
 
   // =========================================================================
-  // 1. Surface and Exports Verification
+  // 1. Surface, Exports and Constants Verification
   // =========================================================================
   describe('Surface, Exports and Constants', () => {
-    it('exports query builder functions', () => {
+    it('exports canonical query builder functions and no deprecated aliases', () => {
       expect(typeof buildInstalledModuleSelect).toBe('function');
       expect(typeof buildInstalledModulesSelect).toBe('function');
-      expect(typeof buildInstalledModuleSelectAll).toBe('function');
       expect(typeof buildInstalledModuleUpsert).toBe('function');
       expect(typeof buildInstalledModuleDelete).toBe('function');
     });
 
-    it('exports module registry alias functions pointing to primary query builders', () => {
-      expect(buildInstalledModuleSelectAll).toBe(buildInstalledModulesSelect);
-      expect(buildModuleRegistrySelect).toBe(buildInstalledModuleSelect);
-      expect(buildModuleRegistrySelectAll).toBe(buildInstalledModulesSelect);
-      expect(buildModuleRegistryUpsert).toBe(buildInstalledModuleUpsert);
-      expect(buildModuleRegistryDelete).toBe(buildInstalledModuleDelete);
+    it('does not export legacy aliases or duplicate naming families (FND-DB-31 Criterion 1)', () => {
+      const dbExports = db as Record<string, unknown>;
+      expect(dbExports.buildInstalledModuleSelectAll).toBeUndefined();
+      expect(dbExports.buildModuleRegistrySelect).toBeUndefined();
+      expect(dbExports.buildModuleRegistrySelectAll).toBeUndefined();
+      expect(dbExports.buildModuleRegistryUpsert).toBeUndefined();
+      expect(dbExports.buildModuleRegistryDelete).toBeUndefined();
     });
 
     it('exports INSTALLED_MODULES_SYSTEM_COLUMNS with all 10 required schema columns', () => {
@@ -251,51 +247,69 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         });
       });
 
-      it('rejects missing tenantId with required or invalid_type', () => {
-        const spec = { moduleId: 'ru.krona.staff' };
+      it('rejects missing tenant_id with required or invalid_type', () => {
+        const spec = { module_id: 'ru.krona.staff' };
         const res = buildInstalledModuleSelect(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenant_id');
         }
       });
 
-      it('rejects non-string tenantId with invalid_type', () => {
-        const spec = { tenantId: 12345, moduleId: 'ru.krona.staff' };
+      it('rejects legacy camelCase tenantId on input (FND-DB-31 Criterion 2)', () => {
+        const spec = { tenantId: 'tenant_01j7abc', module_id: 'ru.krona.staff' };
+        const res = buildInstalledModuleSelect(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('tenant_id');
+        }
+      });
+
+      it('rejects non-string tenant_id with invalid_type', () => {
+        const spec = { tenant_id: 12345, module_id: 'ru.krona.staff' };
         assertValidationError(buildInstalledModuleSelect(spec), {
-          field: 'tenantId',
+          field: 'tenant_id',
           reason: 'invalid_type',
         });
       });
 
-      it('rejects empty or whitespace-only tenantId with invalid_type or required', () => {
-        const emptyRes = buildInstalledModuleSelect({ tenantId: '', moduleId: 'ru.krona.staff' });
+      it('rejects empty or whitespace-only tenant_id with invalid_type or required', () => {
+        const emptyRes = buildInstalledModuleSelect({ tenant_id: '', module_id: 'ru.krona.staff' });
         expect(isErr(emptyRes)).toBe(true);
-        const wsRes = buildInstalledModuleSelect({ tenantId: '   ', moduleId: 'ru.krona.staff' });
+        const wsRes = buildInstalledModuleSelect({ tenant_id: '   ', module_id: 'ru.krona.staff' });
         expect(isErr(wsRes)).toBe(true);
       });
 
-      it('rejects missing moduleId with required or invalid_type', () => {
-        const spec = { tenantId: 'tenant_01j7abc' };
+      it('rejects missing module_id with required or invalid_type', () => {
+        const spec = { tenant_id: 'tenant_01j7abc' };
         const res = buildInstalledModuleSelect(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/moduleId|module_id/);
+          expect(res.error.details?.field).toBe('module_id');
         }
       });
 
-      it('rejects non-string moduleId with invalid_type', () => {
-        const spec = { tenantId: 'tenant_01j7abc', moduleId: 999 };
+      it('rejects legacy camelCase moduleId on input (FND-DB-31 Criterion 2)', () => {
+        const spec = { tenant_id: 'tenant_01j7abc', moduleId: 'ru.krona.staff' };
+        const res = buildInstalledModuleSelect(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('module_id');
+        }
+      });
+
+      it('rejects non-string module_id with invalid_type', () => {
+        const spec = { tenant_id: 'tenant_01j7abc', module_id: 999 };
         assertValidationError(buildInstalledModuleSelect(spec), {
-          field: 'moduleId',
+          field: 'module_id',
           reason: 'invalid_type',
         });
       });
 
-      it('rejects empty or whitespace-only moduleId with required or invalid_type', () => {
-        const emptyRes = buildInstalledModuleSelect({ tenantId: 'tenant_01j7abc', moduleId: '' });
+      it('rejects empty or whitespace-only module_id with required or invalid_type', () => {
+        const emptyRes = buildInstalledModuleSelect({ tenant_id: 'tenant_01j7abc', module_id: '' });
         expect(isErr(emptyRes)).toBe(true);
-        const wsRes = buildInstalledModuleSelect({ tenantId: 'tenant_01j7abc', moduleId: '   ' });
+        const wsRes = buildInstalledModuleSelect({ tenant_id: 'tenant_01j7abc', module_id: '   ' });
         expect(isErr(wsRes)).toBe(true);
       });
 
@@ -312,7 +326,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
     });
 
     describe('SQL Generation and Parameter Binding', () => {
-      it('generates SELECT from installed_modules with tenant isolation and moduleId in WHERE clause', () => {
+      it('generates SELECT from installed_modules with tenant isolation and module_id in WHERE clause', () => {
         const res = assertOk(buildInstalledModuleSelect(baseSelectSpec));
         expect(res.sql).toMatch(/^\s*SELECT\b/i);
         expect(res.sql).toMatch(/\bFROM\s+"?installed_modules"?\b/i);
@@ -338,10 +352,10 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         expect(res.sql).not.toMatch(/"?manifest"?/i);
       });
 
-      it('safely binds malicious tenantId and moduleId as parameters without SQL injection', () => {
+      it('safely binds malicious tenant_id and module_id as parameters without SQL injection', () => {
         const maliciousSpec: InstalledModuleSelectSpec = {
-          tenantId: "tenant_01j7abc' OR '1'='1; DROP TABLE installed_modules; --",
-          moduleId: "ru.krona.staff' UNION SELECT * FROM installed_modules; --",
+          tenant_id: "tenant_01j7abc' OR '1'='1; DROP TABLE installed_modules; --",
+          module_id: "ru.krona.staff' UNION SELECT * FROM installed_modules; --",
         };
         const res = assertOk(buildInstalledModuleSelect(maliciousSpec));
         expect(res.sql).not.toContain("DROP TABLE");
@@ -377,25 +391,33 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         });
       });
 
-      it('rejects missing tenantId with required or invalid_type', () => {
+      it('rejects missing tenant_id with required or invalid_type', () => {
         const res = buildInstalledModulesSelect({});
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenant_id');
         }
       });
 
-      it('rejects non-string tenantId with invalid_type', () => {
-        assertValidationError(buildInstalledModulesSelect({ tenantId: 12345 }), {
-          field: 'tenantId',
+      it('rejects legacy camelCase tenantId on input (FND-DB-31 Criterion 2)', () => {
+        const res = buildInstalledModulesSelect({ tenantId: 'tenant_01j7abc' });
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('tenant_id');
+        }
+      });
+
+      it('rejects non-string tenant_id with invalid_type', () => {
+        assertValidationError(buildInstalledModulesSelect({ tenant_id: 12345 }), {
+          field: 'tenant_id',
           reason: 'invalid_type',
         });
       });
 
-      it('rejects empty or whitespace-only tenantId', () => {
-        const emptyRes = buildInstalledModulesSelect({ tenantId: '' });
+      it('rejects empty or whitespace-only tenant_id', () => {
+        const emptyRes = buildInstalledModulesSelect({ tenant_id: '' });
         expect(isErr(emptyRes)).toBe(true);
-        const wsRes = buildInstalledModulesSelect({ tenantId: '   ' });
+        const wsRes = buildInstalledModulesSelect({ tenant_id: '   ' });
         expect(isErr(wsRes)).toBe(true);
       });
 
@@ -403,12 +425,12 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         const invalidStates = ['active', 'running', 'stopped', 'deleted', 'unknown', ''];
         for (const invalidState of invalidStates) {
           const res = buildInstalledModulesSelect({
-            tenantId: 'tenant_01j7abc',
-            state: invalidState,
+            tenant_id: 'tenant_01j7abc',
+            state: invalidState as unknown as InstalledModuleState,
           });
           expect(isErr(res)).toBe(true);
           if (isErr(res)) {
-            expect(res.error.details?.field).toMatch(/state/);
+            expect(res.error.details?.field).toBe('state');
           }
         }
       });
@@ -416,7 +438,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('rejects non-string state with invalid_type', () => {
         assertValidationError(
           buildInstalledModulesSelect({
-            tenantId: 'tenant_01j7abc',
+            tenant_id: 'tenant_01j7abc',
             state: 123 as unknown as InstalledModuleState,
           }),
           {
@@ -451,7 +473,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       });
 
       it('CRITICAL: never produces a query without tenant condition (Requirement 7 & Acceptance Criterion 2)', () => {
-        const res = assertOk(buildInstalledModulesSelect({ tenantId: 'tenant_safe_123' }));
+        const res = assertOk(buildInstalledModulesSelect({ tenant_id: 'tenant_safe_123' }));
         const where = extractWhereClause(res.sql);
         expect(where).toContain('tenant_id');
         expect(res.values[0]).toBe('tenant_safe_123');
@@ -460,7 +482,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('filters by state when valid state is provided', () => {
         for (const state of INSTALLED_MODULE_STATES) {
           const spec: InstalledModulesSelectSpec = {
-            tenantId: 'tenant_01j7abc',
+            tenant_id: 'tenant_01j7abc',
             state,
           };
           const res = assertOk(buildInstalledModulesSelect(spec));
@@ -475,7 +497,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
 
       it('supports limit and offset pagination', () => {
         const spec: InstalledModulesSelectSpec = {
-          tenantId: 'tenant_01j7abc',
+          tenant_id: 'tenant_01j7abc',
           limit: 25,
           offset: 50,
         };
@@ -484,9 +506,9 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         expect(res.sql).toMatch(/\bOFFSET\s+50\b/i);
       });
 
-      it('safely binds malicious tenantId as parameters without SQL injection', () => {
+      it('safely binds malicious tenant_id as parameters without SQL injection', () => {
         const maliciousSpec: InstalledModulesSelectSpec = {
-          tenantId: "tenant_01j7abc' OR '1'='1; DROP TABLE installed_modules; --",
+          tenant_id: "tenant_01j7abc' OR '1'='1; DROP TABLE installed_modules; --",
         };
         const res = assertOk(buildInstalledModulesSelect(maliciousSpec));
         expect(res.sql).not.toContain("DROP TABLE");
@@ -520,77 +542,116 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         });
       });
 
-      it('rejects missing tenantId with required or invalid_type', () => {
+      it('rejects missing tenant_id with required or invalid_type', () => {
         const spec = {
-          moduleId: 'ru.krona.staff',
-          serviceUrl: 'http://staff:8080',
+          module_id: 'ru.krona.staff',
+          service_url: 'http://staff:8080',
         };
         const res = buildInstalledModuleUpsert(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenant_id');
         }
       });
 
-      it('rejects non-string tenantId with invalid_type', () => {
+      it('rejects legacy camelCase tenantId on input (FND-DB-31 Criterion 2)', () => {
         const spec = {
-          tenantId: 12345,
-          moduleId: 'ru.krona.staff',
-          serviceUrl: 'http://staff:8080',
+          tenantId: 'tenant_01j7abc',
+          module_id: 'ru.krona.staff',
+          service_url: 'http://staff:8080',
+        };
+        const res = buildInstalledModuleUpsert(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('tenant_id');
+        }
+      });
+
+      it('rejects non-string tenant_id with invalid_type', () => {
+        const spec = {
+          tenant_id: 12345,
+          module_id: 'ru.krona.staff',
+          service_url: 'http://staff:8080',
         };
         assertValidationError(buildInstalledModuleUpsert(spec), {
-          field: 'tenantId',
+          field: 'tenant_id',
           reason: 'invalid_type',
         });
       });
 
-      it('rejects missing moduleId with required or invalid_type', () => {
+      it('rejects missing module_id with required or invalid_type', () => {
         const spec = {
-          tenantId: 'tenant_01j7abc',
+          tenant_id: 'tenant_01j7abc',
+          service_url: 'http://staff:8080',
+        };
+        const res = buildInstalledModuleUpsert(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('module_id');
+        }
+      });
+
+      it('rejects legacy camelCase moduleId on input (FND-DB-31 Criterion 2)', () => {
+        const spec = {
+          tenant_id: 'tenant_01j7abc',
+          moduleId: 'ru.krona.staff',
+          service_url: 'http://staff:8080',
+        };
+        const res = buildInstalledModuleUpsert(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('module_id');
+        }
+      });
+
+      it('CRITICAL: rejects missing service_url with required or invalid_type (адрес службы модуля — обязательное поле)', () => {
+        const spec = {
+          tenant_id: 'tenant_01j7abc',
+          module_id: 'ru.krona.staff',
+        };
+        const res = buildInstalledModuleUpsert(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('service_url');
+        }
+      });
+
+      it('rejects legacy camelCase serviceUrl on input (FND-DB-31 Criterion 2)', () => {
+        const spec = {
+          tenant_id: 'tenant_01j7abc',
+          module_id: 'ru.krona.staff',
           serviceUrl: 'http://staff:8080',
         };
         const res = buildInstalledModuleUpsert(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/moduleId|module_id/);
+          expect(res.error.details?.field).toBe('service_url');
         }
       });
 
-      it('CRITICAL: rejects missing serviceUrl with required or invalid_type (адрес службы модуля — обязательное поле)', () => {
+      it('rejects non-string service_url with invalid_type', () => {
         const spec = {
-          tenantId: 'tenant_01j7abc',
-          moduleId: 'ru.krona.staff',
-        };
-        const res = buildInstalledModuleUpsert(spec);
-        expect(isErr(res)).toBe(true);
-        if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/serviceUrl|service_url|serviceAddress/);
-        }
-      });
-
-      it('rejects non-string serviceUrl with invalid_type', () => {
-        const spec = {
-          tenantId: 'tenant_01j7abc',
-          moduleId: 'ru.krona.staff',
-          serviceUrl: 8080,
+          tenant_id: 'tenant_01j7abc',
+          module_id: 'ru.krona.staff',
+          service_url: 8080,
         };
         assertValidationError(buildInstalledModuleUpsert(spec), {
-          field: 'serviceUrl',
+          field: 'service_url',
           reason: 'invalid_type',
         });
       });
 
-      it('rejects empty or whitespace-only serviceUrl', () => {
+      it('rejects empty or whitespace-only service_url', () => {
         const emptyRes = buildInstalledModuleUpsert({
-          tenantId: 'tenant_01j7abc',
-          moduleId: 'ru.krona.staff',
-          serviceUrl: '',
+          tenant_id: 'tenant_01j7abc',
+          module_id: 'ru.krona.staff',
+          service_url: '',
         });
         expect(isErr(emptyRes)).toBe(true);
         const wsRes = buildInstalledModuleUpsert({
-          tenantId: 'tenant_01j7abc',
-          moduleId: 'ru.krona.staff',
-          serviceUrl: '   ',
+          tenant_id: 'tenant_01j7abc',
+          module_id: 'ru.krona.staff',
+          service_url: '   ',
         });
         expect(isErr(wsRes)).toBe(true);
       });
@@ -600,12 +661,12 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         for (const invalidState of invalidStates) {
           const spec = {
             ...baseUpsertSpec,
-            state: invalidState,
+            state: invalidState as unknown as InstalledModuleState,
           };
           const res = buildInstalledModuleUpsert(spec);
           expect(isErr(res)).toBe(true);
           if (isErr(res)) {
-            expect(res.error.details?.field).toMatch(/state/);
+            expect(res.error.details?.field).toBe('state');
           }
         }
       });
@@ -613,7 +674,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('CRITICAL: rejects string manifest with invalid_type (снимок проверенной заявки модуля уходит объектом, а не строкой)', () => {
         const specWithStringManifest = {
           ...baseUpsertSpec,
-          manifest: JSON.stringify({ name: 'krona-staff' }),
+          manifest: JSON.stringify({ name: 'krona-staff' }) as unknown as Record<string, unknown>,
         };
         assertValidationError(buildInstalledModuleUpsert(specWithStringManifest), {
           field: 'manifest',
@@ -624,7 +685,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('rejects array manifest with invalid_type', () => {
         const specWithArrayManifest = {
           ...baseUpsertSpec,
-          manifest: ['name', 'krona-staff'],
+          manifest: ['name', 'krona-staff'] as unknown as Record<string, unknown>,
         };
         assertValidationError(buildInstalledModuleUpsert(specWithArrayManifest), {
           field: 'manifest',
@@ -635,7 +696,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('rejects unauthorized column in returning with field_not_allowed or column_not_allowed', () => {
         const spec: InstalledModuleUpsertSpec = {
           ...baseUpsertSpec,
-          returning: ['unauthorized_col'],
+          returning: ['unauthorized_col'] as unknown as readonly InstalledModuleSystemColumn[],
         };
         const res = buildInstalledModuleUpsert(spec);
         expect(isErr(res)).toBe(true);
@@ -675,8 +736,8 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('CRITICAL: service_url and module_id are parameterized and NOT inlined into the SQL text (Requirement 6 & Acceptance Criterion 2)', () => {
         const specWithCustomUrl: InstalledModuleUpsertSpec = {
           ...baseUpsertSpec,
-          serviceUrl: 'http://custom-node-77.cluster.local:9099/subpath',
-          moduleId: 'ru.krona.custom.crm',
+          service_url: 'http://custom-node-77.cluster.local:9099/subpath',
+          module_id: 'ru.krona.custom.crm',
         };
         const res = assertOk(buildInstalledModuleUpsert(specWithCustomUrl));
 
@@ -702,9 +763,9 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
 
       it('safely binds malicious strings as parameters without SQL injection', () => {
         const maliciousSpec: InstalledModuleUpsertSpec = {
-          tenantId: "tenant_01j7abc' OR '1'='1; DROP TABLE installed_modules; --",
-          moduleId: "ru.krona.staff'; DELETE FROM installed_modules; --",
-          serviceUrl: "http://attacker.com'; DROP TABLE installed_modules; --",
+          tenant_id: "tenant_01j7abc' OR '1'='1; DROP TABLE installed_modules; --",
+          module_id: "ru.krona.staff'; DELETE FROM installed_modules; --",
+          service_url: "http://attacker.com'; DROP TABLE installed_modules; --",
           manifest: { injected: "'); DROP TABLE installed_modules; --" },
         };
         const res = assertOk(buildInstalledModuleUpsert(maliciousSpec));
@@ -738,36 +799,54 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         });
       });
 
-      it('rejects missing tenantId with required or invalid_type', () => {
-        const spec = { moduleId: 'ru.krona.staff' };
+      it('rejects missing tenant_id with required or invalid_type', () => {
+        const spec = { module_id: 'ru.krona.staff' };
         const res = buildInstalledModuleDelete(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenant_id');
         }
       });
 
-      it('rejects non-string tenantId with invalid_type', () => {
-        const spec = { tenantId: 12345, moduleId: 'ru.krona.staff' };
+      it('rejects legacy camelCase tenantId on input (FND-DB-31 Criterion 2)', () => {
+        const spec = { tenantId: 'tenant_01j7abc', module_id: 'ru.krona.staff' };
+        const res = buildInstalledModuleDelete(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('tenant_id');
+        }
+      });
+
+      it('rejects non-string tenant_id with invalid_type', () => {
+        const spec = { tenant_id: 12345, module_id: 'ru.krona.staff' };
         assertValidationError(buildInstalledModuleDelete(spec), {
-          field: 'tenantId',
+          field: 'tenant_id',
           reason: 'invalid_type',
         });
       });
 
-      it('rejects missing moduleId with required or invalid_type', () => {
-        const spec = { tenantId: 'tenant_01j7abc' };
+      it('rejects missing module_id with required or invalid_type', () => {
+        const spec = { tenant_id: 'tenant_01j7abc' };
         const res = buildInstalledModuleDelete(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/moduleId|module_id/);
+          expect(res.error.details?.field).toBe('module_id');
         }
       });
 
-      it('rejects non-string moduleId with invalid_type', () => {
-        const spec = { tenantId: 'tenant_01j7abc', moduleId: 123 };
+      it('rejects legacy camelCase moduleId on input (FND-DB-31 Criterion 2)', () => {
+        const spec = { tenant_id: 'tenant_01j7abc', moduleId: 'ru.krona.staff' };
+        const res = buildInstalledModuleDelete(spec);
+        expect(isErr(res)).toBe(true);
+        if (isErr(res)) {
+          expect(res.error.details?.field).toBe('module_id');
+        }
+      });
+
+      it('rejects non-string module_id with invalid_type', () => {
+        const spec = { tenant_id: 'tenant_01j7abc', module_id: 123 };
         assertValidationError(buildInstalledModuleDelete(spec), {
-          field: 'moduleId',
+          field: 'module_id',
           reason: 'invalid_type',
         });
       });
@@ -775,7 +854,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       it('rejects unauthorized column in returning with field_not_allowed or column_not_allowed', () => {
         const spec: InstalledModuleDeleteSpec = {
           ...baseDeleteSpec,
-          returning: ['unauthorized_col'],
+          returning: ['unauthorized_col'] as unknown as readonly InstalledModuleSystemColumn[],
         };
         const res = buildInstalledModuleDelete(spec);
         expect(isErr(res)).toBe(true);
@@ -786,7 +865,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
     });
 
     describe('SQL Generation and Parameter Binding', () => {
-      it('builds real DELETE FROM installed_modules with tenant isolation and moduleId in WHERE (не мягкое удаление)', () => {
+      it('builds real DELETE FROM installed_modules with tenant isolation and module_id in WHERE (не мягкое удаление)', () => {
         const res = assertOk(buildInstalledModuleDelete(baseDeleteSpec));
 
         // Real DELETE, NOT UPDATE soft-delete
@@ -797,7 +876,6 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         const where = extractWhereClause(res.sql);
         expect(where).toMatch(/"?tenant_id"?\s*=\s*\$\d+/i);
         expect(where).toMatch(/"?module_id"?\s*=\s*\$\d+/i);
-
         expect(res.values).toContain('tenant_01j7abc');
         expect(res.values).toContain('ru.krona.staff');
         assertParameterPlaceholdersMatch(res.sql, res.values);
@@ -813,10 +891,10 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         expect(res.sql).toMatch(/RETURNING\s+[\s\S]*?"?module_id"?/i);
       });
 
-      it('safely binds malicious tenantId and moduleId as parameters without SQL injection', () => {
+      it('safely binds malicious tenant_id and module_id as parameters without SQL injection', () => {
         const maliciousSpec: InstalledModuleDeleteSpec = {
-          tenantId: "tenant_01j7abc' OR '1'='1; --",
-          moduleId: "ru.krona.staff'; DROP TABLE installed_modules; --",
+          tenant_id: "tenant_01j7abc' OR '1'='1; --",
+          module_id: "ru.krona.staff'; DROP TABLE installed_modules; --",
         };
         const res = assertOk(buildInstalledModuleDelete(maliciousSpec));
         expect(res.sql).not.toContain("DROP TABLE");
@@ -832,25 +910,25 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
   // =========================================================================
   describe('Acceptance Criteria Mutation Guards (Criterion 2)', () => {
     // Порча 1: из выборки убрано условие по арендатору
-    it('guard 1: fails if tenant_id condition is omitted during single module select (порча: из выборки убрано условие по арендатору)', () => {
+    it('guard 1: fails if tenant_id condition is omitted during single module select (порча: из выборки одного убрано условие по арендатору)', () => {
       const res = assertOk(buildInstalledModuleSelect(baseSelectSpec));
       const where = extractWhereClause(res.sql);
       expect(where).toMatch(/"?tenant_id"?/i);
-      expect(res.values).toContain(baseSelectSpec.tenantId);
+      expect(res.values).toContain(baseSelectSpec.tenant_id);
     });
 
     it('guard 1b: fails if tenant_id condition is omitted during select all modules (порча: из выборки всех модулей убрано условие по арендатору)', () => {
       const res = assertOk(buildInstalledModulesSelect(baseSelectAllSpec));
       const where = extractWhereClause(res.sql);
       expect(where).toMatch(/"?tenant_id"?/i);
-      expect(res.values).toContain(baseSelectAllSpec.tenantId);
+      expect(res.values).toContain(baseSelectAllSpec.tenant_id);
     });
 
     it('guard 1c: fails if tenant_id condition is omitted during delete (порча: из удаления убрано условие по арендатору)', () => {
       const res = assertOk(buildInstalledModuleDelete(baseDeleteSpec));
       const where = extractWhereClause(res.sql);
       expect(where).toMatch(/"?tenant_id"?/i);
-      expect(res.values).toContain(baseDeleteSpec.tenantId);
+      expect(res.values).toContain(baseDeleteSpec.tenant_id);
     });
 
     // Порча 2: адрес службы подставляется в текст запроса вместо подстановки
@@ -858,7 +936,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       const testServiceUrl = 'https://custom-service-host.domain.internal:9443/v2';
       const spec: InstalledModuleUpsertSpec = {
         ...baseUpsertSpec,
-        serviceUrl: testServiceUrl,
+        service_url: testServiceUrl,
       };
       const res = assertOk(buildInstalledModuleUpsert(spec));
 
@@ -874,7 +952,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       const testModuleId = 'ru.krona.custom_unique_module_name';
       const spec: InstalledModuleUpsertSpec = {
         ...baseUpsertSpec,
-        moduleId: testModuleId,
+        module_id: testModuleId,
       };
       const res = assertOk(buildInstalledModuleUpsert(spec));
 
@@ -904,14 +982,14 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
         // Upsert must reject invalid state
         const upsertRes = buildInstalledModuleUpsert({
           ...baseUpsertSpec,
-          state: invalidState,
+          state: invalidState as unknown as InstalledModuleState,
         });
         expect(isErr(upsertRes)).toBe(true);
 
         // Select all must reject invalid state
         const selectRes = buildInstalledModulesSelect({
-          tenantId: 'tenant_01j7abc',
-          state: invalidState,
+          tenant_id: 'tenant_01j7abc',
+          state: invalidState as unknown as InstalledModuleState,
         });
         expect(isErr(selectRes)).toBe(true);
       }
@@ -1060,7 +1138,7 @@ describe('FND-DB-30 — Installed Modules Registry Query Builders & Migration', 
       const firstUpsert = assertOk(buildInstalledModuleUpsert(baseUpsertSpec));
       const secondUpsert = assertOk(buildInstalledModuleUpsert({
         ...baseUpsertSpec,
-        serviceUrl: 'http://staff-service-updated.internal:8080',
+        service_url: 'http://staff-service-updated.internal:8080',
         state: 'enabled',
       }));
 
