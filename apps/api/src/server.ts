@@ -1381,6 +1381,14 @@ export function createApiServer(options: ApiServerOptions): Server {
                 const entityTypeId =
                   (url.searchParams.get('entity_type_id') ?? '').trim() || bodyEntityTypeId;
 
+                if (!recordId || !entityTypeId) {
+                  sendJson(response, 400, {
+                    status: 'invalid_request',
+                    reason: !entityTypeId ? 'entity_type_id_required' : 'id_required',
+                  });
+                  return;
+                }
+
                 const result = await entityRecords.delete(entityTypeId, recordId);
                 sendJson(response, 200, { data: result, meta: { request_id: requestId } });
                 return;
@@ -1432,7 +1440,17 @@ export function createApiServer(options: ApiServerOptions): Server {
                   (entityTypeId ? entityTypeId.trim() : '') ||
                   bodyEntityTypeId ||
                   '';
-                const result = await entityRecords.delete(targetEntityTypeId, recordPath.recordId);
+                const recordId = recordPath.recordId.trim();
+
+                if (!recordId || !targetEntityTypeId) {
+                  sendJson(response, 400, {
+                    status: 'invalid_request',
+                    reason: !targetEntityTypeId ? 'entity_type_id_required' : 'id_required',
+                  });
+                  return;
+                }
+
+                const result = await entityRecords.delete(targetEntityTypeId, recordId);
                 sendJson(response, 200, { data: result, meta: { request_id: requestId } });
                 return;
               }
