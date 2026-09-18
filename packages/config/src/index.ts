@@ -44,3 +44,4 @@ export * from './notification-config.js';
 export * from './request-limits.js';
 export * from './retention-config.js';
 export * from './secrets-config.js';
+export * from './module-service-url.js';
