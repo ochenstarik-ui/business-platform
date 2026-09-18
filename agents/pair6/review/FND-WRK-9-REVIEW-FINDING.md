@@ -72,3 +72,55 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy6-codex)
+
+- Ветка: pair6/http-delivery-to-module
+- Задача: FND-WRK-9 (замечание приёмки к FND-WRK-8)
+- Пакет: apps/worker
+
+### Что сделано
+
+1. **Один способ передать решатель адреса (resolver):**
+   - В интерфейсе `HttpDeliveryOptions` и реализации `deliverHttpEvent` в `apps/worker/src/http-delivery.ts` оставлено строго одно поле `resolver?: ModuleAddressResolver`.
+   - `ModuleAddressResolver` объявлен как функция `(moduleId: string) => Promise<string | null | undefined> | string | null | undefined`.
+   - Полностью удалены альтернативные имена опций `resolveAddress`, `resolveModuleAddress`, `moduleResolver`.
+   - Удалён интерфейс `ModuleAddressResolverObject`.
+   - Решатель вызывается строго как функция (`typeof options?.resolver === 'function'`). Если передан объект старого вида или не функция, сетевой запрос не совершается, возвращается постоянный отказ `{ success: false, ok: false, errorKind: 'permanent', error: { reason: 'unknown_module' } }`.
+
+2. **Один порядок доводов у обработчика deliverHttpEvent:**
+   - Сигнатура строго зафиксирована: `deliverHttpEvent(event: OutboxDispatchedEvent, options?: HttpDeliveryOptions): Promise<OutboxDeliveryResult>`.
+   - Убран разбор и угадывание порядка доводов (`arg1` / `arg2`).
+
+3. **Срок ожидания — одно имя timeoutMs:**
+   - В `HttpDeliveryOptions` оставлено единственное имя `timeoutMs?: number`.
+   - Удалено альтернативное имя `timeout`.
+   - Значение по умолчанию: 10000 мс.
+
+4. **Запись об отказе — по одному имени на поле:**
+   - В интерфейсе `DeliveryFailureRecord` и во всех возвращаемых и логируемых записях об отказе оставлены строго канонические имена: `eventId`, `statusCode`, `errorKind`, `reason?`.
+   - Удалены дублирующие имена `id` и `status`.
+
+5. **Ключ идемпотентности — только idempotency_key:**
+   - В `deliverHttpEvent` чтение ключа идемпотентности выполняется строго из канонического поля события `event.idempotency_key`.
+   - Удалено чтение поля `idempotencyKey`. В заголовке `Idempotency-Key` передаётся значение `event.idempotency_key`.
+
+6. **Поведение разбора ответа сохранено:**
+   - 2xx: успех (`success: true, ok: true`).
+   - 408, 429: временный отказ (`errorKind: 'transient'`).
+   - 4xx (остальные, включая 400, 401, 403, 404, 422): окончательный отказ (`errorKind: 'permanent'`).
+   - 5xx, обрыв соединения, истечение таймаута: временный отказ (`errorKind: 'transient'`).
+
+7. **Чистота кодовой базы и гейты реализации:**
+   - Поиск по `apps/worker/src` подтверждает 0 вхождений `resolveModuleAddress`, 0 вхождений `moduleResolver` и 0 вхождений чтения `idempotencyKey` в `apps/worker/src/http-delivery.ts`.
+   - `npx eslint .`: чисто, 0 ошибок, 0 предупреждений во всём монорепозитории.
+   - `npm --workspace=@krona/worker run typecheck`: чисто, 0 ошибок компиляции TypeScript.
+   - Число утверждений (`expect`) в проверках пакета `apps/worker`: 816 (в том числе 123 в `apps/worker/tests/http-delivery.test.ts`).
+
+### Что спорно / передача тестировщику (agy6-test)
+
+- В соответствии с `agents/PAIRED-TESTING.md`, кодер изменял исключительно `apps/worker/src/**` (`apps/worker/src/http-delivery.ts` и экспорт `apps/worker/src/index.ts`) и не модифицировал файлы тестов в `apps/worker/tests/**`.
+- В существующем тестовом наборе `apps/worker/tests/http-delivery.test.ts` остался старый тест `resolves address from resolver object with resolveAddress or get method`, проверявший поддержку объектного вида решателя с ожиданием `expect(res1.success).toBe(true)`. Поскольку реализация теперь строго требует функцию и отвергает объектную форму, данный тест завершается неудачей с `res1.success === false`.
+- Эстафета передаётся тестировщику пары (`agy6-test`) для выполнения пунктов 7 и 8 замечания приёмки: актуализировать проверки под один способ и одно имя, а также переписать тест на объектную форму с проверкой, что старый объектный вид отвергается (`expect(res.success).toBe(false)`).
