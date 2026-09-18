@@ -18,9 +18,19 @@ export const directoriesRu = {
     },
     fieldsLink: 'поля',
     recordsLink: 'записи',
+    open: 'Открыть справочник',
     countUnknown: '—',
     empty: 'Справочников пока нет',
     emptyDescription: 'Заведите первый справочник формой ниже',
+  },
+  page: {
+    back: 'К справочникам',
+    sections: {
+      fields: 'Поля',
+      records: 'Записи',
+    },
+    notFound: 'Такого справочника нет',
+    notFoundDescription: 'Проверьте опознаватель в адресе или вернитесь к списку',
   },
   add: {
     title: 'Завести справочник',
@@ -57,9 +67,19 @@ export const directoriesEn = {
     },
     fieldsLink: 'fields',
     recordsLink: 'records',
+    open: 'Open the directory',
     countUnknown: '—',
     empty: 'No directories yet',
     emptyDescription: 'Create the first directory with the form below',
+  },
+  page: {
+    back: 'Back to directories',
+    sections: {
+      fields: 'Fields',
+      records: 'Records',
+    },
+    notFound: 'There is no such directory',
+    notFoundDescription: 'Check the identifier in the address or go back to the list',
   },
   add: {
     title: 'Create a directory',

@@ -17,6 +17,10 @@ import { ApiError } from '../src/crm/contacts-api-client.js';
 import { moduleSettingsRu } from '../src/module-settings/i18n.js';
 import { ModulesApiClient, type ModuleDto } from '../src/modules/modules-api-client.js';
 import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
+import {
+  ModuleSettingsScreen as ExportedModuleSettingsScreen,
+  ModuleSettingsApiClient as ExportedModuleSettingsApiClient,
+} from '../src/index.js';
 
 const BASE_URL = 'http://api.test';
 
@@ -529,22 +533,27 @@ describe('ADM-7 Module settings screen', () => {
     expect(screen.getByTestId('settings-choose-hint')).toBeDefined();
   });
 
-  it('8. registers the module-settings route right after modules and resolves #/module-settings', () => {
-    const ids = NAV_ITEMS.map((item) => item.id);
-    expect(ids.indexOf('module-settings')).toBe(ids.indexOf('modules') + 1);
-    expect(ids.indexOf('module-settings')).toBe(ids.indexOf('directories') - 1);
-    expect(ids.filter((id) => id === 'module-settings')).toHaveLength(1);
-    expect(NAV_ITEMS.find((item) => item.id === 'module-settings')).toEqual({
-      id: 'module-settings',
-      labelKey: 'navigation:moduleSettings',
-      path: '#/module-settings',
-    });
-    expect(parseRouteFromHash('#/module-settings')).toBe('module-settings');
-    expect(parseRouteFromHash('#/module-settings/')).toBe('module-settings');
-    expect(parseRouteFromHash(`#/module-settings/${STAFF_ID}`)).toBe('module-settings');
-    expect(parseRouteFromHash('#/modules')).toBe('modules');
-    expect(i18n.t('navigation:moduleSettings', { lng: 'ru' })).toBe('Настройки модулей');
-    expect(i18n.t('navigation:moduleSettings', { lng: 'en' })).toBe('Module settings');
-    expect(i18n.t('navigation:module-settings', { lng: 'ru' })).toBe('Настройки модулей');
+  // ADM-8: module settings belong to the platform owner, so the tenant cabinet offers no
+  // menu item and no route for them. The screen stays exported for the owner's console.
+  it('8. is not a menu item of the tenant cabinet: no route, no label, screen still exported', () => {
+    const ids = NAV_ITEMS.map((item) => String(item.id));
+    expect(ids).not.toContain('module-settings');
+    expect(ids).not.toContain('modules');
+    expect(NAV_ITEMS.map((item) => item.path)).not.toContain('#/module-settings');
+    expect(NAV_ITEMS.map((item) => item.labelKey)).not.toContain('navigation:moduleSettings');
+    expect(NAV_ITEMS.map((item) => item.labelKey)).not.toContain('navigation:module-settings');
+    expect(ids.indexOf('directories')).toBe(ids.indexOf('settings') + 1);
+    expect(parseRouteFromHash('#/module-settings')).toBe('dashboard');
+    expect(parseRouteFromHash('#/module-settings/')).toBe('dashboard');
+    expect(parseRouteFromHash(`#/module-settings/${STAFF_ID}`)).toBe('dashboard');
+    expect(parseRouteFromHash('#/modules')).toBe('dashboard');
+    expect(i18n.exists('navigation:moduleSettings', { lng: 'ru' })).toBe(false);
+    expect(i18n.exists('navigation:moduleSettings', { lng: 'en' })).toBe(false);
+    expect(i18n.exists('navigation:module-settings', { lng: 'ru' })).toBe(false);
+    // A missing key comes back as the bare key: no label was left behind for the item.
+    expect(i18n.t('navigation:moduleSettings', { lng: 'ru' })).toBe('moduleSettings');
+    expect(i18n.t('navigation:module-settings', { lng: 'en' })).toBe('module-settings');
+    expect(ExportedModuleSettingsScreen).toBe(ModuleSettingsScreen);
+    expect(ExportedModuleSettingsApiClient).toBe(ModuleSettingsApiClient);
   });
 });

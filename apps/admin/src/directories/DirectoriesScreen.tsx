@@ -3,6 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { Button, Card, Input, useNotifications } from '@krona/ui';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
+import { FieldsScreen } from '../fields/FieldsScreen.js';
+import type { FieldsApiClient } from '../fields/fields-api-client.js';
+import { RecordsScreen } from '../records/RecordsScreen.js';
+import type { RecordsApiClient } from '../records/records-api-client.js';
+import {
+  DIRECTORIES_PATH,
+  DIRECTORY_LIST,
+  buildDirectoryHash,
+  parseDirectoryHash,
+  type DirectorySection,
+  type ParsedDirectoryHash,
+} from '../types/navigation.js';
 import {
   DirectoriesApiClient,
   isValidSlug,
@@ -35,8 +47,9 @@ interface DirectoriesState {
 
 const EMPTY_DIRECTORIES: DirectoriesState = { items: [], counts: {}, isLoading: true, error: null };
 
-const FIELDS_PATH = '#/fields';
-const RECORDS_PATH = '#/records';
+function readDirectoryHash(): ParsedDirectoryHash {
+  return typeof window === 'undefined' ? DIRECTORY_LIST : parseDirectoryHash(window.location.hash);
+}
 
 const ERROR_BANNER_STYLE: React.CSSProperties = {
   padding: '12px 16px',
@@ -85,6 +98,39 @@ const LINK_STYLE: React.CSSProperties = {
   marginLeft: '12px',
 };
 
+const ROW_STYLE: React.CSSProperties = {
+  cursor: 'pointer',
+};
+
+const NAME_LINK_STYLE: React.CSSProperties = {
+  color: 'var(--krona-text-primary, #252824)',
+  fontWeight: 600,
+  textDecoration: 'none',
+};
+
+const SECTION_TAB_STYLE: React.CSSProperties = {
+  display: 'inline-block',
+  padding: '8px 16px',
+  borderBottom: '2px solid transparent',
+  color: 'var(--krona-text-muted, #8A8D86)',
+  textDecoration: 'none',
+  fontSize: '14px',
+  fontWeight: 600,
+};
+
+const ACTIVE_SECTION_TAB_STYLE: React.CSSProperties = {
+  ...SECTION_TAB_STYLE,
+  borderBottom: '2px solid var(--krona-gold, #B58F3E)',
+  color: 'var(--krona-text-primary, #252824)',
+};
+
+const PAGE_TITLE_STYLE: React.CSSProperties = {
+  margin: 0,
+  fontSize: '20px',
+  fontWeight: 600,
+  color: 'var(--krona-text-primary, #252824)',
+};
+
 interface ErrorBannerProps {
   testId: string;
   title: string;
@@ -107,17 +153,52 @@ function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerPr
   );
 }
 
+interface BackButtonProps {
+  onBack: () => void;
+}
+
+function BackButton({ onBack }: BackButtonProps): React.JSX.Element {
+  const { t } = useTranslation('directories');
+  return (
+    <div style={{ marginBottom: '12px' }}>
+      <Button variant="secondary" size="sm" data-testid="directory-back-btn" onClick={onBack}>
+        {t('page.back')}
+      </Button>
+    </div>
+  );
+}
+
 interface DirectoryRowProps {
   directory: DirectoryDto;
   fieldsCount: number | null | undefined;
+  onOpen: (directory: DirectoryDto, section: DirectorySection) => void;
 }
 
-function DirectoryRow({ directory, fieldsCount }: DirectoryRowProps): React.JSX.Element {
+// One directory of the list. The whole row opens the directory's page; the two links on
+// the right open one of its sections straight away.
+function DirectoryRow({ directory, fieldsCount, onOpen }: DirectoryRowProps): React.JSX.Element {
   const { t } = useTranslation('directories');
+  const open = (event: React.SyntheticEvent, section: DirectorySection) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onOpen(directory, section);
+  };
   return (
-    <tr data-testid={`directory-row-${directory.id}`}>
+    <tr
+      data-testid={`directory-row-${directory.id}`}
+      style={ROW_STYLE}
+      onClick={(event) => open(event, 'fields')}
+    >
       <td style={CELL_STYLE} data-testid={`directory-name-${directory.id}`}>
-        {directory.name}
+        <a
+          href={buildDirectoryHash(directory.slug)}
+          data-testid={`directory-open-${directory.id}`}
+          aria-label={`${t('list.open')}: ${directory.name}`}
+          style={NAME_LINK_STYLE}
+          onClick={(event) => open(event, 'fields')}
+        >
+          {directory.name}
+        </a>
       </td>
       <td
         style={{ ...CELL_STYLE, fontFamily: 'monospace', color: 'var(--krona-text-muted, #8A8D86)' }}
@@ -133,16 +214,18 @@ function DirectoryRow({ directory, fieldsCount }: DirectoryRowProps): React.JSX.
       </td>
       <td style={{ ...CELL_STYLE, textAlign: 'right' }}>
         <a
-          href={FIELDS_PATH}
+          href={buildDirectoryHash(directory.slug, 'fields')}
           data-testid={`directory-fields-link-${directory.id}`}
           style={LINK_STYLE}
+          onClick={(event) => open(event, 'fields')}
         >
           {t('list.fieldsLink')}
         </a>
         <a
-          href={RECORDS_PATH}
+          href={buildDirectoryHash(directory.slug, 'records')}
           data-testid={`directory-records-link-${directory.id}`}
           style={LINK_STYLE}
+          onClick={(event) => open(event, 'records')}
         >
           {t('list.recordsLink')}
         </a>
@@ -151,13 +234,87 @@ function DirectoryRow({ directory, fieldsCount }: DirectoryRowProps): React.JSX.
   );
 }
 
+interface DirectoryPageProps {
+  directory: DirectoryDto;
+  section: DirectorySection;
+  fieldsService: FieldsApiClient | undefined;
+  recordsService: RecordsApiClient | undefined;
+  onBack: () => void;
+  onSection: (section: DirectorySection) => void;
+}
+
+// One directory: its fields and its records, each drawn by the screen already written for
+// it. The chosen type is handed down, so neither screen offers a type choice of its own.
+function DirectoryPage({
+  directory,
+  section,
+  fieldsService,
+  recordsService,
+  onBack,
+  onSection,
+}: DirectoryPageProps): React.JSX.Element {
+  const { t } = useTranslation('directories');
+  const tab = (target: DirectorySection) => (
+    <a
+      href={buildDirectoryHash(directory.slug, target)}
+      data-testid={`directory-section-${target}`}
+      aria-current={section === target ? 'page' : undefined}
+      style={section === target ? ACTIVE_SECTION_TAB_STYLE : SECTION_TAB_STYLE}
+      onClick={(event) => {
+        event.preventDefault();
+        onSection(target);
+      }}
+    >
+      {t(`page.sections.${target}`)}
+    </a>
+  );
+  return (
+    <div data-testid="directory-page" data-directory-slug={directory.slug}>
+      <BackButton onBack={onBack} />
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', marginBottom: '8px' }}>
+        <h2 data-testid="directory-page-title" style={PAGE_TITLE_STYLE}>
+          {directory.name}
+        </h2>
+        <span
+          data-testid="directory-page-slug"
+          style={{ fontFamily: 'monospace', color: 'var(--krona-text-muted, #8A8D86)' }}
+        >
+          {directory.slug}
+        </span>
+      </div>
+      <nav
+        data-testid="directory-sections"
+        aria-label={t('title')}
+        style={{
+          display: 'flex',
+          gap: '4px',
+          borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+          marginBottom: '20px',
+        }}
+      >
+        {tab('fields')}
+        {tab('records')}
+      </nav>
+      {section === 'records' ? (
+        <RecordsScreen entityType={directory} recordsService={recordsService} />
+      ) : (
+        <FieldsScreen entityType={directory} fieldsService={fieldsService} />
+      )}
+    </div>
+  );
+}
+
 export interface DirectoriesScreenProps {
   directoriesService?: DirectoriesApiClient | undefined;
+  fieldsService?: FieldsApiClient | undefined;
+  recordsService?: RecordsApiClient | undefined;
   className?: string | undefined;
 }
 
 export function DirectoriesScreen({
   directoriesService,
+  fieldsService,
+  recordsService,
   className = '',
 }: DirectoriesScreenProps): React.JSX.Element {
   const { t } = useTranslation('directories');
@@ -176,6 +333,37 @@ export function DirectoriesScreen({
   const service = directoriesService ?? defaultService;
 
   const [directories, setDirectories] = useState<DirectoriesState>(EMPTY_DIRECTORIES);
+
+  // Which directory (if any) and which of its sections the address points at. The address
+  // is the source of truth: the back button and the row click only write it.
+  const [page, setPage] = useState<ParsedDirectoryHash>(readDirectoryHash);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleHashChange = () => setPage(readDirectoryHash());
+    window.addEventListener('hashchange', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+    };
+  }, []);
+
+  const goTo = useCallback((next: ParsedDirectoryHash, hash: string) => {
+    setPage(next);
+    if (typeof window !== 'undefined' && window.location.hash !== hash) {
+      window.location.hash = hash;
+    }
+  }, []);
+
+  const openDirectory = useCallback(
+    (directory: DirectoryDto, section: DirectorySection) => {
+      goTo({ slug: directory.slug, section }, buildDirectoryHash(directory.slug, section));
+    },
+    [goTo],
+  );
+
+  const backToList = useCallback(() => {
+    goTo(DIRECTORY_LIST, DIRECTORIES_PATH);
+  }, [goTo]);
 
   const [addName, setAddName] = useState<string>('');
   const [addSlug, setAddSlug] = useState<string>('');
@@ -262,28 +450,72 @@ export function DirectoriesScreen({
     [addName, addSlug, isAdding, service, notifications, t],
   );
 
+  const containerStyle: React.CSSProperties = {
+    padding: '24px',
+    maxWidth: '1200px',
+    margin: '0 auto',
+    width: '100%',
+    boxSizing: 'border-box',
+  };
+
+  // The address names one directory: show its page once the list has told us which it is.
+  if (page.slug !== null) {
+    const opened = directories.items.find((item) => item.slug === page.slug) ?? null;
+    return (
+      <div
+        className={`krona-directories-screen ${className}`.trim()}
+        data-testid="directories-screen-container"
+        style={containerStyle}
+      >
+        {directories.error ? (
+          <>
+            <BackButton onBack={backToList} />
+            <ErrorBanner
+              testId="directories-error-banner"
+              title={t('errorTitle')}
+              text={directories.error}
+              retryLabel={t('retry')}
+              onRetry={() => void loadDirectories()}
+            />
+          </>
+        ) : directories.isLoading ? (
+          <Card>
+            <div data-testid="directories-loading" style={HINT_STYLE}>
+              {t('loading')}
+            </div>
+          </Card>
+        ) : opened === null ? (
+          <>
+            <BackButton onBack={backToList} />
+            <Card>
+              <div data-testid="directory-not-found" style={HINT_STYLE}>
+                <strong style={{ display: 'block', marginBottom: '4px' }}>{t('page.notFound')}</strong>
+                <span>{t('page.notFoundDescription')}</span>
+              </div>
+            </Card>
+          </>
+        ) : (
+          <DirectoryPage
+            directory={opened}
+            section={page.section}
+            fieldsService={fieldsService}
+            recordsService={recordsService}
+            onBack={backToList}
+            onSection={(section) => openDirectory(opened, section)}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       className={`krona-directories-screen ${className}`.trim()}
       data-testid="directories-screen-container"
-      style={{
-        padding: '24px',
-        maxWidth: '1200px',
-        margin: '0 auto',
-        width: '100%',
-        boxSizing: 'border-box',
-      }}
+      style={containerStyle}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-        <h2
-          data-testid="directories-title"
-          style={{
-            margin: 0,
-            fontSize: '20px',
-            fontWeight: 600,
-            color: 'var(--krona-text-primary, #252824)',
-          }}
-        >
+        <h2 data-testid="directories-title" style={PAGE_TITLE_STYLE}>
           {t('title')}
         </h2>
         {directories.isLoading && (
@@ -342,6 +574,7 @@ export function DirectoriesScreen({
                         key={directory.id}
                         directory={directory}
                         fieldsCount={directories.counts[directory.id]}
+                        onOpen={openDirectory}
                       />
                     ))}
                   </tbody>

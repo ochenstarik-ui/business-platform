@@ -14,7 +14,7 @@ import {
   type FieldDefinitionDto,
 } from '../src/records/records-api-client.js';
 import { recordsRu } from '../src/records/i18n.js';
-import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
+import { NAV_ITEMS, parseDirectoryHash, parseRouteFromHash } from '../src/types/navigation.js';
 
 const BASE_URL = 'http://api.test';
 
@@ -661,21 +661,85 @@ describe('ADM-4 Records screen', () => {
     expect(screen.queryByTestId('add-record-form')).toBeNull();
   });
 
-  it('9. registers the records route after fields and resolves #/records', () => {
-    const ids = NAV_ITEMS.map((item) => item.id);
-    expect(ids.indexOf('records')).toBe(ids.indexOf('fields') + 1);
-    expect(ids.indexOf('records')).toBe(ids.length - 1);
-    expect(NAV_ITEMS.find((item) => item.id === 'records')).toEqual({
-      id: 'records',
-      labelKey: 'navigation:records',
-      path: '#/records',
+  // ADM-8: records belong to a directory. The screen has no menu item and no route of its
+  // own; the directory page hands it the chosen type, and then it offers no type choice.
+  it('9. has no route of its own; given a type from outside it loads the fields and records of that type at once and shows no type choice', async () => {
+    const ids = NAV_ITEMS.map((item) => String(item.id));
+    expect(ids).not.toContain('records');
+    expect(ids).not.toContain('fields');
+    expect(NAV_ITEMS.map((item) => item.path)).not.toContain('#/records');
+    expect(NAV_ITEMS.map((item) => item.labelKey)).not.toContain('navigation:records');
+    expect(ids.indexOf('directories')).toBe(ids.length - 1);
+    expect(parseRouteFromHash('#/records')).toBe('dashboard');
+    expect(parseRouteFromHash('#/records/')).toBe('dashboard');
+    expect(parseRouteFromHash(`#/records/${CONTACT_ID}`)).toBe('dashboard');
+    expect(parseRouteFromHash('#/fields')).toBe('dashboard');
+    expect(parseRouteFromHash('#/directories/contact/records')).toBe('directories');
+    expect(parseDirectoryHash('#/directories/contact/records')).toEqual({
+      slug: 'contact',
+      section: 'records',
     });
-    expect(parseRouteFromHash('#/records')).toBe('records');
-    expect(parseRouteFromHash('#/records/')).toBe('records');
-    expect(parseRouteFromHash(`#/records/${CONTACT_ID}`)).toBe('records');
-    expect(parseRouteFromHash('#/fields')).toBe('fields');
-    expect(i18n.t('navigation:records', { lng: 'ru' })).toBe('Записи');
-    expect(i18n.t('navigation:records', { lng: 'en' })).toBe('Records');
+    expect(i18n.exists('navigation:records', { lng: 'ru' })).toBe(false);
+    expect(i18n.exists('navigation:records', { lng: 'en' })).toBe(false);
+
+    const { fetchFn, calls } = createStubFetch({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords),
+    });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <RecordsScreen recordsService={createClient(fetchFn)} entityType={mockEntityTypes[0]!} />
+          </NotificationProvider>
+        </ThemeProvider>
+      </I18nextProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`record-row-${CONTACT_RECORD_A}`)).toBeDefined();
+    });
+
+    expect(findCall(calls, 'GET', '/entity-types')).toHaveLength(0);
+    const fieldCalls = findCall(calls, 'GET', '/field-definitions');
+    expect(fieldCalls).toHaveLength(1);
+    expect(fieldCalls[0]!.search).toBe(`?entity_type_id=${CONTACT_ID}`);
+    const recordCalls = findCall(calls, 'GET', '/entity-records');
+    expect(recordCalls).toHaveLength(1);
+    expect(recordCalls[0]!.search).toBe(`?entity_type_id=${CONTACT_ID}`);
+    expect(recordCalls[0]!.query).toEqual({ entity_type_id: CONTACT_ID });
+    expect(calls).toHaveLength(2);
+
+    expect(screen.queryByTestId('records-type-select')).toBeNull();
+    expect(screen.queryByTestId('entity-types-section')).toBeNull();
+    expect(screen.queryByTestId('entity-types-loading-badge')).toBeNull();
+    expect(screen.queryByTestId('records-title')).toBeNull();
+    expect(screen.queryByTestId('records-choose-hint')).toBeNull();
+    expect(screen.queryByText(recordsRu.entityTypes.label)).toBeNull();
+    expect(screen.getByTestId('records-section').textContent).toContain(`${recordsRu.records.title}: Контакт`);
+    expect(headerTexts()).toEqual([
+      'phone',
+      'birth_date',
+      'vip',
+      recordsRu.records.columns.createdAt,
+      recordsRu.records.columns.actions,
+    ]);
+    expect(rowCount()).toBe(2);
+    expect(screen.queryByTestId(`record-row-${BOOKING_RECORD_C}`)).toBeNull();
+    expect(screen.getByTestId('add-record-form')).toBeDefined();
+    expect(screen.getByTestId('add-record-field-phone')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('records-sort-phone'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[1]!.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      sort: 'phone',
+      direction: 'asc',
+    });
+    expect(findCall(calls, 'GET', '/entity-types')).toHaveLength(0);
+    expect(calls).toHaveLength(3);
   });
 });
 

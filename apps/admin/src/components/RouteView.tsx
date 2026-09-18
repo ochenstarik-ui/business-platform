@@ -14,11 +14,9 @@ import type { ContactsApiClient } from '../crm/contacts-api-client.js';
 import { OrdersScreen } from '../orders/OrdersScreen.js';
 import type { OrdersApiClient, OrdersServiceInterface } from '../orders/index.js';
 import { MembersScreen, type MembersApiClient } from '../team/index.js';
-import { ModulesScreen, type ModulesApiClient } from '../modules/index.js';
-import { ModuleSettingsScreen, type ModuleSettingsApiClient } from '../module-settings/index.js';
 import { DirectoriesScreen, type DirectoriesApiClient } from '../directories/index.js';
-import { FieldsScreen, type FieldsApiClient } from '../fields/index.js';
-import { RecordsScreen, type RecordsApiClient } from '../records/index.js';
+import type { FieldsApiClient } from '../fields/index.js';
+import type { RecordsApiClient } from '../records/index.js';
 import { isDemoMode } from '../demo/index.js';
 
 export interface RouteViewProps {
@@ -30,8 +28,6 @@ export interface RouteViewProps {
   dashboardService?: DashboardServiceInterface | undefined;
   ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
   membersService?: MembersApiClient | undefined;
-  modulesService?: ModulesApiClient | undefined;
-  moduleSettingsService?: ModuleSettingsApiClient | undefined;
   directoriesService?: DirectoriesApiClient | undefined;
   fieldsService?: FieldsApiClient | undefined;
   recordsService?: RecordsApiClient | undefined;
@@ -47,8 +43,6 @@ export function RouteView({
   dashboardService,
   ordersService,
   membersService,
-  modulesService,
-  moduleSettingsService,
   directoriesService,
   fieldsService,
   recordsService,
@@ -104,46 +98,13 @@ export function RouteView({
     );
   }
 
-  if (activeRoute === 'modules') {
-    return (
-      <ModulesScreen
-        modulesService={modulesService}
-        className={className}
-      />
-    );
-  }
-
-  if (activeRoute === 'module-settings') {
-    return (
-      <ModuleSettingsScreen
-        modulesService={modulesService}
-        settingsService={moduleSettingsService}
-        className={className}
-      />
-    );
-  }
-
+  // Fields and records are sections of one directory's page; the directories screen
+  // opens them itself by the hash, so they get no route of their own here.
   if (activeRoute === 'directories') {
     return (
       <DirectoriesScreen
         directoriesService={directoriesService}
-        className={className}
-      />
-    );
-  }
-
-  if (activeRoute === 'fields') {
-    return (
-      <FieldsScreen
         fieldsService={fieldsService}
-        className={className}
-      />
-    );
-  }
-
-  if (activeRoute === 'records') {
-    return (
-      <RecordsScreen
         recordsService={recordsService}
         className={className}
       />

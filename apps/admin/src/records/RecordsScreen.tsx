@@ -345,10 +345,17 @@ function RecordRow({
 
 export interface RecordsScreenProps {
   recordsService?: RecordsApiClient | undefined;
+  // When given, the screen shows the records of this one type and offers no type choice of
+  // its own: the directory page has already made it.
+  entityType?: EntityTypeDto | undefined;
   className?: string | undefined;
 }
 
-export function RecordsScreen({ recordsService, className = '' }: RecordsScreenProps): React.JSX.Element {
+export function RecordsScreen({
+  recordsService,
+  entityType,
+  className = '',
+}: RecordsScreenProps): React.JSX.Element {
   const { t } = useTranslation('records');
   const notifications = useSafeNotifications();
   const auth = useAuthSafe();
@@ -363,10 +370,13 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
   );
 
   const service = recordsService ?? defaultService;
+  const fixedTypeId = entityType?.id ?? null;
 
   const [entityTypes, setEntityTypes] = useState<EntityTypesState>(EMPTY_ENTITY_TYPES);
-  const [records, setRecords] = useState<RecordsState>(EMPTY_RECORDS);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [records, setRecords] = useState<RecordsState>(() =>
+    fixedTypeId === null ? EMPTY_RECORDS : { ...EMPTY_RECORDS, entityTypeId: fixedTypeId, isLoading: true },
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(fixedTypeId);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
@@ -412,8 +422,9 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
   }, [service, describeEntityTypesError]);
 
   useEffect(() => {
+    if (fixedTypeId !== null) return;
     void loadEntityTypes();
-  }, [loadEntityTypes]);
+  }, [fixedTypeId, loadEntityTypes]);
 
   // Fields and records of the chosen type are fetched together: the table cannot be drawn
   // without the field list, so there is no point showing one before the other.
@@ -505,6 +516,11 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
     },
     [loadRecords],
   );
+
+  useEffect(() => {
+    if (fixedTypeId === null) return;
+    handleSelect(fixedTypeId);
+  }, [fixedTypeId, handleSelect]);
 
   const handleSort = useCallback(
     (key: string) => {
@@ -648,74 +664,79 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
     [t],
   );
 
-  const selectedType = entityTypes.items.find((item) => item.id === selectedId) ?? null;
+  const selectedType = entityType ?? entityTypes.items.find((item) => item.id === selectedId) ?? null;
   const showFilterRow = selectedId !== null && records.error === null && records.fields.length > 0;
+  const isEmbedded = entityType !== undefined;
 
   return (
     <div
       className={`krona-records-screen ${className}`.trim()}
       data-testid="records-screen-container"
       style={{
-        padding: '24px',
+        padding: isEmbedded ? 0 : '24px',
         maxWidth: '1200px',
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-        <h2
-          data-testid="records-title"
-          style={{
-            margin: 0,
-            fontSize: '20px',
-            fontWeight: 600,
-            color: 'var(--krona-text-primary, #252824)',
-          }}
-        >
-          {t('title')}
-        </h2>
-        {entityTypes.isLoading && (
-          <span
-            data-testid="entity-types-loading-badge"
-            style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}
-          >
-            {t('loading')}
-          </span>
-        )}
-      </div>
-
-      <section data-testid="entity-types-section" style={{ marginBottom: '24px', maxWidth: '420px' }}>
-        {entityTypes.error ? (
-          <ErrorBanner
-            testId="entity-types-error-banner"
-            title={t('errorTitle')}
-            text={entityTypes.error}
-            retryLabel={t('retry')}
-            onRetry={() => void loadEntityTypes()}
-          />
-        ) : !entityTypes.isLoading && entityTypes.items.length === 0 ? (
-          <Card>
-            <div data-testid="entity-types-empty" style={HINT_STYLE}>
-              {t('entityTypes.empty')}
-            </div>
-          </Card>
-        ) : (
-          <Select
-            id="records-type-select"
-            data-testid="records-type-select"
-            label={t('entityTypes.label')}
-            placeholder={t('entityTypes.placeholder')}
-            options={entityTypeOptions}
-            value={selectedId ?? ''}
-            disabled={entityTypes.isLoading}
-            onChange={(e) => {
-              const next = e.target.value;
-              if (next !== '') handleSelect(next);
+      {!isEmbedded && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+          <h2
+            data-testid="records-title"
+            style={{
+              margin: 0,
+              fontSize: '20px',
+              fontWeight: 600,
+              color: 'var(--krona-text-primary, #252824)',
             }}
-          />
-        )}
-      </section>
+          >
+            {t('title')}
+          </h2>
+          {entityTypes.isLoading && (
+            <span
+              data-testid="entity-types-loading-badge"
+              style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}
+            >
+              {t('loading')}
+            </span>
+          )}
+        </div>
+      )}
+
+      {!isEmbedded && (
+        <section data-testid="entity-types-section" style={{ marginBottom: '24px', maxWidth: '420px' }}>
+          {entityTypes.error ? (
+            <ErrorBanner
+              testId="entity-types-error-banner"
+              title={t('errorTitle')}
+              text={entityTypes.error}
+              retryLabel={t('retry')}
+              onRetry={() => void loadEntityTypes()}
+            />
+          ) : !entityTypes.isLoading && entityTypes.items.length === 0 ? (
+            <Card>
+              <div data-testid="entity-types-empty" style={HINT_STYLE}>
+                {t('entityTypes.empty')}
+              </div>
+            </Card>
+          ) : (
+            <Select
+              id="records-type-select"
+              data-testid="records-type-select"
+              label={t('entityTypes.label')}
+              placeholder={t('entityTypes.placeholder')}
+              options={entityTypeOptions}
+              value={selectedId ?? ''}
+              disabled={entityTypes.isLoading}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (next !== '') handleSelect(next);
+              }}
+            />
+          )}
+        </section>
+      )}
 
       <section data-testid="records-section">
         <h3 style={SECTION_TITLE_STYLE}>
