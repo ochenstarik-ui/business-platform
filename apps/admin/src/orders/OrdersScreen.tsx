@@ -12,6 +12,7 @@ import {
   type BadgeVariant,
   type ColumnDef,
 } from '@krona/ui';
+import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
 import { DEFAULT_DEMO_ORDERS } from './demo-orders.js';
 import { OrderDetailsCard } from './OrderDetailsCard.js';
@@ -22,11 +23,33 @@ export interface OrdersScreenProps {
   ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
   orderId?: string | null | undefined;
   initialOrders?: readonly OrderDto[] | undefined;
+  initialCursor?: Cursor | string | null | undefined;
+  initialHasMore?: boolean | undefined;
   initialLoading?: boolean | undefined;
   initialError?: string | null | undefined;
+  initialQuery?: string | undefined;
+  debounceMs?: number | undefined;
   onNavigateBack?: (() => void) | undefined;
   onSelectOrder?: ((orderId: string) => void) | undefined;
   className?: string | undefined;
+}
+
+export interface ParsedOrdersHash {
+  orderId: string | null;
+  query: string;
+  cursor: string | null;
+}
+
+export function parseOrdersHash(_hash: string): ParsedOrdersHash {
+  throw new Error('не реализовано: parseOrdersHash');
+}
+
+export function buildOrdersHash(_options: {
+  orderId?: string | null | undefined;
+  query?: string | undefined;
+  cursor?: string | null | undefined;
+}): string {
+  throw new Error('не реализовано: buildOrdersHash');
 }
 
 function getStatusBadgeVariant(status: string): BadgeVariant {
@@ -47,17 +70,6 @@ function getStatusBadgeVariant(status: string): BadgeVariant {
     default:
       return 'default';
   }
-}
-
-function parseOrdersHash(hash: string): { orderId: string | null } {
-  if (!hash) return { orderId: null };
-  const queryIndex = hash.indexOf('?');
-  const path = (queryIndex !== -1 ? hash.slice(0, queryIndex) : hash).replace(/^#\/?/, '');
-  const parts = path.split('/');
-  if (parts[0] === 'orders' && parts[1] && parts[1].length > 0) {
-    return { orderId: decodeURIComponent(parts[1]) };
-  }
-  return { orderId: null };
 }
 
 export function OrdersScreen({

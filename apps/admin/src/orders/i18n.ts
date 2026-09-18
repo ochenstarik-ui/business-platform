@@ -40,6 +40,14 @@ export const ordersRu = {
     pickup: 'Самовывоз',
     dineIn: 'В зале',
   },
+  search: {
+    label: 'Поиск по заказам',
+    placeholder: 'Поиск по номеру или покупателю...',
+  },
+  pagination: {
+    loadMore: 'Загрузить ещё',
+    loadingMore: 'Загрузка...',
+  },
 };
 
 export const ordersEn = {
@@ -81,6 +89,14 @@ export const ordersEn = {
     delivery: 'Delivery',
     pickup: 'Pickup',
     dineIn: 'Dine-in',
+  },
+  search: {
+    label: 'Search orders',
+    placeholder: 'Search by number or customer...',
+  },
+  pagination: {
+    loadMore: 'Load more',
+    loadingMore: 'Loading...',
   },
 };
 
