@@ -20,7 +20,8 @@ export type RouteId =
   | 'settings'
   | 'settings/profile'
   | 'modules'
-  | 'fields';
+  | 'fields'
+  | 'records';
 
 
 export interface NavItem {
@@ -45,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'settings', labelKey: 'navigation:settings', path: '#/settings' },
   { id: 'modules', labelKey: 'navigation:modules', path: '#/modules' },
   { id: 'fields', labelKey: 'navigation:fields', path: '#/fields' },
+  { id: 'records', labelKey: 'navigation:records', path: '#/records' },
 ] as const;
 
 export const DEFAULT_ROUTE: RouteId = 'dashboard';
@@ -79,6 +81,7 @@ export function parseRouteFromHash(hash: string): RouteId {
     'settings',
     'modules',
     'fields',
+    'records',
   ];
   if (validRoutes.includes(topSegment as RouteId)) {
     return topSegment as RouteId;
