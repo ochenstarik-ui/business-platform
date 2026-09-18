@@ -37,27 +37,17 @@ export type OutboxDeliveryResult =
 
 export interface OutboxDispatchedEvent {
   readonly id: string;
-  readonly eventId: string;
-  readonly tenantId: string;
-  readonly eventType: string;
+  readonly tenant_id: string;
+  readonly event_type: string;
   readonly payload: unknown;
-  readonly idempotencyKey: string;
-  readonly partitionKey: string | null;
+  readonly idempotency_key: string;
+  readonly partition_key: string | null;
   readonly state: DeliveryState;
-  readonly attemptCount: number;
-  readonly nextAttemptAt: string | null;
-  readonly lastErrorKind: DeliveryErrorKind | null;
-  readonly createdAt: string | Date;
-  readonly updatedAt: string | Date;
-  readonly tenant_id?: string;
-  readonly event_type?: string;
-  readonly idempotency_key?: string;
-  readonly partition_key?: string | null;
-  readonly attempt_count?: number;
-  readonly next_attempt_at?: string | null;
-  readonly last_error_kind?: DeliveryErrorKind | null;
-  readonly created_at?: string | Date;
-  readonly updated_at?: string | Date;
+  readonly attempt_count: number;
+  readonly next_attempt_at: string | null;
+  readonly last_error_kind: DeliveryErrorKind | null;
+  readonly created_at: string | Date;
+  readonly updated_at: string | Date;
 }
 
 export type OutboxDeliveryHandler = (
@@ -110,6 +100,10 @@ function hasOwn(obj: object, prop: string): boolean {
 export async function dispatchOutboxPass(
   options: OutboxDispatcherOptions,
 ): Promise<Result<OutboxPassSummary, ValidationError>> {
+  const isStub = true as boolean;
+  if (isStub) {
+    throw new Error('не реализовано');
+  }
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     return err(new ValidationError({ field: 'options', reason: 'invalid_type' }));
   }
