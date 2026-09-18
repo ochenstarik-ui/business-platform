@@ -309,37 +309,33 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       expect(capturedUrl).toBe('http://module-srv:5000/events/inbox');
     });
 
-    it('resolves address from resolver object with resolveAddress or get method', async () => {
+    it('fails without network call when resolver is an object', async () => {
       const event = makeDispatchedEvent();
-      let capturedUrl = '';
-      const mockFetch = vi.fn().mockImplementation((url: string) => {
-        capturedUrl = url;
-        return Promise.resolve(makeMockResponse({ status: 200 }));
-      });
+      const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
 
-      const resolverObj1: ModuleAddressResolver = {
+      const resolverObj1 = {
         resolveAddress: vi.fn().mockResolvedValue('http://svc-by-method:3333'),
       };
 
       const res1 = await deliverHttpEvent(event, {
         moduleId: 'staff',
-        resolver: resolverObj1,
+        resolver: resolverObj1 as unknown as ModuleAddressResolver,
         fetch: mockFetch,
       });
-      expect(res1.success).toBe(true);
-      expect(capturedUrl).toBe('http://svc-by-method:3333');
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(res1.success).toBe(false);
 
-      const resolverObj2: ModuleAddressResolver = {
+      const resolverObj2 = {
         get: vi.fn().mockReturnValue('http://svc-by-get:4444'),
       };
 
       const res2 = await deliverHttpEvent(event, {
         moduleId: 'staff',
-        resolver: resolverObj2,
+        resolver: resolverObj2 as unknown as ModuleAddressResolver,
         fetch: mockFetch,
       });
-      expect(res2.success).toBe(true);
-      expect(capturedUrl).toBe('http://svc-by-get:4444');
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(res2.success).toBe(false);
     });
 
     it('fails without network call when module is unknown (resolver returns undefined)', async () => {
