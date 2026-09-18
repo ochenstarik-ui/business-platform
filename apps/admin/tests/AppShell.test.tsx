@@ -69,7 +69,7 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
       const routeIds = NAV_ITEMS.map((item) => item.id);
       expect(routeIds).toEqual([
         'dashboard', 'crm', 'orders', 'team', 'inventory', 'documents', 'finance',
-        'tasks', 'marketing', 'analytics', 'site', 'ai-team', 'settings', 'modules', 'fields',
+        'tasks', 'marketing', 'analytics', 'site', 'ai-team', 'settings', 'modules', 'fields', 'records',
       ]);
     });
 

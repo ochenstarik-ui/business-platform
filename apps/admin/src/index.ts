@@ -77,6 +77,7 @@ export * from './orders/index.js';
 export * from './team/index.js';
 export * from './modules/index.js';
 export * from './fields/index.js';
+export * from './records/index.js';
 export * from './settings/index.js';
 export * from './types/navigation.js';
 export * from './demo/index.js';
