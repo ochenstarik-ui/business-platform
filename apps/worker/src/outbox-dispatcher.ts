@@ -100,10 +100,6 @@ function hasOwn(obj: object, prop: string): boolean {
 export async function dispatchOutboxPass(
   options: OutboxDispatcherOptions,
 ): Promise<Result<OutboxPassSummary, ValidationError>> {
-  const isStub = true as boolean;
-  if (isStub) {
-    throw new Error('не реализовано');
-  }
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     return err(new ValidationError({ field: 'options', reason: 'invalid_type' }));
   }
@@ -412,22 +408,12 @@ export async function dispatchOutboxPass(
 
       const dispatchedEvent: OutboxDispatchedEvent = Object.freeze({
         id,
-        eventId: id,
-        tenantId,
-        eventType: eventTypeStr,
-        payload,
-        idempotencyKey: idempotencyKeyStr,
-        partitionKey: item.partitionKey,
-        state: 'sending',
-        attemptCount: sendingRes.value.attemptCount,
-        nextAttemptAt: null,
-        lastErrorKind: null,
-        createdAt: createdAtVal,
-        updatedAt: new Date(effectiveNowMs).toISOString(),
         tenant_id: tenantId,
         event_type: eventTypeStr,
+        payload,
         idempotency_key: idempotencyKeyStr,
         partition_key: item.partitionKey,
+        state: 'sending',
         attempt_count: sendingRes.value.attemptCount,
         next_attempt_at: null,
         last_error_kind: null,
