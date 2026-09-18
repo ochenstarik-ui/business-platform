@@ -4,10 +4,15 @@ import { Button, Card, Checkbox, Input, Select, useNotifications } from '@krona/
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  FILTER_INCOMPLETE,
+  FILTER_OPS,
   RecordsApiClient,
+  isFilterOp,
   type EntityRecordDto,
   type EntityTypeDto,
   type FieldDefinitionDto,
+  type ListEntityRecordsParams,
+  type SortDirection,
 } from './records-api-client.js';
 
 function useSafeNotifications() {
@@ -38,6 +43,25 @@ interface RecordsState {
   error: string | null;
 }
 
+// What the filter row holds before "Filter" is pressed. Empty strings mean "not chosen".
+interface FilterDraft {
+  field: string;
+  op: string;
+  value: string;
+}
+
+interface SortState {
+  key: string;
+  direction: SortDirection;
+}
+
+// The order and filter the list was last read with. Both are sent as they are; the screen
+// never orders or filters the rows itself, the server answers already arranged.
+interface ListQuery {
+  sort: SortState | null;
+  filter: FilterDraft | null;
+}
+
 // What the add form holds per field key: checkbox state for booleans, raw text for the rest.
 type DraftValues = Record<string, string | boolean>;
 
@@ -61,7 +85,41 @@ const EMPTY_RECORDS: RecordsState = {
   error: null,
 };
 
+const EMPTY_FILTER_DRAFT: FilterDraft = { field: '', op: '', value: '' };
+const EMPTY_QUERY: ListQuery = { sort: null, filter: null };
+
 const INTEGER_PATTERN = /^-?\d+$/;
+
+function given(value: string): string | undefined {
+  return value === '' ? undefined : value;
+}
+
+// Builds the list request. Filter parts are passed through one by one, so an incomplete filter
+// reaches the client as it is and is refused there rather than patched up here.
+export function toListParams(
+  entityTypeId: string,
+  query: ListQuery,
+  cursor?: string,
+): ListEntityRecordsParams {
+  const params: ListEntityRecordsParams = { entity_type_id: entityTypeId };
+  if (cursor !== undefined) params.cursor = cursor;
+  if (query.sort !== null) {
+    params.sort = query.sort.key;
+    params.direction = query.sort.direction;
+  }
+  if (query.filter !== null) {
+    const field = given(query.filter.field);
+    const value = given(query.filter.value);
+    if (field !== undefined) params.filter_field = field;
+    if (isFilterOp(query.filter.op)) params.filter_op = query.filter.op;
+    if (value !== undefined) params.filter_value = value;
+  }
+  return params;
+}
+
+function isFilterIncomplete(err: unknown): boolean {
+  return err instanceof ApiError && err.code === FILTER_INCOMPLETE;
+}
 
 // Turns the form draft into the `fields` map of the request. Values go out in the shape the
 // value kind asks for; money is passed through as the very string the user typed.
@@ -154,6 +212,31 @@ const HEAD_CELL_STYLE: React.CSSProperties = {
   fontSize: '12px',
   fontWeight: 600,
   color: 'var(--krona-text-muted, #8A8D86)',
+};
+
+const SORT_BUTTON_STYLE: React.CSSProperties = {
+  all: 'unset',
+  cursor: 'pointer',
+  font: 'inherit',
+  color: 'inherit',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '4px',
+};
+
+const FILTER_ROW_STYLE: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+  gap: '12px',
+  alignItems: 'end',
+  padding: '16px 20px',
+  marginBottom: '16px',
+};
+
+const INLINE_ERROR_STYLE: React.CSSProperties = {
+  marginTop: '8px',
+  fontSize: '13px',
+  color: 'var(--krona-text-error, #9B1C1C)',
 };
 
 interface ErrorBannerProps {
@@ -288,6 +371,10 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
 
+  const [query, setQuery] = useState<ListQuery>(EMPTY_QUERY);
+  const [filterDraft, setFilterDraft] = useState<FilterDraft>(EMPTY_FILTER_DRAFT);
+  const [filterError, setFilterError] = useState<string | null>(null);
+
   const [draft, setDraft] = useState<DraftValues>({});
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -336,7 +423,7 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
       try {
         const [fieldsResult, page] = await Promise.all([
           service.listFieldDefinitions({ entity_type_id: entityTypeId }),
-          service.listEntityRecords({ entity_type_id: entityTypeId }),
+          service.listEntityRecords(toListParams(entityTypeId, EMPTY_QUERY)),
         ]);
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
@@ -363,16 +450,94 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
     [service, describeRecordsError],
   );
 
+  // Re-reads the list from its first page with a new order or filter; fields stay as they are.
+  // An incomplete filter is refused by the client before any request and is shown by the row,
+  // the table underneath is left untouched.
+  const reloadWithQuery = useCallback(
+    async (entityTypeId: string, nextQuery: ListQuery) => {
+      setFilterError(null);
+      setPendingDeleteId(null);
+      setRecords((prev) => ({ ...prev, isLoading: true, error: null }));
+      try {
+        const page = await service.listEntityRecords(toListParams(entityTypeId, nextQuery));
+        setQuery(nextQuery);
+        setRecords((prev) =>
+          prev.entityTypeId === entityTypeId
+            ? {
+                ...prev,
+                items: page.items,
+                nextCursor: page.next_cursor,
+                hasMore: page.has_more,
+                isLoading: false,
+                error: null,
+              }
+            : prev,
+        );
+      } catch (err) {
+        if (isFilterIncomplete(err)) {
+          setFilterError(t('filter.incomplete'));
+          setRecords((prev) =>
+            prev.entityTypeId === entityTypeId ? { ...prev, isLoading: false } : prev,
+          );
+          return;
+        }
+        const text = describeRecordsError(err);
+        setRecords((prev) =>
+          prev.entityTypeId === entityTypeId
+            ? { ...prev, items: [], nextCursor: null, hasMore: false, isLoading: false, error: text }
+            : prev,
+        );
+      }
+    },
+    [service, describeRecordsError, t],
+  );
+
   const handleSelect = useCallback(
     (entityTypeId: string) => {
       setSelectedId(entityTypeId);
       setDraft({});
       setAddError(null);
       setPendingDeleteId(null);
+      setQuery(EMPTY_QUERY);
+      setFilterDraft(EMPTY_FILTER_DRAFT);
+      setFilterError(null);
       void loadRecords(entityTypeId);
     },
     [loadRecords],
   );
+
+  const handleSort = useCallback(
+    (key: string) => {
+      if (selectedId === null || records.isLoading) return;
+      const current = query.sort;
+      const direction: SortDirection =
+        current !== null && current.key === key && current.direction === 'asc' ? 'desc' : 'asc';
+      void reloadWithQuery(selectedId, { ...query, sort: { key, direction } });
+    },
+    [selectedId, records.isLoading, query, reloadWithQuery],
+  );
+
+  const handleApplyFilter = useCallback(
+    (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (selectedId === null || records.isLoading) return;
+      const isBlank =
+        filterDraft.field === '' && filterDraft.op === '' && filterDraft.value === '';
+      void reloadWithQuery(selectedId, { ...query, filter: isBlank ? null : { ...filterDraft } });
+    },
+    [selectedId, records.isLoading, filterDraft, query, reloadWithQuery],
+  );
+
+  const handleResetFilter = useCallback(() => {
+    setFilterDraft(EMPTY_FILTER_DRAFT);
+    setFilterError(null);
+    if (selectedId === null || records.isLoading || query.filter === null) return;
+    void reloadWithQuery(selectedId, { ...query, filter: null });
+  }, [selectedId, records.isLoading, query, reloadWithQuery]);
+
+  const setFilterDraftValue = useCallback((key: keyof FilterDraft, value: string) => {
+    setFilterDraft((prev) => ({ ...prev, [key]: value }));
+  }, []);
 
   const handleLoadMore = useCallback(async () => {
     const entityTypeId = records.entityTypeId;
@@ -380,7 +545,7 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
     if (entityTypeId === null || cursor === null || isLoadingMore) return;
     setIsLoadingMore(true);
     try {
-      const page = await service.listEntityRecords({ entity_type_id: entityTypeId, cursor });
+      const page = await service.listEntityRecords(toListParams(entityTypeId, query, cursor));
       setRecords((prev) =>
         prev.entityTypeId === entityTypeId
           ? {
@@ -396,7 +561,7 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
     } finally {
       setIsLoadingMore(false);
     }
-  }, [records.entityTypeId, records.nextCursor, isLoadingMore, service, notifications, describeRecordsError]);
+  }, [records.entityTypeId, records.nextCursor, isLoadingMore, query, service, notifications, describeRecordsError]);
 
   const handleConfirmDelete = useCallback(
     async (record: EntityRecordDto) => {
@@ -473,7 +638,18 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
     [entityTypes.items],
   );
 
+  const fieldOptions = useMemo(
+    () => records.fields.map((field) => ({ value: field.key, label: field.key })),
+    [records.fields],
+  );
+
+  const opOptions = useMemo(
+    () => FILTER_OPS.map((op) => ({ value: op, label: `${op} — ${t(`filter.ops.${op}`)}` })),
+    [t],
+  );
+
   const selectedType = entityTypes.items.find((item) => item.id === selectedId) ?? null;
+  const showFilterRow = selectedId !== null && records.error === null && records.fields.length > 0;
 
   return (
     <div
@@ -545,6 +721,73 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
         <h3 style={SECTION_TITLE_STYLE}>
           {selectedType ? `${t('records.title')}: ${selectedType.name}` : t('records.title')}
         </h3>
+        {showFilterRow && (
+          <Card>
+            <form data-testid="records-filter-form" noValidate onSubmit={handleApplyFilter}>
+              <div style={FILTER_ROW_STYLE}>
+                <Select
+                  id="records-filter-field"
+                  data-testid="records-filter-field"
+                  label={t('filter.field')}
+                  placeholder={t('filter.fieldPlaceholder')}
+                  options={fieldOptions}
+                  value={filterDraft.field}
+                  disabled={records.isLoading}
+                  onChange={(e) => setFilterDraftValue('field', e.target.value)}
+                />
+                <Select
+                  id="records-filter-op"
+                  data-testid="records-filter-op"
+                  label={t('filter.op')}
+                  placeholder={t('filter.opPlaceholder')}
+                  options={opOptions}
+                  value={filterDraft.op}
+                  disabled={records.isLoading}
+                  onChange={(e) => setFilterDraftValue('op', e.target.value)}
+                />
+                <Input
+                  id="records-filter-value"
+                  data-testid="records-filter-value"
+                  label={t('filter.value')}
+                  type="text"
+                  value={filterDraft.value}
+                  disabled={records.isLoading}
+                  onChange={(e) => setFilterDraftValue('value', e.target.value)}
+                />
+                <div style={{ display: 'flex', gap: '8px', paddingBottom: '8px' }}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    data-testid="records-filter-apply-btn"
+                    disabled={records.isLoading}
+                  >
+                    {t('filter.apply')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-testid="records-filter-reset-btn"
+                    disabled={records.isLoading}
+                    onClick={handleResetFilter}
+                  >
+                    {t('filter.reset')}
+                  </Button>
+                </div>
+              </div>
+              {filterError && (
+                <div
+                  data-testid="records-filter-error"
+                  role="alert"
+                  style={{ ...INLINE_ERROR_STYLE, padding: '0 20px 16px' }}
+                >
+                  {filterError}
+                </div>
+              )}
+            </form>
+          </Card>
+        )}
         {selectedId === null ? (
           <Card>
             <div data-testid="records-choose-hint" style={HINT_STYLE}>
@@ -589,16 +832,45 @@ export function RecordsScreen({ recordsService, className = '' }: RecordsScreenP
                   >
                     <thead>
                       <tr>
-                        {records.fields.map((field) => (
-                          <th
-                            key={field.key}
-                            style={HEAD_CELL_STYLE}
-                            data-testid={`records-column-${field.key}`}
-                            title={field.label}
-                          >
-                            {field.key}
-                          </th>
-                        ))}
+                        {records.fields.map((field) => {
+                          const direction =
+                            query.sort !== null && query.sort.key === field.key ? query.sort.direction : null;
+                          return (
+                            <th
+                              key={field.key}
+                              style={HEAD_CELL_STYLE}
+                              data-testid={`records-column-${field.key}`}
+                              data-sort={direction ?? undefined}
+                              aria-sort={
+                                direction === 'asc'
+                                  ? 'ascending'
+                                  : direction === 'desc'
+                                    ? 'descending'
+                                    : undefined
+                              }
+                              title={field.label}
+                            >
+                              <button
+                                type="button"
+                                style={SORT_BUTTON_STYLE}
+                                data-testid={`records-sort-${field.key}`}
+                                aria-label={
+                                  direction === null
+                                    ? `${field.key}: ${t('sort.hint')}`
+                                    : `${field.key}: ${t(`sort.${direction}`)}`
+                                }
+                                onClick={() => handleSort(field.key)}
+                              >
+                                {field.key}
+                                {direction !== null && (
+                                  <span aria-hidden="true" data-testid={`records-sort-mark-${field.key}`}>
+                                    {direction === 'asc' ? '▲' : '▼'}
+                                  </span>
+                                )}
+                              </button>
+                            </th>
+                          );
+                        })}
                         <th style={HEAD_CELL_STYLE} data-testid="records-column-created">
                           {t('records.columns.createdAt')}
                         </th>

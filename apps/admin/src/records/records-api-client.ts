@@ -29,10 +29,37 @@ export interface ListFieldDefinitionsParams {
   entity_type_id: string;
 }
 
+// The seven filter operations the API accepts, in the order the screen offers them.
+export const FILTER_OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains'] as const;
+export type FilterOp = (typeof FILTER_OPS)[number];
+export type SortDirection = 'asc' | 'desc';
+
+export function isFilterOp(value: string): value is FilterOp {
+  return (FILTER_OPS as readonly string[]).includes(value);
+}
+
+// Only the underscore spelling of the query names is sent. The API also accepts `filterField`,
+// `sortBy` and the like; that second spelling is deliberately not used.
 export interface ListEntityRecordsParams {
   entity_type_id: string;
   limit?: number | undefined;
   cursor?: string | undefined;
+  sort?: string | undefined;
+  direction?: SortDirection | undefined;
+  filter_field?: string | undefined;
+  filter_op?: FilterOp | undefined;
+  filter_value?: string | undefined;
+}
+
+export const FILTER_INCOMPLETE = 'filter_incomplete';
+
+// The three filter arguments travel together or not at all; the API answers 400 otherwise, so
+// the request is refused here before anything is sent. Nothing is guessed for the missing part.
+function filterIsIncomplete(params: ListEntityRecordsParams): boolean {
+  const given = [params.filter_field, params.filter_op, params.filter_value].filter(
+    (part) => part !== undefined,
+  ).length;
+  return given > 0 && given < 3;
 }
 
 export interface ListResult<T> {
@@ -377,6 +404,14 @@ export class RecordsApiClient {
   }
 
   async listEntityRecords(params: ListEntityRecordsParams): Promise<RecordsPage> {
+    if (filterIsIncomplete(params)) {
+      throw new ApiError(
+        FILTER_INCOMPLETE,
+        'Filter needs its field, operation and value together',
+        400,
+      );
+    }
+
     if (this.isDemo()) {
       const filtered = this.inMemoryRecords.filter(
         (item) => item.entity_type_id === params.entity_type_id,
@@ -400,6 +435,21 @@ export class RecordsApiClient {
     }
     if (params.cursor !== undefined) {
       queryParams.set('cursor', params.cursor);
+    }
+    if (params.sort !== undefined) {
+      queryParams.set('sort', params.sort);
+    }
+    if (params.direction !== undefined) {
+      queryParams.set('direction', params.direction);
+    }
+    if (params.filter_field !== undefined) {
+      queryParams.set('filter_field', params.filter_field);
+    }
+    if (params.filter_op !== undefined) {
+      queryParams.set('filter_op', params.filter_op);
+    }
+    if (params.filter_value !== undefined) {
+      queryParams.set('filter_value', params.filter_value);
     }
 
     const json = await this.getJson<ListEnvelope>('/entity-records', queryParams);

@@ -40,6 +40,16 @@ import {
   WRITE_MODULE_SETTINGS,
 } from './module-settings.js';
 import {
+  ModuleInstallConflictError,
+  ModuleInvalidInputError,
+  ModulesService,
+  requireSettingsRead,
+  requireTenantOwner,
+  type InstallModuleInput,
+  type RemoveModuleInput,
+  type SetModuleStateInput,
+} from './modules.js';
+import {
   DashboardService,
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
@@ -59,6 +69,7 @@ import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import { type ModuleHost, normalizeApiPath } from './module-host.js';
+import { type ModuleHttpOutcome } from './module-http.js';
 import { resolveModuleHostFromEnvironment } from './module-host-env.js';
 import {
   type ModuleAddressResolver,
@@ -158,6 +169,10 @@ export type ApiServerOptions = Readonly<{
   moduleSettingsService?: Pick<
     ModuleSettingsService,
     'getSchema' | 'getValues' | 'saveValues' | 'resetValues'
+  >;
+  modulesService?: Pick<
+    ModulesService,
+    'list' | 'install' | 'setState' | 'remove' | 'resolveServiceUrl'
   >;
   dashboardService?: Pick<DashboardService, 'get'>;
   ordersService?: Pick<OrdersService, 'list' | 'get' | 'create' | 'transition'>;
@@ -560,6 +575,7 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/entity-types',
   '/field-definitions',
   '/module-settings',
+  '/modules',
 ] as const;
 
 export function isBuiltinRoute(pathname: string): boolean {
@@ -585,7 +601,6 @@ export function resolveModuleRequiredPermission(
 }
 
 export const resolveModuleRequiredPermissions = resolveModuleRequiredPermission;
-
 
 export function createApiServer(options: ApiServerOptions): Server {
   const trustedProxies =
@@ -957,17 +972,35 @@ export function createApiServer(options: ApiServerOptions): Server {
                   ? requiredPermissions[0]
                   : requiredPermissions;
 
-              const outcomeResult = moduleHost.handle(
-                pathname,
-                permArg,
-                grantedPermissions,
-              );
-              if (!outcomeResult.ok) {
+              let outcome: ModuleHttpOutcome | undefined;
+              if (
+                typeof (moduleHost as unknown as Record<string, unknown>).handle === 'function'
+              ) {
+                const outcomeResult = moduleHost.handle(pathname, permArg, grantedPermissions);
+                if (!outcomeResult.ok) {
+                  sendJson(response, 404, { status: 'not_found' });
+                  return;
+                }
+                outcome = outcomeResult.value;
+              } else if (
+                typeof (moduleHost as unknown as Record<string, unknown>).resolveRoute ===
+                'function'
+              ) {
+                const routeRes = (
+                  moduleHost as unknown as {
+                    resolveRoute: (p: string) => ModuleHttpOutcome | { kind: 'none' };
+                  }
+                ).resolveRoute(url.pathname);
+                if (!routeRes || routeRes.kind === 'none') {
+                  sendJson(response, 404, { status: 'not_found' });
+                  return;
+                }
+                outcome = routeRes;
+              } else {
                 sendJson(response, 404, { status: 'not_found' });
                 return;
               }
 
-              const outcome = outcomeResult.value;
               if (outcome.kind === 'respond') {
                 let reason: string | undefined = undefined;
                 if (Object.prototype.hasOwnProperty.call(outcome, 'reason')) {
@@ -1009,8 +1042,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
 
               if (outcome.kind === 'proceed') {
-                const resolver = options.moduleAddressResolver;
-                if (resolver !== undefined) {
+                if (options.moduleAddressResolver !== undefined) {
                   await forwardRequestToModule({
                     request,
                     response,
@@ -1020,13 +1052,37 @@ export function createApiServer(options: ApiServerOptions): Server {
                     tenantId: authenticated.context.tenantId,
                     userId: authenticated.context.userId,
                     requestId,
-                    resolver,
+                    resolver: options.moduleAddressResolver,
                     timeoutMs: options.moduleDispatchTimeoutMs,
                     fetch: options.moduleFetch,
                     logger: options.moduleLogger,
                     bodyBuffer: requestBodyBuffer,
                   });
                   return;
+                }
+
+                if (options.modulesService !== undefined) {
+                  const targetAddress = await options.modulesService.resolveServiceUrl(
+                    outcome.moduleId,
+                  );
+                  if (targetAddress) {
+                    await forwardRequestToModule({
+                      request,
+                      response,
+                      moduleId: outcome.moduleId,
+                      rest: outcome.rest,
+                      search: url.search,
+                      tenantId: authenticated.context.tenantId,
+                      userId: authenticated.context.userId,
+                      requestId,
+                      resolver: () => targetAddress,
+                      timeoutMs: options.moduleDispatchTimeoutMs,
+                      fetch: options.moduleFetch,
+                      logger: options.moduleLogger,
+                      bodyBuffer: requestBodyBuffer,
+                    });
+                    return;
+                  }
                 }
 
                 sendJson(response, 200, {
@@ -1713,6 +1769,88 @@ export function createApiServer(options: ApiServerOptions): Server {
                 }
               }
             }
+            const modules = options.modulesService;
+            if (pathname === '/modules' || pathname.startsWith('/modules/')) {
+              if (modules === undefined) {
+                sendJson(response, 503, { status: 'modules_unavailable' });
+                return;
+              }
+
+              if (pathname === '/modules') {
+                if (request.method === 'GET') {
+                  requireSettingsRead(authenticated.context);
+                  const items = await modules.list();
+                  sendJson(response, 200, {
+                    data: items,
+                    meta: {
+                      request_id: requestId,
+                      next_cursor: null,
+                      has_more: false,
+                    },
+                  });
+                  return;
+                }
+                if (request.method === 'POST') {
+                  requireTenantOwner(authenticated.context);
+                  assertJsonContentType(request);
+                  try {
+                    const body = (await readJsonBody(request)) as Record<string, unknown>;
+                    const record = await modules.install(body as unknown as InstallModuleInput);
+                    sendJson(response, 201, { data: record, meta: { request_id: requestId } });
+                    return;
+                  } catch (err: unknown) {
+                    if (err instanceof ModuleInstallConflictError) {
+                      sendJson(response, 409, {
+                        error: {
+                          reason: 'install_conflicts',
+                          conflicts: err.conflicts,
+                        },
+                      });
+                      return;
+                    }
+                    if (err instanceof ModuleInvalidInputError) {
+                      sendJson(response, 400, { status: 'invalid_body' });
+                      return;
+                    }
+                    throw err;
+                  }
+                }
+              }
+
+              if (pathname === '/modules/state' && request.method === 'POST') {
+                requireTenantOwner(authenticated.context);
+                assertJsonContentType(request);
+                try {
+                  const body = (await readJsonBody(request)) as Record<string, unknown>;
+                  const record = await modules.setState(body as unknown as SetModuleStateInput);
+                  sendJson(response, 200, { data: record, meta: { request_id: requestId } });
+                  return;
+                } catch (err: unknown) {
+                  if (err instanceof ModuleInvalidInputError) {
+                    sendJson(response, 400, { status: 'invalid_body' });
+                    return;
+                  }
+                  throw err;
+                }
+              }
+
+              if (pathname === '/modules/remove' && request.method === 'POST') {
+                requireTenantOwner(authenticated.context);
+                assertJsonContentType(request);
+                try {
+                  const body = (await readJsonBody(request)) as Record<string, unknown>;
+                  const record = await modules.remove(body as unknown as RemoveModuleInput);
+                  sendJson(response, 200, { data: record, meta: { request_id: requestId } });
+                  return;
+                } catch (err: unknown) {
+                  if (err instanceof ModuleInvalidInputError) {
+                    sendJson(response, 400, { status: 'invalid_body' });
+                    return;
+                  }
+                  throw err;
+                }
+              }
+            }
             const contacts = options.contactsService;
             if (pathname === '/contacts') {
               if (contacts === undefined) {
@@ -2002,6 +2140,7 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     ...(moduleHost !== undefined ? [moduleHost] : []),
   );
+  const modulesService = new ModulesService(new ApplicationTransaction(pool));
   const server = createApiServer({
     readinessCheck,
     sessionService,
@@ -2019,6 +2158,7 @@ export async function startApi(): Promise<void> {
     entityTypesService,
     fieldDefinitionsService,
     moduleSettingsService,
+    modulesService,
     dashboardService,
     ordersService,
     historyService,

@@ -15,6 +15,8 @@ import { OrdersScreen } from '../orders/OrdersScreen.js';
 import type { OrdersApiClient, OrdersServiceInterface } from '../orders/index.js';
 import { MembersScreen, type MembersApiClient } from '../team/index.js';
 import { ModulesScreen, type ModulesApiClient } from '../modules/index.js';
+import { ModuleSettingsScreen, type ModuleSettingsApiClient } from '../module-settings/index.js';
+import { DirectoriesScreen, type DirectoriesApiClient } from '../directories/index.js';
 import { FieldsScreen, type FieldsApiClient } from '../fields/index.js';
 import { RecordsScreen, type RecordsApiClient } from '../records/index.js';
 import { isDemoMode } from '../demo/index.js';
@@ -29,6 +31,8 @@ export interface RouteViewProps {
   ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
   membersService?: MembersApiClient | undefined;
   modulesService?: ModulesApiClient | undefined;
+  moduleSettingsService?: ModuleSettingsApiClient | undefined;
+  directoriesService?: DirectoriesApiClient | undefined;
   fieldsService?: FieldsApiClient | undefined;
   recordsService?: RecordsApiClient | undefined;
   className?: string | undefined;
@@ -44,6 +48,8 @@ export function RouteView({
   ordersService,
   membersService,
   modulesService,
+  moduleSettingsService,
+  directoriesService,
   fieldsService,
   recordsService,
   className = '',
@@ -102,6 +108,25 @@ export function RouteView({
     return (
       <ModulesScreen
         modulesService={modulesService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'module-settings') {
+    return (
+      <ModuleSettingsScreen
+        modulesService={modulesService}
+        settingsService={moduleSettingsService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'directories') {
+    return (
+      <DirectoriesScreen
+        directoriesService={directoriesService}
         className={className}
       />
     );
