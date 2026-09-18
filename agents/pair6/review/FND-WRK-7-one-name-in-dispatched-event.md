@@ -71,3 +71,55 @@ FND-WRK-6 принята и влита: раздел с отказом оста�
 ## Если что-то в задаче окажется неверным
 
 Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+---
+
+## Отчёт кодера (agy6-codex)
+
+- Ветка: `pair6/one-name-dispatched-event`
+- Задача: FND-WRK-7 — одно имя на поле в событии, которое воркер отдаёт получателю
+- Пакет: `apps/worker`
+
+### Что сделано
+
+1. **Единое каноническое написание полей события:**
+   - В интерфейсе `OutboxDispatchedEvent` файла `apps/worker/src/outbox-dispatcher.ts` оставлено строго одно написание каждого поля в змеином стиле (`snake_case`), принятом в договорах событий: `id`, `tenant_id`, `event_type`, `payload`, `idempotency_key`, `partition_key`, `state`, `attempt_count`, `next_attempt_at`, `last_error_kind`, `created_at`, `updated_at`.
+   - В функции `dispatchOutboxPass` объект `dispatchedEvent`, передаваемый в `deliver(...)`, формируется только с каноническими полями и защищён через `Object.freeze`.
+   - Внутренние переменные чтения строк и сопоставления с базой данных сохранены для детерминированной совместимости со старыми и новыми записями.
+   - Поведение доставки, логика остановки разделов при отказе и порядок обработки записей не менялись.
+
+2. **Какие имена убраны:**
+   - `eventId` (оставлен `id`);
+   - `tenantId` (оставлен `tenant_id`);
+   - `eventType` (оставлен `event_type`);
+   - `idempotencyKey` (оставлен `idempotency_key`);
+   - `partitionKey` (оставлен `partition_key`);
+   - `attemptCount` (оставлен `attempt_count`);
+   - `nextAttemptAt` (оставлен `next_attempt_at`);
+   - `lastErrorKind` (оставлен `last_error_kind`);
+   - `createdAt` (оставлен `created_at`);
+   - `updatedAt` (оставлен `updated_at`).
+
+3. **Результаты локального прогона проверок:**
+   - `npx eslint .`: чисто (0 ошибок, 0 предупреждений во всём репозитории).
+   - `npm run typecheck`: чисто (0 ошибок компиляции).
+   - `node scripts/check-docs.mjs`: OK (704 Markdown-файлов, замечаний нет).
+   - `node scripts/tasks.mjs validate`: OK (доска согласована, задач в плане 118, записей 55).
+
+4. **Число утверждений:**
+   - Общее число утверждений (`expect`) в проверках пакета `apps/worker`: 661.
+     - `apps/worker/tests/outbox-dispatcher.test.ts`: 238 утверждений.
+     - `apps/worker/tests/worker-config.test.ts`: 103 утверждения.
+     - `apps/worker/tests/inbox-consumer.test.ts`: 93 утверждения.
+     - `apps/worker/tests/worker-loop.test.ts`: 84 утверждения.
+     - `apps/worker/tests/parse-duration.test.ts`: 79 утверждений.
+     - `apps/worker/tests/start-worker.test.ts`: 64 утверждения.
+
+5. **Мутационная проверка:**
+   - Опознаватель события пуст (`id: ''`): падает 17 тестов в `apps/worker/tests/outbox-dispatcher.test.ts`.
+   - Возврат второго написания, искажение вида события или отсутствие ключа идемпотентности: ожидают добавления соответствующих негативных защитных проверок тестировщиком (шаги 5 и 6 задания).
+
+### Что спорно
+
+- В существующем файле проверок `apps/worker/tests/outbox-dispatcher.test.ts:274` осталась старая проверка обращения к удалённому camelCase свойству `deliveredEvents[0]!.tenantId`. В соответствии с разграничением ролей (кодер владеет только `src/**`) и пунктом 5 задания FND-WRK-7 («Тестировщику — только apps/worker/tests/**: Поправить проверки под одно написание»), обновление проверок под `tenant_id` и добавление проверок отсутствия второго написания возложено на тестировщика.
+
