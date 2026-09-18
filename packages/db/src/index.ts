@@ -153,3 +153,19 @@ export {
   type ModuleSettingsDeleteSpec,
 } from './module-settings-queries.js';
 
+export {
+  buildInstalledModuleSelect,
+  buildInstalledModulesSelect,
+  buildInstalledModuleUpsert,
+  buildInstalledModuleDelete,
+  INSTALLED_MODULES_SYSTEM_COLUMNS,
+  INSTALLED_MODULE_STATES,
+  type InstalledModuleSystemColumn,
+  type InstalledModuleState,
+  type InstalledModuleSelectSpec,
+  type InstalledModulesSelectSpec,
+  type InstalledModuleUpsertSpec,
+  type InstalledModuleDeleteSpec,
+} from './installed-module-queries.js';
+
+
