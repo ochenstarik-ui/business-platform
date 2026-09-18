@@ -64,6 +64,7 @@ export type PasswordAuthDependencies = Readonly<{
   sessionService: Pick<SessionService, 'issue'>;
   loginChallengeService?: Pick<LoginChallengeService, 'issue' | 'complete'> | undefined;
   mfaSecretStore?: Pick<MfaSecretStore, 'get' | 'markUsed'> | undefined;
+  options?: Partial<PasswordAuthenticationOptions> | undefined;
   now?: () => number;
   elapsedNow?: () => number;
   delay?: (milliseconds: number) => Promise<void>;
@@ -290,70 +291,36 @@ export class PasswordAuthenticationService {
 
   private readonly options: PasswordAuthenticationOptions;
 
-  private readonly sessions: Pick<SessionService, 'issue'>;
-  private readonly sessionService?: { authenticate?: (accessToken: string, requestId: string) => Promise<unknown> } | undefined;
+  private readonly sessionService: Pick<SessionService, 'issue'>;
 
-  public constructor(
-    pool: SqlPool,
-    options: Partial<PasswordAuthenticationOptions> | undefined,
-    deps: PasswordAuthDependencies,
-  );
-  public constructor(
-    pool: SqlPool,
-    deps: PasswordAuthDependencies,
-  );
   public constructor(
     private readonly pool: SqlPool,
-    optionsOrDeps?:
-      | Partial<PasswordAuthenticationOptions>
-      | PasswordAuthDependencies,
-    deps?: PasswordAuthDependencies,
+    deps: PasswordAuthDependencies,
   ) {
-    let rawOptions: Partial<PasswordAuthenticationOptions> | undefined;
-    let resolvedDeps: PasswordAuthDependencies | undefined;
-
-    if (deps !== undefined) {
-      rawOptions = optionsOrDeps as Partial<PasswordAuthenticationOptions> | undefined;
-      resolvedDeps = deps;
-    } else if (
-      optionsOrDeps !== undefined &&
-      optionsOrDeps !== null &&
-      typeof optionsOrDeps === 'object' &&
-      'sessionService' in optionsOrDeps
-    ) {
-      rawOptions = undefined;
-      resolvedDeps = optionsOrDeps as PasswordAuthDependencies;
-    } else {
-      rawOptions = optionsOrDeps as Partial<PasswordAuthenticationOptions> | undefined;
-      resolvedDeps = deps;
-    }
-
     if (
-      !resolvedDeps ||
-      typeof resolvedDeps !== 'object' ||
-      !('sessionService' in resolvedDeps) ||
-      resolvedDeps.sessionService === null ||
-      resolvedDeps.sessionService === undefined
+      deps === null ||
+      deps === undefined ||
+      typeof deps !== 'object' ||
+      deps.sessionService === null ||
+      deps.sessionService === undefined
     ) {
       throw new Error('sessionService is required');
     }
 
     if (
-      typeof resolvedDeps.sessionService !== 'object' ||
-      typeof (resolvedDeps.sessionService as { issue?: unknown }).issue !== 'function'
+      typeof deps.sessionService !== 'object' ||
+      typeof (deps.sessionService as { issue?: unknown }).issue !== 'function'
     ) {
       throw new Error('sessionService must provide an issue method');
     }
 
-    this.sessions = resolvedDeps.sessionService;
-    this.sessionService = resolvedDeps.sessionService as {
-      authenticate?: (accessToken: string, requestId: string) => Promise<unknown>;
-    };
+    this.sessionService = deps.sessionService;
 
-    this.now = resolvedDeps.now ?? Date.now;
-    this.elapsedNow = resolvedDeps.elapsedNow ?? (() => performance.now());
-    this.delay = resolvedDeps.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.now = deps.now ?? Date.now;
+    this.elapsedNow = deps.elapsedNow ?? deps.now ?? (() => performance.now());
+    this.delay = deps.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
+    const rawOptions = deps.options;
     const defaultOptions = passwordAuthenticationOptionsFromEnvironment({
       AUTH_RATE_LIMIT_SECRET: '0'.repeat(32),
       ...process.env,
@@ -364,16 +331,23 @@ export class PasswordAuthenticationService {
     if (Buffer.byteLength(rateLimitSecret, 'utf8') < 32) {
       throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
     }
+    const baseDelayMs = rawOptions?.baseDelayMs ?? defaultOptions.baseDelayMs;
+    const maximumDelayMs = Math.max(
+      rawOptions?.maximumDelayMs ?? defaultOptions.maximumDelayMs,
+      baseDelayMs,
+    );
     this.options = {
       ...defaultOptions,
       ...rawOptions,
       passwordHash,
       rateLimitSecret,
+      baseDelayMs,
+      maximumDelayMs,
     };
 
-    this.mfaSecretStore = resolvedDeps.mfaSecretStore;
+    this.mfaSecretStore = deps.mfaSecretStore;
     this.loginChallengeService =
-      resolvedDeps.loginChallengeService ??
+      deps.loginChallengeService ??
       new LoginChallengeService(
         pool,
         this.mfaSecretStore !== undefined ? { mfaSecretStore: this.mfaSecretStore } : undefined,
@@ -394,7 +368,7 @@ export class PasswordAuthenticationService {
       if (outcome.retryAfterMs > 0) await this.delay(outcome.retryAfterMs);
       if (outcome.principal === undefined) throw new InvalidCredentialsError();
       const principal = outcome.principal;
-      const tokens = await this.sessions.issue(
+      const tokens = await this.sessionService.issue(
         {
           tenantId: assertUlid(principal.tenant_id),
           userId: assertUlid(principal.user_id),
@@ -478,7 +452,7 @@ export class PasswordAuthenticationService {
         };
       }
 
-      const tokens = await this.sessions.issue(
+      const tokens = await this.sessionService.issue(
         {
           tenantId: assertUlid(principal.tenant_id),
           userId: assertUlid(principal.user_id),
@@ -488,9 +462,12 @@ export class PasswordAuthenticationService {
         },
         requestId,
       );
-      if (this.sessionService && typeof this.sessionService.authenticate === 'function') {
+      const authenticator = this.sessionService as {
+        authenticate?: (accessToken: string, requestId: string) => Promise<unknown>;
+      };
+      if (typeof authenticator.authenticate === 'function') {
         try {
-          await this.sessionService.authenticate(tokens.accessToken, requestId);
+          await authenticator.authenticate(tokens.accessToken, requestId);
         } catch {
           // Ignore
         }
@@ -664,7 +641,7 @@ export class PasswordAuthenticationService {
         }
 
         const principal = principals[0];
-        const tokens = await this.sessions.issue(
+        const tokens = await this.sessionService.issue(
           {
             tenantId: assertUlid(principal.tenant_id),
             userId: assertUlid(principal.user_id),

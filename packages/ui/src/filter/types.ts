@@ -8,8 +8,13 @@ export interface DateRangeValue {
 }
 
 export interface NumberRangeValue {
-  min?: number | undefined;
-  max?: number | undefined;
+  min?: number | string | undefined;
+  max?: number | string | undefined;
+}
+
+export interface MoneyRangeValue {
+  min?: string | undefined;
+  max?: string | undefined;
 }
 
 export type FilterValue =
@@ -19,6 +24,7 @@ export type FilterValue =
   | readonly (string | number)[]
   | DateRangeValue
   | NumberRangeValue
+  | MoneyRangeValue
   | null
   | undefined;
 
@@ -68,15 +74,31 @@ export interface NumberRangeFilterDef<Fields extends string = string> extends Ba
   maxLabel?: string | undefined;
   maxLabelKey?: string | undefined;
   step?: number | undefined;
-  min?: number | undefined;
-  max?: number | undefined;
+  min?: number | string | undefined;
+  max?: number | string | undefined;
+  isMoney?: boolean | undefined;
+  money?: boolean | undefined;
+}
+
+export interface MoneyRangeFilterDef<Fields extends string = string> extends BaseFilterDef<Fields> {
+  type: 'money-range';
+  minLabel?: string | undefined;
+  minLabelKey?: string | undefined;
+  maxLabel?: string | undefined;
+  maxLabelKey?: string | undefined;
+  step?: number | undefined;
+  min?: number | string | undefined;
+  max?: number | string | undefined;
+  isMoney?: boolean | undefined;
+  money?: boolean | undefined;
 }
 
 export type FilterDef<Fields extends string = string> =
   | TextFilterDef<Fields>
   | SelectFilterDef<Fields>
   | DateRangeFilterDef<Fields>
-  | NumberRangeFilterDef<Fields>;
+  | NumberRangeFilterDef<Fields>
+  | MoneyRangeFilterDef<Fields>;
 
 export interface FilterBarProps<Fields extends string = string> {
   filters: readonly FilterDef<Fields>[];

@@ -120,8 +120,8 @@ function authenticationHarness(
   return {
     service: new PasswordAuthenticationService(
       { connect: vi.fn(async () => client) },
-      resolvedOptions,
       {
+        options: resolvedOptions,
         sessionService: { issue },
         now: () => Date.parse('2026-09-05T12:00:00.000Z'),
         elapsedNow: () => 0,
@@ -219,34 +219,32 @@ describe('password authentication', () => {
 type DynamicServiceConstructor = new (...args: unknown[]) => PasswordAuthenticationService;
 const DynamicAuthService = PasswordAuthenticationService as unknown as DynamicServiceConstructor;
 
-describe('FND-API-69: sessionService injection and single call convention', () => {
+describe('FND-API-70: single constructor shape and options in dependencies', () => {
   it('Requirement 5: rejects construction when sessionService is missing, naming the field in the error message', () => {
     const pool = createMockPool();
 
-    // 3-argument calls: (pool, options, deps)
     expect(() => {
-      new DynamicAuthService(pool, options, {});
+      new DynamicAuthService(pool, { options });
     }).toThrow(/sessionService/i);
 
     expect(() => {
-      new DynamicAuthService(pool, options, { sessionService: undefined });
+      new DynamicAuthService(pool, { options, sessionService: undefined });
     }).toThrow(/sessionService/i);
 
     expect(() => {
-      new DynamicAuthService(pool, options, { sessionService: null });
+      new DynamicAuthService(pool, { options, sessionService: null });
     }).toThrow(/sessionService/i);
 
-    expect(() => {
-      new DynamicAuthService(pool, options, undefined);
-    }).toThrow(/sessionService/i);
-
-    // 2-argument calls: (pool, deps)
     expect(() => {
       new DynamicAuthService(pool, {});
     }).toThrow(/sessionService/i);
 
     expect(() => {
       new DynamicAuthService(pool, { sessionService: undefined });
+    }).toThrow(/sessionService/i);
+
+    expect(() => {
+      new DynamicAuthService(pool, undefined);
     }).toThrow(/sessionService/i);
 
     expect(() => {
@@ -257,46 +255,58 @@ describe('FND-API-69: sessionService injection and single call convention', () =
   it('Requirement 6: rejects construction when sessionService lacks issue function', () => {
     const pool = createMockPool();
 
-    // 3-argument calls: (pool, options, deps)
     expect(() => {
-      new DynamicAuthService(pool, options, {
+      new DynamicAuthService(pool, {
+        options,
         sessionService: {},
       });
     }).toThrow();
 
     expect(() => {
-      new DynamicAuthService(pool, options, {
+      new DynamicAuthService(pool, {
+        options,
         sessionService: { issue: 'not-a-function' },
       });
     }).toThrow();
 
     expect(() => {
-      new DynamicAuthService(pool, options, {
+      new DynamicAuthService(pool, {
+        options,
         sessionService: { issue: null },
       });
     }).toThrow();
 
     expect(() => {
-      new DynamicAuthService(pool, options, {
+      new DynamicAuthService(pool, {
+        options,
         sessionService: { issue: 123 },
-      });
-    }).toThrow();
-
-    // 2-argument calls: (pool, deps)
-    expect(() => {
-      new DynamicAuthService(pool, {
-        sessionService: {},
-      });
-    }).toThrow();
-
-    expect(() => {
-      new DynamicAuthService(pool, {
-        sessionService: { issue: 'not-a-function' },
       });
     }).toThrow();
   });
 
-  it('Requirement 7: successful login returns the exact tokens issued by the provided sessionService', async () => {
+  it('Requirement 7: options passed as a field in dependencies object are actually applied (baseDelayMs and attemptThreshold)', async () => {
+    const customDelay = 35;
+    const customThreshold = 1;
+    const stored = await principal('correct-password');
+    const { service, delays } = authenticationHarness([stored], {
+      baseDelayMs: customDelay,
+      attemptThreshold: customThreshold,
+    });
+
+    await expect(
+      service.login('owner@example.test', 'wrong-password', '127.0.0.1', 'req-custom-opts-1'),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    expect(delays).toHaveLength(1);
+    expect(delays[0]).toBe(customDelay);
+
+    // Because attemptThreshold=1, a subsequent attempt is immediately throttled
+    await expect(
+      service.login('owner@example.test', 'correct-password', '127.0.0.1', 'req-custom-opts-2'),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+  });
+
+  it('Requirement 8: successful login returns the exact tokens issued by the provided sessionService', async () => {
     const uniqueTimestamp = Date.now();
     const customTokens: SessionTokens = {
       accessToken: `custom-dyn-access-${uniqueTimestamp}-${Math.random().toString(36).slice(2)}`,
@@ -312,7 +322,7 @@ describe('FND-API-69: sessionService injection and single call convention', () =
       'owner@example.test',
       'correct-password',
       '127.0.0.1',
-      'req-fnd-api-69-tokens',
+      'req-fnd-api-70-tokens',
     );
 
     // Verify tokens match the exact object returned by sessionService.issue
@@ -326,7 +336,7 @@ describe('FND-API-69: sessionService injection and single call convention', () =
     expect(issue).toHaveBeenCalledOnce();
   });
 
-  it('Requirement 8: verifies that no production source file contains constant/mock token strings', () => {
+  it('Requirement 9: verifies that no production source file contains constant/mock token strings', () => {
     const __filename = fileURLToPath(import.meta.url);
     const __dirname = dirname(__filename);
     const apiSrcDir = resolve(__dirname, '../src');
@@ -373,21 +383,42 @@ describe('FND-API-69: sessionService injection and single call convention', () =
     }
   });
 
+  it('Requirement 10: verifies single constructor shape, no argument dispatch by property presence, and no duplicate session service fields', () => {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = dirname(__filename);
+    const targetFilePath = resolve(__dirname, '../src/password-auth.ts');
+
+    expect(existsSync(targetFilePath)).toBe(true);
+    const targetSource = readFileSync(targetFilePath, 'utf8');
+
+    // Verify constructor has single signature / 2 parameters (pool, deps)
+    expect(PasswordAuthenticationService.length).toBeLessThanOrEqual(2);
+
+    // No argument shape dispatch by inspecting properties of argument 2 or 3
+    expect(targetSource).not.toMatch(/\barguments\.length\b/);
+    expect(targetSource).not.toMatch(/in\s+(?:args|arguments)\[/);
+    expect(targetSource).not.toMatch(/typeof\s+(?:options|deps|arg2|arg3)\s*===/);
+
+    // No duplicate fields storing session service (e.g. sessionIssuer and sessionService)
+    expect(targetSource).not.toMatch(/sessionIssuer/i);
+    expect(targetSource).not.toMatch(/private\s+readonly\s+sessionVerifier/i);
+  });
+
   describe('Acceptance criteria mutation guards', () => {
     it('Mutation guard 1: отказ при отсутствии сессионной службы снят роняет прогон', () => {
       const pool = createMockPool();
       expect(() => {
-        new DynamicAuthService(pool, options, { sessionService: null });
+        new DynamicAuthService(pool, { options, sessionService: null });
       }).toThrow(/sessionService/i);
       expect(() => {
-        new DynamicAuthService(pool, options, {});
+        new DynamicAuthService(pool, { options });
       }).toThrow(/sessionService is required|required/i);
     });
 
     it('Mutation guard 2: отказ при службе без средства выдачи снят роняет прогон', () => {
       const pool = createMockPool();
       expect(() => {
-        new DynamicAuthService(pool, options, { sessionService: {} });
+        new DynamicAuthService(pool, { options, sessionService: {} });
       }).toThrow();
     });
 
@@ -430,6 +461,27 @@ describe('FND-API-69: sessionService injection and single call convention', () =
       );
 
       expect(result.tokens).toEqual(issuedTokens);
+    });
+
+    it('Mutation guard 5: настройки из объекта зависимостей не применяются роняет прогон', async () => {
+      const customDelay = 42;
+      const stored = await principal('correct-password');
+      const { service, delays } = authenticationHarness([stored], {
+        baseDelayMs: customDelay,
+        attemptThreshold: 1,
+      });
+
+      await expect(
+        service.login('owner@example.test', 'wrong-password', '127.0.0.1', 'req-guard-5-1'),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+      expect(delays).toHaveLength(1);
+      expect(delays[0]).toBe(customDelay);
+
+      // And threshold=1 causes immediate block on next attempt
+      await expect(
+        service.login('owner@example.test', 'correct-password', '127.0.0.1', 'req-guard-5-2'),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
     });
   });
 });
