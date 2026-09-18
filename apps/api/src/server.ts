@@ -1835,8 +1835,12 @@ export async function startApi(): Promise<void> {
   });
   const loginService = new PasswordAuthenticationService(
     pool,
-    authOptions,
-    { sessionService, loginChallengeService, mfaSecretStore },
+    {
+      sessionService,
+      loginChallengeService,
+      mfaSecretStore,
+      options: authOptions,
+    },
   );
   const tenantDomainLookupService = new TenantDomainLookupService(
     pool,
