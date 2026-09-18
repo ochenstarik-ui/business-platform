@@ -123,7 +123,6 @@ export type ApiServerOptions = Readonly<{
     | 'update'
     | 'updateEntityRecord'
     | 'delete'
-    | 'deleteEntityRecord'
     | 'count'
     | 'countEntityRecords'
   >;
@@ -331,6 +330,23 @@ export async function readJsonBody(
   return JSON.parse(text) as unknown;
 }
 
+async function readDeleteJsonBody(
+  request: IncomingMessage,
+): Promise<Record<string, unknown> | undefined> {
+  try {
+    const parsed = await readJsonBody(request, true);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return undefined;
+    }
+    return parsed as Record<string, unknown>;
+  } catch (error: unknown) {
+    if (error instanceof PayloadTooLargeError) {
+      throw error;
+    }
+    return undefined;
+  }
+}
+
 function serializeTokens(tokens: SessionTokens): Readonly<{
   access_token: string;
   refresh_token: string;
@@ -368,6 +384,10 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
       (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
   ) {
     sendNotAcceptableError(response);
+    return;
+  }
+  if (error instanceof SyntaxError) {
+    sendJson(response, 400, { status: 'invalid_body' });
     return;
   }
   if (error instanceof PayloadTooLargeError) {
@@ -1349,28 +1369,27 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
               if (request.method === 'DELETE') {
                 requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
-                let recordId =
-                  url.searchParams.get('id') ??
-                  url.searchParams.get('record_id') ??
-                  url.searchParams.get('recordId') ??
-                  '';
-                let entityTypeId =
-                  url.searchParams.get('entity_type_id') ??
-                  url.searchParams.get('entity_type') ??
-                  url.searchParams.get('type') ??
-                  '';
-                if (!recordId || !entityTypeId) {
-                  try {
-                    const body = (await readJsonBody(request, true)) as Record<string, unknown>;
-                    recordId = recordId || (body?.id as string) || (body?.recordId as string) || '';
-                    entityTypeId = entityTypeId || (body?.entity_type_id as string) || (body?.entityTypeId as string) || '';
-                  } catch {
-                    // ignore
-                  }
+                const body = await readDeleteJsonBody(request);
+                if (body === undefined) {
+                  sendJson(response, 400, { status: 'invalid_body' });
+                  return;
                 }
-                const result = await (typeof entityRecords.delete === 'function'
-                  ? entityRecords.delete(entityTypeId, recordId)
-                  : entityRecords.deleteEntityRecord!(entityTypeId, recordId));
+                const bodyId = typeof body.id === 'string' ? body.id.trim() : '';
+                const bodyEntityTypeId =
+                  typeof body.entity_type_id === 'string' ? body.entity_type_id.trim() : '';
+                const recordId = (url.searchParams.get('id') ?? '').trim() || bodyId;
+                const entityTypeId =
+                  (url.searchParams.get('entity_type_id') ?? '').trim() || bodyEntityTypeId;
+
+                if (!recordId || !entityTypeId) {
+                  sendJson(response, 400, {
+                    status: 'invalid_request',
+                    reason: !entityTypeId ? 'entity_type_id_required' : 'id_required',
+                  });
+                  return;
+                }
+
+                const result = await entityRecords.delete(entityTypeId, recordId);
                 sendJson(response, 200, { data: result, meta: { request_id: requestId } });
                 return;
               }
@@ -1384,8 +1403,6 @@ export function createApiServer(options: ApiServerOptions): Server {
               const entityTypeId =
                 recordPath.entityTypeId ??
                 url.searchParams.get('entity_type_id') ??
-                url.searchParams.get('entity_type') ??
-                url.searchParams.get('type') ??
                 '';
               if (request.method === 'GET') {
                 requirePermission(authenticated.context, READ_ENTITY_RECORDS);
@@ -1412,20 +1429,28 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
               if (request.method === 'DELETE') {
                 requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
-                let bodyEntityTypeId = '';
-                try {
-                  const body = (await readJsonBody(request, true)) as Record<string, unknown>;
-                  bodyEntityTypeId = (body?.entity_type_id as string) || (body?.entityTypeId as string) || '';
-                } catch {
-                  // ignore
+                const body = await readDeleteJsonBody(request);
+                if (body === undefined) {
+                  sendJson(response, 400, { status: 'invalid_body' });
+                  return;
                 }
+                const bodyEntityTypeId =
+                  typeof body.entity_type_id === 'string' ? body.entity_type_id.trim() : '';
                 const targetEntityTypeId =
-                  entityTypeId ||
+                  (entityTypeId ? entityTypeId.trim() : '') ||
                   bodyEntityTypeId ||
                   '';
-                const result = await (typeof entityRecords.delete === 'function'
-                  ? entityRecords.delete(targetEntityTypeId, recordPath.recordId)
-                  : entityRecords.deleteEntityRecord!(targetEntityTypeId, recordPath.recordId));
+                const recordId = recordPath.recordId.trim();
+
+                if (!recordId || !targetEntityTypeId) {
+                  sendJson(response, 400, {
+                    status: 'invalid_request',
+                    reason: !targetEntityTypeId ? 'entity_type_id_required' : 'id_required',
+                  });
+                  return;
+                }
+
+                const result = await entityRecords.delete(targetEntityTypeId, recordId);
                 sendJson(response, 200, { data: result, meta: { request_id: requestId } });
                 return;
               }
