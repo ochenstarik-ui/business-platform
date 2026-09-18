@@ -570,13 +570,8 @@ export async function dispatchOutboxPass(
           }),
         );
 
-        // Requirement 5: when concurrency > 1, stop partition on delivery failure and skip remaining events in this partition.
-        // When concurrency <= 1 (or undefined), preserve previous behavior (process remaining events in pass).
-        if (effectiveConcurrency > 1) {
-          const remainingInPartition = group.items.length - 1 - i;
-          group.skippedCount += remainingInPartition;
-          break;
-        }
+        // FND-WRK-6: unconditional partition stop
+        throw new Error('не реализовано');
       }
     }
   }
