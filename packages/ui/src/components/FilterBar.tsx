@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { t } from '@krona/config/i18n';
 import {
+  compareMoneyBoundaries,
   countActiveFilters,
   isFilterValueEmpty,
+  isMoneyRangeFilter,
+  isValidMoneyBoundary,
 } from '../filter/serialization.js';
 import type {
   DateRangeFilterDef,
@@ -216,10 +219,15 @@ export function FilterBar<Fields extends string = string>({
         } else if (range.to) {
           formattedValue = `${t('filter.to')} ${range.to}`;
         }
-      } else if (filter.type === 'number-range') {
+      } else if (filter.type === 'number-range' || (filter as FilterDef<Fields>).type === 'money-range') {
         const range = val as NumberRangeValue;
+        const isMoney = isMoneyRangeFilter(filter);
         if (range.min !== undefined && range.max !== undefined) {
-          formattedValue = `${range.min} — ${range.max}`;
+          if (isMoney && compareMoneyBoundaries(range.min, range.max) === 0) {
+            formattedValue = `${range.min}`;
+          } else {
+            formattedValue = `${range.min} — ${range.max}`;
+          }
         } else if (range.min !== undefined) {
           formattedValue = `≥ ${range.min}`;
         } else if (range.max !== undefined) {
@@ -390,8 +398,9 @@ export function FilterBar<Fields extends string = string>({
         );
       }
 
-      if (filter.type === 'number-range') {
+      if (filter.type === 'number-range' || (filter as FilterDef<Fields>).type === 'money-range') {
         const numFilter = filter as NumberRangeFilterDef<Fields>;
+        const isMoney = isMoneyRangeFilter(filter);
         const range: NumberRangeValue =
           (values[filter.field] as NumberRangeValue | undefined) || {};
 
@@ -405,6 +414,62 @@ export function FilterBar<Fields extends string = string>({
         const maxLabelText = numFilter.maxLabelKey
           ? t(numFilter.maxLabelKey)
           : numFilter.maxLabel || t('filter.max');
+
+        if (isMoney) {
+          return (
+            <fieldset
+              key={filter.field}
+              className="krona-filter-item krona-filter-item--number-range"
+            >
+              <legend className="krona-filter-label">{label}</legend>
+              <div className="krona-filter-range-inputs">
+                <div className="krona-filter-range-field">
+                  <label htmlFor={minId} className="krona-filter-sublabel">
+                    {minLabelText}
+                  </label>
+                  <input
+                    id={minId}
+                    type="text"
+                    inputMode="numeric"
+                    className="krona-filter-input krona-filter-input--text"
+                    value={range.min !== undefined ? String(range.min) : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const val = raw !== '' && isValidMoneyBoundary(raw) ? raw : undefined;
+                      updateSingleFilter(filter.field, {
+                        min: val,
+                        max: range.max,
+                      });
+                    }}
+                  />
+                </div>
+                <span className="krona-filter-range-separator" aria-hidden="true">
+                  —
+                </span>
+                <div className="krona-filter-range-field">
+                  <label htmlFor={maxId} className="krona-filter-sublabel">
+                    {maxLabelText}
+                  </label>
+                  <input
+                    id={maxId}
+                    type="text"
+                    inputMode="numeric"
+                    className="krona-filter-input krona-filter-input--text"
+                    value={range.max !== undefined ? String(range.max) : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const val = raw !== '' && isValidMoneyBoundary(raw) ? raw : undefined;
+                      updateSingleFilter(filter.field, {
+                        min: range.min,
+                        max: val,
+                      });
+                    }}
+                  />
+                </div>
+              </div>
+            </fieldset>
+          );
+        }
 
         return (
           <fieldset
