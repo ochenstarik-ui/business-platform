@@ -156,13 +156,8 @@ export {
 export {
   buildInstalledModuleSelect,
   buildInstalledModulesSelect,
-  buildInstalledModuleSelectAll,
   buildInstalledModuleUpsert,
   buildInstalledModuleDelete,
-  buildModuleRegistrySelect,
-  buildModuleRegistrySelectAll,
-  buildModuleRegistryUpsert,
-  buildModuleRegistryDelete,
   INSTALLED_MODULES_SYSTEM_COLUMNS,
   INSTALLED_MODULE_STATES,
   type InstalledModuleSystemColumn,
@@ -171,10 +166,6 @@ export {
   type InstalledModulesSelectSpec,
   type InstalledModuleUpsertSpec,
   type InstalledModuleDeleteSpec,
-  type ModuleRegistrySelectSpec,
-  type ModuleRegistrySelectAllSpec,
-  type ModuleRegistryUpsertSpec,
-  type ModuleRegistryDeleteSpec,
 } from './installed-module-queries.js';
 
 
