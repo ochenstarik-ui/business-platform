@@ -910,24 +910,28 @@ export function createApiServer(options: ApiServerOptions): Server {
                 }
               }
 
+              const bodyChunks: Buffer[] = [];
               if (
                 request.headers['transfer-encoding'] !== undefined ||
                 request.headers['content-length'] !== undefined
               ) {
                 let size = 0;
                 for await (const chunk of request) {
-                  size += Buffer.isBuffer(chunk)
-                    ? chunk.byteLength
-                    : Buffer.byteLength(chunk as string | Uint8Array);
+                  const buf = Buffer.isBuffer(chunk)
+                    ? chunk
+                    : Buffer.from(chunk as string | Uint8Array);
+                  size += buf.byteLength;
                   if (size > MAX_BODY_BYTES) {
                     request.resume();
                     sendJson(response, 413, { status: 'payload_too_large' });
                     return;
                   }
+                  bodyChunks.push(buf);
                 }
               } else {
                 request.resume();
               }
+              const requestBodyBuffer = bodyChunks.length > 0 ? Buffer.concat(bodyChunks) : undefined;
 
               const requiredPermissions =
                 typeof moduleHost.requiredPermissionsFor === 'function'
@@ -1001,22 +1005,33 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
 
               if (outcome.kind === 'proceed') {
-                await forwardRequestToModule({
-                  request,
-                  response,
-                  moduleId: outcome.moduleId,
+                const resolver =
+                  options.moduleAddressResolver ??
+                  options.resolveModuleAddress ??
+                  options.moduleResolver;
+                if (resolver !== undefined) {
+                  await forwardRequestToModule({
+                    request,
+                    response,
+                    moduleId: outcome.moduleId,
+                    rest: outcome.rest,
+                    search: url.search,
+                    tenantId: authenticated.context.tenantId,
+                    userId: authenticated.context.userId,
+                    requestId,
+                    resolver,
+                    timeoutMs: options.moduleDispatchTimeoutMs ?? options.moduleTimeoutMs,
+                    fetch: options.moduleFetch,
+                    logger: options.moduleLogger,
+                    bodyBuffer: requestBodyBuffer,
+                  });
+                  return;
+                }
+
+                sendJson(response, 200, {
+                  status: 'ok',
+                  module_id: outcome.moduleId,
                   rest: outcome.rest,
-                  search: url.search,
-                  tenantId: authenticated.context.tenantId,
-                  userId: authenticated.context.userId,
-                  requestId,
-                  resolver:
-                    options.moduleAddressResolver ??
-                    options.resolveModuleAddress ??
-                    options.moduleResolver,
-                  timeoutMs: options.moduleDispatchTimeoutMs ?? options.moduleTimeoutMs,
-                  fetch: options.moduleFetch,
-                  logger: options.moduleLogger,
                 });
                 return;
               }
