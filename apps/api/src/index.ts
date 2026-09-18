@@ -16,6 +16,22 @@ export {
   MODULES_FILE_ENV,
   type ResolveModuleHostOptions,
 } from './module-host-env.js';
+export {
+  createModuleDispatcher,
+  dispatchToModule,
+  forwardRequestToModule,
+  type ForwardToModuleOptions,
+  type ModuleAddressResolver,
+  type ModuleAddressResolverFn,
+  type ModuleAddressResolverObject,
+  type ModuleDispatchFailureRecord,
+  type ModuleDispatchFetch,
+  type ModuleDispatchLogger,
+  type ModuleDispatchLoggerFn,
+  type ModuleDispatchOptions,
+  type ModuleDispatchRequest,
+  type ModuleDispatchResponse,
+} from './module-dispatch.js';
 export { requireJsonAccept } from './json-accept.js';
 export {
   negotiateLocale,

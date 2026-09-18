@@ -57,6 +57,14 @@ import { securityHeaders, type SecurityHeaderOptions } from './security-headers.
 import { type ModuleHost, normalizeApiPath } from './module-host.js';
 import { resolveModuleHostFromEnvironment } from './module-host-env.js';
 import {
+  type ModuleAddressResolver,
+  type ModuleAddressResolverFn,
+  type ModuleDispatchFetch,
+  type ModuleDispatchLogger,
+  type ModuleDispatchLoggerFn,
+  forwardRequestToModule,
+} from './module-dispatch.js';
+import {
   TenantDomainLookupService,
   TenantNotFoundError,
   tenantDomainLookupOptionsFromEnvironment,
@@ -156,6 +164,14 @@ export type ApiServerOptions = Readonly<{
   securityHeaderOptions?: SecurityHeaderOptions;
   /** Хост модулей. Не передан — поведение сервера не меняется вовсе. */
   moduleHost?: ModuleHost;
+  /** Решатель адреса службы модуля. */
+  moduleAddressResolver?: ModuleAddressResolver | ModuleAddressResolverFn;
+  resolveModuleAddress?: ModuleAddressResolverFn;
+  moduleResolver?: ModuleAddressResolver | ModuleAddressResolverFn;
+  moduleDispatchTimeoutMs?: number;
+  moduleTimeoutMs?: number;
+  moduleFetch?: ModuleDispatchFetch;
+  moduleLogger?: ModuleDispatchLogger | ModuleDispatchLoggerFn;
   /** Множество доверенных посредников для определения адреса источника. */
   trustedProxies?: ReadonlySet<string>;
 }>;
@@ -985,10 +1001,22 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
 
               if (outcome.kind === 'proceed') {
-                sendJson(response, 200, {
-                  status: 'ok',
-                  module_id: outcome.moduleId,
+                await forwardRequestToModule({
+                  request,
+                  response,
+                  moduleId: outcome.moduleId,
                   rest: outcome.rest,
+                  search: url.search,
+                  tenantId: authenticated.context.tenantId,
+                  userId: authenticated.context.userId,
+                  requestId,
+                  resolver:
+                    options.moduleAddressResolver ??
+                    options.resolveModuleAddress ??
+                    options.moduleResolver,
+                  timeoutMs: options.moduleDispatchTimeoutMs ?? options.moduleTimeoutMs,
+                  fetch: options.moduleFetch,
+                  logger: options.moduleLogger,
                 });
                 return;
               }
