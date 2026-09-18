@@ -271,7 +271,7 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
 
       assertOk(res);
       expect(deliveredEvents.length).toBe(1);
-      expect(deliveredEvents[0]!.tenantId).toBe('tenant-safe');
+      expect(deliveredEvents[0]!.tenant_id).toBe('tenant-safe');
 
       // Check all SQL queries execute under tenant-safe
       for (const q of db.queries) {
@@ -382,8 +382,8 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       });
 
       assertOk(res);
-      const part1Delivered = deliveredEvents.filter((e) => (e.partitionKey ?? e.partition_key) === 'part-1');
-      const part2Delivered = deliveredEvents.filter((e) => (e.partitionKey ?? e.partition_key) === 'part-2');
+      const part1Delivered = deliveredEvents.filter((e) => e.partition_key === 'part-1');
+      const part2Delivered = deliveredEvents.filter((e) => e.partition_key === 'part-2');
 
       expect(part1Delivered.map((e) => e.id)).toEqual([p1_e1, p1_e2]);
       expect(part2Delivered.map((e) => e.id)).toEqual([p2_e1, p2_e2]);
@@ -411,7 +411,7 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
 
       const deliver: OutboxDeliveryHandler = (event) => {
         sendingRecordedAtDelivery = updateToSendingCompleted;
-        attemptCountAtDelivery = event.attemptCount ?? event.attempt_count ?? -1;
+        attemptCountAtDelivery = event.attempt_count;
         return { success: true };
       };
 
@@ -1852,6 +1852,219 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       expect(deliverySequence).toEqual([lowId, midId]);
       expect(summary.records.map((r) => r.id)).toEqual([lowId, midId]);
       expect(summary.skippedCount).toBe(1);
+    });
+  });
+
+  // ===========================================================================
+  // FND-WRK-7 — Single Canonical Field Names in Dispatched Event
+  // ===========================================================================
+  describe('FND-WRK-7 — Single Canonical Field Names in Dispatched Event', () => {
+    const REMOVED_FIELD_NAMES = [
+      'eventId',
+      'tenantId',
+      'eventType',
+      'idempotencyKey',
+      'partitionKey',
+      'attemptCount',
+      'nextAttemptAt',
+      'lastErrorKind',
+      'createdAt',
+      'updatedAt',
+    ] as const;
+
+    const CANONICAL_FIELD_NAMES = [
+      'id',
+      'tenant_id',
+      'event_type',
+      'payload',
+      'idempotency_key',
+      'partition_key',
+      'state',
+      'attempt_count',
+      'next_attempt_at',
+      'last_error_kind',
+      'created_at',
+      'updated_at',
+    ] as const;
+
+    it('delivers event with exactly canonical single snake_case field names and correct values', async () => {
+      const db = new MockOutboxDb();
+      const testRow = makeSampleOutboxRow({
+        id: '01J80000000000000000000001',
+        tenant_id: 'tenant-test-01',
+        event_type: 'order.completed',
+        payload: { orderId: 'ord_123', totalMinor: '50000' },
+        idempotency_key: 'idempotency-key-canonical-1',
+        partition_key: 'partition-alpha',
+        state: 'pending',
+        attempt_count: 0,
+      });
+      db.rowsToClaim = [testRow];
+
+      let deliveredEvent: OutboxDispatchedEvent | null = null;
+      const deliver: OutboxDeliveryHandler = (event) => {
+        deliveredEvent = event;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      assertOk(res);
+      expect(deliveredEvent).not.toBeNull();
+      const event = deliveredEvent!;
+
+      expect(event.id).toBe('01J80000000000000000000001');
+      expect(event.tenant_id).toBe('tenant-test-01');
+      expect(event.event_type).toBe('order.completed');
+      expect(event.payload).toEqual({ orderId: 'ord_123', totalMinor: '50000' });
+      expect(event.idempotency_key).toBe('idempotency-key-canonical-1');
+      expect(event.partition_key).toBe('partition-alpha');
+      expect(event.state).toBe('sending');
+      expect(event.attempt_count).toBe(1);
+      expect(event.next_attempt_at).toBeNull();
+      expect(event.last_error_kind).toBeNull();
+      expect(event.created_at).toBeDefined();
+      expect(event.updated_at).toBeDefined();
+
+      const eventKeys = Object.keys(event);
+      for (const canonicalKey of CANONICAL_FIELD_NAMES) {
+        expect(eventKeys).toContain(canonicalKey);
+      }
+      expect(eventKeys.length).toBe(CANONICAL_FIELD_NAMES.length);
+    });
+
+    it('criterion 6 & guard 1: event contains NO duplicate/removed field names (второе написание любого поля отсутствует)', async () => {
+      const db = new MockOutboxDb();
+      db.rowsToClaim = [
+        makeSampleOutboxRow({
+          id: '01J80000000000000000000002',
+          tenant_id: 'tenant-test-01',
+          event_type: 'invoice.issued',
+          idempotency_key: 'idempotency-key-2',
+          partition_key: 'partition-beta',
+        }),
+      ];
+
+      let deliveredEvent: OutboxDispatchedEvent | null = null;
+      const deliver: OutboxDeliveryHandler = (event) => {
+        deliveredEvent = event;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      assertOk(res);
+      expect(deliveredEvent).not.toBeNull();
+      const event = deliveredEvent!;
+      const eventRecord = event as unknown as Record<string, unknown>;
+      const eventKeys = Object.keys(event);
+
+      for (const removedName of REMOVED_FIELD_NAMES) {
+        expect(eventKeys).not.toContain(removedName);
+        expect(removedName in event).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(event, removedName)).toBe(false);
+        expect(eventRecord[removedName]).toBeUndefined();
+      }
+    });
+
+    it('guard 2: fails if event identifier is empty (опознаватель события пуст)', async () => {
+      const db = new MockOutboxDb();
+      const expectedId = '01J80000000000000000000003';
+      db.rowsToClaim = [
+        makeSampleOutboxRow({
+          id: expectedId,
+          tenant_id: 'tenant-test-01',
+          event_type: 'payment.received',
+        }),
+      ];
+
+      let capturedId = '';
+      let idType = '';
+      const deliver: OutboxDeliveryHandler = (event) => {
+        capturedId = event.id;
+        idType = typeof event.id;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      assertOk(res);
+      expect(idType).toBe('string');
+      expect(capturedId).toBe(expectedId);
+      expect(capturedId.length).toBeGreaterThan(0);
+      expect(capturedId.trim()).not.toBe('');
+      expect(capturedId).not.toBe('');
+    });
+
+    it('guard 3: fails if event_type in event differs from queue row (вид события в событии не тот, что в строке очереди)', async () => {
+      const db = new MockOutboxDb();
+      const queueEventType = 'member.role_assigned';
+      db.rowsToClaim = [
+        makeSampleOutboxRow({
+          id: '01J80000000000000000000004',
+          tenant_id: 'tenant-test-01',
+          event_type: queueEventType,
+        }),
+      ];
+
+      let capturedEventType = '';
+      const deliver: OutboxDeliveryHandler = (event) => {
+        capturedEventType = event.event_type;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      assertOk(res);
+      expect(capturedEventType).toBe(queueEventType);
+      expect(capturedEventType).not.toBe('');
+      expect(capturedEventType.length).toBeGreaterThan(0);
+    });
+
+    it('guard 4: fails if idempotency_key is not passed to delivery handler (ключ идемпотентности не передан обработчику)', async () => {
+      const db = new MockOutboxDb();
+      const queueIdempotencyKey = 'idem-unique-key-xyz-777';
+      db.rowsToClaim = [
+        makeSampleOutboxRow({
+          id: '01J80000000000000000000005',
+          tenant_id: 'tenant-test-01',
+          idempotency_key: queueIdempotencyKey,
+        }),
+      ];
+
+      let capturedIdempotencyKey: string | undefined = undefined;
+      const deliver: OutboxDeliveryHandler = (event) => {
+        capturedIdempotencyKey = event.idempotency_key;
+        return { success: true };
+      };
+
+      const res = await dispatchOutboxPass({
+        db,
+        deliver,
+        tenantId: 'tenant-test-01',
+      });
+
+      assertOk(res);
+      expect(capturedIdempotencyKey).toBeDefined();
+      expect(typeof capturedIdempotencyKey).toBe('string');
+      expect(capturedIdempotencyKey).toBe(queueIdempotencyKey);
+      expect(capturedIdempotencyKey!.length).toBeGreaterThan(0);
     });
   });
 });
