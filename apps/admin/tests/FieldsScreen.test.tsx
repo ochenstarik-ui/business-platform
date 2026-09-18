@@ -579,10 +579,11 @@ describe('ADM-3 Fields screen', () => {
     expect(screen.getByTestId('fields-choose-hint')).toBeDefined();
   });
 
-  it('9. registers the fields route after modules and resolves #/fields', () => {
+  it('9. registers the fields route after directories and resolves #/fields', () => {
     const ids = NAV_ITEMS.map((item) => item.id);
-    expect(ids.indexOf('fields')).toBe(ids.indexOf('modules') + 1);
-    expect(ids.indexOf('fields')).toBe(ids.length - 1);
+    expect(ids.indexOf('fields')).toBe(ids.indexOf('directories') + 1);
+    expect(ids.indexOf('fields')).toBe(ids.indexOf('modules') + 3);
+    expect(ids.indexOf('fields')).toBe(ids.length - 2);
     expect(NAV_ITEMS.find((item) => item.id === 'fields')).toEqual({
       id: 'fields',
       labelKey: 'navigation:fields',

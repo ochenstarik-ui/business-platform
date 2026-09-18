@@ -40,3 +40,4 @@ export {
   type ModuleCatalogEntry,
   buildModuleCatalogEntry,
 } from './catalog-entry.js';
+export { type ManifestReport, buildManifestReport } from './manifest-report.js';

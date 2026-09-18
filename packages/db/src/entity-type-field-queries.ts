@@ -7,7 +7,11 @@ import {
 } from '@krona/core';
 import { isValidFieldKey, buildCustomFieldColumns } from './custom-field-columns.js';
 import { buildScopedSelectQuery } from './scoped-select.js';
-import { buildScopedInsertQuery, buildScopedUpdateQuery } from './scoped-write.js';
+import {
+  buildScopedInsertQuery,
+  buildScopedUpdateQuery,
+  buildScopedDeleteQuery,
+} from './scoped-write.js';
 import { type EntityRecordWrite, validatePlaceholders } from './entity-record-write.js';
 import { type SortSpec } from './order-by.js';
 
@@ -98,6 +102,33 @@ export interface FieldDefinitionInsertSpec {
   readonly returning?: readonly string[];
   readonly [key: string]: unknown;
 }
+
+const ENTITY_TYPE_SLUG_REGEX = /^[a-z][a-z0-9_]{0,62}$/;
+
+export interface EntityTypeInsertSpec {
+  readonly tenantId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly id?: string;
+  readonly isSystem?: boolean;
+  readonly returning?: readonly string[];
+}
+
+export interface EntityTypeUpdateSpec {
+  readonly tenantId: string;
+  readonly id: string;
+  readonly name?: string;
+  readonly slug?: string;
+  readonly returning?: readonly string[];
+}
+
+export interface EntityTypeDeleteSpec {
+  readonly tenantId: string;
+  readonly id: string;
+  readonly returning?: readonly string[];
+}
+
+const ENTITY_TYPE_UPDATE_SPEC_KEYS = new Set(['tenantId', 'id', 'name', 'slug', 'returning']);
 
 export interface FieldDefinitionUpdateSpec {
   readonly tenantId: string;
@@ -691,6 +722,104 @@ export function buildFieldDefinitionInsert(
   );
 }
 
+export function buildEntityTypeInsert(
+  spec: unknown,
+): Result<EntityRecordWrite, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tenantId = hasOwn(s, 'tenantId') ? s.tenantId : undefined;
+  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
+    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
+  }
+
+  const rawSlug = hasOwn(s, 'slug') ? s.slug : undefined;
+  if (typeof rawSlug !== 'string' || !ENTITY_TYPE_SLUG_REGEX.test(rawSlug)) {
+    return err(new ValidationError({ field: 'slug', reason: 'invalid_slug' }));
+  }
+
+  const rawName = hasOwn(s, 'name') ? s.name : undefined;
+  if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+    return err(new ValidationError({ field: 'name', reason: 'invalid_type' }));
+  }
+
+  const rawIsSystem = hasOwn(s, 'isSystem') ? s.isSystem : undefined;
+  if (rawIsSystem !== undefined && typeof rawIsSystem !== 'boolean') {
+    return err(new ValidationError({ field: 'is_system', reason: 'invalid_type' }));
+  }
+  const isSystem = rawIsSystem ?? false;
+
+  const rawId = hasOwn(s, 'id') ? s.id : undefined;
+  if (rawId !== undefined && (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim())) {
+    return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
+  }
+
+  const allowedColumns: readonly string[] = ENTITY_TYPES_SYSTEM_COLUMNS;
+
+  const rawReturning = hasOwn(s, 'returning') ? s.returning : undefined;
+  if (rawReturning !== undefined) {
+    if (!Array.isArray(rawReturning)) {
+      return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
+    }
+    for (const col of rawReturning) {
+      if (typeof col !== 'string' || !allowedColumns.includes(col)) {
+        return err(new ValidationError({ field: 'returning', reason: 'column_not_allowed' }));
+      }
+    }
+  }
+  const returning = rawReturning as readonly string[] | undefined;
+
+  const valuesMap: Record<string, unknown> = {
+    tenant_id: tenantId,
+    slug: rawSlug,
+    name: rawName,
+    is_system: isSystem,
+  };
+  const columnsList: string[] = ['slug', 'name', 'is_system'];
+  if (rawId !== undefined) {
+    valuesMap.id = rawId;
+    columnsList.push('id');
+  }
+
+  for (const col of columnsList) {
+    if (!allowedColumns.includes(col)) {
+      return err(new ValidationError({ field: 'columns', reason: 'column_not_allowed' }));
+    }
+  }
+
+  const scopedInsertRes = buildScopedInsertQuery({
+    table: 'entity_types',
+    tenantColumn: 'tenant_id',
+    columns: columnsList,
+    allowedColumns,
+    ...(returning !== undefined && { returning }),
+  });
+
+  if (!scopedInsertRes.ok) {
+    return scopedInsertRes;
+  }
+
+  const values: unknown[] = [];
+  for (let i = 0; i < scopedInsertRes.value.parameterOrder.length; i++) {
+    const col = scopedInsertRes.value.parameterOrder[i]!;
+    values.push(valuesMap[col]);
+  }
+
+  if (!validatePlaceholders(scopedInsertRes.value.sql, values.length)) {
+    return err(new ValidationError({ field: 'values', reason: 'placeholder_mismatch' }));
+  }
+
+  return ok(
+    Object.freeze({
+      sql: scopedInsertRes.value.sql,
+      values: Object.freeze(values),
+    }),
+  );
+}
+
 export function buildFieldDefinitionUpdate(
   spec: unknown,
 ): Result<EntityRecordWrite, ValidationError> {
@@ -936,6 +1065,194 @@ export function buildFieldDefinitionUpdate(
   return ok(
     Object.freeze({
       sql: scopedUpdateRes.value.sql,
+      values: Object.freeze(values),
+    }),
+  );
+}
+function validateEntityTypeReturning(
+  rawReturning: unknown,
+): Result<readonly string[] | undefined, ValidationError> {
+  if (rawReturning === undefined) {
+    return ok(undefined);
+  }
+  if (!Array.isArray(rawReturning)) {
+    return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
+  }
+  const allowedColumns: readonly string[] = ENTITY_TYPES_SYSTEM_COLUMNS;
+  for (const col of rawReturning) {
+    if (typeof col !== 'string' || !allowedColumns.includes(col)) {
+      return err(new ValidationError({ field: 'returning', reason: 'column_not_allowed' }));
+    }
+  }
+  return ok(rawReturning as readonly string[]);
+}
+
+export function buildEntityTypeUpdate(
+  spec: unknown,
+): Result<EntityRecordWrite, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tenantId = hasOwn(s, 'tenantId') ? s.tenantId : undefined;
+  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
+    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
+  }
+
+  const rawId = hasOwn(s, 'id') ? s.id : undefined;
+  if (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim()) {
+    return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
+  }
+
+  // Менять можно только name и slug: любой посторонний ключ довода
+  // (is_system, tenant_id, updated_at и прочее) — отказ, а не молчаливый пропуск.
+  for (const key of Object.keys(s)) {
+    if (!ENTITY_TYPE_UPDATE_SPEC_KEYS.has(key)) {
+      return err(new ValidationError({ field: 'setColumns', reason: 'column_not_allowed' }));
+    }
+  }
+
+  const rawName = hasOwn(s, 'name') ? s.name : undefined;
+  if (rawName !== undefined && (typeof rawName !== 'string' || rawName.trim().length === 0)) {
+    return err(new ValidationError({ field: 'name', reason: 'invalid_type' }));
+  }
+
+  const rawSlug = hasOwn(s, 'slug') ? s.slug : undefined;
+  if (rawSlug !== undefined && (typeof rawSlug !== 'string' || !ENTITY_TYPE_SLUG_REGEX.test(rawSlug))) {
+    return err(new ValidationError({ field: 'slug', reason: 'invalid_slug' }));
+  }
+
+  if (rawName === undefined && rawSlug === undefined) {
+    return err(new ValidationError({ field: 'setColumns', reason: 'empty_columns' }));
+  }
+
+  const returningRes = validateEntityTypeReturning(hasOwn(s, 'returning') ? s.returning : undefined);
+  if (!returningRes.ok) {
+    return returningRes;
+  }
+  const returning = returningRes.value;
+
+  const allowedColumns: readonly string[] = ENTITY_TYPES_SYSTEM_COLUMNS;
+
+  const valuesMap: Record<string, unknown> = {
+    tenant_id: tenantId,
+    id: rawId,
+  };
+  const setColumns: string[] = [];
+  if (rawName !== undefined) {
+    setColumns.push('name');
+    valuesMap.name = rawName;
+  }
+  if (rawSlug !== undefined) {
+    setColumns.push('slug');
+    valuesMap.slug = rawSlug;
+  }
+
+  const scopedUpdateRes = buildScopedUpdateQuery({
+    table: 'entity_types',
+    tenantColumn: 'tenant_id',
+    setColumns,
+    allowedColumns,
+    whereEquals: ['id'],
+    ...(returning !== undefined && { returning }),
+  });
+
+  if (!scopedUpdateRes.ok) {
+    return scopedUpdateRes;
+  }
+
+  // updated_at — текущее время базы, не значение из довода.
+  const baseSql = scopedUpdateRes.value.sql;
+  const whereIdx = baseSql.indexOf(' WHERE ');
+  if (whereIdx < 0) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+  const sql = `${baseSql.slice(0, whereIdx)}, "updated_at" = now()${baseSql.slice(whereIdx)}`;
+
+  const values: unknown[] = [];
+  for (let i = 0; i < scopedUpdateRes.value.parameterOrder.length; i++) {
+    const col = scopedUpdateRes.value.parameterOrder[i]!;
+    values.push(valuesMap[col]);
+  }
+
+  if (!validatePlaceholders(sql, values.length)) {
+    return err(new ValidationError({ field: 'values', reason: 'placeholder_mismatch' }));
+  }
+
+  return ok(
+    Object.freeze({
+      sql,
+      values: Object.freeze(values),
+    }),
+  );
+}
+
+export function buildEntityTypeDelete(
+  spec: unknown,
+): Result<EntityRecordWrite, ValidationError> {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  const tenantId = hasOwn(s, 'tenantId') ? s.tenantId : undefined;
+  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
+    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
+  }
+
+  const rawId = hasOwn(s, 'id') ? s.id : undefined;
+  if (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim()) {
+    return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
+  }
+
+  const returningRes = validateEntityTypeReturning(hasOwn(s, 'returning') ? s.returning : undefined);
+  if (!returningRes.ok) {
+    return returningRes;
+  }
+  const returning = returningRes.value;
+
+  const allowedColumns: readonly string[] = ENTITY_TYPES_SYSTEM_COLUMNS;
+
+  const scopedDeleteRes = buildScopedDeleteQuery({
+    table: 'entity_types',
+    tenantColumn: 'tenant_id',
+    allowedColumns,
+    whereEquals: ['id'],
+    ...(returning !== undefined && { returning }),
+  });
+
+  if (!scopedDeleteRes.ok) {
+    return scopedDeleteRes;
+  }
+
+  // Служебный вид снять нельзя: условие is_system = false входит в сам запрос.
+  const baseSql = scopedDeleteRes.value.sql;
+  const guard = ' AND "is_system" = false';
+  const returningIdx = baseSql.indexOf(' RETURNING ');
+  const sql = returningIdx < 0
+    ? `${baseSql}${guard}`
+    : `${baseSql.slice(0, returningIdx)}${guard}${baseSql.slice(returningIdx)}`;
+
+  const valuesMap: Record<string, unknown> = {
+    tenant_id: tenantId,
+    id: rawId,
+  };
+  const values: unknown[] = [];
+  for (let i = 0; i < scopedDeleteRes.value.parameterOrder.length; i++) {
+    const col = scopedDeleteRes.value.parameterOrder[i]!;
+    values.push(valuesMap[col]);
+  }
+
+  if (!validatePlaceholders(sql, values.length)) {
+    return err(new ValidationError({ field: 'values', reason: 'placeholder_mismatch' }));
+  }
+
+  return ok(
+    Object.freeze({
+      sql,
       values: Object.freeze(values),
     }),
   );
