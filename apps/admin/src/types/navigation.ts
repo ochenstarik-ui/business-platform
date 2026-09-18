@@ -20,6 +20,7 @@ export type RouteId =
   | 'settings'
   | 'settings/profile'
   | 'modules'
+  | 'directories'
   | 'fields'
   | 'records';
 
@@ -45,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'ai-team', labelKey: 'navigation:aiTeam', path: '#/ai-team' },
   { id: 'settings', labelKey: 'navigation:settings', path: '#/settings' },
   { id: 'modules', labelKey: 'navigation:modules', path: '#/modules' },
+  { id: 'directories', labelKey: 'navigation:directories', path: '#/directories' },
   { id: 'fields', labelKey: 'navigation:fields', path: '#/fields' },
   { id: 'records', labelKey: 'navigation:records', path: '#/records' },
 ] as const;
@@ -80,6 +82,7 @@ export function parseRouteFromHash(hash: string): RouteId {
     'ai-team',
     'settings',
     'modules',
+    'directories',
     'fields',
     'records',
   ];
