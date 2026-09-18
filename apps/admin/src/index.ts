@@ -74,6 +74,7 @@ export type {
 export * from './auth/index.js';
 export * from './dashboard/index.js';
 export * from './orders/index.js';
+export * from './team/index.js';
 export * from './settings/index.js';
 export * from './types/navigation.js';
 export * from './demo/index.js';
