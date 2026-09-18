@@ -5,7 +5,6 @@ export type ModuleAddressResolver = (
   moduleId: string,
 ) => Promise<string | null | undefined> | string | null | undefined;
 
-export type ModuleAddressResolverFn = ModuleAddressResolver;
 
 export interface DeliveryFailureRecord {
   readonly eventId: string;
