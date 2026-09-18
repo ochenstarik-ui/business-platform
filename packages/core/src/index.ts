@@ -701,5 +701,8 @@ export {
   type BuildModuleInstallSummaryInput,
   buildModuleInstallSummary,
 } from './module-install-summary.js';
-
-
+export {
+  IDENTIFIER_MAX_LENGTH,
+  slugifyIdentifier,
+  uniqueIdentifier,
+} from './slugify-identifier.js';
