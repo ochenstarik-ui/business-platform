@@ -1,26 +1,62 @@
 import {
   type SortSpec,
   type Ulid,
+  ConflictError,
   NotFoundError,
   ValidationError,
   assertUlid,
+  generateUlid,
   isUlid,
   permission,
 } from '@krona/core';
 import {
   type EntityTypeSelectSpec,
   buildEntityTypeSelect,
+  buildEntityTypeInsert,
 } from '@krona/db';
 
 import { requirePermission } from './authorization.js';
+import { requireTenantOwner } from './modules.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
+
+export { isTenantOwner, requireTenantOwner } from './modules.js';
 
 export const READ_ENTITY_TYPES = permission('records:read');
 
 export const ENTITY_TYPE_PERMISSIONS = Object.freeze([
   READ_ENTITY_TYPES,
 ] as const);
+
+export type CreateEntityTypeInput = Readonly<{
+  slug: string;
+  name: string;
+  [key: string]: unknown;
+}>;
+
+export type CreatedEntityType = Readonly<{
+  id: Ulid;
+  slug: string;
+  name: string;
+  is_system: boolean;
+  created_at: string;
+  updated_at: string;
+}>;
+
+export const ENTITY_TYPE_SLUG_REGEX = /^[a-z][a-z0-9_]{0,62}$/;
+
+export function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const err = error as Record<string, unknown>;
+  return err.code === '23505';
+}
+
+export class SlugTakenError extends ConflictError {
+  public constructor() {
+    super({ reason: 'slug_taken' });
+    this.name = 'SlugTakenError';
+  }
+}
 
 export type EntityType = Readonly<{
   id: Ulid;
@@ -91,10 +127,13 @@ function entityTypeFromRow(row: EntityTypeDbRow): EntityType {
 }
 
 export class EntityTypesService {
-  public constructor(private readonly transaction: ApplicationTransaction) {}
+  public constructor(
+    private readonly transaction: ApplicationTransaction,
+    private readonly createId: () => Ulid = generateUlid,
+  ) {}
 
-  public static fromPool(pool: SqlPool): EntityTypesService {
-    return new EntityTypesService(new ApplicationTransaction(pool));
+  public static fromPool(pool: SqlPool, createId?: () => Ulid): EntityTypesService {
+    return new EntityTypesService(new ApplicationTransaction(pool), createId);
   }
 
   public async list(options?: EntityTypeListOptions): Promise<readonly EntityType[]> {
@@ -193,5 +232,75 @@ export class EntityTypesService {
 
   public async getEntityType(idOrSlugOrInput: unknown): Promise<EntityType> {
     return this.get(idOrSlugOrInput);
+  }
+
+  public async create(input: CreateEntityTypeInput): Promise<CreatedEntityType> {
+    const context = getRequestContext();
+    requireTenantOwner(context);
+
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new ValidationError({ field: 'body', reason: 'invalid_type' });
+    }
+
+    const rawSlug = input.slug;
+    if (typeof rawSlug !== 'string' || !ENTITY_TYPE_SLUG_REGEX.test(rawSlug)) {
+      throw new ValidationError({ field: 'slug', reason: 'invalid_slug' });
+    }
+
+    const rawName = input.name;
+    if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+      throw new ValidationError({ field: 'name', reason: 'invalid_name' });
+    }
+
+    const slug = rawSlug;
+    const name = rawName.trim();
+    const entityTypeId = this.createId();
+
+    const insertSpec = {
+      tenantId: context.tenantId,
+      id: entityTypeId,
+      slug,
+      name,
+      isSystem: false,
+      returning: ['id', 'slug', 'name', 'is_system', 'created_at', 'updated_at'] as const,
+    };
+
+    const queryRes = buildEntityTypeInsert(insertSpec);
+    if (!queryRes.ok) {
+      throw queryRes.error;
+    }
+
+    return this.transaction.execute(async (client) => {
+      let res: unknown;
+      try {
+        res = await client.query(queryRes.value.sql, queryRes.value.values as unknown[]);
+      } catch (error: unknown) {
+        if (isUniqueViolation(error)) {
+          throw new SlugTakenError();
+        }
+        throw error;
+      }
+
+      const rows = rowsFrom<EntityTypeDbRow>(res);
+      const row = rows[0];
+
+      if (!row) {
+        throw new Error('Failed to insert entity type: database returned 0 rows');
+      }
+
+      const createdAt =
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
+      const updatedAt =
+        row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at);
+
+      return Object.freeze({
+        id: assertUlid(row.id),
+        slug: String(row.slug),
+        name: String(row.name),
+        is_system: false,
+        created_at: createdAt,
+        updated_at: updatedAt,
+      });
+    });
   }
 }
