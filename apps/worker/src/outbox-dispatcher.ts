@@ -152,6 +152,14 @@ export async function dispatchOutboxPass(
     return err(new ValidationError({ field: 'resolver', reason: 'invalid_type' }));
   }
 
+  if (deliver !== undefined && typeof deliver !== 'function') {
+    return err(new ValidationError({ field: 'deliver', reason: 'invalid_type' }));
+  }
+
+  if (resolver !== undefined && deliver !== undefined) {
+    return err(new ValidationError({ field: 'deliver', reason: 'conflict' }));
+  }
+
   if (typeof resolver !== 'function' && typeof deliver !== 'function') {
     return err(new ValidationError({ field: 'deliver', reason: 'invalid_type' }));
   }
@@ -675,4 +683,8 @@ export async function dispatchOutboxPass(
 export const runOutboxPass = dispatchOutboxPass;
 export const dispatchOutboxBatch = dispatchOutboxPass;
 export { planEventDelivery };
-export type { ModuleAddressResolver } from './http-delivery.js';
+export type {
+  ModuleAddressResolver,
+  ModuleAddressResolution,
+  ModuleAddressResolutionResult,
+} from './http-delivery.js';
