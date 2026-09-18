@@ -64,3 +64,33 @@
 ## Оформление отчёта
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В файле packages/db/src/installed-module-queries.ts:
+   - Удалены все псевдонимы функций (buildInstalledModuleSelectAll, buildModuleRegistrySelect, buildModuleRegistrySelectAll, buildModuleRegistryUpsert, buildModuleRegistryDelete) и псевдонимы типов (ModuleRegistrySelectSpec, ModuleRegistrySelectAllSpec, ModuleRegistryUpsertSpec, ModuleRegistryDeleteSpec).
+   - Оставлено ровно одно каноническое семейство имён по названию таблицы: buildInstalledModuleSelect, buildInstalledModulesSelect, buildInstalledModuleUpsert, buildInstalledModuleDelete.
+   - Из packages/db/src/index.ts убраны все лишние экспорты, оставлены только канонические функции и спецификации реестра установленных модулей.
+   - На входе сборщиков убран приём вторых написаний (camelCase и альтернативных псевдонимов полей): поля принимаются исключительно в змеином регистре (tenant_id, module_id, service_url, installed_version, api_prefix, state, manifest, id, created_at, updated_at).
+   - Убраны вспомогательные функции преобразования camelToSnake и snakeToCamel.
+2. Оркестрация: черновик Flash (high), доработка Pro (high) по инвариантам, краевым случаям и чистоте API.
+
+### Ветка
+pair/module-registry
+
+### Что спорно
+Спорных вопросов нет: API очищен от дублирования имён и написаний, строго соблюдено правило одного семейства имён и змеиного регистра для полей таблицы.
+
+### Число утверждений и проверок
+- Тестов в пакете packages/db: 1687 passed из 1687 (28 тестовых файлов, 0 упавших, 0 пропущенных).
+- Тестов в файле packages/db/tests/installed-module-queries.test.ts: 75 passed из 75 (0 упавших, 0 пропущенных).
+- Число синтаксических утверждений expect в packages/db/tests/installed-module-queries.test.ts: 189.
+
+### Проверка по порчам (критерий приёмки 4)
+1. Из выборки всех модулей убрано условие по арендатору: 5 упавших тестов из 1687 (включая guard 1b).
+2. Вставка-или-обновление не обновляет существующую запись (убран ON CONFLICT DO UPDATE): 2 упавших теста из 1687 (включая guard 3).
+3. Принимается состояние вне трёх принятых: 2 упавших теста из 1687 (включая guard 4).
+4. Условие по арендатору снято в выборке одного: 3 упавших теста из 1687 (включая guard 1).
+
+Все четыре порчи надёжно валят прогон тестов.
