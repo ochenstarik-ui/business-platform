@@ -10,6 +10,10 @@ import { ModulesScreen } from '../src/modules/ModulesScreen.js';
 import { ModulesApiClient, type ModuleDto } from '../src/modules/modules-api-client.js';
 import { modulesRu } from '../src/modules/i18n.js';
 import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
+import {
+  ModulesScreen as ExportedModulesScreen,
+  ModulesApiClient as ExportedModulesApiClient,
+} from '../src/index.js';
 
 const BASE_URL = 'http://api.test';
 
@@ -516,15 +520,25 @@ describe('ADM-2 Modules screen', () => {
     expect(screen.getByTestId('install-manifest-input').tagName).toBe('TEXTAREA');
   });
 
-  it('9. registers the modules route after settings and resolves #/modules', () => {
-    const ids = NAV_ITEMS.map((item) => item.id);
-    expect(ids.indexOf('modules')).toBe(ids.indexOf('settings') + 1);
-    expect(NAV_ITEMS.find((item) => item.id === 'modules')).toEqual({
-      id: 'modules',
-      labelKey: 'navigation:modules',
-      path: '#/modules',
-    });
-    expect(parseRouteFromHash('#/modules')).toBe('modules');
-    expect(parseRouteFromHash('#/modules/ru.krona.staff')).toBe('modules');
+  // ADM-8: modules are installed by the platform owner, so the tenant cabinet offers no
+  // menu item and no route for them. The screen stays exported for the owner's console.
+  it('9. is not a menu item of the tenant cabinet: no route, no label, screen still exported', () => {
+    const ids = NAV_ITEMS.map((item) => String(item.id));
+    expect(ids).not.toContain('modules');
+    expect(NAV_ITEMS.map((item) => item.path)).not.toContain('#/modules');
+    expect(NAV_ITEMS.map((item) => item.labelKey)).not.toContain('navigation:modules');
+    expect(ids.indexOf('directories')).toBe(ids.indexOf('settings') + 1);
+    expect(parseRouteFromHash('#/modules')).toBe('dashboard');
+    expect(parseRouteFromHash('#/modules/')).toBe('dashboard');
+    expect(parseRouteFromHash('#/modules/ru.krona.staff')).toBe('dashboard');
+    expect(parseRouteFromHash('#/directories')).toBe('directories');
+    // A missing key comes back as the bare key: no label was left behind for the item.
+    expect(i18n.t('navigation:modules', { lng: 'ru' })).toBe('modules');
+    expect(i18n.t('navigation:modules', { lng: 'en' })).toBe('modules');
+    expect(i18n.exists('navigation:modules', { lng: 'ru' })).toBe(false);
+    expect(i18n.exists('navigation:modules', { lng: 'en' })).toBe(false);
+    expect(typeof ExportedModulesScreen).toBe('function');
+    expect(ExportedModulesScreen).toBe(ModulesScreen);
+    expect(ExportedModulesApiClient).toBe(ModulesApiClient);
   });
 });

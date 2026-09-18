@@ -184,10 +184,17 @@ function FieldRow({ field, isSaving, onSave }: FieldRowProps): React.JSX.Element
 
 export interface FieldsScreenProps {
   fieldsService?: FieldsApiClient | undefined;
+  // When given, the screen shows the fields of this one type and offers no type list of its
+  // own: the directory page has already made the choice.
+  entityType?: EntityTypeDto | undefined;
   className?: string | undefined;
 }
 
-export function FieldsScreen({ fieldsService, className = '' }: FieldsScreenProps): React.JSX.Element {
+export function FieldsScreen({
+  fieldsService,
+  entityType,
+  className = '',
+}: FieldsScreenProps): React.JSX.Element {
   const { t } = useTranslation('fields');
   const notifications = useSafeNotifications();
   const auth = useAuthSafe();
@@ -202,10 +209,13 @@ export function FieldsScreen({ fieldsService, className = '' }: FieldsScreenProp
   );
 
   const service = fieldsService ?? defaultService;
+  const fixedTypeId = entityType?.id ?? null;
 
   const [entityTypes, setEntityTypes] = useState<EntityTypesState>(EMPTY_ENTITY_TYPES);
-  const [fields, setFields] = useState<FieldsState>(EMPTY_FIELDS);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [fields, setFields] = useState<FieldsState>(() =>
+    fixedTypeId === null ? EMPTY_FIELDS : { ...EMPTY_FIELDS, entityTypeId: fixedTypeId, isLoading: true },
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(fixedTypeId);
   const [savingFieldId, setSavingFieldId] = useState<string | null>(null);
 
   const [addKey, setAddKey] = useState<string>('');
@@ -245,8 +255,9 @@ export function FieldsScreen({ fieldsService, className = '' }: FieldsScreenProp
   }, [service, describeEntityTypesError]);
 
   useEffect(() => {
+    if (fixedTypeId !== null) return;
     void loadEntityTypes();
-  }, [loadEntityTypes]);
+  }, [fixedTypeId, loadEntityTypes]);
 
   const loadFields = useCallback(
     async (entityTypeId: string) => {
@@ -271,17 +282,22 @@ export function FieldsScreen({ fieldsService, className = '' }: FieldsScreenProp
   );
 
   const handleSelect = useCallback(
-    (entityType: EntityTypeDto) => {
-      setSelectedId(entityType.id);
+    (entityTypeId: string) => {
+      setSelectedId(entityTypeId);
       setAddKey('');
       setAddFieldType('');
       setAddIsRequired(false);
       setAddLabel('');
       setAddError(null);
-      void loadFields(entityType.id);
+      void loadFields(entityTypeId);
     },
     [loadFields],
   );
+
+  useEffect(() => {
+    if (fixedTypeId === null) return;
+    handleSelect(fixedTypeId);
+  }, [fixedTypeId, handleSelect]);
 
   const handleSaveField = useCallback(
     async (field: FieldDefinitionDto, label: string, isRequired: boolean) => {
@@ -363,130 +379,135 @@ export function FieldsScreen({ fieldsService, className = '' }: FieldsScreenProp
     [t],
   );
 
-  const selectedType = entityTypes.items.find((item) => item.id === selectedId) ?? null;
+  const selectedType = entityType ?? entityTypes.items.find((item) => item.id === selectedId) ?? null;
+  const isEmbedded = entityType !== undefined;
 
   return (
     <div
       className={`krona-fields-screen ${className}`.trim()}
       data-testid="fields-screen-container"
       style={{
-        padding: '24px',
+        padding: isEmbedded ? 0 : '24px',
         maxWidth: '1200px',
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-        <h2
-          data-testid="fields-title"
-          style={{
-            margin: 0,
-            fontSize: '20px',
-            fontWeight: 600,
-            color: 'var(--krona-text-primary, #252824)',
-          }}
-        >
-          {t('title')}
-        </h2>
-        {entityTypes.isLoading && (
-          <span
-            data-testid="entity-types-loading-badge"
-            style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}
+      {!isEmbedded && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+          <h2
+            data-testid="fields-title"
+            style={{
+              margin: 0,
+              fontSize: '20px',
+              fontWeight: 600,
+              color: 'var(--krona-text-primary, #252824)',
+            }}
           >
-            {t('loading')}
-          </span>
-        )}
-      </div>
+            {t('title')}
+          </h2>
+          {entityTypes.isLoading && (
+            <span
+              data-testid="entity-types-loading-badge"
+              style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}
+            >
+              {t('loading')}
+            </span>
+          )}
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <section
-          data-testid="entity-types-section"
-          style={{ flex: '0 1 320px', minWidth: '240px', width: '100%' }}
-        >
-          <h3 style={SECTION_TITLE_STYLE}>{t('entityTypes.title')}</h3>
-          {entityTypes.error ? (
-            <ErrorBanner
-              testId="entity-types-error-banner"
-              title={t('errorTitle')}
-              text={entityTypes.error}
-              retryLabel={t('retry')}
-              onRetry={() => void loadEntityTypes()}
-            />
-          ) : (
-            <Card>
-              {!entityTypes.isLoading && entityTypes.items.length === 0 ? (
-                <div data-testid="entity-types-empty" style={HINT_STYLE}>
-                  <strong style={{ display: 'block', marginBottom: '4px' }}>
-                    {t('entityTypes.empty')}
-                  </strong>
-                  <span>{t('entityTypes.emptyDescription')}</span>
-                </div>
-              ) : (
-                <ul
-                  data-testid="entity-types-list"
-                  style={{ listStyle: 'none', margin: 0, padding: '8px 0' }}
-                >
-                  {entityTypes.items.map((entityType) => {
-                    const isSelected = entityType.id === selectedId;
-                    return (
-                      <li key={entityType.id}>
-                        <button
-                          type="button"
-                          data-testid={`entity-type-${entityType.id}`}
-                          aria-pressed={isSelected}
-                          onClick={() => handleSelect(entityType)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            width: '100%',
-                            padding: '10px 16px',
-                            border: 'none',
-                            borderLeft: isSelected
-                              ? '3px solid var(--krona-gold, #B58F3E)'
-                              : '3px solid transparent',
-                            background: isSelected
-                              ? 'var(--krona-bg-selected, #F5F1E6)'
-                              : 'transparent',
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            font: 'inherit',
-                            color: 'var(--krona-text-primary, #252824)',
-                          }}
-                        >
-                          <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span
-                              data-testid={`entity-type-name-${entityType.id}`}
-                              style={{ fontWeight: 600 }}
-                            >
-                              {entityType.name}
+        {!isEmbedded && (
+          <section
+            data-testid="entity-types-section"
+            style={{ flex: '0 1 320px', minWidth: '240px', width: '100%' }}
+          >
+            <h3 style={SECTION_TITLE_STYLE}>{t('entityTypes.title')}</h3>
+            {entityTypes.error ? (
+              <ErrorBanner
+                testId="entity-types-error-banner"
+                title={t('errorTitle')}
+                text={entityTypes.error}
+                retryLabel={t('retry')}
+                onRetry={() => void loadEntityTypes()}
+              />
+            ) : (
+              <Card>
+                {!entityTypes.isLoading && entityTypes.items.length === 0 ? (
+                  <div data-testid="entity-types-empty" style={HINT_STYLE}>
+                    <strong style={{ display: 'block', marginBottom: '4px' }}>
+                      {t('entityTypes.empty')}
+                    </strong>
+                    <span>{t('entityTypes.emptyDescription')}</span>
+                  </div>
+                ) : (
+                  <ul
+                    data-testid="entity-types-list"
+                    style={{ listStyle: 'none', margin: 0, padding: '8px 0' }}
+                  >
+                    {entityTypes.items.map((entityType) => {
+                      const isSelected = entityType.id === selectedId;
+                      return (
+                        <li key={entityType.id}>
+                          <button
+                            type="button"
+                            data-testid={`entity-type-${entityType.id}`}
+                            aria-pressed={isSelected}
+                            onClick={() => handleSelect(entityType.id)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              width: '100%',
+                              padding: '10px 16px',
+                              border: 'none',
+                              borderLeft: isSelected
+                                ? '3px solid var(--krona-gold, #B58F3E)'
+                                : '3px solid transparent',
+                              background: isSelected
+                                ? 'var(--krona-bg-selected, #F5F1E6)'
+                                : 'transparent',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              font: 'inherit',
+                              color: 'var(--krona-text-primary, #252824)',
+                            }}
+                          >
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              <span
+                                data-testid={`entity-type-name-${entityType.id}`}
+                                style={{ fontWeight: 600 }}
+                              >
+                                {entityType.name}
+                              </span>
+                              <span
+                                data-testid={`entity-type-slug-${entityType.id}`}
+                                style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}
+                              >
+                                {entityType.slug}
+                              </span>
                             </span>
-                            <span
-                              data-testid={`entity-type-slug-${entityType.id}`}
-                              style={{ fontSize: '12px', color: 'var(--krona-text-muted, #8A8D86)' }}
-                            >
-                              {entityType.slug}
-                            </span>
-                          </span>
-                          {entityType.is_system && (
-                            <Badge
-                              variant="info"
-                              data-testid={`entity-type-system-${entityType.id}`}
-                            >
-                              {t('entityTypes.system')}
-                            </Badge>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Card>
-          )}
-        </section>
+                            {entityType.is_system && (
+                              <Badge
+                                variant="info"
+                                data-testid={`entity-type-system-${entityType.id}`}
+                              >
+                                {t('entityTypes.system')}
+                              </Badge>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
+            )}
+          </section>
+        )}
 
         <section data-testid="fields-section" style={{ flex: '1 1 480px', minWidth: 0 }}>
           <h3 style={SECTION_TITLE_STYLE}>

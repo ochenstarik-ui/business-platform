@@ -14,7 +14,7 @@ import {
   type FieldDefinitionDto,
 } from '../src/fields/fields-api-client.js';
 import { fieldsRu } from '../src/fields/i18n.js';
-import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
+import { NAV_ITEMS, parseDirectoryHash, parseRouteFromHash } from '../src/types/navigation.js';
 
 const BASE_URL = 'http://api.test';
 
@@ -579,19 +579,77 @@ describe('ADM-3 Fields screen', () => {
     expect(screen.getByTestId('fields-choose-hint')).toBeDefined();
   });
 
-  it('9. registers the fields route after directories and resolves #/fields', () => {
-    const ids = NAV_ITEMS.map((item) => item.id);
-    expect(ids.indexOf('fields')).toBe(ids.indexOf('directories') + 1);
-    expect(ids.indexOf('fields')).toBe(ids.indexOf('modules') + 3);
-    expect(ids.indexOf('fields')).toBe(ids.length - 2);
-    expect(NAV_ITEMS.find((item) => item.id === 'fields')).toEqual({
-      id: 'fields',
-      labelKey: 'navigation:fields',
-      path: '#/fields',
+  // ADM-8: fields belong to a directory. The screen has no menu item and no route of its
+  // own; the directory page hands it the chosen type, and then it offers no type list.
+  it('9. has no route of its own; given a type from outside it loads the fields of that type at once and shows no type list', async () => {
+    const ids = NAV_ITEMS.map((item) => String(item.id));
+    expect(ids).not.toContain('fields');
+    expect(NAV_ITEMS.map((item) => item.path)).not.toContain('#/fields');
+    expect(NAV_ITEMS.map((item) => item.labelKey)).not.toContain('navigation:fields');
+    expect(ids.indexOf('directories')).toBe(ids.length - 1);
+    expect(parseRouteFromHash('#/fields')).toBe('dashboard');
+    expect(parseRouteFromHash('#/fields/')).toBe('dashboard');
+    expect(parseRouteFromHash(`#/fields/${CONTACT_ID}`)).toBe('dashboard');
+    expect(parseRouteFromHash('#/directories/contact')).toBe('directories');
+    expect(parseDirectoryHash('#/directories/contact')).toEqual({ slug: 'contact', section: 'fields' });
+    expect(i18n.exists('navigation:fields', { lng: 'ru' })).toBe(false);
+
+    const { fetchFn, calls } = createStubFetch({
+      ...defaultHandlers(),
+      'POST /field-definitions': createHandler(),
     });
-    expect(parseRouteFromHash('#/fields')).toBe('fields');
-    expect(parseRouteFromHash('#/fields/')).toBe('fields');
-    expect(parseRouteFromHash(`#/fields/${CONTACT_ID}`)).toBe('fields');
-    expect(parseRouteFromHash('#/modules')).toBe('modules');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <FieldsScreen fieldsService={createClient(fetchFn)} entityType={mockEntityTypes[0]!} />
+          </NotificationProvider>
+        </ThemeProvider>
+      </I18nextProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`field-row-${PHONE_ID}`)).toBeDefined();
+    });
+
+    expect(findCall(calls, 'GET', '/entity-types')).toHaveLength(0);
+    const listCalls = findCall(calls, 'GET', '/field-definitions');
+    expect(listCalls).toHaveLength(1);
+    expect(listCalls[0]!.search).toBe(`?entity_type_id=${CONTACT_ID}`);
+    expect(listCalls[0]!.query).toEqual({ entity_type_id: CONTACT_ID });
+    expect(calls).toHaveLength(1);
+
+    expect(screen.queryByTestId('entity-types-section')).toBeNull();
+    expect(screen.queryByTestId('entity-types-list')).toBeNull();
+    expect(screen.queryByTestId('entity-types-loading-badge')).toBeNull();
+    expect(screen.queryByTestId('fields-title')).toBeNull();
+    expect(screen.queryByTestId('fields-choose-hint')).toBeNull();
+    expect(screen.queryByText(fieldsRu.entityTypes.title)).toBeNull();
+    expect(screen.queryByText('Бронирование')).toBeNull();
+    expect(screen.getByTestId('fields-section').textContent).toContain(`${fieldsRu.fields.title}: Контакт`);
+    expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(input(`field-key-${PHONE_ID}`).value).toBe('phone');
+    expect(input(`field-key-${BIRTH_ID}`).value).toBe('birth_date');
+    expect(screen.queryByTestId(`field-row-${GUESTS_ID}`)).toBeNull();
+
+    fireEvent.change(screen.getByTestId('add-field-key-input'), { target: { value: 'vip' } });
+    fireEvent.change(screen.getByTestId('add-field-type-select'), { target: { value: 'boolean' } });
+    fireEvent.submit(screen.getByTestId('add-field-form'));
+
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'POST', '/field-definitions')).toHaveLength(1);
+    });
+    expect(findCall(calls, 'POST', '/field-definitions')[0]!.body).toEqual({
+      entity_type_id: CONTACT_ID,
+      key: 'vip',
+      field_type: 'boolean',
+      is_required: false,
+      label: '',
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('fields-table').querySelectorAll('tbody tr')).toHaveLength(3);
+    });
+    expect(findCall(calls, 'GET', '/entity-types')).toHaveLength(0);
+    expect(calls).toHaveLength(2);
   });
 });

@@ -12,7 +12,13 @@ import { App, AppLayout } from '../src/App.js';
 import { Header } from '../src/components/Header.js';
 import { RouteView } from '../src/components/RouteView.js';
 import { Sidebar } from '../src/components/Sidebar.js';
-import { NAV_ITEMS, parseRouteFromHash, type RouteId } from '../src/types/navigation.js';
+import {
+  NAV_ITEMS,
+  buildDirectoryHash,
+  parseDirectoryHash,
+  parseRouteFromHash,
+  type RouteId,
+} from '../src/types/navigation.js';
 
 describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
   beforeEach(async () => {
@@ -69,8 +75,82 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
       const routeIds = NAV_ITEMS.map((item) => item.id);
       expect(routeIds).toEqual([
         'dashboard', 'crm', 'orders', 'team', 'inventory', 'documents', 'finance',
-        'tasks', 'marketing', 'analytics', 'site', 'ai-team', 'settings', 'modules', 'module-settings', 'directories', 'fields', 'records',
+        'tasks', 'marketing', 'analytics', 'site', 'ai-team', 'settings', 'directories',
       ]);
+      expect(routeIds).toHaveLength(14);
+      expect(new Set(routeIds).size).toBe(routeIds.length);
+    });
+
+    // ADM-8: modules and their settings are the platform owner's business, and fields and
+    // records live inside a directory. None of the four is a menu item of the tenant cabinet.
+    it('offers no menu item for modules, module settings, fields or records', () => {
+      const routeIds = NAV_ITEMS.map((item) => String(item.id));
+      const paths = NAV_ITEMS.map((item) => item.path);
+      const labelKeys = NAV_ITEMS.map((item) => item.labelKey);
+      for (const gone of ['modules', 'module-settings', 'fields', 'records']) {
+        expect(routeIds).not.toContain(gone);
+        expect(paths).not.toContain(`#/${gone}`);
+        expect(labelKeys).not.toContain(`navigation:${gone}`);
+        expect(parseRouteFromHash(`#/${gone}`)).toBe('dashboard');
+        expect(parseRouteFromHash(`#/${gone}/anything`)).toBe('dashboard');
+      }
+      expect(labelKeys).not.toContain('navigation:moduleSettings');
+      expect(routeIds.indexOf('directories')).toBe(routeIds.indexOf('settings') + 1);
+      expect(routeIds.indexOf('directories')).toBe(routeIds.length - 1);
+
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <Sidebar activeRoute="directories" onNavigate={() => {}} />
+        </I18nextProvider>,
+      );
+      const testIds = Array.from(html.matchAll(/data-testid="nav-item-([^"]+)"/g)).map((m) => m[1]);
+      expect(testIds).toEqual(routeIds);
+      expect(html).not.toContain('Модули');
+      expect(html).not.toContain('Настройки модулей');
+      expect(html).not.toContain('>Поля<');
+      expect(html).not.toContain('>Записи<');
+      expect(html).toContain('Справочники');
+      expect(html).toContain('href="#/directories"');
+      expect(html).not.toContain('href="#/fields"');
+      expect(html).not.toContain('href="#/records"');
+      expect(html).not.toContain('href="#/modules"');
+      expect(html).not.toContain('href="#/module-settings"');
+    });
+
+    it('resolves a directory page address to the directories route', () => {
+      expect(parseRouteFromHash('#/directories')).toBe('directories');
+      expect(parseRouteFromHash('#/directories/')).toBe('directories');
+      expect(parseRouteFromHash('#/directories/booking')).toBe('directories');
+      expect(parseRouteFromHash('#/directories/booking/records')).toBe('directories');
+      expect(parseRouteFromHash('#/directories/booking/records?x=1')).toBe('directories');
+
+      expect(parseDirectoryHash('')).toEqual({ slug: null, section: 'fields' });
+      expect(parseDirectoryHash('#/directories')).toEqual({ slug: null, section: 'fields' });
+      expect(parseDirectoryHash('#/directories/')).toEqual({ slug: null, section: 'fields' });
+      expect(parseDirectoryHash('#/directories/booking')).toEqual({ slug: 'booking', section: 'fields' });
+      expect(parseDirectoryHash('#/directories/booking/')).toEqual({ slug: 'booking', section: 'fields' });
+      expect(parseDirectoryHash('#/directories/booking/records')).toEqual({
+        slug: 'booking',
+        section: 'records',
+      });
+      expect(parseDirectoryHash('#/directories/booking/records/')).toEqual({
+        slug: 'booking',
+        section: 'records',
+      });
+      expect(parseDirectoryHash('#/directories/booking/fields')).toEqual({ slug: 'booking', section: 'fields' });
+      expect(parseDirectoryHash('#/directories/booking?demo=1')).toEqual({ slug: 'booking', section: 'fields' });
+      expect(parseDirectoryHash('#/directories/unit%5F2')).toEqual({ slug: 'unit_2', section: 'fields' });
+      expect(parseDirectoryHash('#/fields')).toEqual({ slug: null, section: 'fields' });
+      expect(parseDirectoryHash('#/records/booking')).toEqual({ slug: null, section: 'fields' });
+      expect(parseDirectoryHash('#/crm/companies/booking')).toEqual({ slug: null, section: 'fields' });
+
+      expect(buildDirectoryHash('booking')).toBe('#/directories/booking');
+      expect(buildDirectoryHash('booking', 'fields')).toBe('#/directories/booking');
+      expect(buildDirectoryHash('booking', 'records')).toBe('#/directories/booking/records');
+      expect(parseDirectoryHash(buildDirectoryHash('units', 'records'))).toEqual({
+        slug: 'units',
+        section: 'records',
+      });
     });
 
     it('correctly parses routes from URL hashes', () => {
