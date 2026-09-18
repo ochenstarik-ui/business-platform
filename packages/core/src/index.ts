@@ -686,3 +686,13 @@ export {
   buildModuleEntityPlan,
 } from './module-entity-plan.js';
 
+export {
+  type DeclaredField,
+  type FieldConflictKind,
+  type FieldConflict,
+  type ModuleFieldPlan,
+  type BuildModuleFieldPlanInput,
+  buildModuleFieldPlan,
+} from './module-field-plan.js';
+
+
