@@ -163,6 +163,7 @@ export {
   passwordHashOptionsFromEnvironment,
   type LoginResult,
   type LoginUser,
+  type PasswordAuthDependencies,
   type PasswordAuthenticationOptions,
   type PasswordHashOptions,
   type TenantLoginMfaRequiredResult,
