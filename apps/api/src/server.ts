@@ -123,7 +123,6 @@ export type ApiServerOptions = Readonly<{
     | 'update'
     | 'updateEntityRecord'
     | 'delete'
-    | 'deleteEntityRecord'
     | 'count'
     | 'countEntityRecords'
   >;
@@ -1349,30 +1348,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
               if (request.method === 'DELETE') {
                 requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
-                let recordId =
-                  url.searchParams.get('id') ??
-                  url.searchParams.get('record_id') ??
-                  url.searchParams.get('recordId') ??
-                  '';
-                let entityTypeId =
-                  url.searchParams.get('entity_type_id') ??
-                  url.searchParams.get('entity_type') ??
-                  url.searchParams.get('type') ??
-                  '';
-                if (!recordId || !entityTypeId) {
-                  try {
-                    const body = (await readJsonBody(request, true)) as Record<string, unknown>;
-                    recordId = recordId || (body?.id as string) || (body?.recordId as string) || '';
-                    entityTypeId = entityTypeId || (body?.entity_type_id as string) || (body?.entityTypeId as string) || '';
-                  } catch {
-                    // ignore
-                  }
-                }
-                const result = await (typeof entityRecords.delete === 'function'
-                  ? entityRecords.delete(entityTypeId, recordId)
-                  : entityRecords.deleteEntityRecord!(entityTypeId, recordId));
-                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
-                return;
+                throw new Error('не реализовано: FND-API-71 delete entity record one-name endpoint');
               }
             }
             const recordPath = entityRecordPathIds(pathname);
@@ -1384,8 +1360,6 @@ export function createApiServer(options: ApiServerOptions): Server {
               const entityTypeId =
                 recordPath.entityTypeId ??
                 url.searchParams.get('entity_type_id') ??
-                url.searchParams.get('entity_type') ??
-                url.searchParams.get('type') ??
                 '';
               if (request.method === 'GET') {
                 requirePermission(authenticated.context, READ_ENTITY_RECORDS);
@@ -1412,22 +1386,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
               if (request.method === 'DELETE') {
                 requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
-                let bodyEntityTypeId = '';
-                try {
-                  const body = (await readJsonBody(request, true)) as Record<string, unknown>;
-                  bodyEntityTypeId = (body?.entity_type_id as string) || (body?.entityTypeId as string) || '';
-                } catch {
-                  // ignore
-                }
-                const targetEntityTypeId =
-                  entityTypeId ||
-                  bodyEntityTypeId ||
-                  '';
-                const result = await (typeof entityRecords.delete === 'function'
-                  ? entityRecords.delete(targetEntityTypeId, recordPath.recordId)
-                  : entityRecords.deleteEntityRecord!(targetEntityTypeId, recordPath.recordId));
-                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
-                return;
+                throw new Error('не реализовано: FND-API-71 delete entity record path one-name endpoint');
               }
             }
             const entityTypes = options.entityTypesService;
