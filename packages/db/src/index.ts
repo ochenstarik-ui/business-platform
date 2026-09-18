@@ -114,6 +114,9 @@ export {
 
 export {
   buildEntityTypeSelect,
+  buildEntityTypeInsert,
+  buildEntityTypeUpdate,
+  buildEntityTypeDelete,
   buildFieldDefinitionSelect,
   buildFieldDefinitionInsert,
   buildFieldDefinitionUpdate,
