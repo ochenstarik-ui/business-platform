@@ -107,8 +107,6 @@ export {
   ENTITY_TYPE_PERMISSIONS,
   ENTITY_TYPE_SLUG_REGEX,
   SlugTakenError,
-  isTenantOwner,
-  requireTenantOwner,
   isUniqueViolation,
   type EntityType,
   type EntityTypeListOptions,

@@ -16,8 +16,11 @@ import {
 } from '@krona/db';
 
 import { requirePermission } from './authorization.js';
-import { getRequestContext, type RequestContext } from './request-context.js';
+import { requireTenantOwner } from './modules.js';
+import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
+
+export { isTenantOwner, requireTenantOwner } from './modules.js';
 
 export const READ_ENTITY_TYPES = permission('records:read');
 
@@ -45,52 +48,13 @@ export const ENTITY_TYPE_SLUG_REGEX = /^[a-z][a-z0-9_]{0,62}$/;
 export function isUniqueViolation(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const err = error as Record<string, unknown>;
-  if (err.code === '23505') return true;
-  if (typeof err.message === 'string') {
-    const msg = err.message.toLowerCase();
-    if (
-      msg.includes('duplicate key') ||
-      msg.includes('unique constraint') ||
-      msg.includes('slug_taken') ||
-      msg.includes('23505')
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return err.code === '23505';
 }
 
 export class SlugTakenError extends ConflictError {
   public constructor() {
     super({ reason: 'slug_taken' });
     this.name = 'SlugTakenError';
-  }
-}
-
-export function isTenantOwner(context: RequestContext): boolean {
-  if (
-    typeof (context as unknown as Record<string, unknown>).role === 'string' &&
-    ((context as unknown as Record<string, unknown>).role === 'owner' ||
-      (context as unknown as Record<string, unknown>).role === 'role:owner')
-  ) {
-    return true;
-  }
-  if (Array.isArray(context.roles)) {
-    if (context.roles.some((r) => r === 'owner' || r === 'role:owner')) {
-      return true;
-    }
-  }
-  if (Array.isArray(context.permissions)) {
-    if (context.permissions.some((p) => p === 'owner' || p === 'role:owner')) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function requireTenantOwner(context: RequestContext): void {
-  if (!isTenantOwner(context)) {
-    throw new NotFoundError();
   }
 }
 
@@ -319,23 +283,15 @@ export class EntityTypesService {
 
       const rows = rowsFrom<EntityTypeDbRow>(res);
       const row = rows[0];
-      const now = new Date().toISOString();
 
       if (!row) {
-        return Object.freeze({
-          id: entityTypeId,
-          slug,
-          name,
-          is_system: false,
-          created_at: now,
-          updated_at: now,
-        });
+        throw new Error('Failed to insert entity type: database returned 0 rows');
       }
 
       const createdAt =
-        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? now);
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
       const updatedAt =
-        row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? now);
+        row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at);
 
       return Object.freeze({
         id: assertUlid(row.id),

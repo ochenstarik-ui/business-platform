@@ -26,7 +26,6 @@ import {
   READ_ENTITY_TYPES,
   ENTITY_TYPE_SLUG_REGEX,
   SlugTakenError,
-  requireTenantOwner,
   isUniqueViolation,
 } from './entity-types.js';
 import {
