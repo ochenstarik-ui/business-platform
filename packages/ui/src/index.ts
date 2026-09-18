@@ -131,6 +131,10 @@ export {
   toFilterSpecs,
   countActiveFilters,
   isFilterValueEmpty,
+  isMoneyRangeFilter,
+  isValidMoneyBoundary,
+  compareMoneyBoundaries,
+  compareRangeBoundaries,
 } from './filter/serialization.js';
 export type {
   FilterDef,
@@ -139,9 +143,11 @@ export type {
   SelectFilterDef,
   DateRangeFilterDef,
   NumberRangeFilterDef,
+  MoneyRangeFilterDef,
   FilterSelectOption,
   DateRangeValue,
   NumberRangeValue,
+  MoneyRangeValue,
   FilterValue,
   FilterValues,
   FilterBarProps,
