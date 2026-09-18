@@ -78,3 +78,33 @@ parseModuleServiceUrl(raw: unknown): Result<ModuleServiceUrl, ValidationError>
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу
 после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy2-codex)
+
+- **Ветка:** `pair2/module-service-url`
+- **Что сделано:**
+  1. В `packages/config/src/module-service-url.ts` реализован интерфейс `ModuleServiceUrl` и функция `parseModuleServiceUrl(raw: unknown): Result<ModuleServiceUrl, ValidationError>`:
+     - Проверка типа: не строка отклоняется с `{ field: 'moduleServiceUrl', reason: 'invalid_type' }`.
+     - Проверка на пустоту: после обрезки пробелов пустая строка отклоняется с `{ field: 'moduleServiceUrl', reason: 'required' }`.
+     - Проверка синтаксиса URL: некорректные ссылки (включая выброс ошибки в `new URL`) отклоняются с `{ field: 'moduleServiceUrl', reason: 'invalid_value' }`.
+     - Проверка схемы: разрешены строго протоколы `http:` и `https:`, любые другие схемы (включая `ftp:`, `ws:`) отклоняются с `{ field: 'moduleServiceUrl', reason: 'invalid_value' }`.
+     - Проверка учетных данных: наличие имени пользователя или пароля перед хостом (`parsedUrl.username !== '' || parsedUrl.password !== ''`) отклоняется с `{ field: 'moduleServiceUrl', reason: 'invalid_value' }`.
+     - Проверка параметров запроса и якоря: наличие query (`?`) или hash (`#`) отклоняется с `{ field: 'moduleServiceUrl', reason: 'invalid_value' }`.
+     - Проверка пути: допустим только пустой путь или одиночный `/`, любые другие пути (включая `/api`, `/.`, `/..`) отклоняются с `{ field: 'moduleServiceUrl', reason: 'invalid_value' }`.
+     - Проверка хоста: пустой хост или некорректный порт отклоняются с `{ field: 'moduleServiceUrl', reason: 'invalid_value' }`.
+     - Успешный исход: возвращает замороженный объект (`Object.freeze`) с полями:
+       - `origin`: нормализованная схема, хост и порт без завершающей косой черты (`parsedUrl.origin`);
+       - `secure`: булево значение истинности протокола `https:` (`parsedUrl.protocol === 'https:'`).
+  2. В `packages/config/src/index.ts` добавлен вывоз `export * from './module-service-url.js';`.
+  3. В `packages/config/src/server.ts` добавлен вывоз `export * from './module-service-url.js';` для сохранения полноты серверного входа пакета без React (`server-entry.test.ts`).
+  4. Дисциплина ролей (PAIRED-TESTING): кодер работал исключительно в `packages/config/src/**`. Файлы тестов (`tests/**`) не просматривались и не изменялись.
+  5. Оркестрация двумя моделями: черновик реализован на Flash (high), доработка краевых случаев, чистоты и инвариантов выполнена с Gemini Pro (high).
+- **Результаты локального прогона проверок:**
+  - `npx eslint .`: чисто (0 ошибок, 0 предупреждений).
+  - `npm run typecheck`: чисто (0 ошибок).
+  - `npx vitest run packages/config`: 88 файлов тестов успешно, 6488 проверок пройдено, 0 падений.
+  - `npm run build`: 15 пакетов монорепозитория успешно собраны (Turborepo).
+- **Что спорно:**
+  Спорных моментов нет. Все требования спецификации FND-CFG-35 выполнены строго по контракту, инварианты смежных проверок серверного экспорта соблюдены.
