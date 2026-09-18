@@ -89,3 +89,45 @@ buildModuleEntityPlan(input): Result<ModuleEntityPlan, ValidationError>
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу
 после квадратных скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/module-entity-plan`
+- **Что сделано:**
+  1. Опубликована поверхность типов и сигнатур первым коммитом `5326cc6` (`feat(core): поверхность плана сущностей модуля (FND-CORE-68)`), ветка отправлена в `origin pair/module-entity-plan` как сигнал тестировщику.
+  2. В `packages/core/src/module-entity-plan.ts` реализована чистая функция `buildModuleEntityPlan(input)`:
+     - Валидация входных аргументов по правилу 6:
+       - Не-объект, null или массив отклоняется с `{ field: 'input', reason: 'invalid_type' }`.
+       - Нестроковый или отсутствующий `moduleId` отклоняется с `{ field: 'moduleId', reason: 'invalid_type' }`.
+       - Пустой или состоящий только из пробелов `moduleId` отклоняется с `{ field: 'moduleId', reason: 'empty' }`.
+       - `moduleId` с пробелами внутри или точками отклоняется с `{ field: 'moduleId', reason: 'invalid_format' }`.
+       - `declared`, не являющийся массивом, отклоняется с `{ field: 'declared', reason: 'invalid_type' }`.
+       - Элемент `declared` не строка отклоняется с `{ field: 'declared', reason: 'invalid_type' }`.
+       - Пустая строка в `declared` отклоняется с `{ field: 'declared', reason: 'empty' }`.
+       - Имя без точки в `declared` отклоняется с `{ field: 'declared', reason: 'missing_dot' }`.
+       - Имя с несколькими точками, пробелами или некорректными символами отклоняется с `{ field: 'declared', reason: 'invalid_format' }`.
+       - Строчная буква после точки в `declared` отклоняется с `{ field: 'declared', reason: 'lowercase_after_dot' }`.
+       - Имя сущности после точки обязано начинаться с заглавной буквы `[A-Z]` и содержать только буквы и цифры `[A-Za-z0-9]*`.
+       - Имена наружу в деталях ошибки не выносятся, возвращается строго `{ field, reason }`.
+       - `existing` валидируется на массив объектов с непустыми строковыми полями `qualified` и `ownerModuleId`.
+     - Анализ и распределение сущностей:
+       - Повторное объявление имени фиксируется как конфликт `{ qualified, kind: 'duplicate_declaration' }`, при этом в `create` имя попадает ровно один раз.
+       - Чужой префикс (часть до точки не совпадает с `moduleId`) фиксируется как конфликт `{ qualified, kind: 'foreign_prefix' }` и не попадает в `create` или `keep`.
+       - Если сущность уже заведена и владелец совпадает с `moduleId` — добавляется в `keep`.
+       - Если сущность уже заведена, но владелец — другой модуль — фиксируется как конфликт `{ qualified, kind: 'owned_by_other_module' }` и не попадает в `keep`.
+       - Новые сущности с префиксом текущего модуля попадают в `create`.
+       - `installable` устанавливается в `true` исключительно при пустом списке столкновений (`conflicts.length === 0`).
+       - Списки `create`, `keep` и `conflicts` упорядочены строго по возрастанию (через посимвольное сравнение кодовых точек `<` и `>`, без `localeCompare`).
+       - Ответ и все вложенные массивы и записи глубоко заморожены (`deepFreeze`).
+  3. Экспорт типов (`ExistingEntityType`, `EntityConflictKind`, `EntityConflict`, `ModuleEntityPlan`, `BuildModuleEntityPlanInput`) и функции `buildModuleEntityPlan` добавлен в `packages/core/src/index.ts`.
+  4. Все throw-заглушки устранены, рабочий код полностью готов (коммит `6c707ab`).
+  5. Дисциплина ролей (PAIRED-TESTING): кодер работал исключительно в `packages/core/src/**`. Файлы тестов (`tests/**`) не исследовались и не редактировались.
+- **Результаты локального прогона проверок:**
+  - `npx eslint .`: чисто (0 ошибок, 0 предупреждений по всему репозиторию).
+  - `npm run typecheck`: чисто (`tsc --build` успешен, 0 ошибок).
+  - `npx vitest run packages/core`: 63 файла тестов успешно, 3783 проверки пройдено, 0 падений.
+  - `npm run build`: 15 пакетов монорепозитория успешно собраны (Turborepo).
+- **Что спорно:**
+  Спорных моментов нет. Спецификация FND-CORE-68 реализована полностью в соответствии со всеми правилами разбора и ограничениями ядра.
