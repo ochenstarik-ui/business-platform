@@ -30,7 +30,7 @@ import type { SessionTokens } from '../src/session.js';
 import type { SqlPool, TransactionClient } from '../src/transaction.js';
 
 type ApiOptions = Parameters<typeof createApiServer>[0];
-type AuthDeps = NonNullable<ConstructorParameters<typeof PasswordAuthenticationService>[2]>;
+type AuthDeps = NonNullable<ConstructorParameters<typeof PasswordAuthenticationService>[1]>;
 type ChallengeDeps = NonNullable<ConstructorParameters<typeof LoginChallengeService>[1]>;
 
 const TENANT_ID = assertUlid('01J00000000000000000000001');
@@ -625,13 +625,14 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       };
 
       const authDeps: AuthDeps = {
+        options: testAuthOptions,
         sessionService,
         loginChallengeService,
         mfaSecretStore,
         verifyPassword: async () => true,
       } as unknown as AuthDeps;
 
-      const authService = new PasswordAuthenticationService(authPool, testAuthOptions, authDeps);
+      const authService = new PasswordAuthenticationService(authPool, authDeps);
 
       return { authService, sessionService, loginChallengeService };
     }

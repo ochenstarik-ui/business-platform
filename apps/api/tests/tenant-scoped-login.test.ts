@@ -167,8 +167,8 @@ function tenantAuthenticationHarness(
 
   const service = new PasswordAuthenticationService(
     pool,
-    resolvedOptions,
     {
+      options: resolvedOptions,
       sessionService: { issue },
       now: () => currentTime,
       elapsedNow: () => 0,
