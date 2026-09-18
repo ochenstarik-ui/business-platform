@@ -107,6 +107,8 @@ const AUTH_CREDENTIAL_HEADERS = new Set([
   'authorization',
   'x-access-token',
   'x-auth-token',
+  'cookie',
+  'set-cookie',
 ]);
 
 const DEFAULT_TIMEOUT_MS = 10000;
