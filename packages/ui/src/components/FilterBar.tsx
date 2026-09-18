@@ -390,8 +390,11 @@ export function FilterBar<Fields extends string = string>({
         );
       }
 
-      if (filter.type === 'number-range') {
+      if (filter.type === 'number-range' || (filter as FilterDef<Fields>).type === 'money-range') {
         const numFilter = filter as NumberRangeFilterDef<Fields>;
+        if (numFilter.isMoney || numFilter.money || (filter as FilterDef<Fields>).type === 'money-range') {
+          throw new Error('Not implemented: FilterBar money-range');
+        }
         const range: NumberRangeValue =
           (values[filter.field] as NumberRangeValue | undefined) || {};
 

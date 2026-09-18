@@ -4,8 +4,31 @@ import type {
   FilterDef,
   FilterValue,
   FilterValues,
+  MoneyRangeFilterDef,
+  NumberRangeFilterDef,
   NumberRangeValue,
 } from './types.js';
+
+export function isMoneyRangeFilter<Fields extends string = string>(
+  _filter: FilterDef<Fields>,
+): _filter is (NumberRangeFilterDef<Fields> | MoneyRangeFilterDef<Fields>) {
+  throw new Error('не реализовано: isMoneyRangeFilter');
+}
+
+export function compareMoneyBoundaries(
+  _a: string | bigint | number | undefined,
+  _b: string | bigint | number | undefined,
+): number {
+  throw new Error('не реализовано: compareMoneyBoundaries');
+}
+
+export function compareRangeBoundaries(
+  _min: number | string | undefined,
+  _max: number | string | undefined,
+  _isMoney = false,
+): number {
+  throw new Error('не реализовано: compareRangeBoundaries');
+}
 
 export function isFilterValueEmpty(value: FilterValue): boolean {
   if (value === null || value === undefined || value === '') {
@@ -105,7 +128,11 @@ export function deserializeFilterValues<Fields extends string>(
       if (from !== undefined || to !== undefined) {
         result[field] = { from, to };
       }
-    } else if (filter.type === 'number-range') {
+    } else if (filter.type === 'number-range' || filter.type === 'money-range') {
+      const isMoney = filter.type === 'money-range' || (filter as NumberRangeFilterDef<Fields>).isMoney === true || (filter as NumberRangeFilterDef<Fields>).money === true;
+      if (isMoney) {
+        throw new Error('не реализовано: deserializeFilterValues money-range');
+      }
       const minRaw = params.get(`${field}_min`);
       const maxRaw = params.get(`${field}_max`);
       const min = minRaw !== null && minRaw !== '' ? Number(minRaw) : undefined;
