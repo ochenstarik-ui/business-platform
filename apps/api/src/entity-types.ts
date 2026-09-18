@@ -12,6 +12,7 @@ import {
 import {
   type EntityTypeSelectSpec,
   buildEntityTypeSelect,
+  buildEntityTypeInsert,
 } from '@krona/db';
 
 import { requirePermission } from './authorization.js';
@@ -39,6 +40,26 @@ export type CreatedEntityType = Readonly<{
   updated_at: string;
 }>;
 
+export const ENTITY_TYPE_SLUG_REGEX = /^[a-z][a-z0-9_]{0,62}$/;
+
+export function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const err = error as Record<string, unknown>;
+  if (err.code === '23505') return true;
+  if (typeof err.message === 'string') {
+    const msg = err.message.toLowerCase();
+    if (
+      msg.includes('duplicate key') ||
+      msg.includes('unique constraint') ||
+      msg.includes('slug_taken') ||
+      msg.includes('23505')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export class SlugTakenError extends ConflictError {
   public constructor() {
     super({ reason: 'slug_taken' });
@@ -47,6 +68,13 @@ export class SlugTakenError extends ConflictError {
 }
 
 export function isTenantOwner(context: RequestContext): boolean {
+  if (
+    typeof (context as unknown as Record<string, unknown>).role === 'string' &&
+    ((context as unknown as Record<string, unknown>).role === 'owner' ||
+      (context as unknown as Record<string, unknown>).role === 'role:owner')
+  ) {
+    return true;
+  }
   if (Array.isArray(context.roles)) {
     if (context.roles.some((r) => r === 'owner' || r === 'role:owner')) {
       return true;
@@ -242,7 +270,81 @@ export class EntityTypesService {
     return this.get(idOrSlugOrInput);
   }
 
-  public async create(_input: CreateEntityTypeInput): Promise<CreatedEntityType> {
-    throw new Error('Not implemented');
+  public async create(input: CreateEntityTypeInput): Promise<CreatedEntityType> {
+    const context = getRequestContext();
+    requireTenantOwner(context);
+
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new ValidationError({ field: 'body', reason: 'invalid_type' });
+    }
+
+    const rawSlug = input.slug;
+    if (typeof rawSlug !== 'string' || !ENTITY_TYPE_SLUG_REGEX.test(rawSlug)) {
+      throw new ValidationError({ field: 'slug', reason: 'invalid_slug' });
+    }
+
+    const rawName = input.name;
+    if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+      throw new ValidationError({ field: 'name', reason: 'invalid_name' });
+    }
+
+    const slug = rawSlug;
+    const name = rawName.trim();
+    const entityTypeId = this.createId();
+
+    const insertSpec = {
+      tenantId: context.tenantId,
+      id: entityTypeId,
+      slug,
+      name,
+      isSystem: false,
+      returning: ['id', 'slug', 'name', 'is_system', 'created_at', 'updated_at'] as const,
+    };
+
+    const queryRes = buildEntityTypeInsert(insertSpec);
+    if (!queryRes.ok) {
+      throw queryRes.error;
+    }
+
+    return this.transaction.execute(async (client) => {
+      let res: unknown;
+      try {
+        res = await client.query(queryRes.value.sql, queryRes.value.values as unknown[]);
+      } catch (error: unknown) {
+        if (isUniqueViolation(error)) {
+          throw new SlugTakenError();
+        }
+        throw error;
+      }
+
+      const rows = rowsFrom<EntityTypeDbRow>(res);
+      const row = rows[0];
+      const now = new Date().toISOString();
+
+      if (!row) {
+        return Object.freeze({
+          id: entityTypeId,
+          slug,
+          name,
+          is_system: false,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+
+      const createdAt =
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? now);
+      const updatedAt =
+        row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? now);
+
+      return Object.freeze({
+        id: assertUlid(row.id),
+        slug: String(row.slug),
+        name: String(row.name),
+        is_system: false,
+        created_at: createdAt,
+        updated_at: updatedAt,
+      });
+    });
   }
 }

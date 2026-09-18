@@ -24,6 +24,10 @@ import {
 import {
   EntityTypesService,
   READ_ENTITY_TYPES,
+  ENTITY_TYPE_SLUG_REGEX,
+  SlugTakenError,
+  requireTenantOwner,
+  isUniqueViolation,
 } from './entity-types.js';
 import {
   FieldDefinitionsService,
@@ -138,6 +142,7 @@ export type ApiServerOptions = Readonly<{
     | 'listEntityTypes'
     | 'get'
     | 'getEntityType'
+    | 'create'
   >;
   fieldDefinitionsService?: Pick<
     FieldDefinitionsService,
@@ -416,6 +421,10 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
     return;
   }
   if (error instanceof ConflictError) {
+    if ((error.details as Record<string, unknown> | undefined)?.reason === 'slug_taken') {
+      sendJson(response, 409, { error: { reason: 'slug_taken' } });
+      return;
+    }
     sendJson(response, 409, {
       errors: [{ code: error.code, message: error.message, details: error.details ?? {} }],
     });
@@ -1515,7 +1524,54 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
               if (request.method === 'POST') {
-                throw new Error('Not implemented');
+                requireTenantOwner(authenticated.context);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                  sendJson(response, 400, { error: { reason: 'invalid_body' } });
+                  return;
+                }
+                if (typeof body.slug !== 'string' || !ENTITY_TYPE_SLUG_REGEX.test(body.slug)) {
+                  sendJson(response, 400, { error: { reason: 'invalid_slug' } });
+                  return;
+                }
+                if (typeof body.name !== 'string' || body.name.trim().length === 0) {
+                  sendJson(response, 400, { error: { reason: 'invalid_name' } });
+                  return;
+                }
+                try {
+                  const item = await entityTypes.create({
+                    slug: body.slug,
+                    name: body.name,
+                  });
+                  sendJson(response, 201, {
+                    data: item,
+                    meta: { request_id: requestId },
+                  });
+                  return;
+                } catch (error: unknown) {
+                  if (
+                    error instanceof SlugTakenError ||
+                    (error instanceof ConflictError &&
+                      (error.details as Record<string, unknown> | undefined)?.reason === 'slug_taken') ||
+                    isUniqueViolation(error)
+                  ) {
+                    sendJson(response, 409, { error: { reason: 'slug_taken' } });
+                    return;
+                  }
+                  if (error instanceof ValidationError) {
+                    const field = (error.details as Record<string, unknown> | undefined)?.field;
+                    if (field === 'slug') {
+                      sendJson(response, 400, { error: { reason: 'invalid_slug' } });
+                      return;
+                    }
+                    if (field === 'name') {
+                      sendJson(response, 400, { error: { reason: 'invalid_name' } });
+                      return;
+                    }
+                  }
+                  throw error;
+                }
               }
             }
             const entityTypeId = entityTypePathId(pathname);
