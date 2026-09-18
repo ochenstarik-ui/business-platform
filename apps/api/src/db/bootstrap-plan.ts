@@ -8,6 +8,8 @@ import {
   ValidationError,
 } from '@krona/core';
 
+import { ALL_API_PERMISSIONS } from '../permissions.js';
+
 export interface BootstrapAdminInput {
   readonly tenantName: string;
   readonly domain: string;
@@ -20,6 +22,10 @@ export interface BootstrapIds {
   readonly tenantId: string;
   readonly userId: string;
   readonly roleId: string;
+  readonly adminRoleId?: string;
+  readonly memberRoleId?: string;
+  readonly guestRoleId?: string;
+  readonly roleIds?: Readonly<Record<string, string>>;
 }
 
 export interface BootstrapStatement {
@@ -34,14 +40,7 @@ export interface BootstrapPlan {
   readonly normalizedEmail: string;
 }
 
-export const BOOTSTRAP_ADMIN_PERMISSIONS: readonly string[] = Object.freeze([
-  'contacts:read',
-  'contacts:write',
-  'context:read',
-  'orders:read',
-  'orders:write',
-  'session:revoke',
-]);
+export const BOOTSTRAP_ADMIN_PERMISSIONS: readonly string[] = ALL_API_PERMISSIONS;
 
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
