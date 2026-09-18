@@ -1,0 +1,10 @@
+{
+  "id": "ru.krona.staff",
+  "name": "Персонал",
+  "version": "0.1.0",
+  "apiPrefix": "/api/v1/staff",
+  "dependencies": [],
+  "permissions": ["staff:read", "staff:write"],
+  "entities": ["ru.krona.staff.Shift", "ru.krona.staff.Employee"],
+  "configurableEntities": ["ru.krona.staff.Shift"]
+}
