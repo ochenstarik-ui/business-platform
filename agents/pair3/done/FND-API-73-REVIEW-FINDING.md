@@ -106,3 +106,53 @@
   1. `supports object-based address resolvers (resolveAddress, resolveModuleAddress, get)` — проверял поддержку объектного вида резолвера, который согласно пунктам 1 и 6 замечания FND-API-73 запрещен и не должен приниматься.
   2. `supports logger object with warn method` — проверял поддержку объекта логгера с методом `warn`, в то время как согласно пункту 3 замечания выбран единый функциональный вид логгера `ModuleDispatchLogger`.
 - Согласно пунктам 5 и 6 замечания FND-API-73, обновление проверок под один вид и добавление проверки на отказ от объектного резолвера находится в исключительной компетенции тестировщика в `apps/api/tests/**`. Файлы тестов кодером не читались и не изменялись.
+
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** pair3/dispatch-to-module
+- **Что сделано тестировщиком (apps/api/tests/**):**
+  1. В файле apps/api/tests/module-dispatch.test.ts обновлен импорт: заменен удаленный тип ModuleDispatchLoggerFn на канонический ModuleDispatchLogger.
+  2. Устаревший тест поддержки объектного вида решателя (supports object-based address resolvers) заменен на строгий тест запрета объектного вида (strictly rejects object-based address resolvers and yields 503 module_unavailable):
+     - При передаче объекта вместо функции ни один из объектных способов (resolveAddress, resolveModuleAddress, get) не вызывается.
+     - Сетевой вызов fetch не инициируется (not.toHaveBeenCalled()).
+     - Ответ возвращает статус 503 (module_unavailable).
+     - При возвращении поддержки объектного вида тест гарантированно падает.
+  3. В проверках ответа пересылки (Requirement 9) добавлено утверждение об отсутствии дублирующего поля status (expect('status' in response).toBe(false)), проверяется исключительно каноническое поле statusCode.
+  4. В проверке записи об отказе (Requirement 13) утверждения переведены на строгие змеиные имена module_id, status_code, reason, и добавлена явная проверка отсутствия прежних парных полей moduleId и statusCode (expect('moduleId' in record).toBe(false), expect('statusCode' in record).toBe(false)).
+  5. Проверка средства записи в журнал (Requirement 13) переведена на строгий запрет объектного вида логгера (does not invoke object-based logger and only accepts function logger): проверено, что методы объекта логгера (warn) не вызываются, и вызов передается в стандартный журнал со змеиными полями без передачи тела и заголовков запроса.
+  6. Общее число утверждений expect в целевом тестовом файле apps/api/tests/module-dispatch.test.ts: 84 утверждения (19 тестов, все 100% пройдены без ошибок и без пропусков).
+
+- **Критерии приёмки замечания FND-API-73:**
+  1. Поиск по apps/api/src:
+     - resolveModuleAddress: 0 вхождений.
+     - ModuleAddressResolverObject: 0 вхождений.
+     - ModuleAddressResolverFn: 0 вхождений.
+     - ModuleDispatchLoggerFn: 0 вхождений.
+     - Парные написания moduleId / statusCode в ModuleDispatchFailureRecord: 0 вхождений.
+     - Поле status в ModuleDispatchResponse: 0 вхождений.
+  2. npx eslint .: чисто (0 ошибок, 0 предупреждений).
+  3. Весь пакет apps/api: зелёный (72 файла тестов успешно, 2865 тестов успешно, 1 пропущен по конфигурации репозитория в packages/db/tests/tenant-isolation.test.ts). Пропущенных проверок сверх существующих нет.
+  4. Мутационная проверка — каждая порча проверена на живом коде и надежно роняет прогон (число упавших тестов в целевом наборе apps/api/tests/module-dispatch.test.ts):
+     - Порча 1 («истечение срока ожидания даёт не 504 [возврат 500]»): упало 2 теста из 19 (returns 504 when request to module times out and does not crash, returns 504 on module timeout during server request). Теперь проверяется statusCode и порча гарантированно ловится.
+     - Порча 2 («неизвестный модуль не даёт 503 [возврат 500]»): упало 4 теста из 19 (strictly rejects object-based address resolvers and yields 503 module_unavailable, returns 503 when address resolver does not know module (null/undefined) and does not crash, returns 503 when address resolver rejects with an error, returns 503 when module address is unknown in resolver).
+     - Порча 3 («токен доступа пересылается модулю»): упало 2 теста из 19 (STRICTLY NEVER passes caller authorization token or credentials to module, forwards request end-to-end through createApiServer and returns module response).
+     - Порча 4 («заголовок арендатора не передаётся»): упало 2 теста из 19 (forwards tenant ID, user ID, and request ID headers to the module, forwards request end-to-end through createApiServer and returns module response).
+     - Порча 5 («недоступность даёт не 502 [возврат 500]»): упало 2 теста из 19 (returns 502 when module service is unavailable / connection refused and does not crash, returns 502 on module network failure during server request).
+     - Порча 6 («заголовки соединения пересылаются»): упало 2 теста из 19 (strips all hop-by-hop and connection-specific headers, forwards request end-to-end through createApiServer and returns module response).
+     - Порча 7 («решатель объектного вида принимается»): упал 1 тест из 19 (strictly rejects object-based address resolvers and yields 503 module_unavailable).
+
+- **Результаты полного гейта:**
+  - npm run lint (eslint .): ПРОЙДЕН (0 ошибок, 0 предупреждений)
+  - npm run typecheck (tsc --build): ПРОЙДЕН (0 ошибок)
+  - npm test (vitest run): ПРОЙДЕН (258 файлов тестов успешно, 12 905 тестов успешно, 0 упало, 1 пропущен)
+  - npm run build (turbo run build): ПРОЙДЕН (15 из 15 пакетов собраны успешно)
+
+- **Дисциплина ролей (PAIRED-TESTING.md):**
+  - Тестировщик изменял исключительно apps/api/tests/module-dispatch.test.ts и файл отчёта замечания.
+  - Файлы реализации src/** и других пакетов не модифицировались.
+
+- **Вердикт:**
+  Замечание приёмки FND-API-73 полностью устранено, строго протестировано и проверено полным гейтом. Файл задачи перенесён из review/ в done/.

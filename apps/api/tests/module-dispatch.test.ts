@@ -8,7 +8,7 @@ import {
   dispatchToModule,
   type ModuleAddressResolver,
   type ModuleDispatchFetch,
-  type ModuleDispatchLoggerFn,
+  type ModuleDispatchLogger,
   type ModuleDispatchRequest,
 } from '../src/module-dispatch.js';
 import { createModuleHost } from '../src/module-host.js';
@@ -182,18 +182,15 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
       expect(dispatchedUrl).toBe('http://module-host:3000/invoices?page=2&limit=50');
     });
 
-    it('supports object-based address resolvers (resolveAddress, resolveModuleAddress, get)', async () => {
-      const recordedUrls: string[] = [];
-
-      const mockFetch: ModuleDispatchFetch = vi.fn(async (input) => {
-        recordedUrls.push(String(input));
+    it('strictly rejects object-based address resolvers and yields 503 module_unavailable', async () => {
+      const mockFetch: ModuleDispatchFetch = vi.fn(async () => {
         return new Response('ok', { status: 200 });
       });
 
       const resolverObject1 = {
         resolveAddress: vi.fn(async () => 'http://service-1.local'),
       };
-      await dispatchToModule(
+      const res1 = await dispatchToModule(
         {
           moduleId: 'mod1',
           method: 'GET',
@@ -202,15 +199,16 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
           userId: 'u1',
           requestId: 'r1',
         },
-        { resolver: resolverObject1, fetch: mockFetch },
+        { resolver: resolverObject1 as unknown as ModuleAddressResolver, fetch: mockFetch },
       );
-      expect(resolverObject1.resolveAddress).toHaveBeenCalledWith('mod1');
-      expect(recordedUrls[0]).toBe('http://service-1.local/ping');
+      expect(resolverObject1.resolveAddress).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(res1.statusCode).toBe(503);
 
       const resolverObject2 = {
         resolveModuleAddress: vi.fn(async () => 'http://service-2.local'),
       };
-      await dispatchToModule(
+      const res2 = await dispatchToModule(
         {
           moduleId: 'mod2',
           method: 'GET',
@@ -219,15 +217,16 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
           userId: 'u1',
           requestId: 'r2',
         },
-        { resolver: resolverObject2, fetch: mockFetch },
+        { resolver: resolverObject2 as unknown as ModuleAddressResolver, fetch: mockFetch },
       );
-      expect(resolverObject2.resolveModuleAddress).toHaveBeenCalledWith('mod2');
-      expect(recordedUrls[1]).toBe('http://service-2.local/status');
+      expect(resolverObject2.resolveModuleAddress).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(res2.statusCode).toBe(503);
 
       const resolverObject3 = {
         get: vi.fn(async () => 'http://service-3.local'),
       };
-      await dispatchToModule(
+      const res3 = await dispatchToModule(
         {
           moduleId: 'mod3',
           method: 'GET',
@@ -236,10 +235,11 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
           userId: 'u1',
           requestId: 'r3',
         },
-        { resolver: resolverObject3, fetch: mockFetch },
+        { resolver: resolverObject3 as unknown as ModuleAddressResolver, fetch: mockFetch },
       );
-      expect(resolverObject3.get).toHaveBeenCalledWith('mod3');
-      expect(recordedUrls[2]).toBe('http://service-3.local/info');
+      expect(resolverObject3.get).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(res3.statusCode).toBe(503);
     });
 
     it('works via createModuleDispatcher instance function', async () => {
@@ -296,6 +296,7 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
       );
 
       expect(response.statusCode).toBe(201);
+      expect('status' in response, 'response must not have duplicate status field').toBe(false);
       expect(response.body.toString('utf-8')).toBe(rawPayload);
       expect(response.contentType).toMatch(/application\/json/i);
     });
@@ -325,6 +326,7 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
       );
 
       expect(response.statusCode).toBe(422);
+      expect('status' in response, 'response must not have duplicate status field').toBe(false);
       expect(response.body.toString('utf-8')).toBe(errorPayload);
     });
   });
@@ -564,7 +566,7 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
   describe('Requirement 13: Failure log record does not contain module response body', () => {
     it('writes failure record with module ID, status code, and reason, but never response body or headers', async () => {
       const loggedRecords: unknown[] = [];
-      const loggerFn: ModuleDispatchLoggerFn = (record) => {
+      const loggerFn: ModuleDispatchLogger = (record) => {
         loggedRecords.push(record);
       };
 
@@ -592,14 +594,14 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
       expect(loggedRecords.length).toBeGreaterThanOrEqual(1);
       const record = loggedRecords[0] as Record<string, unknown>;
 
-      const moduleId = record.moduleId ?? record.module_id;
-      expect(moduleId).toBe('ru.krona.staff');
-
-      const statusCode = record.statusCode ?? record.status_code;
-      expect([502, 503, 504]).toContain(statusCode);
-
+      expect(record.module_id).toBe('ru.krona.staff');
+      expect([502, 503, 504]).toContain(record.status_code);
       expect(record.reason).toBeDefined();
       expect(typeof record.reason).toBe('string');
+
+      // Canonical snake_case names only: no duplicate camelCase fields
+      expect('moduleId' in record).toBe(false);
+      expect('statusCode' in record).toBe(false);
 
       expect('body' in record).toBe(false);
       expect('headers' in record).toBe(false);
@@ -609,7 +611,7 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
       expect(serialized).not.toContain('sensitive');
     });
 
-    it('supports logger object with warn method', async () => {
+    it('does not invoke object-based logger and only accepts function logger', async () => {
       const warnMock = vi.fn();
       const loggerObj = {
         warn: warnMock,
@@ -619,27 +621,36 @@ describe('Module dispatch and request forwarding (FND-API-72)', () => {
         throw new DOMException('timeout', 'TimeoutError');
       });
 
-      await dispatchToModule(
-        {
-          moduleId: 'ru.krona.staff',
-          method: 'GET',
-          rest: '/slow',
-          tenantId: 't-1',
-          userId: 'u-1',
-          requestId: 'r-1',
-        },
-        {
-          resolver: () => 'http://service.local',
-          fetch: mockFetch,
-          logger: loggerObj,
-        },
-      );
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      expect(warnMock).toHaveBeenCalled();
-      const callArgs = warnMock.mock.calls[0] as unknown[];
-      const serialized = JSON.stringify(callArgs);
-      expect(serialized).not.toContain('headers');
-      expect(serialized).not.toContain('body');
+      try {
+        await dispatchToModule(
+          {
+            moduleId: 'ru.krona.staff',
+            method: 'GET',
+            rest: '/slow',
+            tenantId: 't-1',
+            userId: 'u-1',
+            requestId: 'r-1',
+          },
+          {
+            resolver: () => 'http://service.local',
+            fetch: mockFetch,
+            logger: loggerObj as unknown as ModuleDispatchLogger,
+          },
+        );
+
+        expect(warnMock).not.toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalled();
+        const callArgs = warnSpy.mock.calls[0] as unknown[];
+        const serialized = JSON.stringify(callArgs);
+        expect(serialized).toContain('module_id');
+        expect(serialized).toContain('status_code');
+        expect(serialized).not.toContain('headers');
+        expect(serialized).not.toContain('body');
+      } finally {
+        warnSpy.mockRestore();
+      }
     });
   });
 
