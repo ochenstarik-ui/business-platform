@@ -330,6 +330,23 @@ export async function readJsonBody(
   return JSON.parse(text) as unknown;
 }
 
+async function readDeleteJsonBody(
+  request: IncomingMessage,
+): Promise<Record<string, unknown> | undefined> {
+  try {
+    const parsed = await readJsonBody(request, true);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return undefined;
+    }
+    return parsed as Record<string, unknown>;
+  } catch (error: unknown) {
+    if (error instanceof PayloadTooLargeError) {
+      throw error;
+    }
+    return undefined;
+  }
+}
+
 function serializeTokens(tokens: SessionTokens): Readonly<{
   access_token: string;
   refresh_token: string;
@@ -367,6 +384,10 @@ function sendAuthenticatedError(response: ServerResponse, error: unknown): void 
       (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
   ) {
     sendNotAcceptableError(response);
+    return;
+  }
+  if (error instanceof SyntaxError) {
+    sendJson(response, 400, { status: 'invalid_body' });
     return;
   }
   if (error instanceof PayloadTooLargeError) {
@@ -1348,7 +1369,21 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
               if (request.method === 'DELETE') {
                 requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
-                throw new Error('не реализовано: FND-API-71 delete entity record one-name endpoint');
+                const body = await readDeleteJsonBody(request);
+                if (body === undefined) {
+                  sendJson(response, 400, { status: 'invalid_body' });
+                  return;
+                }
+                const bodyId = typeof body.id === 'string' ? body.id.trim() : '';
+                const bodyEntityTypeId =
+                  typeof body.entity_type_id === 'string' ? body.entity_type_id.trim() : '';
+                const recordId = (url.searchParams.get('id') ?? '').trim() || bodyId;
+                const entityTypeId =
+                  (url.searchParams.get('entity_type_id') ?? '').trim() || bodyEntityTypeId;
+
+                const result = await entityRecords.delete(entityTypeId, recordId);
+                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
+                return;
               }
             }
             const recordPath = entityRecordPathIds(pathname);
@@ -1386,7 +1421,20 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
               if (request.method === 'DELETE') {
                 requirePermission(authenticated.context, WRITE_ENTITY_RECORDS);
-                throw new Error('не реализовано: FND-API-71 delete entity record path one-name endpoint');
+                const body = await readDeleteJsonBody(request);
+                if (body === undefined) {
+                  sendJson(response, 400, { status: 'invalid_body' });
+                  return;
+                }
+                const bodyEntityTypeId =
+                  typeof body.entity_type_id === 'string' ? body.entity_type_id.trim() : '';
+                const targetEntityTypeId =
+                  (entityTypeId ? entityTypeId.trim() : '') ||
+                  bodyEntityTypeId ||
+                  '';
+                const result = await entityRecords.delete(targetEntityTypeId, recordPath.recordId);
+                sendJson(response, 200, { data: result, meta: { request_id: requestId } });
+                return;
               }
             }
             const entityTypes = options.entityTypesService;
