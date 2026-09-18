@@ -73,3 +73,53 @@
 ## Если что-то в задаче окажется неверным
 
 Если требование противоречит тому, что в коде, — **не подгоняйте под него**, верните задачу с диагнозом в `rework`.
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В apps/api/migrations создана пара миграций 202609180010_installed_modules.up.sql и 202609180010_installed_modules.down.sql:
+   - Таблица установленных модулей: installed_modules.
+   - Поля: id (ULID, 26 символов, валидация по регулярному выражению), tenant_id (NOT NULL, FK на tenants(id)), module_id (VARCHAR(128) NOT NULL), installed_version (VARCHAR(64) NOT NULL DEFAULT ''), service_url (VARCHAR(512) NOT NULL), api_prefix (VARCHAR(255) NULL), state (VARCHAR(32) NOT NULL DEFAULT 'installed' CHECK (state IN ('installed', 'enabled', 'disabled'))), manifest (JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(manifest) = 'object')), created_at (TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP), updated_at (TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP).
+   - Уникальные ограничения: UNIQUE (tenant_id, id) и UNIQUE (tenant_id, module_id).
+   - Изоляция по арендатору: RLS включён и принудителен (ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY), политика tenant_isolation с проверкой tenant_id = current_tenant_id().
+   - Права выданы роли krona_app: GRANT SELECT, INSERT, UPDATE, DELETE ON installed_modules TO krona_app.
+   - Версия миграции 202609180010 фиксируется в schema_migrations.
+2. В packages/db/src/installed-module-queries.ts реализованы сборщики запросов и экспортированы через packages/db/src/index.ts:
+   - buildInstalledModuleSelect: выборка одного модуля по обязательному tenantId и moduleId.
+   - buildInstalledModulesSelect (а также псевдонимы buildInstalledModuleSelectAll, buildModuleRegistrySelectAll): выборка всех модулей арендатора с обязательным tenantId и опциональным фильтром по state.
+   - buildInstalledModuleUpsert (а также псевдоним buildModuleRegistryUpsert): вставка-или-обновление с обязательными tenantId, moduleId, serviceUrl, строгой валидацией state (только 'installed', 'enabled', 'disabled') и объекта manifest, разрешением конфликта по паре (tenant_id, module_id) и обновлением полей через DO UPDATE SET.
+   - buildInstalledModuleDelete (а также псевдоним buildModuleRegistryDelete): удаление модуля по обязательному tenantId и moduleId.
+   - Все параметры передаются через параметризованные подстановки ($1, $2...), результат валидируется через validatePlaceholders.
+   - Прототипная безопасность проверена, результаты заморожены через Object.freeze.
+3. Оркестрация: черновик Flash (high) -> доработка Gemini Pro (high) по инвариантам, краевым случаям (строгая типизация ошибок при невалидном state, изоляция прототипа manifest, валидация пустых строк и тримминга).
+
+### Ветка
+pair/module-registry
+
+### Как назвали таблицу и поля
+- Таблица: installed_modules
+- Поля таблицы:
+  - id (опознаватель записи)
+  - tenant_id (арендатор)
+  - module_id (опознаватель модуля)
+  - installed_version (установленная версия модуля; также поддержан псевдоним version в спецификациях)
+  - service_url (адрес службы модуля; также поддержан псевдоним serviceAddress)
+  - api_prefix (приставка путей модуля; также поддержан псевдоним pathPrefix)
+  - state (состояние модуля: установлен, включён, выключен; поддержан псевдоним status)
+  - manifest (снимок проверенной заявки модуля объектом; поддержан псевдоним manifestSnapshot)
+  - created_at (время создания)
+  - updated_at (время изменения)
+
+### Число утверждений и проверок
+- Тестов в пакете packages/db: 1679 passed из 1679 (28 тестовых файлов, 0 упавших, 0 пропущенных).
+- Тестов в файле packages/db/tests/installed-module-queries.test.ts: 67 passed из 67 (0 упавших).
+
+### Проверка по порчам (критерий приёмки 2)
+1. Из выборки убрано условие по арендатору: роняет 3 проверки (guard 1 для single select, guard 1b для select all, guard 1c для delete).
+2. Адрес службы подставляется в текст запроса вместо подстановки: роняет 2 проверки (guard 2 для service_url, guard 2b для module_id).
+3. Вставка-или-обновление не обновляет существующую запись: роняет 1 проверку (guard 3, проверка ON CONFLICT DO UPDATE).
+4. Принимается состояние вне трёх принятых: роняет 1 проверку (guard 4, отклонение невалидного state).
+5. Уникальность пары «арендатор и модуль» снята: роняет 1 проверку (guard 5, контроль ограничения UNIQUE(tenant_id, module_id)).
+
+### Что спорно
+Спорных вопросов нет: реализация строго укладывается в существующие паттерны пакета packages/db, все проверки зелёные, типизация и линтер без замечаний.
