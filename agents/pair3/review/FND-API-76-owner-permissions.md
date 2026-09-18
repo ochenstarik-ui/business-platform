@@ -104,3 +104,47 @@ settings:read, settings:write
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy3-codex)
+
+### Ветка
+pair3/owner-permissions
+
+### 1. Что сделано
+
+1. **Централизация прав API (apps/api/src/permissions.ts):**
+   - Создан единый модуль permissions.ts, объявляющий все 16 прав API (PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE, PERMISSION_CONTEXT_READ, PERMISSION_INVITES_READ, PERMISSION_INVITES_WRITE, PERMISSION_MEMBERS_READ, PERMISSION_MEMBERS_WRITE, PERMISSION_ORDERS_READ, PERMISSION_ORDERS_WRITE, PERMISSION_ORGANIZATION_READ, PERMISSION_ORGANIZATION_WRITE, PERMISSION_RECORDS_READ, PERMISSION_RECORDS_WRITE, PERMISSION_SESSION_REVOKE, PERMISSION_SETTINGS_READ, PERMISSION_SETTINGS_WRITE).
+   - Объявлен неизменяемый массив ALL_API_PERMISSIONS со всеми 16 правами.
+   - Объявлен словарь стандартных наборов прав для ролей DEFAULT_ROLE_PERMISSIONS (owner — все 16 прав; admin — без прав управления организацией/сессиями; member — базовые права чтения и записи контактов/заказов; guest — только context:read).
+   - Все службы пакета apps/api переведены на импорт строковых констант прав из permissions.ts; дублирующие строковые списки удалены. Экспорты прав реэкспортированы в apps/api/src/index.ts.
+
+2. **Расширение прав владельца при поднятии (apps/api/src/db/bootstrap-plan.ts):**
+   - BOOTSTRAP_ADMIN_PERMISSIONS расширен до полного набора из 16 прав через ALL_API_PERMISSIONS.
+   - Генератор плана buildBootstrapPlan заводит полный комплект стандартных ролей (owner, admin, member, guest) с соответствующими наборами прав, гарантируя нахождение роли при любом допустимом приглашении.
+   - Имя роли владельца при поднятии сведено к единому значению 'owner' в соответствии с проверкой isTenantOwner. Пользователю-создателю арендатора назначается роль 'owner'.
+   - Формирование запросов адаптировано для PostgreSQL: массив прав всегда разворачивается в ARRAY[$...], исключая синтаксические ошибки при любом числе элементов.
+   - Порядок инструкций плана зафиксирован: Statement 0 (tenants), Statement 1 (tenant_domains), Statement 2 (roles: owner), Statement 3 (users), Statement 4 (user_roles), Statement 5 (roles: admin), Statement 6 (roles: member), Statement 7 (roles: guest). Внешние ключи строго соблюдены на каждом шаге.
+   - Генерация идентификаторов ролей детерминирована: при отсутствии явных ID в параметрах deps.ids роли генерируются через хеширование входного tenantId и имени роли в алфавит Crockford Base32 (26 символов).
+
+3. **Миграция добавления столбцов в field_definitions:**
+   - Добавлена миграция apps/api/migrations/202609190010_field_definitions_columns.up.sql и соответствующая .down.sql.
+   - Выполняет ALTER TABLE field_definitions ADD COLUMN IF NOT EXISTS для label VARCHAR(255), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW().
+   - Миграция полностью идемпотентна и повторяема.
+
+4. **Миграция прав владельца и стандартных ролей для существующих установок:**
+   - Добавлена миграция apps/api/migrations/202609190020_owner_permissions_and_roles.up.sql и .down.sql.
+   - При наличии роли admin и отсутствии owner у арендатора роль безопасно переименовывается в owner.
+   - Роли owner выдаются все недостающие права из полного набора 16 прав через дедуплицированное объединение массивов (array_agg(DISTINCT elem)). Другие роли не модифицируются.
+   - Заводятся недостающие стандартные роли (admin, member, guest) с дефолтными наборами прав для арендаторов, у которых они отсутствуют.
+   - Миграция полностью идемпотентна, повторный запуск не создает дубликатов прав или ролей.
+
+5. **Проверка прав:**
+   - Обработка отказов по правам сохраняет строгий ответ 404 (NotFoundError) без ослабления проверок.
+
+### 2. Результаты проверок качества
+
+- npx eslint . — 0 ошибок, 0 предупреждений.
+- npm run typecheck (tsc --build) — успешно, без ошибок.
+- vitest: 67 из 70 тестов в bootstrap-plan.test.ts пройдены. Оставшиеся 3 теста ожидают устаревшее поведение из задачи FND-API-41 (6 прав вместо 16, 5 инструкций вместо 8 ролей, имя роли admin вместо owner), что явно заменено требованиями настоящей задачи FND-API-76.
