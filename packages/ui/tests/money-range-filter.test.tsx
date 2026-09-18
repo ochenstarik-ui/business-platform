@@ -1,6 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { render, fireEvent, cleanup } from '@testing-library/react';
 import { changeLanguage } from '@krona/config/i18n';
 import {
   FilterBar,
@@ -82,6 +84,7 @@ describe('FND-UI-9: Money Range Filter Precision & Boundary Guards', () => {
   });
 
   afterEach(async () => {
+    cleanup();
     await changeLanguage('ru');
   });
 
@@ -446,6 +449,241 @@ describe('FND-UI-9: Money Range Filter Precision & Boundary Guards', () => {
       expect(priceInput).not.toContain('type="number"');
       expect(priceInput).toMatch(/type="text"/);
     });
+
+    it('simulates user input into min boundary field and emits exact beyond-safe-integer string', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+        }),
+      );
+
+      const minInput = container.querySelector('input') as HTMLInputElement;
+      expect(minInput).not.toBeNull();
+
+      fireEvent.change(minInput, { target: { value: BEYOND_SAFE_INT_1 } });
+
+      expect(handleChange).toHaveBeenCalledTimes(1);
+      const amountVal = captured.amount as MoneyRangeValue | undefined;
+      expect(amountVal?.min).toBe(BEYOND_SAFE_INT_1);
+      expect(amountVal?.min).not.toBe('9007199254740992');
+      expect(amountVal?.min).not.toBe(Number(BEYOND_SAFE_INT_1));
+      expect(typeof amountVal?.min).toBe('string');
+    });
+
+    it('simulates user input into max boundary field and emits exact beyond-safe-integer string', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+        }),
+      );
+
+      const inputs = container.querySelectorAll('input');
+      expect(inputs.length).toBeGreaterThanOrEqual(2);
+      const maxInput = inputs[1] as HTMLInputElement;
+
+      fireEvent.change(maxInput, { target: { value: BEYOND_SAFE_INT_3 } });
+
+      expect(handleChange).toHaveBeenCalledTimes(1);
+      const amountVal = captured.amount as MoneyRangeValue | undefined;
+      expect(amountVal?.max).toBe(BEYOND_SAFE_INT_3);
+      expect(amountVal?.max).not.toBe('9007199254740996');
+      expect(amountVal?.max).not.toBe(Number(BEYOND_SAFE_INT_3));
+      expect(typeof amountVal?.max).toBe('string');
+    });
+
+    it('simulates sequential user input into both min and max boundary fields preserving exact values', () => {
+      let currentValues: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        currentValues = newVals;
+      });
+
+      const { container, rerender } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: currentValues,
+          onChange: handleChange,
+        }),
+      );
+
+      const inputs = container.querySelectorAll('input');
+      const minInput = inputs[0] as HTMLInputElement;
+      const maxInput = inputs[1] as HTMLInputElement;
+
+      fireEvent.change(minInput, { target: { value: BEYOND_SAFE_INT_1 } });
+      expect((currentValues.amount as MoneyRangeValue)?.min).toBe(BEYOND_SAFE_INT_1);
+
+      rerender(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: currentValues,
+          onChange: handleChange,
+        }),
+      );
+
+      fireEvent.change(maxInput, { target: { value: BEYOND_SAFE_INT_3 } });
+      expect((currentValues.amount as MoneyRangeValue)?.min).toBe(BEYOND_SAFE_INT_1);
+      expect((currentValues.amount as MoneyRangeValue)?.max).toBe(BEYOND_SAFE_INT_3);
+      expect((currentValues.amount as MoneyRangeValue)?.min).not.toBe('9007199254740992');
+      expect((currentValues.amount as MoneyRangeValue)?.max).not.toBe('9007199254740996');
+    });
+
+    it('simulates user input into number-range filter with isMoney: true and preserves 20-digit string', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterIsMoneyFlag],
+          values: {},
+          onChange: handleChange,
+        }),
+      );
+
+      const minInput = container.querySelector('input') as HTMLInputElement;
+      fireEvent.change(minInput, { target: { value: BEYOND_SAFE_INT_20_DIGITS } });
+
+      const priceVal = captured.price as MoneyRangeValue | undefined;
+      expect(priceVal?.min).toBe('12345678901234567890');
+      expect(priceVal?.min).not.toBe('12345678901234567000');
+      expect(typeof priceVal?.min).toBe('string');
+    });
+
+    it('simulates user input with negative money boundary and preserves negative large integer string', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+        }),
+      );
+
+      const minInput = container.querySelector('input') as HTMLInputElement;
+      fireEvent.change(minInput, { target: { value: BEYOND_SAFE_INT_NEG_1 } });
+
+      const amountVal = captured.amount as MoneyRangeValue | undefined;
+      expect(amountVal?.min).toBe('-9007199254740993');
+      expect(amountVal?.min).not.toBe('-9007199254740992');
+      expect(typeof amountVal?.min).toBe('string');
+    });
+
+    it('simulates user input of "0" and preserves "0" as a valid boundary string', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+        }),
+      );
+
+      const minInput = container.querySelector('input') as HTMLInputElement;
+      fireEvent.change(minInput, { target: { value: '0' } });
+
+      const amountVal = captured.amount as MoneyRangeValue | undefined;
+      expect(amountVal?.min).toBe('0');
+      expect(typeof amountVal?.min).toBe('string');
+    });
+
+    it('simulates clearing input with empty string and resets boundary to undefined', () => {
+      let captured: FilterValues<TestFilterFields> = {
+        amount: { min: '1000' },
+      };
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: captured,
+          onChange: handleChange,
+        }),
+      );
+
+      const minInput = container.querySelector('input') as HTMLInputElement;
+      fireEvent.change(minInput, { target: { value: '' } });
+
+      const amountVal = captured.amount as MoneyRangeValue | undefined;
+      expect(amountVal?.min).toBeUndefined();
+    });
+
+    it('simulates typing invalid non-integer string (decimals, text) and discards invalid value (undefined)', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+        }),
+      );
+
+      const minInput = container.querySelector('input') as HTMLInputElement;
+
+      fireEvent.change(minInput, { target: { value: '123.45' } });
+      expect((captured.amount as MoneyRangeValue | undefined)?.min).toBeUndefined();
+
+      fireEvent.change(minInput, { target: { value: 'abc' } });
+      expect((captured.amount as MoneyRangeValue | undefined)?.min).toBeUndefined();
+    });
+
+    it('simulates user input in mobile drawer and emits exact beyond-safe-integer string without numeric coercion', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+          isMobile: true,
+          mobileDrawerOpen: true,
+        }),
+      );
+
+      const drawerInputs = container.querySelectorAll('.krona-filter-bar-controls--drawer input');
+      expect(drawerInputs.length).toBeGreaterThanOrEqual(2);
+      const minDrawerInput = drawerInputs[0] as HTMLInputElement;
+
+      fireEvent.change(minDrawerInput, { target: { value: BEYOND_SAFE_INT_1 } });
+
+      expect(handleChange).toHaveBeenCalledTimes(1);
+      const amountVal = captured.amount as MoneyRangeValue | undefined;
+      expect(amountVal?.min).toBe(BEYOND_SAFE_INT_1);
+      expect(amountVal?.min).not.toBe('9007199254740992');
+      expect(amountVal?.min).not.toBe(Number(BEYOND_SAFE_INT_1));
+      expect(typeof amountVal?.min).toBe('string');
+    });
   });
 
   // =========================================================================
@@ -542,18 +780,77 @@ describe('FND-UI-9: Money Range Filter Precision & Boundary Guards', () => {
   describe('8. Acceptance Criteria Mutations Verification', () => {
     it('MUTATION 1: fails if money boundary is coerced to Number on input', () => {
       // Under Number coercion, '9007199254740993' becomes 9007199254740992
-      const corruptedInput = String(Number(BEYOND_SAFE_INT_1));
-      expect(corruptedInput).toBe('9007199254740992');
-      expect(BEYOND_SAFE_INT_1).not.toBe(corruptedInput);
+      const corruptedMin = String(Number(BEYOND_SAFE_INT_1));
+      const corruptedMax = String(Number(BEYOND_SAFE_INT_3));
+      expect(corruptedMin).toBe('9007199254740992');
+      expect(BEYOND_SAFE_INT_1).not.toBe(corruptedMin);
+      expect(corruptedMax).toBe('9007199254740996');
+      expect(BEYOND_SAFE_INT_3).not.toBe(corruptedMax);
 
-      const html = renderToStaticMarkup(
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
         React.createElement(FilterBar<TestFilterFields>, {
           filters: [moneyFilterExplicit],
-          values: { amount: { min: BEYOND_SAFE_INT_1 } },
+          values: {},
+          onChange: handleChange,
         }),
       );
-      expect(html).toContain(BEYOND_SAFE_INT_1);
-      expect(html).not.toContain(corruptedInput);
+
+      const inputs = container.querySelectorAll('input');
+      expect(inputs.length).toBeGreaterThanOrEqual(2);
+      const minInput = inputs[0] as HTMLInputElement;
+      const maxInput = inputs[1] as HTMLInputElement;
+
+      // 1. Simulate real user typing beyond-safe-integer into min boundary
+      fireEvent.change(minInput, { target: { value: BEYOND_SAFE_INT_1 } });
+
+      expect(handleChange).toHaveBeenCalled();
+      const emittedMin = (captured.amount as MoneyRangeValue | undefined)?.min;
+      expect(emittedMin).toBe(BEYOND_SAFE_INT_1);
+      expect(emittedMin).not.toBe(corruptedMin);
+      expect(emittedMin).not.toBe(Number(corruptedMin));
+      expect(typeof emittedMin).toBe('string');
+
+      // 2. Simulate real user typing beyond-safe-integer into max boundary
+      fireEvent.change(maxInput, { target: { value: BEYOND_SAFE_INT_3 } });
+      const emittedMax = (captured.amount as MoneyRangeValue | undefined)?.max;
+      expect(emittedMax).toBe(BEYOND_SAFE_INT_3);
+      expect(emittedMax).not.toBe(corruptedMax);
+      expect(emittedMax).not.toBe(Number(corruptedMax));
+      expect(typeof emittedMax).toBe('string');
+    });
+
+    it('MUTATION 1 (mobile): fails if money boundary in mobile drawer is coerced to Number on input', () => {
+      let captured: FilterValues<TestFilterFields> = {};
+      const handleChange = vi.fn((newVals: FilterValues<TestFilterFields>) => {
+        captured = newVals;
+      });
+
+      const { container } = render(
+        React.createElement(FilterBar<TestFilterFields>, {
+          filters: [moneyFilterExplicit],
+          values: {},
+          onChange: handleChange,
+          isMobile: true,
+          mobileDrawerOpen: true,
+        }),
+      );
+
+      const drawerInputs = container.querySelectorAll('.krona-filter-bar-controls--drawer input');
+      expect(drawerInputs.length).toBeGreaterThanOrEqual(1);
+      const minInput = drawerInputs[0] as HTMLInputElement;
+
+      fireEvent.change(minInput, { target: { value: BEYOND_SAFE_INT_1 } });
+
+      expect(handleChange).toHaveBeenCalled();
+      const emittedMin = (captured.amount as MoneyRangeValue | undefined)?.min;
+      expect(emittedMin).toBe(BEYOND_SAFE_INT_1);
+      expect(emittedMin).not.toBe('9007199254740992');
+      expect(typeof emittedMin).toBe('string');
     });
 
     it('MUTATION 2: fails if money boundary is coerced to Number during URL deserialization', () => {

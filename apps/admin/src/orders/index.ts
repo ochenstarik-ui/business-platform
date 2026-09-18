@@ -1,7 +1,7 @@
 import './i18n.js';
 
-export { OrdersScreen } from './OrdersScreen.js';
-export type { OrdersScreenProps } from './OrdersScreen.js';
+export { OrdersScreen, parseOrdersHash, buildOrdersHash } from './OrdersScreen.js';
+export type { OrdersScreenProps, ParsedOrdersHash } from './OrdersScreen.js';
 
 export { OrderDetailsCard } from './OrderDetailsCard.js';
 export type { OrderDetailsCardProps } from './OrderDetailsCard.js';
