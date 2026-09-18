@@ -807,7 +807,7 @@ describe('FND-CORE-69: buildModuleFieldPlan', () => {
           buildModuleFieldPlan({
             entityType: 'mod.Entity',
             declared,
-            existing,
+            existing: [],
           }),
         );
 
