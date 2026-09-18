@@ -65,6 +65,7 @@ import { SessionService, type SessionTokens } from './session.js';
 import { ApplicationTransaction } from './transaction.js';
 import { securityHeaders, type SecurityHeaderOptions } from './security-headers.js';
 import { type ModuleHost, normalizeApiPath } from './module-host.js';
+import { type ModuleHttpOutcome } from './module-http.js';
 import { resolveModuleHostFromEnvironment } from './module-host-env.js';
 import {
   type ModuleAddressResolver,
@@ -592,7 +593,6 @@ export function resolveModuleRequiredPermission(
 
 export const resolveModuleRequiredPermissions = resolveModuleRequiredPermission;
 
-
 export function createApiServer(options: ApiServerOptions): Server {
   const trustedProxies =
     options.trustedProxies ?? parseTrustedProxies(process.env.TRUSTED_PROXY_IPS);
@@ -963,17 +963,35 @@ export function createApiServer(options: ApiServerOptions): Server {
                   ? requiredPermissions[0]
                   : requiredPermissions;
 
-              const outcomeResult = moduleHost.handle(
-                pathname,
-                permArg,
-                grantedPermissions,
-              );
-              if (!outcomeResult.ok) {
+              let outcome: ModuleHttpOutcome | undefined;
+              if (
+                typeof (moduleHost as unknown as Record<string, unknown>).handle === 'function'
+              ) {
+                const outcomeResult = moduleHost.handle(pathname, permArg, grantedPermissions);
+                if (!outcomeResult.ok) {
+                  sendJson(response, 404, { status: 'not_found' });
+                  return;
+                }
+                outcome = outcomeResult.value;
+              } else if (
+                typeof (moduleHost as unknown as Record<string, unknown>).resolveRoute ===
+                'function'
+              ) {
+                const routeRes = (
+                  moduleHost as unknown as {
+                    resolveRoute: (p: string) => ModuleHttpOutcome | { kind: 'none' };
+                  }
+                ).resolveRoute(url.pathname);
+                if (!routeRes || routeRes.kind === 'none') {
+                  sendJson(response, 404, { status: 'not_found' });
+                  return;
+                }
+                outcome = routeRes;
+              } else {
                 sendJson(response, 404, { status: 'not_found' });
                 return;
               }
 
-              const outcome = outcomeResult.value;
               if (outcome.kind === 'respond') {
                 let reason: string | undefined = undefined;
                 if (Object.prototype.hasOwnProperty.call(outcome, 'reason')) {
@@ -1015,12 +1033,7 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
 
               if (outcome.kind === 'proceed') {
-                const resolver =
-                  options.moduleAddressResolver ??
-                  (options.modulesService !== undefined
-                    ? (moduleId: string) => options.modulesService!.resolveServiceUrl(moduleId)
-                    : undefined);
-                if (resolver !== undefined) {
+                if (options.moduleAddressResolver !== undefined) {
                   await forwardRequestToModule({
                     request,
                     response,
@@ -1030,13 +1043,37 @@ export function createApiServer(options: ApiServerOptions): Server {
                     tenantId: authenticated.context.tenantId,
                     userId: authenticated.context.userId,
                     requestId,
-                    resolver,
+                    resolver: options.moduleAddressResolver,
                     timeoutMs: options.moduleDispatchTimeoutMs,
                     fetch: options.moduleFetch,
                     logger: options.moduleLogger,
                     bodyBuffer: requestBodyBuffer,
                   });
                   return;
+                }
+
+                if (options.modulesService !== undefined) {
+                  const targetAddress = await options.modulesService.resolveServiceUrl(
+                    outcome.moduleId,
+                  );
+                  if (targetAddress) {
+                    await forwardRequestToModule({
+                      request,
+                      response,
+                      moduleId: outcome.moduleId,
+                      rest: outcome.rest,
+                      search: url.search,
+                      tenantId: authenticated.context.tenantId,
+                      userId: authenticated.context.userId,
+                      requestId,
+                      resolver: () => targetAddress,
+                      timeoutMs: options.moduleDispatchTimeoutMs,
+                      fetch: options.moduleFetch,
+                      logger: options.moduleLogger,
+                      bodyBuffer: requestBodyBuffer,
+                    });
+                    return;
+                  }
                 }
 
                 sendJson(response, 200, {

@@ -134,7 +134,7 @@ export {
   isTenantOwner,
   ModuleInstallConflictError,
   ModuleInvalidInputError,
-  MODULES_PERMISSIONS,
+  MODULE_PERMISSIONS,
   ModulesService,
   READ_MODULES,
   requireSettingsRead,
