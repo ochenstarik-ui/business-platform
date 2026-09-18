@@ -13,7 +13,7 @@ export type EntityConflictKind =
 
 export type EntityConflict = {
   readonly qualified: string;
-  readonly kind: EntityConflictKind | string;
+  readonly kind: EntityConflictKind;
 };
 
 export type ModuleEntityPlan = {
