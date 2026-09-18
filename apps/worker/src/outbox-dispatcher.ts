@@ -275,13 +275,11 @@ export async function dispatchOutboxPass(
     };
   });
 
-  const sortedItems = sortByPartitionOrder(itemsToSort);
-
   const effectiveConcurrency = concurrency !== undefined ? concurrency : 1;
 
   type PartitionGroup = {
     readonly partitionKey: string;
-    readonly items: PartitionSortItem[];
+    items: PartitionSortItem[];
     readonly processedRecords: ProcessedOutboxRecord[];
     deliveredCount: number;
     delayedCount: number;
@@ -292,7 +290,7 @@ export async function dispatchOutboxPass(
   const partitionGroups: PartitionGroup[] = [];
   const partitionMap = new Map<string, PartitionGroup>();
 
-  for (const item of sortedItems) {
+  for (const item of itemsToSort) {
     let group = partitionMap.get(item.partitionKey);
     if (!group) {
       group = {
@@ -308,6 +306,10 @@ export async function dispatchOutboxPass(
       partitionGroups.push(group);
     }
     group.items.push(item);
+  }
+
+  for (const group of partitionGroups) {
+    group.items = sortByPartitionOrder(group.items);
   }
 
   let fatalError: unknown = null;
@@ -570,13 +572,9 @@ export async function dispatchOutboxPass(
           }),
         );
 
-        // Requirement 5: when concurrency > 1, stop partition on delivery failure and skip remaining events in this partition.
-        // When concurrency <= 1 (or undefined), preserve previous behavior (process remaining events in pass).
-        if (effectiveConcurrency > 1) {
-          const remainingInPartition = group.items.length - 1 - i;
-          group.skippedCount += remainingInPartition;
-          break;
-        }
+        const remainingInPartition = group.items.length - 1 - i;
+        group.skippedCount += remainingInPartition;
+        break;
       }
     }
   }
