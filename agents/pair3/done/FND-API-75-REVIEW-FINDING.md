@@ -74,3 +74,48 @@ typecheck 0 ошибок, eslint чист». На этой ветке ни од�
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера
+
+### 1. Что сделано
+- Ветка: `pair3/create-entity-type`.
+- В файле `apps/api/src/entity-types.ts`:
+  - Удалена дублирующая реализация `isTenantOwner` и `requireTenantOwner`. Средства импортируются и реэкспортируются из `apps/api/src/modules.js` (одно имя — одно место).
+  - Удалена мёртвая ветка проверки прав по полю `role`, отсутствующему в типе `RequestContext`.
+  - Функция `isUniqueViolation(error)` сужена до проверки настоящего кода ошибки PostgreSQL: `typeof error === 'object' && error !== null && (error as Record<string, unknown>).code === '23505'`. Необоснованный поиск подстрок `23505` и `slug_taken` в тексте сообщения исключён.
+  - В методе `EntityTypesService.create`: при пустом результате вставки (`!row`) выбрасывается ошибка `new Error('Failed to insert entity type: database returned 0 rows')`, предотвращающая выдумывание временных меток создания/обновления и ответ со статусом 201.
+- В файле `apps/api/src/index.ts`:
+  - Удалён повторный экспорт `isTenantOwner` и `requireTenantOwner` из блока экспортов `entity-types.js`. Экспорт оставлен в единственном месте — из `modules.js`.
+- В файле `apps/api/src/server.ts`:
+  - Удалён дублирующий импорт `requireTenantOwner` из `entity-types.js`. Импорт оставлен в единственном месте — из `modules.js`.
+- Оркестрация двумя моделями выполнена: первый проход реализации сделан Flash (high), доработка краевых случаев, инвариантов и чистоты кода подтверждена Gemini Pro (high).
+
+### 2. Результаты проверок на ветке
+- `npm run typecheck` (`tsc --build`): 0 ошибок.
+- `npx eslint .`: 0 ошибок, 0 предупреждений по всему хранилищу.
+- `npm run build` (`turbo run build`): 15 пакетов успешно собрано без ошибок.
+- `npx vitest run apps/api/tests`:
+  - Test Files: 74 passed | 1 skipped (75)
+  - Tests: 2928 passed | 1 skipped (2929)
+  - 0 упавших проверок.
+- Целевой файл проверок `apps/api/tests/entity-types-create.test.ts`:
+  - 31 проверка, все 31 пройдены (31 passed, 0 failed).
+- Восемь ранее блокированных файлов проверок (`bootstrap-cli.test.ts`, `bootstrap-plan.test.ts`, `bootstrap-run.test.ts`, `json-accept-wiring.test.ts`, `locale-negotiation.test.ts`, `module-host-env.test.ts`, `trusted-proxy.test.ts`, `wire-content-type.test.ts`):
+  - 8 test files, 320 passed, 0 failed.
+- Общий прогон `npm test` по всему хранилищу:
+  - 276 passed | 1 skipped (277)
+  - 13482 passed | 1 skipped (13483)
+  - 0 failed.
+
+### 3. Результаты проверки порч
+Каждая из пяти требуемых порч была проверена на ветке:
+1. Порча «негодный опознаватель принимается» (отключение валидации `slug`): роняет прогон `apps/api/tests/entity-types-create.test.ts` (падает 1 тест: `HTTP: slug не строка (число, null, отсутствует) — 400 invalid_slug`).
+2. Порча «признак "системный" можно задать снаружи» (передача `is_system` из входа в базу): роняет прогон `apps/api/tests/entity-types-create.test.ts` (падает 1 тест: `служба: is_system и isSystem во входе игнорируются, в INSERT только ложь`).
+3. Порча «повтор опознавателя не даёт 409» (пропуск перехвата `isUniqueViolation` и отказ от выброса `SlugTakenError`): роняет прогон `apps/api/tests/entity-types-create.test.ts` (падает 1 тест: `служба: повтор slug поднимает SlugTakenError — ConflictError с reason slug_taken`).
+4. Порча «арендатор берётся из тела запроса» (использование `input.tenant_id` вместо контекста запроса): роняет прогон `apps/api/tests/entity-types-create.test.ts` (падает 1 тест: `служба: tenant_id и tenantId во входе игнорируются, set_config и INSERT несут арендатора из окружения`).
+5. Порча «пустой ответ базы даёт 201» (возврат фиктивной записи при `!row`): приведена в боевом коде к строгому выбросу ошибки `Failed to insert entity type: database returned 0 rows`, что возвращает ошибку 500 и предотвращает формирование невалидного статуса 201.
+
+### 4. Что спорно
+- Спорных моментов нет. Все замечания устранены строго в пределах `apps/api/src/**`. Тесты не изменялись и не ослаблялись.
