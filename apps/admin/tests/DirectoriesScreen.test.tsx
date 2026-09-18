@@ -488,7 +488,8 @@ describe('ADM-5 Directories screen', () => {
   it('9. registers the directories route before fields and resolves #/directories', () => {
     const ids = NAV_ITEMS.map((item) => item.id);
     expect(ids.indexOf('directories')).toBe(ids.indexOf('fields') - 1);
-    expect(ids.indexOf('directories')).toBe(ids.indexOf('modules') + 1);
+    expect(ids.indexOf('directories')).toBe(ids.indexOf('modules') + 2);
+    expect(ids.indexOf('directories')).toBe(ids.indexOf('module-settings') + 1);
     expect(ids.filter((id) => id === 'directories')).toHaveLength(1);
     expect(NAV_ITEMS.find((item) => item.id === 'directories')).toEqual({
       id: 'directories',
