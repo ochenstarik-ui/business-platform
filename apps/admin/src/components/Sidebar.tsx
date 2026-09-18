@@ -8,6 +8,7 @@ const ICON_PATHS: Partial<Record<RouteId, string>> = {
   dashboard: 'M3 11.5 12 4l9 7.5M5 10v10h14V10M9 20v-6h6v6',
   crm: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87',
   orders: 'M3 3h2l2.4 11.3a2 2 0 0 0 2 1.7h8.9a2 2 0 0 0 2-1.6L22 7H7M10 21h.01M19 21h.01',
+  team: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   inventory: 'm3 7 9-4 9 4-9 4-9-4Zm0 0v10l9 4 9-4V7M12 11v10',
   documents: 'M6 2h8l4 4v16H6zM14 2v5h5M9 12h6M9 16h6',
   finance: 'M12 2v20M17 6.5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H7',
