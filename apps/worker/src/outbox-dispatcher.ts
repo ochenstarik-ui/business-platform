@@ -570,8 +570,9 @@ export async function dispatchOutboxPass(
           }),
         );
 
-        // FND-WRK-6: unconditional partition stop
-        throw new Error('не реализовано');
+        const remainingInPartition = group.items.length - 1 - i;
+        group.skippedCount += remainingInPartition;
+        break;
       }
     }
   }
