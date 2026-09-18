@@ -75,3 +75,33 @@ buildModuleInstallSummary(input): Result<ModuleInstallSummary, ValidationError>
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** pair/module-install-plan
+- **Что сделано:**
+  1. Опубликована поверхность типов и сигнатур первым коммитом ddb0846 (feat(core): поверхность сводного плана установки модуля (FND-CORE-70)), ветка отправлена в origin pair/module-install-plan как сигнал тестировщику.
+  2. В packages/core/src/module-install-summary.ts полностью реализована функция buildModuleInstallSummary(input):
+     - Входной довод проверяется на не-null объект (не массив);
+     - Для плана сущностей вызывается готовая функция buildModuleEntityPlan({ moduleId: raw.moduleId, declared: raw.declaredEntities, existing: raw.existingEntities }); любой отказ немедленно возвращается с тем же полем и поводом без повторения чужих правил;
+     - Доводы declaredFields и existingFields валидируются на наличие и массивы; элементы проверяются на объекты с непустым строковым свойством entityType;
+     - Правило 3: если в declaredFields встречается сущность, отсутствующая в declaredEntities, возвращается отказ ValidationError с полем declaredFields (повод undeclared_entity);
+     - Правило 4: если объявленная сущность отсутствует в declaredFields или existingFields, это не считается ошибкой — для неё передаётся пустой набор полей [];
+     - Для каждой уникальной объявленной сущности (в порядке возрастания entityType) вызывается готовая функция buildModuleFieldPlan({ entityType, declared, existing }); любой отказ немедленно возвращается с тем же полем и поводом;
+     - Список fields сформирован строго по одному плану на сущность в порядке возрастания entityType;
+     - Флаг installable вычисляется как конъюнкция installable плана сущностей и всех планов полей (истина только тогда, когда истинна у плана сущностей и у каждого плана полей);
+     - Ответ ModuleInstallSummary и все вложенные списки глубоко заморожены с помощью deepFreeze.
+  3. Экспорты типов DeclaredEntityFields, ModuleInstallSummary, BuildModuleInstallSummaryInput и функции buildModuleInstallSummary добавлены в packages/core/src/index.ts.
+  4. Заглушки полностью устранены, рабочий код опубликован коммитом 3f4d42d и отправлен в origin pair/module-install-plan.
+  5. Дисциплина ролей PAIRED-TESTING строго соблюдена: работа велась исключительно в packages/core/src/**, файлы тестов не исследовались и не изменялись, файлы module-entity-plan.ts и module-field-plan.ts не модифицировались.
+- **Результаты локального прогона проверок:**
+  - npx eslint .: чисто (0 ошибок, 0 предупреждений).
+  - npm run typecheck: чисто (tsc --build без ошибок).
+  - npm run test:boundaries: 4 теста успешно пройдены.
+  - npm run build: все 15 пакетов монорепозитория успешно собраны.
+  - node scripts/check-docs.mjs: 717 файлов, без замечаний.
+  - npm test -- packages/core: все 65 тестовых файлов и 3857 тестов успешно пройдены (0 фейлов).
+- **Что спорно:**
+  Спорных моментов и расхождений со спецификацией FND-CORE-70 не обнаружено. Все требования и инварианты выполнены.
