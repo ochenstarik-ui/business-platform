@@ -678,3 +678,426 @@ describe('ADM-4 Records screen', () => {
     expect(i18n.t('navigation:records', { lng: 'en' })).toBe('Records');
   });
 });
+
+// A stand-in for the server side of ADM-6: the page comes back already filtered by the
+// query, so the screen has nothing to arrange itself. Only `eq` and `contains` are emulated;
+// the screen is never told which rows match, it shows what it is given.
+function serverSideRecordsHandler(
+  records: readonly EntityRecordDto[],
+  paging: { next_cursor: string | null; has_more: boolean } = { next_cursor: null, has_more: false },
+): Handler {
+  return (call) => {
+    let items = records.filter((r) => r.entity_type_id === call.query['entity_type_id']);
+    const field = call.query['filter_field'];
+    const op = call.query['filter_op'];
+    const value = call.query['filter_value'];
+    if (field !== undefined && op !== undefined && value !== undefined) {
+      items = items.filter((r) => {
+        const cell = String(r.fields[field] ?? '');
+        return op === 'eq' ? cell === value : op === 'contains' ? cell.includes(value) : true;
+      });
+    }
+    if (call.query['cursor'] !== undefined) {
+      items = [];
+    }
+    return jsonResponse(200, {
+      data: items,
+      meta: {
+        request_id: 'req-1',
+        next_cursor: call.query['cursor'] === undefined ? paging.next_cursor : null,
+        has_more: call.query['cursor'] === undefined ? paging.has_more : false,
+      },
+    });
+  };
+}
+
+const SECOND_SPELLINGS = ['filterField', 'filterOp', 'filterValue', 'sortBy', 'sortDirection', 'orderBy'];
+
+function select(testId: string): HTMLSelectElement {
+  return screen.getByTestId(testId) as HTMLSelectElement;
+}
+
+function rowCount(): number {
+  return screen.getByTestId('records-table').querySelectorAll('tbody tr').length;
+}
+
+async function openContactRecords(handlers: Record<string, Handler>) {
+  const stub = createStubFetch(handlers);
+  renderScreen(createClient(stub.fetchFn));
+  await selectEntityType(CONTACT_ID);
+  await vi.waitFor(() => {
+    expect(screen.getByTestId('records-table')).toBeDefined();
+  });
+  return stub;
+}
+
+describe('ADM-6 Records filter and order', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('1. the filter travels whole in the address: filter_field, filter_op, filter_value', async () => {
+    const { calls } = await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords),
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[0]!.search).toBe(`?entity_type_id=${CONTACT_ID}`);
+    expect(rowCount()).toBe(2);
+    expect(screen.queryByTestId('records-filter-error')).toBeNull();
+
+    fireEvent.change(select('records-filter-field'), { target: { value: 'phone' } });
+    fireEvent.change(select('records-filter-op'), { target: { value: 'contains' } });
+    fireEvent.change(input('records-filter-value'), { target: { value: '111' } });
+    expect(select('records-filter-field').value).toBe('phone');
+    expect(select('records-filter-op').value).toBe('contains');
+    expect(input('records-filter-value').value).toBe('111');
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+    const filtered = findCall(calls, 'GET', '/entity-records')[1]!;
+    expect(filtered.search).toBe(
+      `?entity_type_id=${CONTACT_ID}&filter_field=phone&filter_op=contains&filter_value=111`,
+    );
+    expect(filtered.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      filter_field: 'phone',
+      filter_op: 'contains',
+      filter_value: '111',
+    });
+    expect(filtered.body).toBeNull();
+    expect(findCall(calls, 'GET', '/field-definitions')).toHaveLength(1);
+
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId(`record-row-${CONTACT_RECORD_B}`)).toBeNull();
+    });
+    expect(screen.getByTestId(`record-row-${CONTACT_RECORD_A}`)).toBeDefined();
+    expect(rowCount()).toBe(1);
+    expect(screen.queryByTestId('records-filter-error')).toBeNull();
+    expect(select('records-filter-field').value).toBe('phone');
+    expect(input('records-filter-value').value).toBe('111');
+  });
+
+  it('2. one or two of the three filter parts: no request goes out and a message is shown', async () => {
+    const { calls } = await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords),
+    });
+
+    fireEvent.change(select('records-filter-field'), { target: { value: 'phone' } });
+    fireEvent.change(input('records-filter-value'), { target: { value: '111' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-filter-error')).toBeDefined();
+    });
+    expect(screen.getByTestId('records-filter-error').textContent).toBe(recordsRu.filter.incomplete);
+    expect(screen.getByTestId('records-filter-error').getAttribute('role')).toBe('alert');
+    expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(1);
+    expect(calls).toHaveLength(3);
+    expect(rowCount()).toBe(2);
+    expect(screen.queryByTestId('records-error-banner')).toBeNull();
+
+    fireEvent.change(input('records-filter-value'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-filter-error')).toBeDefined();
+    });
+    expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(1);
+
+    fireEvent.change(select('records-filter-field'), { target: { value: '' } });
+    fireEvent.change(select('records-filter-op'), { target: { value: 'eq' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-filter-error')).toBeDefined();
+    });
+    expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(1);
+    expect(calls).toHaveLength(3);
+
+    fireEvent.change(select('records-filter-field'), { target: { value: 'phone' } });
+    fireEvent.change(input('records-filter-value'), { target: { value: '+7 900 444-55-66' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[1]!.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      filter_field: 'phone',
+      filter_op: 'eq',
+      filter_value: '+7 900 444-55-66',
+    });
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId('records-filter-error')).toBeNull();
+    });
+  });
+
+  it('2a. the client itself refuses an incomplete filter with filter_incomplete and calls fetch never', async () => {
+    const { fetchFn, calls } = createStubFetch(defaultHandlers());
+    const client = createClient(fetchFn);
+
+    await expect(
+      client.listEntityRecords({ entity_type_id: CONTACT_ID, filter_field: 'phone' }),
+    ).rejects.toMatchObject({ name: 'ApiError', code: 'filter_incomplete', status: 400 });
+    await expect(
+      client.listEntityRecords({ entity_type_id: CONTACT_ID, filter_op: 'eq', filter_value: '1' }),
+    ).rejects.toMatchObject({ code: 'filter_incomplete' });
+    expect(calls).toHaveLength(0);
+
+    await client.listEntityRecords({
+      entity_type_id: CONTACT_ID,
+      filter_field: 'phone',
+      filter_op: 'eq',
+      filter_value: '1',
+      sort: 'phone',
+      direction: 'desc',
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.search).toBe(
+      `?entity_type_id=${CONTACT_ID}&sort=phone&direction=desc&filter_field=phone&filter_op=eq&filter_value=1`,
+    );
+  });
+
+  it('3. a column header click sends sort=<key>&direction=asc, the second click direction=desc', async () => {
+    const { calls } = await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords),
+    });
+    expect(screen.getByTestId('records-column-phone').getAttribute('aria-sort')).toBeNull();
+    expect(screen.getByTestId('records-column-phone').textContent).toBe('phone');
+
+    fireEvent.click(screen.getByTestId('records-sort-phone'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[1]!.search).toBe(
+      `?entity_type_id=${CONTACT_ID}&sort=phone&direction=asc`,
+    );
+    expect(findCall(calls, 'GET', '/entity-records')[1]!.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      sort: 'phone',
+      direction: 'asc',
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-column-phone').getAttribute('aria-sort')).toBe('ascending');
+    });
+    expect(screen.getByTestId('records-column-phone').getAttribute('data-sort')).toBe('asc');
+    expect(screen.getByTestId('records-sort-mark-phone').textContent).toBe('▲');
+    expect(screen.getByTestId('records-column-phone').getAttribute('title')).toBe('Телефон');
+    expect(screen.getByTestId('records-column-birth_date').getAttribute('aria-sort')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('records-sort-phone'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(3);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[2]!.search).toBe(
+      `?entity_type_id=${CONTACT_ID}&sort=phone&direction=desc`,
+    );
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-column-phone').getAttribute('aria-sort')).toBe('descending');
+    });
+    expect(screen.getByTestId('records-sort-mark-phone').textContent).toBe('▼');
+
+    fireEvent.click(screen.getByTestId('records-sort-birth_date'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(4);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[3]!.search).toBe(
+      `?entity_type_id=${CONTACT_ID}&sort=birth_date&direction=asc`,
+    );
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-column-birth_date').getAttribute('aria-sort')).toBe('ascending');
+    });
+    expect(screen.getByTestId('records-column-phone').getAttribute('aria-sort')).toBeNull();
+    expect(screen.queryByTestId('records-sort-mark-phone')).toBeNull();
+    expect(findCall(calls, 'GET', '/field-definitions')).toHaveLength(1);
+    expect(rowCount()).toBe(2);
+  });
+
+  it('4. the operation choice offers exactly the seven operations of the contract', async () => {
+    await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords),
+    });
+
+    const options = Array.from(select('records-filter-op').options).filter((o) => o.value !== '');
+    expect(options).toHaveLength(7);
+    expect(options.map((o) => o.value)).toEqual(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains']);
+    expect(options.map((o) => o.textContent)).toEqual([
+      `eq — ${recordsRu.filter.ops.eq}`,
+      `ne — ${recordsRu.filter.ops.ne}`,
+      `gt — ${recordsRu.filter.ops.gt}`,
+      `gte — ${recordsRu.filter.ops.gte}`,
+      `lt — ${recordsRu.filter.ops.lt}`,
+      `lte — ${recordsRu.filter.ops.lte}`,
+      `contains — ${recordsRu.filter.ops.contains}`,
+    ]);
+    expect(select('records-filter-op').value).toBe('');
+
+    const fields = Array.from(select('records-filter-field').options).filter((o) => o.value !== '');
+    expect(fields.map((o) => o.value)).toEqual(['phone', 'birth_date', 'vip']);
+    expect(screen.getByTestId('records-filter-apply-btn').textContent).toBe(recordsRu.filter.apply);
+    expect(screen.getByTestId('records-filter-reset-btn').textContent).toBe(recordsRu.filter.reset);
+  });
+
+  it('5. Reset drops the filter arguments from the address and keeps the order', async () => {
+    const { calls } = await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords),
+    });
+
+    fireEvent.click(screen.getByTestId('records-sort-phone'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+
+    fireEvent.change(select('records-filter-field'), { target: { value: 'phone' } });
+    fireEvent.change(select('records-filter-op'), { target: { value: 'eq' } });
+    fireEvent.change(input('records-filter-value'), { target: { value: '+7 900 111-22-33' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(3);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[2]!.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      sort: 'phone',
+      direction: 'asc',
+      filter_field: 'phone',
+      filter_op: 'eq',
+      filter_value: '+7 900 111-22-33',
+    });
+    await vi.waitFor(() => {
+      expect(rowCount()).toBe(1);
+    });
+
+    fireEvent.click(screen.getByTestId('records-filter-reset-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(4);
+    });
+    const afterReset = findCall(calls, 'GET', '/entity-records')[3]!;
+    expect(afterReset.search).toBe(`?entity_type_id=${CONTACT_ID}&sort=phone&direction=asc`);
+    expect(afterReset.query).toEqual({ entity_type_id: CONTACT_ID, sort: 'phone', direction: 'asc' });
+    expect(Object.keys(afterReset.query)).not.toContain('filter_field');
+    expect(Object.keys(afterReset.query)).not.toContain('filter_op');
+    expect(Object.keys(afterReset.query)).not.toContain('filter_value');
+    expect(select('records-filter-field').value).toBe('');
+    expect(select('records-filter-op').value).toBe('');
+    expect(input('records-filter-value').value).toBe('');
+    await vi.waitFor(() => {
+      expect(rowCount()).toBe(2);
+    });
+
+    fireEvent.click(screen.getByTestId('records-filter-reset-btn'));
+    expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(4);
+  });
+
+  it('6. changing the filter re-reads the list from the start: no cursor, rows replaced not appended', async () => {
+    const { calls } = await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords, { next_cursor: 'c-1', has_more: true }),
+    });
+    expect(screen.getByTestId('records-load-more-btn')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('records-load-more-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[1]!.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      cursor: 'c-1',
+    });
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId('records-load-more-btn')).toBeNull();
+    });
+    expect(rowCount()).toBe(2);
+
+    fireEvent.change(select('records-filter-field'), { target: { value: 'phone' } });
+    fireEvent.change(select('records-filter-op'), { target: { value: 'contains' } });
+    fireEvent.change(input('records-filter-value'), { target: { value: '444' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(3);
+    });
+    const filtered = findCall(calls, 'GET', '/entity-records')[2]!;
+    expect(filtered.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      filter_field: 'phone',
+      filter_op: 'contains',
+      filter_value: '444',
+    });
+    expect(Object.keys(filtered.query)).not.toContain('cursor');
+    expect(filtered.search).not.toContain('cursor');
+
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId(`record-row-${CONTACT_RECORD_A}`)).toBeNull();
+    });
+    expect(screen.getByTestId(`record-row-${CONTACT_RECORD_B}`)).toBeDefined();
+    expect(rowCount()).toBe(1);
+
+    fireEvent.click(screen.getByTestId('records-load-more-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(4);
+    });
+    expect(findCall(calls, 'GET', '/entity-records')[3]!.query).toEqual({
+      entity_type_id: CONTACT_ID,
+      cursor: 'c-1',
+      filter_field: 'phone',
+      filter_op: 'contains',
+      filter_value: '444',
+    });
+
+    fireEvent.click(screen.getByTestId('records-sort-phone'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(5);
+    });
+    expect(Object.keys(findCall(calls, 'GET', '/entity-records')[4]!.query)).not.toContain('cursor');
+    expect(findCall(calls, 'GET', '/entity-records')[4]!.search).toBe(
+      `?entity_type_id=${CONTACT_ID}&sort=phone&direction=asc&filter_field=phone&filter_op=contains&filter_value=444`,
+    );
+  });
+
+  it('7. the second spelling of the names (filterField, sortBy) never appears in the address', async () => {
+    const { calls } = await openContactRecords({
+      ...defaultHandlers(),
+      'GET /entity-records': serverSideRecordsHandler(mockRecords, { next_cursor: 'c-1', has_more: true }),
+    });
+
+    fireEvent.click(screen.getByTestId('records-sort-birth_date'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
+    fireEvent.change(select('records-filter-field'), { target: { value: 'vip' } });
+    fireEvent.change(select('records-filter-op'), { target: { value: 'ne' } });
+    fireEvent.change(input('records-filter-value'), { target: { value: 'false' } });
+    fireEvent.click(screen.getByTestId('records-filter-apply-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(3);
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-load-more-btn')).toBeDefined();
+    });
+    fireEvent.click(screen.getByTestId('records-load-more-btn'));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(4);
+    });
+
+    const recordCalls = findCall(calls, 'GET', '/entity-records');
+    expect(recordCalls).toHaveLength(4);
+    const searches = recordCalls.map((c) => c.search).join('&');
+    for (const name of SECOND_SPELLINGS) {
+      expect(searches).not.toContain(name);
+    }
+    expect(searches).toContain('sort=birth_date&direction=asc');
+    expect(searches).toContain('filter_field=vip&filter_op=ne&filter_value=false');
+    expect(searches).toContain('cursor=c-1');
+    expect(recordCalls.flatMap((c) => Object.keys(c.query)).filter((k) => /[A-Z]/.test(k))).toEqual([]);
+    expect(new Set(recordCalls.flatMap((c) => Object.keys(c.query)))).toEqual(
+      new Set(['entity_type_id', 'sort', 'direction', 'filter_field', 'filter_op', 'filter_value', 'cursor']),
+    );
+  });
+});
