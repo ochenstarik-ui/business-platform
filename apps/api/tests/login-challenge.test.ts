@@ -570,6 +570,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       };
 
       const sessionService = {
+        issue: vi.fn(async () => sampleTokens),
         authenticate: vi.fn(async () => sampleTokens),
         refresh: vi.fn(),
         revoke: vi.fn(),
