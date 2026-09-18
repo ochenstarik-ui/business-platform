@@ -283,24 +283,75 @@ function rowsFrom<Row>(result: unknown): readonly Row[] {
 }
 
 export class PasswordAuthenticationService {
-  private readonly loginChallengeService!: Pick<LoginChallengeService, 'issue' | 'complete'>;
+  private readonly loginChallengeService: Pick<LoginChallengeService, 'issue' | 'complete'>;
   private readonly mfaSecretStore?: Pick<MfaSecretStore, 'get' | 'markUsed'> | undefined;
-  private readonly now!: () => number;
-  private readonly elapsedNow!: () => number;
-  private readonly delay!: (milliseconds: number) => Promise<void>;
+  private readonly now: () => number;
+  private readonly elapsedNow: () => number;
+  private readonly delay: (milliseconds: number) => Promise<void>;
 
-  private readonly options!: PasswordAuthenticationOptions;
+  private readonly options: PasswordAuthenticationOptions;
 
-  private readonly sessionService!: Pick<SessionService, 'issue'>;
+  private readonly sessionService: Pick<SessionService, 'issue'>;
 
   public constructor(
     private readonly pool: SqlPool,
     deps: PasswordAuthDependencies,
   ) {
-    void this.pool;
-    void deps;
-    void performance;
-    throw new Error('не реализовано: PasswordAuthenticationService');
+    if (
+      deps === null ||
+      deps === undefined ||
+      typeof deps !== 'object' ||
+      deps.sessionService === null ||
+      deps.sessionService === undefined
+    ) {
+      throw new Error('sessionService is required');
+    }
+
+    if (
+      typeof deps.sessionService !== 'object' ||
+      typeof (deps.sessionService as { issue?: unknown }).issue !== 'function'
+    ) {
+      throw new Error('sessionService must provide an issue method');
+    }
+
+    this.sessionService = deps.sessionService;
+
+    this.now = deps.now ?? Date.now;
+    this.elapsedNow = deps.elapsedNow ?? deps.now ?? (() => performance.now());
+    this.delay = deps.delay ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+
+    const rawOptions = deps.options;
+    const defaultOptions = passwordAuthenticationOptionsFromEnvironment({
+      AUTH_RATE_LIMIT_SECRET: '0'.repeat(32),
+      ...process.env,
+    });
+    const passwordHash = rawOptions?.passwordHash ?? defaultOptions.passwordHash;
+    assertHashOptions(passwordHash);
+    const rateLimitSecret = rawOptions?.rateLimitSecret ?? defaultOptions.rateLimitSecret;
+    if (Buffer.byteLength(rateLimitSecret, 'utf8') < 32) {
+      throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 bytes');
+    }
+    const baseDelayMs = rawOptions?.baseDelayMs ?? defaultOptions.baseDelayMs;
+    const maximumDelayMs = Math.max(
+      rawOptions?.maximumDelayMs ?? defaultOptions.maximumDelayMs,
+      baseDelayMs,
+    );
+    this.options = {
+      ...defaultOptions,
+      ...rawOptions,
+      passwordHash,
+      rateLimitSecret,
+      baseDelayMs,
+      maximumDelayMs,
+    };
+
+    this.mfaSecretStore = deps.mfaSecretStore;
+    this.loginChallengeService =
+      deps.loginChallengeService ??
+      new LoginChallengeService(
+        pool,
+        this.mfaSecretStore !== undefined ? { mfaSecretStore: this.mfaSecretStore } : undefined,
+      );
   }
 
   public async login(
