@@ -14,6 +14,7 @@ import type { ContactsApiClient } from '../crm/contacts-api-client.js';
 import { OrdersScreen } from '../orders/OrdersScreen.js';
 import type { OrdersApiClient, OrdersServiceInterface } from '../orders/index.js';
 import { MembersScreen, type MembersApiClient } from '../team/index.js';
+import { ModulesScreen, type ModulesApiClient } from '../modules/index.js';
 import { isDemoMode } from '../demo/index.js';
 
 export interface RouteViewProps {
@@ -25,6 +26,7 @@ export interface RouteViewProps {
   dashboardService?: DashboardServiceInterface | undefined;
   ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
   membersService?: MembersApiClient | undefined;
+  modulesService?: ModulesApiClient | undefined;
   className?: string | undefined;
 }
 
@@ -37,6 +39,7 @@ export function RouteView({
   dashboardService,
   ordersService,
   membersService,
+  modulesService,
   className = '',
 }: RouteViewProps): React.JSX.Element {
   const { t } = useTranslation(['navigation', 'common']);
@@ -84,6 +87,15 @@ export function RouteView({
     return (
       <MembersScreen
         membersService={membersService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'modules') {
+    return (
+      <ModulesScreen
+        modulesService={modulesService}
         className={className}
       />
     );
