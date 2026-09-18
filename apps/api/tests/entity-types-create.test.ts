@@ -101,7 +101,10 @@ function insertValuesByColumn(sql: string, params: readonly unknown[]): Record<s
   return byColumn;
 }
 
-function createMockHarness(initialRows: StoredEntityTypeRow[] = []) {
+function createMockHarness(
+  initialRows: StoredEntityTypeRow[] = [],
+  options: { insertReturnsNoRows?: boolean } = {},
+) {
   const table = new Map<string, StoredEntityTypeRow>();
   for (const row of initialRows) {
     table.set(`${row.tenant_id}:${row.slug}`, { ...row });
@@ -135,6 +138,9 @@ function createMockHarness(initialRows: StoredEntityTypeRow[] = []) {
         ) as Error & { code: string };
         uniqueError.code = '23505';
         throw uniqueError;
+      }
+      if (options.insertReturnsNoRows === true) {
+        return { rows: [], rowCount: 0, fields: [] };
       }
       const now = new Date('2026-09-18T12:00:00.000Z');
       const row: StoredEntityTypeRow = {
@@ -811,6 +817,45 @@ describe('FND-API-75 — заведение вида сущности', () => {
       expect(kinds).not.toContain('ROLLBACK');
       expect(kinds.filter((k) => k === 'BEGIN')).toHaveLength(1);
       expect(kinds.filter((k) => k === 'COMMIT')).toHaveLength(1);
+    });
+
+    it('база вернула ноль строк на INSERT ... RETURNING — ошибка и откат, а не 201 с выдуманной записью', async () => {
+      const serviceHarness = createMockHarness([], { insertReturnsNoRows: true });
+      let settled: { kind: 'resolved'; value: unknown } | { kind: 'rejected'; error: unknown } | undefined;
+      try {
+        const value = await runWithRequestContext(ownerContext, () =>
+          serviceHarness.service.create({ slug: 'products', name: 'Товары' }),
+        );
+        settled = { kind: 'resolved', value };
+      } catch (error) {
+        settled = { kind: 'rejected', error };
+      }
+      expect(settled?.kind).toBe('rejected');
+      expect((settled as { error: unknown }).error).toBeInstanceOf(Error);
+      expect(serviceHarness.sqlKinds()).toEqual(['BEGIN', 'SET_CONFIG', 'INSERT', 'ROLLBACK']);
+      expect(serviceHarness.client.release).toHaveBeenCalledTimes(1);
+      expect(serviceHarness.table.size).toBe(0);
+
+      const httpHarness = createMockHarness([], { insertReturnsNoRows: true });
+      const baseUrl = await startTestServer({ entityTypesService: httpHarness.service });
+
+      const res = await postEntityType(baseUrl, 'owner-token', { slug: 'products', name: 'Товары' });
+
+      expect(res.status).not.toBe(201);
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      const rawBody = await res.text();
+      const json = JSON.parse(rawBody) as Record<string, unknown>;
+      expect(json).not.toHaveProperty('data');
+      expect(rawBody).not.toContain('created_at');
+      expect(rawBody).not.toContain('updated_at');
+      expect(rawBody).not.toContain('products');
+      const isoTimestamps = rawBody.match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/g) ?? [];
+      expect(isoTimestamps).toHaveLength(0);
+
+      expect(httpHarness.sqlKinds()).toEqual(['BEGIN', 'SET_CONFIG', 'INSERT', 'ROLLBACK']);
+      expect(httpHarness.sqlKinds()).not.toContain('COMMIT');
+      expect(httpHarness.client.release).toHaveBeenCalledTimes(1);
+      expect(httpHarness.table.size).toBe(0);
     });
   });
 
