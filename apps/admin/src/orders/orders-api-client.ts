@@ -90,9 +90,18 @@ export class OrdersApiClient implements OrdersServiceInterface {
       }
 
       const limit = params.limit ?? 25;
-      const startIndex = params.cursor
-        ? Math.max(0, items.findIndex((o) => o.id === params.cursor) + 1)
-        : 0;
+      let startIndex = 0;
+      if (params.cursor) {
+        const cursorIndex = items.findIndex((o) => o.id === params.cursor);
+        if (cursorIndex >= 0) {
+          startIndex = cursorIndex + 1;
+        } else {
+          const parsed = parseInt(String(params.cursor), 10);
+          if (!Number.isNaN(parsed) && parsed >= 0) {
+            startIndex = parsed;
+          }
+        }
+      }
       const paged = items.slice(startIndex, startIndex + limit);
       const hasMore = startIndex + limit < items.length;
       const lastItem = paged[paged.length - 1];

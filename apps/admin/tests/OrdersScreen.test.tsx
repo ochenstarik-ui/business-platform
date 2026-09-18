@@ -19,6 +19,10 @@ import {
   RouteView,
   AppLayout,
   setDemoMode,
+  parseOrdersHash,
+  buildOrdersHash,
+  type ListOrdersParams,
+  type OrdersServiceInterface,
 } from '../src/index.js';
 
 function renderWithProviders(element: React.ReactElement): string {
@@ -103,14 +107,22 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
     delete process.env.VITE_DEMO;
     delete process.env.MODE;
     setDemoMode(false);
+    if (typeof window !== 'undefined') {
+      window.location.hash = '';
+    }
   });
 
   afterEach(async () => {
     cleanup();
+    if (typeof window !== 'undefined') {
+      window.location.hash = '';
+    }
     await changeLanguage('ru');
     process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
     setDemoMode(false);
+    vi.clearAllTimers();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -733,4 +745,569 @@ describe('FE-2 Orders Screen Specification (apps/admin)', () => {
       expect(catchSwallowBlocks, 'Expected no try/catch swallowing in i18n registration').toBe(0);
     });
   });
+
+  // =========================================================================
+  // FE-3: Search and Cursor Pagination Specification (Requirements 7-12)
+  // =========================================================================
+  describe('FE-3: Search and Cursor Pagination Specification', () => {
+    // -----------------------------------------------------------------------
+    // Requirement 7: Search input debouncing (one call after debounce, zero per letter)
+    // -----------------------------------------------------------------------
+    describe('Requirement 7: Search Debouncing & Single Execution', () => {
+      it('delivers search query to list retrieval exactly once after debounce delay, never on every keystroke', async () => {
+        vi.useFakeTimers();
+        try {
+          const listOrders = vi.fn().mockImplementation(async (params?: ListOrdersParams) => {
+            if (params?.query === 'Alice') {
+              return { items: [mockOrderAlpha], nextCursor: null, hasMore: false };
+            }
+            return { items: [mockOrderAlpha, mockOrderBeta], nextCursor: null, hasMore: false };
+          });
+          const mockService: OrdersServiceInterface = {
+            listOrders,
+            getOrder: vi.fn().mockResolvedValue(null),
+          };
+
+          renderInteractive(<OrdersScreen ordersService={mockService} debounceMs={300} />);
+
+          // Initial load
+          await vi.advanceTimersByTimeAsync(10);
+          const initialCalls = listOrders.mock.calls.length;
+
+          // Find search input
+          const input =
+            (document.querySelector('input[data-testid="orders-search-input"]') as HTMLInputElement | null) ||
+            screen.getByPlaceholderText(/поиск|search/i);
+
+          // Type character by character: 'A', 'Al', 'Ali', 'Alic', 'Alice'
+          fireEvent.change(input, { target: { value: 'A' } });
+          fireEvent.change(input, { target: { value: 'Al' } });
+          fireEvent.change(input, { target: { value: 'Ali' } });
+          fireEvent.change(input, { target: { value: 'Alic' } });
+          fireEvent.change(input, { target: { value: 'Alice' } });
+
+          // Zero additional calls immediately after keystrokes (mutation: search on every letter)
+          expect(
+            listOrders.mock.calls.length,
+            'Service must not be called immediately on each keystroke',
+          ).toBe(initialCalls);
+
+          // Advance 150ms (before debounce expires): still no call
+          await vi.advanceTimersByTimeAsync(150);
+          expect(
+            listOrders.mock.calls.length,
+            'Service must not be called before debounce expires',
+          ).toBe(initialCalls);
+
+          // Advance past debounce delay (another 200ms => 350ms total)
+          await vi.advanceTimersByTimeAsync(200);
+          await Promise.resolve();
+          await Promise.resolve();
+
+          // Exactly one call occurred
+          expect(
+            listOrders.mock.calls.length,
+            'Search input must reach list service exactly once after debounce',
+          ).toBe(initialCalls + 1);
+
+          // Query is passed correctly (mutation: search query not passed to service)
+          const lastCallParams = listOrders.mock.calls[listOrders.mock.calls.length - 1]?.[0];
+          expect(lastCallParams?.query).toBe('Alice');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('interprets empty query as search without filter after debouncing', async () => {
+        vi.useFakeTimers();
+        try {
+          const listOrders = vi.fn().mockResolvedValue({
+            items: [mockOrderAlpha, mockOrderBeta],
+            nextCursor: null,
+            hasMore: false,
+          });
+          const mockService: OrdersServiceInterface = {
+            listOrders,
+            getOrder: vi.fn().mockResolvedValue(null),
+          };
+
+          renderInteractive(
+            <OrdersScreen ordersService={mockService} initialQuery="Alice" debounceMs={200} />,
+          );
+          await vi.advanceTimersByTimeAsync(10);
+          const callsBefore = listOrders.mock.calls.length;
+
+          const input =
+            (document.querySelector('input[data-testid="orders-search-input"]') as HTMLInputElement | null) ||
+            screen.getByPlaceholderText(/поиск|search/i);
+
+          fireEvent.change(input, { target: { value: '' } });
+          await vi.advanceTimersByTimeAsync(250);
+          await Promise.resolve();
+          await Promise.resolve();
+
+          expect(listOrders.mock.calls.length).toBe(callsBefore + 1);
+          const lastParams = listOrders.mock.calls[listOrders.mock.calls.length - 1]?.[0];
+          expect(lastParams?.query ?? '').toBe('');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Requirement 8: Filtered list visibility
+    // -----------------------------------------------------------------------
+    describe('Requirement 8: Filtered Orders List Display', () => {
+      it('displays only matching orders after search query is applied', async () => {
+        vi.useFakeTimers();
+        try {
+          const listOrders = vi.fn().mockImplementation(async (params?: ListOrdersParams) => {
+            const q = (params?.query ?? '').trim().toLowerCase();
+            if (!q) {
+              return { items: [mockOrderAlpha, mockOrderBeta], nextCursor: null, hasMore: false };
+            }
+            const filtered = [mockOrderAlpha, mockOrderBeta].filter(
+              (o) =>
+                o.orderNumber.toLowerCase().includes(q) ||
+                o.customerName.toLowerCase().includes(q),
+            );
+            return { items: filtered, nextCursor: null, hasMore: false };
+          });
+          const mockService: OrdersServiceInterface = {
+            listOrders,
+            getOrder: vi.fn().mockResolvedValue(null),
+          };
+
+          renderInteractive(<OrdersScreen ordersService={mockService} debounceMs={150} />);
+          await vi.advanceTimersByTimeAsync(20);
+
+          // Both visible initially
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+          expect(screen.getByText('ORD-2026-002')).toBeDefined();
+
+          // Search for Alice
+          const input = screen.getByPlaceholderText(/поиск|search/i);
+          fireEvent.change(input, { target: { value: 'Alice' } });
+          await vi.advanceTimersByTimeAsync(200);
+          await Promise.resolve();
+          await Promise.resolve();
+
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+          expect(screen.getByText('Alice Johnson')).toBeDefined();
+          expect(screen.queryByText('ORD-2026-002')).toBeNull();
+          expect(screen.queryByText('Bob Smith')).toBeNull();
+
+          // Search for ORD-2026-002
+          fireEvent.change(input, { target: { value: '002' } });
+          await vi.advanceTimersByTimeAsync(200);
+          await Promise.resolve();
+          await Promise.resolve();
+
+          expect(screen.getByText('ORD-2026-002')).toBeDefined();
+          expect(screen.getByText('Bob Smith')).toBeDefined();
+          expect(screen.queryByText('ORD-2026-001')).toBeNull();
+          expect(screen.queryByText('Alice Johnson')).toBeNull();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('filters orders locally when initialOrders and initialQuery are provided', () => {
+        const html = renderWithProviders(
+          <OrdersScreen
+            initialOrders={[mockOrderAlpha, mockOrderBeta]}
+            initialQuery="Alice"
+          />,
+        );
+
+        expect(html).toContain('Alice Johnson');
+        expect(html).toContain('ORD-2026-001');
+        expect(html).not.toContain('Bob Smith');
+        expect(html).not.toContain('ORD-2026-002');
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Requirement 9: Cursor-based pagination appends next page
+    // -----------------------------------------------------------------------
+    describe('Requirement 9: Next Page Navigation & Appending', () => {
+      it('requests next page by cursor and appends it to existing list', async () => {
+        const page1Cursor = 'cursor-token-page-2';
+        const listOrders = vi.fn().mockImplementation(async (params?: ListOrdersParams) => {
+          if (params?.cursor === page1Cursor) {
+            return {
+              items: [mockOrderBeta],
+              nextCursor: null,
+              hasMore: false,
+            };
+          }
+          return {
+            items: [mockOrderAlpha],
+            nextCursor: page1Cursor,
+            hasMore: true,
+          };
+        });
+        const mockService: OrdersServiceInterface = {
+          listOrders,
+          getOrder: vi.fn().mockResolvedValue(null),
+        };
+
+        renderInteractive(<OrdersScreen ordersService={mockService} />);
+
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+        });
+        expect(screen.queryByText('ORD-2026-002')).toBeNull();
+
+        // Find pagination button
+        const loadMoreBtn =
+          screen.queryByRole('button', { name: /загрузить ещё|load more/i }) ||
+          screen.queryByTestId('orders-load-more-btn') ||
+          (document.querySelector('.krona-table-pagination-cursor button') as HTMLButtonElement | null);
+
+        expect(loadMoreBtn, 'Pagination button must be visible when nextCursor exists').not.toBeNull();
+
+        // Click load more
+        fireEvent.click(loadMoreBtn!);
+
+        // Verify service was called with nextCursor
+        await vi.waitFor(() => {
+          expect(listOrders).toHaveBeenCalledWith(
+            expect.objectContaining({ cursor: page1Cursor }),
+          );
+        });
+
+        // Verify page 2 is appended, page 1 is preserved
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-001'), 'Page 1 items must be retained').toBeDefined();
+          expect(screen.getByText('ORD-2026-002'), 'Page 2 items must be appended').toBeDefined();
+        });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Requirement 10: Button not rendered when nextCursor is absent
+    // -----------------------------------------------------------------------
+    describe('Requirement 10: Pagination Button Hidden Without Cursor', () => {
+      it('does not display load more button when nextCursor is absent or null', async () => {
+        const listOrders = vi.fn().mockResolvedValue({
+          items: [mockOrderAlpha],
+          nextCursor: null,
+          hasMore: false,
+        });
+        const mockService: OrdersServiceInterface = {
+          listOrders,
+          getOrder: vi.fn().mockResolvedValue(null),
+        };
+
+        renderInteractive(<OrdersScreen ordersService={mockService} />);
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+        });
+
+        const loadMoreBtn =
+          screen.queryByRole('button', { name: /загрузить ещё|load more/i }) ||
+          screen.queryByTestId('orders-load-more-btn') ||
+          document.querySelector('.krona-table-pagination-cursor button');
+
+        expect(loadMoreBtn, 'Button must not be displayed when nextCursor is absent').toBeNull();
+      });
+
+      it('does not display load more button in static rendering when initialCursor is null', () => {
+        const html = renderWithProviders(
+          <OrdersScreen
+            initialOrders={[mockOrderAlpha]}
+            initialCursor={null}
+            initialHasMore={false}
+          />,
+        );
+
+        expect(html).not.toContain('krona-table-pagination-cursor');
+        expect(html).not.toContain('orders-load-more-btn');
+      });
+
+      it('displays load more button in static rendering when initialCursor is provided and hasMore is true', () => {
+        const html = renderWithProviders(
+          <OrdersScreen
+            initialOrders={[mockOrderAlpha]}
+            initialCursor="01J6H08P7S4V9B2E3D4F5G6H7J"
+            initialHasMore={true}
+          />,
+        );
+
+        expect(html).toMatch(/krona-table-pagination-cursor|orders-load-more-btn|загрузить ещё|load more/i);
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Requirement 11: Demo mode zero network calls
+    // -----------------------------------------------------------------------
+    describe('Requirement 11: Demo Mode Zero Network Calls', () => {
+      it('makes zero network fetch calls in demo mode during search and paging interactions', async () => {
+        setDemoMode(true);
+        process.env.VITE_DEMO = 'true';
+        const mockFetch = vi.fn();
+        globalThis.fetch = mockFetch;
+
+        vi.useFakeTimers();
+        try {
+          renderInteractive(<OrdersScreen debounceMs={100} />);
+          await vi.advanceTimersByTimeAsync(20);
+
+          expect(mockFetch, 'No fetch calls on mount in demo mode').not.toHaveBeenCalled();
+
+          // Type in search bar
+          const input = screen.getByPlaceholderText(/поиск|search/i);
+          fireEvent.change(input, { target: { value: '1562' } });
+          await vi.advanceTimersByTimeAsync(150);
+
+          expect(mockFetch, 'No fetch calls during search in demo mode').not.toHaveBeenCalled();
+
+          // Clear search
+          fireEvent.change(input, { target: { value: '' } });
+          await vi.advanceTimersByTimeAsync(150);
+          expect(mockFetch, 'No fetch calls on search reset in demo mode').not.toHaveBeenCalled();
+
+          // Click pagination button if present in demo data
+          const loadMoreBtn =
+            screen.queryByRole('button', { name: /загрузить ещё|load more/i }) ||
+            screen.queryByTestId('orders-load-more-btn') ||
+            (document.querySelector('.krona-table-pagination-cursor button') as HTMLButtonElement | null);
+
+          if (loadMoreBtn) {
+            fireEvent.click(loadMoreBtn);
+            await vi.advanceTimersByTimeAsync(100);
+            expect(mockFetch, 'No fetch calls during pagination in demo mode').not.toHaveBeenCalled();
+          }
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Requirement 5: URL hash synchronization
+    // -----------------------------------------------------------------------
+    describe('Requirement 5: URL Hash Query and Cursor Synchronization', () => {
+      it('parses and builds URL hash with search query and cursor', () => {
+        expect(parseOrdersHash('#orders')).toEqual({
+          orderId: null,
+          query: '',
+          cursor: null,
+        });
+
+        expect(parseOrdersHash('')).toEqual({
+          orderId: null,
+          query: '',
+          cursor: null,
+        });
+
+        const parsedQuery = parseOrdersHash('#orders?q=keyboard&cursor=cur-abc');
+        expect(parsedQuery).toEqual({
+          orderId: null,
+          query: 'keyboard',
+          cursor: 'cur-abc',
+        });
+
+        const parsedDetail = parseOrdersHash('#orders/01JORDER000000000000000001?q=keyboard');
+        expect(parsedDetail).toEqual({
+          orderId: '01JORDER000000000000000001',
+          query: 'keyboard',
+          cursor: null,
+        });
+
+        expect(buildOrdersHash({})).toBe('#orders');
+        expect(buildOrdersHash({ query: 'keyboard' })).toBe('#orders?q=keyboard');
+        expect(buildOrdersHash({ query: 'keyboard', cursor: 'cur-abc' })).toBe('#orders?q=keyboard&cursor=cur-abc');
+        expect(buildOrdersHash({ orderId: '01JORDER000000000000000001', query: 'keyboard' })).toBe(
+          '#orders/01JORDER000000000000000001?q=keyboard',
+        );
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // Acceptance Criteria Mutation Guards (Strictly catches all 6 faults)
+    // -----------------------------------------------------------------------
+    describe('Acceptance Criteria Mutation Guards', () => {
+      it('Mutation guard 1: поиск уходит в службу на каждую букву, без выжидания — роняет прогон', async () => {
+        vi.useFakeTimers();
+        try {
+          const listOrders = vi.fn().mockResolvedValue({
+            items: [mockOrderAlpha],
+            nextCursor: null,
+            hasMore: false,
+          });
+          const mockService: OrdersServiceInterface = {
+            listOrders,
+            getOrder: vi.fn().mockResolvedValue(null),
+          };
+
+          renderInteractive(<OrdersScreen ordersService={mockService} debounceMs={300} />);
+          await vi.advanceTimersByTimeAsync(10);
+          const initialCalls = listOrders.mock.calls.length;
+
+          const input = screen.getByPlaceholderText(/поиск|search/i);
+          fireEvent.change(input, { target: { value: 'O' } });
+          fireEvent.change(input, { target: { value: 'Or' } });
+          fireEvent.change(input, { target: { value: 'Ord' } });
+
+          // If mutated to search on each letter: calls count would be initialCalls + 3!
+          expect(
+            listOrders.mock.calls.length,
+            'Поиск не должен дёргать службу на каждую букву без выживания',
+          ).toBe(initialCalls);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('Mutation guard 2: строка поиска не передаётся в службу вовсе — роняет прогон', async () => {
+        vi.useFakeTimers();
+        try {
+          const listOrders = vi.fn().mockResolvedValue({
+            items: [mockOrderAlpha],
+            nextCursor: null,
+            hasMore: false,
+          });
+          const mockService: OrdersServiceInterface = {
+            listOrders,
+            getOrder: vi.fn().mockResolvedValue(null),
+          };
+
+          renderInteractive(<OrdersScreen ordersService={mockService} debounceMs={200} />);
+          await vi.advanceTimersByTimeAsync(10);
+
+          const input = screen.getByPlaceholderText(/поиск|search/i);
+          fireEvent.change(input, { target: { value: 'SearchQueryGuard' } });
+          await vi.advanceTimersByTimeAsync(250);
+          await Promise.resolve();
+          await Promise.resolve();
+
+          const lastCallParams = listOrders.mock.calls[listOrders.mock.calls.length - 1]?.[0];
+          // If mutated to omit query: lastCallParams.query is undefined or ''
+          expect(lastCallParams?.query).toBe('SearchQueryGuard');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('Mutation guard 3: переход по указателю запрашивает ту же страницу заново — роняет прогон', async () => {
+        const nextCursorToken = 'distinct-page-2-cursor';
+        const listOrders = vi.fn().mockImplementation(async (params?: ListOrdersParams) => {
+          if (params?.cursor === nextCursorToken) {
+            return { items: [mockOrderBeta], nextCursor: null, hasMore: false };
+          }
+          return { items: [mockOrderAlpha], nextCursor: nextCursorToken, hasMore: true };
+        });
+        const mockService: OrdersServiceInterface = {
+          listOrders,
+          getOrder: vi.fn().mockResolvedValue(null),
+        };
+
+        renderInteractive(<OrdersScreen ordersService={mockService} />);
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+        });
+
+        const loadMoreBtn =
+          screen.queryByRole('button', { name: /загрузить ещё|load more/i }) ||
+          screen.queryByTestId('orders-load-more-btn') ||
+          (document.querySelector('.krona-table-pagination-cursor button') as HTMLButtonElement | null);
+
+        expect(loadMoreBtn).not.toBeNull();
+        fireEvent.click(loadMoreBtn!);
+
+        await vi.waitFor(() => {
+          // If mutated to request same page (e.g. cursor is undefined or old cursor):
+          expect(listOrders).toHaveBeenCalledWith(
+            expect.objectContaining({ cursor: nextCursorToken }),
+          );
+        });
+      });
+
+      it('Mutation guard 4: следующая страница заменяет список вместо добавления — роняет прогон', async () => {
+        const pageCursor = 'cursor-append-guard';
+        const listOrders = vi.fn().mockImplementation(async (params?: ListOrdersParams) => {
+          if (params?.cursor === pageCursor) {
+            return { items: [mockOrderBeta], nextCursor: null, hasMore: false };
+          }
+          return { items: [mockOrderAlpha], nextCursor: pageCursor, hasMore: true };
+        });
+        const mockService: OrdersServiceInterface = {
+          listOrders,
+          getOrder: vi.fn().mockResolvedValue(null),
+        };
+
+        renderInteractive(<OrdersScreen ordersService={mockService} />);
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+        });
+
+        const loadMoreBtn =
+          screen.queryByRole('button', { name: /загрузить ещё|load more/i }) ||
+          screen.queryByTestId('orders-load-more-btn') ||
+          (document.querySelector('.krona-table-pagination-cursor button') as HTMLButtonElement | null);
+
+        fireEvent.click(loadMoreBtn!);
+
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-002')).toBeDefined();
+        });
+
+        // Both page 1 and page 2 must be in the list
+        // If mutated to replace list: ORD-2026-001 is gone!
+        expect(screen.getByText('ORD-2026-001'), 'Страница 1 обязана оставаться в списке после перехода').toBeDefined();
+        expect(screen.getByText('ORD-2026-002'), 'Страница 2 обязана добавиться к списку').toBeDefined();
+      });
+
+      it('Mutation guard 5: кнопка перехода показывается при отсутствии указателя — роняет прогон', async () => {
+        const listOrders = vi.fn().mockResolvedValue({
+          items: [mockOrderAlpha],
+          nextCursor: null,
+          hasMore: false,
+        });
+        const mockService: OrdersServiceInterface = {
+          listOrders,
+          getOrder: vi.fn().mockResolvedValue(null),
+        };
+
+        renderInteractive(<OrdersScreen ordersService={mockService} />);
+        await vi.waitFor(() => {
+          expect(screen.getByText('ORD-2026-001')).toBeDefined();
+        });
+
+        const loadMoreBtn =
+          screen.queryByRole('button', { name: /загрузить ещё|load more/i }) ||
+          screen.queryByTestId('orders-load-more-btn') ||
+          document.querySelector('.krona-table-pagination-cursor button');
+
+        // If mutated to show button when pointer is absent:
+        expect(loadMoreBtn, 'Кнопка перехода не должна показываться при отсутствии указателя').toBeNull();
+      });
+
+      it('Mutation guard 6: в показательном режиме вызывается сетевой клиент — роняет прогон', async () => {
+        setDemoMode(true);
+        process.env.VITE_DEMO = 'true';
+        const mockFetch = vi.fn();
+        globalThis.fetch = mockFetch;
+
+        vi.useFakeTimers();
+        try {
+          renderInteractive(<OrdersScreen debounceMs={100} />);
+          await vi.advanceTimersByTimeAsync(50);
+
+          const input = screen.getByPlaceholderText(/поиск|search/i);
+          fireEvent.change(input, { target: { value: 'demo-search' } });
+          await vi.advanceTimersByTimeAsync(200);
+
+          // If mutated to invoke network client in demo mode:
+          expect(mockFetch, 'Сетевой клиент не должен вызываться в показательном режиме').not.toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+  });
 });
+
