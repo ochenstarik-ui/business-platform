@@ -245,10 +245,11 @@ function extractState(s: Record<string, unknown>): Result<InstalledModuleState, 
     return ok('installed');
   }
 
-  if (
-    typeof rawState !== 'string' ||
-    !INSTALLED_MODULE_STATES.includes(rawState as InstalledModuleState)
-  ) {
+  if (typeof rawState !== 'string') {
+    return err(new ValidationError({ field: 'state', reason: 'invalid_type' }));
+  }
+
+  if (!INSTALLED_MODULE_STATES.includes(rawState as InstalledModuleState)) {
     return err(new ValidationError({ field: 'state', reason: 'invalid_state' }));
   }
 
@@ -518,10 +519,10 @@ export function buildInstalledModulesSelect(
     : (hasOwn(s, 'status') ? s.status : undefined);
 
   if (rawState !== undefined && rawState !== null) {
-    if (
-      typeof rawState !== 'string' ||
-      !INSTALLED_MODULE_STATES.includes(rawState as InstalledModuleState)
-    ) {
+    if (typeof rawState !== 'string') {
+      return err(new ValidationError({ field: 'state', reason: 'invalid_type' }));
+    }
+    if (!INSTALLED_MODULE_STATES.includes(rawState as InstalledModuleState)) {
       return err(new ValidationError({ field: 'state', reason: 'invalid_state' }));
     }
     whereCols.push('state');
