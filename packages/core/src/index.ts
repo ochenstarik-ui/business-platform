@@ -695,4 +695,11 @@ export {
   buildModuleFieldPlan,
 } from './module-field-plan.js';
 
+export {
+  type DeclaredEntityFields,
+  type ModuleInstallSummary,
+  type BuildModuleInstallSummaryInput,
+  buildModuleInstallSummary,
+} from './module-install-summary.js';
+
 
