@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 
-import type { DatabasePool } from './database-pool.js';
+import type { DatabasePool } from '@krona/db';
 
 export type DependencyStatus = Readonly<{ postgres: boolean; redis: boolean }>;
 

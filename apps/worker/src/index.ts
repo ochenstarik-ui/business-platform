@@ -37,14 +37,17 @@ export {
   type InboxQueue,
   type InboxSource,
 } from './inbox-queue.js';
-export { createInstalledModuleResolver } from './module-address.js';
-export { withTenantConnection } from './tenant-connection.js';
 export {
   createDatabasePool,
-  type WorkerDbConnection,
-  type WorkerDbPool,
-  type WorkerQueryResult,
-} from './database-pool.js';
+  withTenantConnection,
+  createInstalledModuleResolver,
+  type DatabasePool,
+  type DatabaseClient,
+  type QueryResult,
+  type DatabasePool as WorkerDbPool,
+  type DatabaseClient as WorkerDbConnection,
+  type QueryResult as WorkerQueryResult,
+} from '@krona/db';
 export { parseDuration } from './parse-duration.js';
 export { loadWorkerConfig, type WorkerConfig } from './worker-config.js';
 export { TENANT_LIST_FUNCTION, createTenantLister } from './tenant-list.js';

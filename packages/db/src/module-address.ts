@@ -1,13 +1,23 @@
-import { buildInstalledModuleSelect } from '@krona/db';
-import type { WorkerDbConnection, WorkerQueryResult } from './database-pool.js';
-import type { ModuleAddress, ModuleAddressResolver } from './http-delivery.js';
+import { buildInstalledModuleSelect } from './installed-module-queries.js';
+import type { DatabaseClient, QueryResult } from './database-pool.js';
+
+export type ModuleAddress =
+  | { readonly state: 'enabled'; readonly address: string }
+  | { readonly state: 'disabled' }
+  | { readonly state: 'not_installed' };
+
+export type ModuleAddressResolver = (
+  moduleId: string,
+) => Promise<ModuleAddress> | ModuleAddress;
 
 interface InstalledModuleRow extends Record<string, unknown> {
   readonly service_url?: unknown;
   readonly state?: unknown;
 }
 
-function rowsFrom<Row extends Record<string, unknown>>(res: WorkerQueryResult<Row>): readonly Row[] {
+function rowsFrom<Row extends Record<string, unknown>>(
+  res: QueryResult<Row> | readonly Row[],
+): readonly Row[] {
   if (Array.isArray(res)) {
     return res as readonly Row[];
   }
@@ -29,7 +39,7 @@ function rowsFrom<Row extends Record<string, unknown>>(res: WorkerQueryResult<Ro
  * Соединение должно быть уже привязано к арендатору (`withTenantConnection`).
  */
 export function createInstalledModuleResolver(
-  db: WorkerDbConnection,
+  db: DatabaseClient,
   tenantId: string,
 ): ModuleAddressResolver {
   return async (moduleId: string): Promise<ModuleAddress> => {

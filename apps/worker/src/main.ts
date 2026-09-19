@@ -1,4 +1,4 @@
-import { createDatabasePool, type WorkerDbPool } from './database-pool.js';
+import { createDatabasePool, type DatabasePool } from '@krona/db';
 import type { HttpDeliveryFetch } from './http-delivery.js';
 import type { InboxEventHandler } from './inbox-consumer.js';
 import { createInboxQueue, type InboxQueue } from './inbox-queue.js';
@@ -14,6 +14,8 @@ import { loadWorkerConfig } from './worker-config.js';
 import type { ProcessSignalSource } from './worker-loop.js';
 import { createWorkerPass } from './worker-pass.js';
 
+const WORKER_DRIVER_LOCATION = new URL('../../api/runtime/package.json', import.meta.url);
+
 export const DATABASE_URL_ENV = 'DATABASE_URL';
 
 /** Всё, что работнику нужно от процесса, — передаётся снаружи, сам он к процессу не обращается. */
@@ -22,7 +24,7 @@ export interface WorkerRuntime {
   readonly signalSource: ProcessSignalSource;
   readonly logger: WorkerLogger;
   /** чем поднять соединение с базой; по умолчанию — драйвер из runtime-набора апи */
-  readonly createPool?: (databaseUrl: string) => WorkerDbPool;
+  readonly createPool?: (databaseUrl: string) => DatabasePool;
   /** кого обслуживать; по умолчанию перечень спрашивается у базы на каждом проходе */
   readonly listTenantIds?: () => Promise<readonly string[]>;
   readonly fetch?: HttpDeliveryFetch;
@@ -92,7 +94,10 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
     throw new Error(`${DATABASE_URL_ENV} is required`);
   }
 
-  const createPool = typeof runtime.createPool === 'function' ? runtime.createPool : createDatabasePool;
+  const createPool =
+    typeof runtime.createPool === 'function'
+      ? runtime.createPool
+      : (url: string) => createDatabasePool(url, { driverLocation: WORKER_DRIVER_LOCATION });
   const pool = createPool(databaseUrl);
   const inbox = createInboxQueue();
 

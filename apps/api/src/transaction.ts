@@ -1,3 +1,4 @@
+import { withTenantConnection, type DatabasePool } from '@krona/db';
 import { getRequestContext } from './request-context.js';
 
 export interface SqlClient {
@@ -5,7 +6,7 @@ export interface SqlClient {
 }
 
 export interface TransactionClient extends SqlClient {
-  release(): void;
+  release(destroy?: boolean): void;
 }
 
 export interface SqlPool {
@@ -24,21 +25,16 @@ export class ApplicationTransaction {
       throw new Error('tenantId and userId must be canonical ULIDs');
     }
 
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(
-        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true), set_config('app.request_id', $3, true)",
-        [context.tenantId, context.userId, context.requestId],
-      );
-      const result = await useCase(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (error: unknown) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    return withTenantConnection(
+      this.pool as unknown as DatabasePool,
+      context.tenantId,
+      async (client) => useCase(client),
+      {
+        sessionVariables: {
+          'app.user_id': context.userId,
+          'app.request_id': context.requestId,
+        },
+      },
+    );
   }
 }
