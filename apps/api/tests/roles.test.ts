@@ -868,4 +868,19 @@ describe('HTTP: /roles routes', () => {
     expect(paths).toContain('/roles');
     expect(paths).toContain('/roles/*');
   });
+
+  it('gives every action of the service exactly one name', () => {
+    const names = Object.getOwnPropertyNames(RolesService.prototype)
+      .filter((name) => name !== 'constructor')
+      .filter((name) => !name.startsWith('_'))
+      .filter((name) => {
+        const descriptor = Object.getOwnPropertyDescriptor(RolesService.prototype, name);
+        return typeof descriptor?.value === 'function';
+      })
+      .sort();
+
+    // One action, one name: no alias such as listRoles next to list. Private helpers stay, they
+    // are not actions of the service; each name below is the one the routes really call.
+    expect(names).toEqual(['create', 'get', 'list', 'remove', 'update', 'usageOf']);
+  });
 });

@@ -405,10 +405,6 @@ export class RolesService {
     });
   }
 
-  public async listRoles(options: RoleListOptions): Promise<Page<Role>> {
-    return this.list(options);
-  }
-
   public async get(id: string): Promise<Role> {
     const context = getRequestContext();
     requirePermission(context, READ_ROLES);
@@ -426,10 +422,6 @@ export class RolesService {
       if (row === undefined) throw new NotFoundError();
       return roleFromRow(row);
     });
-  }
-
-  public async getRole(id: string): Promise<Role> {
-    return this.get(id);
   }
 
   public async create(value: unknown): Promise<Role> {
@@ -484,10 +476,6 @@ export class RolesService {
       if (isUniqueViolation(error)) throw nameTaken(name);
       throw error;
     }
-  }
-
-  public async createRole(value: unknown): Promise<Role> {
-    return this.create(value);
   }
 
   public async update(idOrInput: unknown, maybeInput?: unknown): Promise<Role> {
@@ -578,10 +566,6 @@ export class RolesService {
     }
   }
 
-  public async updateRole(idOrInput: unknown, maybeInput?: unknown): Promise<Role> {
-    return this.update(idOrInput, maybeInput);
-  }
-
   public async remove(idOrInput: unknown, maybeInput?: unknown): Promise<Role> {
     const context = getRequestContext();
     requirePermission(context, WRITE_ROLES);
@@ -631,10 +615,6 @@ export class RolesService {
         return roleFromRow(row, usage);
       },
     );
-  }
-
-  public async removeRole(idOrInput: unknown, maybeInput?: unknown): Promise<Role> {
-    return this.remove(idOrInput, maybeInput);
   }
 
   private async usageOf(client: SqlClient, tenantId: string, roleId: string): Promise<RoleUsage> {
