@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { slugifyIdentifier, uniqueIdentifier } from '@krona/core';
 import { Button, Card, Input, useNotifications } from '@krona/ui';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
@@ -15,11 +16,7 @@ import {
   type DirectorySection,
   type ParsedDirectoryHash,
 } from '../types/navigation.js';
-import {
-  DirectoriesApiClient,
-  isValidSlug,
-  type DirectoryDto,
-} from './directories-api-client.js';
+import { DirectoriesApiClient, type DirectoryDto } from './directories-api-client.js';
 
 function useSafeNotifications() {
   try {
@@ -33,9 +30,26 @@ function isUnavailable(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
 }
 
-function isSlugTaken(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 409 || err.code === 'slug_taken');
+// The identifier the directory will be stored under: the name turned into latin letters,
+// digits and underscores, made distinct from the identifiers already in the list. Null when
+// nothing usable is left of the name (empty, or punctuation only).
+function deriveSlug(name: string, taken: readonly string[]): string | null {
+  const result = slugifyIdentifier(name.trim());
+  return result.ok ? uniqueIdentifier(result.value, taken) : null;
 }
+
+const PREVIEW_STYLE: React.CSSProperties = {
+  fontSize: '12px',
+  color: 'var(--krona-text-muted, #8A8D86)',
+  alignSelf: 'end',
+  paddingBottom: '10px',
+};
+
+const PREVIEW_VALUE_STYLE: React.CSSProperties = {
+  fontFamily: 'monospace',
+  color: 'var(--krona-text-primary, #252824)',
+  marginLeft: '4px',
+};
 
 interface DirectoriesState {
   items: readonly DirectoryDto[];
@@ -366,7 +380,6 @@ export function DirectoriesScreen({
   }, [goTo]);
 
   const [addName, setAddName] = useState<string>('');
-  const [addSlug, setAddSlug] = useState<string>('');
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -375,6 +388,20 @@ export function DirectoriesScreen({
       if (isUnavailable(err)) return t('directoriesUnavailable');
       const msg = err instanceof Error ? err.message : String(err);
       return msg || t('errorTitle');
+    },
+    [t],
+  );
+
+  // A refusal names its reason: a known one in the user's words, any other as the API put it.
+  const describeAddError = useCallback(
+    (err: unknown): string => {
+      if (isUnavailable(err)) return t('directoriesUnavailable');
+      if (err instanceof ApiError) {
+        const known = t(`add.reasons.${err.code}`, { defaultValue: '' });
+        return known !== '' ? known : `${t('add.error')}: ${err.message || err.code}`;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg ? `${t('add.error')}: ${msg}` : t('add.error');
     },
     [t],
   );
@@ -409,16 +436,21 @@ export function DirectoriesScreen({
     void loadDirectories();
   }, [loadDirectories]);
 
-  const canAdd = addName.trim() !== '' && addSlug !== '';
+  const takenSlugs = useMemo(() => directories.items.map((item) => item.slug), [directories.items]);
+  const addSlug = useMemo(() => deriveSlug(addName, takenSlugs), [addName, takenSlugs]);
+  const canAdd = addName.trim() !== '' && addSlug !== null;
 
   const handleAddSubmit = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+      if (isAdding) return;
       const name = addName.trim();
-      if (!name || addSlug === '' || isAdding) return;
-      // The slug is checked as typed and never corrected on the user's behalf.
-      if (!isValidSlug(addSlug)) {
-        setAddError(t('add.invalidSlug'));
+      if (name === '') {
+        setAddError(t('add.emptyName'));
+        return;
+      }
+      if (addSlug === null) {
+        setAddError(t('add.unslugifiable'));
         return;
       }
       setAddError(null);
@@ -431,23 +463,16 @@ export function DirectoriesScreen({
           counts: { ...prev.counts, [created.id]: 0 },
         }));
         setAddName('');
-        setAddSlug('');
         notifications?.notify.success(t('add.success'));
       } catch (err) {
-        const text = isSlugTaken(err)
-          ? t('add.slugTaken')
-          : isUnavailable(err)
-            ? t('directoriesUnavailable')
-            : err instanceof ApiError && err.status === 400
-              ? t('add.invalid')
-              : t('add.error');
+        const text = describeAddError(err);
         setAddError(text);
         notifications?.notify.error(text);
       } finally {
         setIsAdding(false);
       }
     },
-    [addName, addSlug, isAdding, service, notifications, t],
+    [addName, addSlug, isAdding, service, notifications, describeAddError, t],
   );
 
   const containerStyle: React.CSSProperties = {
@@ -609,16 +634,20 @@ export function DirectoriesScreen({
                 disabled={isAdding}
                 onChange={(e) => setAddName(e.target.value)}
               />
-              <Input
-                id="add-directory-slug-input"
-                data-testid="add-directory-slug-input"
-                label={t('add.slugLabel')}
-                placeholder={t('add.slugPlaceholder')}
-                helperText={t('add.slugHint')}
-                value={addSlug}
-                disabled={isAdding}
-                onChange={(e) => setAddSlug(e.target.value)}
-              />
+              <div data-testid="add-directory-slug-preview" aria-live="polite" style={PREVIEW_STYLE}>
+                {addSlug !== null ? (
+                  <>
+                    <span>{t('add.slugPreview')}</span>
+                    <code data-testid="add-directory-slug" style={PREVIEW_VALUE_STYLE}>
+                      {addSlug}
+                    </code>
+                  </>
+                ) : addName.trim() !== '' ? (
+                  t('add.unslugifiable')
+                ) : (
+                  t('add.slugHint')
+                )}
+              </div>
             </div>
             <div style={{ marginTop: '12px' }}>
               <Button

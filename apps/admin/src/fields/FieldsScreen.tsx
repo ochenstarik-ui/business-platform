@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { slugifyIdentifier, uniqueIdentifier } from '@krona/core';
 import { Badge, Button, Card, Checkbox, Input, Select, useNotifications } from '@krona/ui';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
@@ -23,6 +24,26 @@ function useSafeNotifications() {
 function isUnavailable(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
 }
+
+// The key the field will be stored under: the label turned into latin letters, digits and
+// underscores, made distinct from the keys this type already has. Null when nothing usable
+// is left of the label (empty, or punctuation only).
+function deriveKey(label: string, taken: readonly string[]): string | null {
+  const result = slugifyIdentifier(label.trim());
+  return result.ok ? uniqueIdentifier(result.value, taken) : null;
+}
+
+const PREVIEW_STYLE: React.CSSProperties = {
+  fontSize: '12px',
+  color: 'var(--krona-text-muted, #8A8D86)',
+  paddingBottom: '10px',
+};
+
+const PREVIEW_VALUE_STYLE: React.CSSProperties = {
+  fontFamily: 'monospace',
+  color: 'var(--krona-text-primary, #252824)',
+  marginLeft: '4px',
+};
 
 interface EntityTypesState {
   items: readonly EntityTypeDto[];
@@ -218,12 +239,27 @@ export function FieldsScreen({
   const [selectedId, setSelectedId] = useState<string | null>(fixedTypeId);
   const [savingFieldId, setSavingFieldId] = useState<string | null>(null);
 
-  const [addKey, setAddKey] = useState<string>('');
+  const [addLabel, setAddLabel] = useState<string>('');
   const [addFieldType, setAddFieldType] = useState<FieldType | ''>('');
   const [addIsRequired, setAddIsRequired] = useState<boolean>(false);
-  const [addLabel, setAddLabel] = useState<string>('');
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
+
+  // A refusal names its reason: a known one in the user's words, any other as the API put it.
+  const describeAddError = useCallback(
+    (err: unknown): string => {
+      if (isUnavailable(err)) return t('fieldsUnavailable');
+      if (err instanceof ApiError) {
+        const known = t(`add.reasons.${err.code}`, { defaultValue: '' });
+        if (known !== '') return known;
+        if (err.status === 404) return t('entityTypes.notFound');
+        return `${t('add.error')}: ${err.message || err.code}`;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg ? `${t('add.error')}: ${msg}` : t('add.error');
+    },
+    [t],
+  );
 
   const describeEntityTypesError = useCallback(
     (err: unknown): string => {
@@ -284,7 +320,6 @@ export function FieldsScreen({
   const handleSelect = useCallback(
     (entityTypeId: string) => {
       setSelectedId(entityTypeId);
-      setAddKey('');
       setAddFieldType('');
       setAddIsRequired(false);
       setAddLabel('');
@@ -332,46 +367,66 @@ export function FieldsScreen({
     [savingFieldId, service, notifications, t],
   );
 
-  const canAdd = selectedId !== null && addKey.trim() !== '' && addFieldType !== '';
+  // Keys already used by the chosen type; the list of another type must not count.
+  const takenKeys = useMemo(
+    () => (fields.entityTypeId === selectedId ? fields.items.map((item) => item.key) : []),
+    [fields.entityTypeId, fields.items, selectedId],
+  );
+  const addKey = useMemo(() => deriveKey(addLabel, takenKeys), [addLabel, takenKeys]);
+  const canAdd =
+    selectedId !== null && addLabel.trim() !== '' && addKey !== null && addFieldType !== '';
 
   const handleAddSubmit = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      const key = addKey.trim();
-      if (selectedId === null || !key || addFieldType === '' || isAdding) return;
+      if (selectedId === null || isAdding) return;
+      const label = addLabel.trim();
+      if (label === '') {
+        setAddError(t('add.emptyLabel'));
+        return;
+      }
+      if (addKey === null) {
+        setAddError(t('add.unslugifiable'));
+        return;
+      }
+      if (addFieldType === '') return;
       setAddError(null);
       setIsAdding(true);
       try {
         const created = await service.createFieldDefinition({
           entity_type_id: selectedId,
-          key,
+          key: addKey,
           field_type: addFieldType,
           is_required: addIsRequired,
-          label: addLabel.trim(),
+          label,
         });
         setFields((prev) =>
           prev.entityTypeId === selectedId ? { ...prev, items: [...prev.items, created] } : prev,
         );
-        setAddKey('');
+        setAddLabel('');
         setAddFieldType('');
         setAddIsRequired(false);
-        setAddLabel('');
         notifications?.notify.success(t('add.success'));
       } catch (err) {
-        const text = isUnavailable(err)
-          ? t('fieldsUnavailable')
-          : err instanceof ApiError && err.status === 400
-            ? t('add.invalid')
-            : err instanceof ApiError && err.status === 404
-              ? t('entityTypes.notFound')
-              : t('add.error');
+        const text = describeAddError(err);
         setAddError(text);
         notifications?.notify.error(text);
       } finally {
         setIsAdding(false);
       }
     },
-    [addKey, addFieldType, addIsRequired, addLabel, selectedId, isAdding, service, notifications, t],
+    [
+      addKey,
+      addFieldType,
+      addIsRequired,
+      addLabel,
+      selectedId,
+      isAdding,
+      service,
+      notifications,
+      describeAddError,
+      t,
+    ],
   );
 
   const fieldTypeOptions = useMemo(
@@ -591,13 +646,13 @@ export function FieldsScreen({
                     }}
                   >
                     <Input
-                      id="add-field-key-input"
-                      data-testid="add-field-key-input"
-                      label={t('add.keyLabel')}
-                      placeholder={t('add.keyPlaceholder')}
-                      value={addKey}
+                      id="add-field-label-input"
+                      data-testid="add-field-label-input"
+                      label={t('add.labelLabel')}
+                      placeholder={t('add.labelPlaceholder')}
+                      value={addLabel}
                       disabled={isAdding}
-                      onChange={(e) => setAddKey(e.target.value)}
+                      onChange={(e) => setAddLabel(e.target.value)}
                     />
                     <Select
                       id="add-field-type-select"
@@ -612,15 +667,20 @@ export function FieldsScreen({
                         setAddFieldType(isFieldType(next) ? next : '');
                       }}
                     />
-                    <Input
-                      id="add-field-label-input"
-                      data-testid="add-field-label-input"
-                      label={t('add.labelLabel')}
-                      placeholder={t('add.labelPlaceholder')}
-                      value={addLabel}
-                      disabled={isAdding}
-                      onChange={(e) => setAddLabel(e.target.value)}
-                    />
+                    <div data-testid="add-field-key-preview" aria-live="polite" style={PREVIEW_STYLE}>
+                      {addKey !== null ? (
+                        <>
+                          <span>{t('add.keyPreview')}</span>
+                          <code data-testid="add-field-key" style={PREVIEW_VALUE_STYLE}>
+                            {addKey}
+                          </code>
+                        </>
+                      ) : addLabel.trim() !== '' ? (
+                        t('add.unslugifiable')
+                      ) : (
+                        t('add.keyHint')
+                      )}
+                    </div>
                     <div style={{ paddingBottom: '8px' }}>
                       <Checkbox
                         id="add-field-required-checkbox"
