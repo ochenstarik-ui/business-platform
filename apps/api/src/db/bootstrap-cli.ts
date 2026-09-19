@@ -88,6 +88,7 @@ export async function runBootstrapCli(
         tenantName,
         email,
         password,
+        seedDirectories: true,
         ...(defaultLocale !== undefined ? { defaultLocale } : {}),
       },
       {

@@ -18,6 +18,11 @@ import { requirePermission } from './authorization.js';
 import { requireTenantOwner } from './modules.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
+import {
+  seedBaseDirectories,
+  type SeedBaseDirectoriesOptions,
+  type SeedBaseDirectoriesResult,
+} from './base-directories.js';
 
 export { isTenantOwner, requireTenantOwner } from './modules.js';
 import { PERMISSION_RECORDS_READ } from './permissions.js';
@@ -302,5 +307,13 @@ export class EntityTypesService {
         updated_at: updatedAt,
       });
     });
+  }
+
+  public async seedBaseDirectories(
+    options?: SeedBaseDirectoriesOptions,
+  ): Promise<SeedBaseDirectoriesResult> {
+    const context = getRequestContext();
+    requireTenantOwner(context);
+    return seedBaseDirectories(this.transaction, context.tenantId, options);
   }
 }

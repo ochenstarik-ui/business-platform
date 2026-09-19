@@ -9,12 +9,14 @@ import {
   buildBootstrapPlan,
   type BootstrapIds,
 } from './bootstrap-plan.js';
+import { seedBaseDirectories } from '../base-directories.js';
 
 export type BootstrapRunInput = Readonly<{
   tenantName: string;
   email: string;
   password: string;
   defaultLocale?: string;
+  seedDirectories?: boolean;
 }>;
 
 export type BootstrapRunDeps = Readonly<{
@@ -83,6 +85,10 @@ export async function runBootstrap(
 
       for (const stmt of plan.statements) {
         await client.query(stmt.sql, stmt.params);
+      }
+
+      if (input.seedDirectories === true) {
+        await seedBaseDirectories(client, plan.ids.tenantId);
       }
 
       await client.query('COMMIT');

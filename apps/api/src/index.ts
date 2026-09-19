@@ -275,6 +275,19 @@ export {
   verifyComposeEnvironment,
 } from './compose-env.js';
 
+export {
+  BASE_DIRECTORIES,
+  seedBaseDirectories,
+  runSeedBaseDirectoriesCli,
+  type BaseDirectory,
+  type BaseDirectoryField,
+  type BaseDirectoryFieldSpec,
+  type BaseDirectorySpec,
+  type SeedBaseDirectoriesOptions,
+  type SeedBaseDirectoriesResult,
+  type SeededEntityTypeInfo,
+} from './base-directories.js';
+
 export const API_APP_NAME = 'krona-api';
 export * from './permissions.js';
 
