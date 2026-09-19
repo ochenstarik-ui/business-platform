@@ -217,18 +217,21 @@ export function planMembershipRemoval(
 /**
  * Checks whether a member can be removed from an organization according to FND-CORE-43.
  */
-export function canRemoveMember(input: {
-  readonly members: unknown;
-  readonly actorUserId: unknown;
-  readonly targetUserId: unknown;
-  readonly cause: unknown;
-}): Result<boolean, ValidationError> {
-  const validatedResult = validateInput(input);
+export function canRemoveMember(
+  input: {
+    readonly members: unknown;
+    readonly actorUserId: unknown;
+    readonly targetUserId: unknown;
+    readonly cause: unknown;
+  },
+  tenantRoleNames: readonly string[] = [],
+): Result<boolean, ValidationError> {
+  const validatedResult = validateInput(input, tenantRoleNames);
   if (!validatedResult.ok) {
     return validatedResult;
   }
 
-  const ruleError = checkRemovalRules(validatedResult.value);
+  const ruleError = checkRemovalRules(validatedResult.value, tenantRoleNames);
   if (ruleError !== null) {
     return ok(false);
   }
