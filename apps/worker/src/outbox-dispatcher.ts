@@ -684,8 +684,6 @@ export async function dispatchOutboxPass(
   });
 }
 
-export const runOutboxPass = dispatchOutboxPass;
-export const dispatchOutboxBatch = dispatchOutboxPass;
 export { planEventDelivery };
 export type {
   ModuleAddressResolver,

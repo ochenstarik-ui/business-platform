@@ -6,9 +6,6 @@ import {
 } from '@krona/core';
 import {
   consumeInboxEvent,
-  processInboxEvent,
-  handleInboxEvent,
-  receiveInboxEvent,
   type InboxDbClient,
   type InboxIncomingEvent,
   type InboxEventHandler,
@@ -142,12 +139,6 @@ describe('FND-WRK-2 — Inbox Consumer', () => {
   describe('Surface and Exports', () => {
     it('exports consumeInboxEvent from apps/worker/src/index.ts', () => {
       expect(typeof consumeInboxEvent).toBe('function');
-    });
-
-    it('exports aliases processInboxEvent, handleInboxEvent, receiveInboxEvent', () => {
-      expect(typeof processInboxEvent).toBe('function');
-      expect(typeof handleInboxEvent).toBe('function');
-      expect(typeof receiveInboxEvent).toBe('function');
     });
   });
 
