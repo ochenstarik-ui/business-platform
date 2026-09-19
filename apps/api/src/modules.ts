@@ -1,7 +1,4 @@
-import {
-  NotFoundError,
-  generateUlid,
-} from '@krona/core';
+import { NotFoundError, generateUlid } from '@krona/core';
 import { parseModuleServiceUrl } from '@krona/config/server';
 import {
   buildInstalledModuleDelete,
@@ -17,11 +14,7 @@ import { getRequestContext, type RequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom, type SkippedRow } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 
-export const INSTALLED_MODULE_STATES = Object.freeze([
-  'installed',
-  'enabled',
-  'disabled',
-] as const);
+export const INSTALLED_MODULE_STATES = Object.freeze(['installed', 'enabled', 'disabled'] as const);
 
 export type InstalledModuleState = (typeof INSTALLED_MODULE_STATES)[number];
 
@@ -89,7 +82,6 @@ export const MODULE_PERMISSIONS = Object.freeze({
   read: READ_MODULES,
 } as const);
 
-
 export function isTenantOwner(context: RequestContext): boolean {
   if (Array.isArray(context.roles)) {
     if (context.roles.some((r) => r === 'owner' || r === 'role:owner')) {
@@ -129,7 +121,6 @@ interface InstalledModuleDbRow {
   created_at: string | Date;
   updated_at: string | Date;
 }
-
 
 function recordFromRow(row: InstalledModuleDbRow): InstalledModuleRecord {
   return Object.freeze({
@@ -234,11 +225,13 @@ export class ModulesService {
       const currentRows = rowsFrom<InstalledModuleDbRow>(listDbRes);
 
       const table = {
-        modules: currentRows.map((r) => ({
-          id: r.module_id,
-          apiPrefix: r.api_prefix ?? '',
-          state: (r.state ?? 'installed') as ModuleState,
-        })),
+        modules: [
+          ...mapRows(currentRows, (r) => ({
+            id: r.module_id,
+            apiPrefix: r.api_prefix ?? '',
+            state: (r.state ?? 'installed') as ModuleState,
+          })).items,
+        ],
       };
 
       const permissions: Array<{ permission: string; moduleId: string }> = [];

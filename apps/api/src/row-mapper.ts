@@ -12,9 +12,7 @@ export interface MappedRows<T> {
   readonly skippedReasons: readonly SkippedRow[];
 }
 
-export function rowsFrom<Row = Record<string, unknown>>(
-  result: unknown,
-): readonly Row[] {
+export function rowsFrom<Row = Record<string, unknown>>(result: unknown): readonly Row[] {
   if (
     result !== null &&
     typeof result === 'object' &&
@@ -29,17 +27,11 @@ export function rowsFrom<Row = Record<string, unknown>>(
   return [];
 }
 
-export function mapRow<Row, T>(
-  row: Row,
-  mapper: (row: Row) => T,
-): T {
+export function mapRow<Row, T>(row: Row, mapper: (row: Row) => T): T {
   return mapper(row);
 }
 
-export function mapRows<Row, T>(
-  rows: readonly Row[],
-  mapper: (row: Row) => T,
-): MappedRows<T> {
+export function mapRows<Row, T>(rows: readonly Row[], mapper: (row: Row) => T): MappedRows<T> {
   const items: T[] = [];
   const skippedReasons: SkippedRow[] = [];
 

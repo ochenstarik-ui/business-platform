@@ -18,7 +18,6 @@ import {
 
 import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
@@ -87,7 +86,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'in',
   'contains',
 ]);
-
 
 function isCompanyField(value: string): value is CompanyField {
   return (COMPANY_FIELDS as readonly string[]).includes(value);
@@ -247,7 +245,6 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-
 /** Tenant-scoped company use cases protected by the CRM contact permissions. */
 export class CompaniesService {
   private readonly audited: AuthorizedActionExecutor;
@@ -314,12 +311,7 @@ export class CompaniesService {
       );
       const mapped = mapRows(rows, companyFromRow);
       const page = unwrapPage(
-        buildPage(
-          mapped.items,
-          options.limit,
-          (company) => company.id,
-          this.cursorSecret,
-        ),
+        buildPage(mapped.items, options.limit, (company) => company.id, this.cursorSecret),
       );
       return Object.freeze({
         ...page,

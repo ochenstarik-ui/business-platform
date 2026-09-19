@@ -10,7 +10,6 @@ import {
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapCursor } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRows, rowsFrom } from './row-mapper.js';
@@ -57,7 +56,6 @@ function positiveLimit(raw: string | null): number {
   }
   return parsed;
 }
-
 
 function eventPayload(value: unknown): Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -135,6 +133,9 @@ export class HistoryService {
       );
       const hasMore = rows.length > options.limit;
       const pageRows = hasMore ? rows.slice(0, options.limit) : rows;
+      for (const row of pageRows) {
+        assertUlid(row.id);
+      }
       const mapped = mapRows(pageRows, (row) => {
         const event = createDomainEvent({
           id: assertUlid(row.id),

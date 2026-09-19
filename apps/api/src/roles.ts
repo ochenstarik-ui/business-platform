@@ -22,7 +22,6 @@ import {
 
 import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
@@ -130,7 +129,6 @@ const ROLE_COLUMNS = 'r.id, r.name, r.permissions, r.created_at';
 const USAGE_COLUMNS = `
   (SELECT count(*) FROM user_roles ur WHERE ur.tenant_id = r.tenant_id AND ur.role_id = r.id) AS members_count,
   (SELECT count(*) FROM invites i WHERE i.tenant_id = r.tenant_id AND i.role_id = r.id) AS invites_count`;
-
 
 function isRoleField(value: string): value is RoleField {
   return (ROLE_FIELDS as readonly string[]).includes(value);
@@ -394,12 +392,7 @@ export class RolesService {
 
       const mapped = mapRows(rows, (row) => roleFromRow(row));
       const page = unwrapPage(
-        buildPage(
-          mapped.items,
-          options.limit,
-          (role) => role.id,
-          this.cursorSecret,
-        ),
+        buildPage(mapped.items, options.limit, (role) => role.id, this.cursorSecret),
       );
       return Object.freeze({
         ...page,
@@ -457,10 +450,10 @@ export class RolesService {
         },
         async (client) => {
           const taken = rowsFrom<{ id: string }>(
-            await client.query(
-              `SELECT id FROM roles WHERE tenant_id = $1 AND name = $2 LIMIT 1`,
-              [context.tenantId, name],
-            ),
+            await client.query(`SELECT id FROM roles WHERE tenant_id = $1 AND name = $2 LIMIT 1`, [
+              context.tenantId,
+              name,
+            ]),
           );
           if (taken[0] !== undefined) throw nameTaken(name);
 

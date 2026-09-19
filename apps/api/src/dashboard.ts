@@ -18,7 +18,6 @@ import {
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRows, rowsFrom } from './row-mapper.js';
@@ -163,7 +162,6 @@ type ResolvedPeriod = Readonly<{
 function validation(field: string, reason: string): ValidationError {
   return new ValidationError({ field, reason });
 }
-
 
 function unwrap<T>(
   result:
@@ -474,7 +472,10 @@ export class DashboardService {
                 ],
               ),
             );
-      const seriesByIndex = new Map(seriesRows.map((row) => [count(row.bucket_index), row]));
+      const seriesByIndex = new Map<number, SeriesRow>(
+        mapRows(seriesRows, (row): readonly [number, SeriesRow] => [count(row.bucket_index), row])
+          .items,
+      );
       const series = Array.from({ length: pointCount }, (_, index) => {
         const row = seriesByIndex.get(index);
         return {
@@ -528,10 +529,7 @@ export class DashboardService {
         name: row.name,
         revenue: {
           current: moneyTransport(amount(row.current_revenue_minor), settings.base_currency_code),
-          previous: moneyTransport(
-            amount(row.previous_revenue_minor),
-            settings.base_currency_code,
-          ),
+          previous: moneyTransport(amount(row.previous_revenue_minor), settings.base_currency_code),
         },
         orders: { current: count(row.current_orders), previous: count(row.previous_orders) },
       }));
@@ -607,12 +605,7 @@ export class DashboardService {
         created_at: timestamp(row.created_at),
       }));
       const recentOrders = unwrapPage(
-        buildPage(
-          mappedRecent.items,
-          options.recentLimit,
-          (order) => order.id,
-          this.cursorSecret,
-        ),
+        buildPage(mappedRecent.items, options.recentLimit, (order) => order.id, this.cursorSecret),
       );
       const recentOrdersWithSkipped = Object.freeze({
         ...recentOrders,

@@ -55,7 +55,6 @@ import {
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
@@ -137,11 +136,7 @@ export function buildEntityRecordOutboxInsert(
   const s = spec as Record<string, unknown>;
 
   const tenantId = typeof s.tenantId === 'string' ? s.tenantId : undefined;
-  if (
-    typeof tenantId !== 'string' ||
-    tenantId.length === 0 ||
-    tenantId !== tenantId.trim()
-  ) {
+  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
@@ -169,11 +164,7 @@ export function buildEntityRecordOutboxInsert(
   const recordId = rawRecordId;
 
   const rawAction = typeof s.action === 'string' ? s.action : undefined;
-  if (
-    rawAction !== 'created' &&
-    rawAction !== 'updated' &&
-    rawAction !== 'deleted'
-  ) {
+  if (rawAction !== 'created' && rawAction !== 'updated' && rawAction !== 'deleted') {
     return err(new ValidationError({ field: 'action', reason: 'invalid_action' }));
   }
   const action = rawAction;
@@ -333,10 +324,11 @@ export type DeleteEntityRecordInput = Readonly<{
   [key: string]: unknown;
 }>;
 
-export type EntityRecordPage = Page<EntityRecord> & Readonly<{
-  total: number;
-  totalCount?: number;
-}>;
+export type EntityRecordPage = Page<EntityRecord> &
+  Readonly<{
+    total: number;
+    totalCount?: number;
+  }>;
 
 type FieldDefinitionDbRow = Readonly<{
   id: string;
@@ -360,7 +352,6 @@ type EntityRecordDbRow = Readonly<{
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
-
 
 function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -430,7 +421,14 @@ export function parseEntityRecordListOptions(
   }
 
   const filterField = getParam(['filter_field', 'filterField', 'filter_key', 'filterKey', 'field']);
-  const filterOperator = getParam(['filter_op', 'filterOp', 'filter_operator', 'filterOperator', 'op', 'operator']);
+  const filterOperator = getParam([
+    'filter_op',
+    'filterOp',
+    'filter_operator',
+    'filterOperator',
+    'op',
+    'operator',
+  ]);
   const filterValue = getParam(['filter_value', 'filterValue', 'value']);
   let filter: FilterSpec<string> | undefined;
 
@@ -471,13 +469,13 @@ export function parseEntityRecordListOptions(
 }
 
 function resolveSystemFields(
-  rows: readonly FieldDefinitionRow[],
+  fieldDefs: readonly FieldDefinitionRow[],
   configured?: readonly FieldDefinition[],
 ): readonly FieldDefinition[] {
   if (configured && configured.length > 0) {
     return configured;
   }
-  const customKeys = new Set(rows.map((r) => r.key));
+  const customKeys = new Set(fieldDefs.map((r) => r.key));
   const candidateKeys = ['sys_name', 'sys_type', 'sys_record', 'sys_item', 'sys_default'];
   const key = candidateKeys.find((k) => !customKeys.has(k)) ?? 'sys_fallback';
   return [{ key, type: 'text', label: 'System', required: false }];
@@ -503,7 +501,7 @@ async function fetchFieldDefinitions(
   }
   const res = await client.query(selectRes.value.sql, selectRes.value.values as unknown[]);
   const rows = rowsFrom<FieldDefinitionDbRow>(res);
-  return rows.map((r) => {
+  return mapRows(rows, (r) => {
     let rules = r.validation_rules;
     if (typeof rules === 'string') {
       try {
@@ -519,7 +517,7 @@ async function fetchFieldDefinitions(
       ...(r.label !== undefined && r.label !== null ? { label: String(r.label) } : {}),
       ...(rules !== undefined && rules !== null ? { validation_rules: rules } : {}),
     };
-  });
+  }).items;
 }
 
 function entityRecordFromRow(
@@ -533,7 +531,13 @@ function entityRecordFromRow(
         ? (JSON.parse(row.fields) as Record<string, unknown>)
         : {};
 
-  const fieldTypeMap = fieldRows ? new Map(fieldRows.map((f) => [f.key, f.field_type])) : null;
+  let fieldTypeMap: Map<string, string> | null = null;
+  if (fieldRows) {
+    fieldTypeMap = new Map();
+    for (const f of fieldRows) {
+      fieldTypeMap.set(f.key, f.field_type);
+    }
+  }
   const outputFields: Record<string, unknown> = {};
 
   for (const [key, rawValue] of Object.entries(rawFields)) {
@@ -775,7 +779,9 @@ export class EntityRecordsService {
       );
       const countRows = rowsFrom<Record<string, unknown>>(countQueryResult);
       const countRow = countRows[0];
-      const rawCount = countRow ? (countRow.count ?? countRow['COUNT(*)'] ?? countRow['count(*)'] ?? 0) : 0;
+      const rawCount = countRow
+        ? (countRow.count ?? countRow['COUNT(*)'] ?? countRow['count(*)'] ?? 0)
+        : 0;
       const total = typeof rawCount === 'bigint' ? Number(rawCount) : Number(rawCount ?? 0);
 
       const rows = rowsFrom<EntityRecordDbRow>(
@@ -826,10 +832,7 @@ export class EntityRecordsService {
       rawId = obj.id ?? obj.recordId ?? maybeId;
     }
 
-    if (
-      typeof rawEntityTypeId !== 'string' ||
-      rawEntityTypeId.trim().length === 0
-    ) {
+    if (typeof rawEntityTypeId !== 'string' || rawEntityTypeId.trim().length === 0) {
       throw validation('entity_type_id', 'required');
     }
 
@@ -884,17 +887,18 @@ export class EntityRecordsService {
       rawEntityTypeId = inputObj.entityTypeId ?? inputObj.entity_type_id ?? inputObj.entityType;
     }
 
-    if (
-      typeof rawEntityTypeId !== 'string' ||
-      rawEntityTypeId.trim().length === 0
-    ) {
+    if (typeof rawEntityTypeId !== 'string' || rawEntityTypeId.trim().length === 0) {
       throw validation('entity_type_id', 'required');
     }
 
     const rawFields =
-      typeof inputObj.fields === 'object' && inputObj.fields !== null && !Array.isArray(inputObj.fields)
+      typeof inputObj.fields === 'object' &&
+      inputObj.fields !== null &&
+      !Array.isArray(inputObj.fields)
         ? (inputObj.fields as Record<string, unknown>)
-        : typeof inputObj.customFields === 'object' && inputObj.customFields !== null && !Array.isArray(inputObj.customFields)
+        : typeof inputObj.customFields === 'object' &&
+            inputObj.customFields !== null &&
+            !Array.isArray(inputObj.customFields)
           ? (inputObj.customFields as Record<string, unknown>)
           : inputObj.fields;
 
@@ -927,104 +931,107 @@ export class EntityRecordsService {
       async (client) => {
         const entityTypeId = (rawEntityTypeId as string).trim();
         const fieldRows = await fetchFieldDefinitions(client, context.tenantId, entityTypeId);
-          const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
+        const systemFields = resolveSystemFields(fieldRows, this.configuredSystemFields);
 
-          const schemaRes = buildSchemaFromFieldRows(entityTypeId, systemFields, fieldRows);
-          if (!schemaRes.ok) {
-            throw schemaRes.error;
-          }
-          const schema = schemaRes.value;
+        const schemaRes = buildSchemaFromFieldRows(entityTypeId, systemFields, fieldRows);
+        if (!schemaRes.ok) {
+          throw schemaRes.error;
+        }
+        const schema = schemaRes.value;
 
-          const allowedRes = entitySchemaAllowedFields(schema);
-          if (!allowedRes.ok) {
-            throw allowedRes.error;
-          }
+        const allowedRes = entitySchemaAllowedFields(schema);
+        if (!allowedRes.ok) {
+          throw allowedRes.error;
+        }
 
-          const normalizedFields = normalizeFieldInput(rawFields as Record<string, unknown>);
-          const validateRes = validateEntityRecord(schema, normalizedFields);
-          if (!validateRes.ok) {
-            throw validateRes.error;
-          }
-          const validatedRecord = validateRes.value;
+        const normalizedFields = normalizeFieldInput(rawFields as Record<string, unknown>);
+        const validateRes = validateEntityRecord(schema, normalizedFields);
+        if (!validateRes.ok) {
+          throw validateRes.error;
+        }
+        const validatedRecord = validateRes.value;
 
-          const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
-          const fieldRulesMap = new Map(
-            fieldRows.map((f) => [f.key, f.validation_rules]),
-          );
+        const fieldTypeMap = new Map<string, string>();
+        const fieldRulesMap = new Map<string, unknown>();
+        for (const f of fieldRows) {
+          fieldTypeMap.set(f.key, f.field_type);
+          fieldRulesMap.set(f.key, f.validation_rules);
+        }
 
-          for (const [key, value] of Object.entries(validatedRecord.values)) {
-            const fieldType = fieldTypeMap.get(key);
-            const rules = fieldRulesMap.get(key);
-            if (fieldType) {
-              const rulesRes = applyFieldValidationRules(value, fieldType, rules);
-              if (!rulesRes.ok) {
-                throw rulesRes.error;
-              }
+        for (const [key, value] of Object.entries(validatedRecord.values)) {
+          const fieldType = fieldTypeMap.get(key);
+          const rules = fieldRulesMap.get(key);
+          if (fieldType) {
+            const rulesRes = applyFieldValidationRules(value, fieldType, rules);
+            if (!rulesRes.ok) {
+              throw rulesRes.error;
             }
           }
+        }
 
-          const storageFields: Record<string, unknown> = {};
+        const storageFields: Record<string, unknown> = {};
 
-          for (const [key, value] of Object.entries(validatedRecord.values)) {
-            const fieldType = fieldTypeMap.get(key);
-            if (fieldType) {
-              const toStorageRes = fieldValueToStorage(value, fieldType);
-              if (!toStorageRes.ok) {
-                throw toStorageRes.error;
-              }
-              storageFields[key] = toStorageRes.value;
+        for (const [key, value] of Object.entries(validatedRecord.values)) {
+          const fieldType = fieldTypeMap.get(key);
+          if (fieldType) {
+            const toStorageRes = fieldValueToStorage(value, fieldType);
+            if (!toStorageRes.ok) {
+              throw toStorageRes.error;
             }
+            storageFields[key] = toStorageRes.value;
           }
+        }
 
-          const insertSpec: EntityRecordInsertSpec = {
-            tenantId: context.tenantId,
-            entityTypeId,
-            id: recordId,
-            fields: storageFields,
-            ...(ownerId ? { owner_id: ownerId } : {}),
-            returning: [
-              'id',
-              'tenant_id',
-              'entity_type_id',
-              'fields',
-              'owner_id',
-              'created_at',
-              'updated_at',
-              'deleted_at',
-            ],
-          };
+        const insertSpec: EntityRecordInsertSpec = {
+          tenantId: context.tenantId,
+          entityTypeId,
+          id: recordId,
+          fields: storageFields,
+          ...(ownerId ? { owner_id: ownerId } : {}),
+          returning: [
+            'id',
+            'tenant_id',
+            'entity_type_id',
+            'fields',
+            'owner_id',
+            'created_at',
+            'updated_at',
+            'deleted_at',
+          ],
+        };
 
-          const insertRes = buildEntityRecordInsert(insertSpec);
-          if (!insertRes.ok) {
-            throw insertRes.error;
-          }
+        const insertRes = buildEntityRecordInsert(insertSpec);
+        if (!insertRes.ok) {
+          throw insertRes.error;
+        }
 
-          const res = await client.query(insertRes.value.sql, insertRes.value.values as unknown[]);
-          const rows = rowsFrom<EntityRecordDbRow>(res);
-          const insertedRow = rows[0];
-          if (!insertedRow) {
-            throw new NotFoundError();
-          }
-          const record = mapRow(insertedRow, (r) => entityRecordFromRow(r, fieldRows));
+        const res = await client.query(insertRes.value.sql, insertRes.value.values as unknown[]);
+        const rows = rowsFrom<EntityRecordDbRow>(res);
+        const insertedRow = rows[0];
+        if (!insertedRow) {
+          throw new NotFoundError();
+        }
+        const record = mapRow(insertedRow, (r) => entityRecordFromRow(r, fieldRows));
 
-          const outboxRes = buildEntityRecordOutboxInsert({
-            tenantId: context.tenantId,
-            entityTypeId,
-            recordId: record.id,
-            action: 'created',
-            fields: record.fields,
-            occurredAt: record.createdAt,
-            idempotencyKey: typeof inputObj.idempotencyKey === 'string' ? inputObj.idempotencyKey : undefined,
-          });
-          if (!outboxRes.ok) {
-            throw outboxRes.error;
-          }
-          await client.query(outboxRes.value.sql, outboxRes.value.values as unknown[]);
+        const outboxRes = buildEntityRecordOutboxInsert({
+          tenantId: context.tenantId,
+          entityTypeId,
+          recordId: record.id,
+          action: 'created',
+          fields: record.fields,
+          occurredAt: record.createdAt,
+          idempotencyKey:
+            typeof inputObj.idempotencyKey === 'string' ? inputObj.idempotencyKey : undefined,
+        });
+        if (!outboxRes.ok) {
+          throw outboxRes.error;
+        }
+        await client.query(outboxRes.value.sql, outboxRes.value.values as unknown[]);
 
-          return record;
-        },
-      );
-    }
+        return record;
+      },
+    );
+  }
 
   public async createEntityRecord(
     entityTypeIdOrInput: unknown,
@@ -1069,10 +1076,7 @@ export class EntityRecordsService {
       rawId = inputObj.id ?? inputObj.recordId ?? maybeIdOrInput;
     }
 
-    if (
-      typeof rawEntityTypeId !== 'string' ||
-      rawEntityTypeId.trim().length === 0
-    ) {
+    if (typeof rawEntityTypeId !== 'string' || rawEntityTypeId.trim().length === 0) {
       throw validation('entity_type_id', 'required');
     }
 
@@ -1083,9 +1087,13 @@ export class EntityRecordsService {
     const recordId = assertUlid(rawId.trim());
 
     const rawFields =
-      typeof inputObj.fields === 'object' && inputObj.fields !== null && !Array.isArray(inputObj.fields)
+      typeof inputObj.fields === 'object' &&
+      inputObj.fields !== null &&
+      !Array.isArray(inputObj.fields)
         ? (inputObj.fields as Record<string, unknown>)
-        : typeof inputObj.customFields === 'object' && inputObj.customFields !== null && !Array.isArray(inputObj.customFields)
+        : typeof inputObj.customFields === 'object' &&
+            inputObj.customFields !== null &&
+            !Array.isArray(inputObj.customFields)
           ? (inputObj.customFields as Record<string, unknown>)
           : inputObj.fields;
 
@@ -1134,10 +1142,12 @@ export class EntityRecordsService {
         }
         const validatedRecord = validateRes.value;
 
-        const fieldTypeMap = new Map(fieldRows.map((f) => [f.key, f.field_type]));
-        const fieldRulesMap = new Map(
-          fieldRows.map((f) => [f.key, f.validation_rules]),
-        );
+        const fieldTypeMap = new Map<string, string>();
+        const fieldRulesMap = new Map<string, unknown>();
+        for (const f of fieldRows) {
+          fieldTypeMap.set(f.key, f.field_type);
+          fieldRulesMap.set(f.key, f.validation_rules);
+        }
 
         for (const [key, value] of Object.entries(validatedRecord.values)) {
           const fieldType = fieldTypeMap.get(key);
@@ -1203,7 +1213,8 @@ export class EntityRecordsService {
           action: 'updated',
           fields: record.fields,
           occurredAt: record.updatedAt,
-          idempotencyKey: typeof inputObj.idempotencyKey === 'string' ? inputObj.idempotencyKey : undefined,
+          idempotencyKey:
+            typeof inputObj.idempotencyKey === 'string' ? inputObj.idempotencyKey : undefined,
         });
         if (!outboxRes.ok) {
           throw outboxRes.error;
@@ -1274,7 +1285,9 @@ export class EntityRecordsService {
       );
       const countRows = rowsFrom<Record<string, unknown>>(countQueryResult);
       const countRow = countRows[0];
-      const rawCount = countRow ? (countRow.count ?? countRow['COUNT(*)'] ?? countRow['count(*)'] ?? 0) : 0;
+      const rawCount = countRow
+        ? (countRow.count ?? countRow['COUNT(*)'] ?? countRow['count(*)'] ?? 0)
+        : 0;
       return typeof rawCount === 'bigint' ? Number(rawCount) : Number(rawCount ?? 0);
     });
   }
@@ -1285,10 +1298,7 @@ export class EntityRecordsService {
     return this.count(optionsOrEntityTypeId);
   }
 
-  public async delete(
-    entityTypeIdOrInput: unknown,
-    maybeId?: unknown,
-  ): Promise<EntityRecord> {
+  public async delete(entityTypeIdOrInput: unknown, maybeId?: unknown): Promise<EntityRecord> {
     const context = getRequestContext();
     requirePermission(context, WRITE_ENTITY_RECORDS);
 
@@ -1314,18 +1324,11 @@ export class EntityRecordsService {
       rawId = inputObj.id ?? inputObj.recordId ?? maybeId;
     } else if (typeof entityTypeIdOrInput === 'string' && maybeId === undefined) {
       rawId = entityTypeIdOrInput;
-    } else if (
-      typeof maybeId === 'object' &&
-      maybeId !== null &&
-      !Array.isArray(maybeId)
-    ) {
+    } else if (typeof maybeId === 'object' && maybeId !== null && !Array.isArray(maybeId)) {
       inputObj = maybeId as Record<string, unknown>;
     }
 
-    if (
-      typeof rawEntityTypeId !== 'string' ||
-      rawEntityTypeId.trim().length === 0
-    ) {
+    if (typeof rawEntityTypeId !== 'string' || rawEntityTypeId.trim().length === 0) {
       throw validation('entity_type_id', 'required');
     }
 
@@ -1386,7 +1389,8 @@ export class EntityRecordsService {
           action: 'deleted',
           fields: record.fields,
           occurredAt: record.deletedAt ?? record.updatedAt ?? new Date().toISOString(),
-          idempotencyKey: typeof inputObj.idempotencyKey === 'string' ? inputObj.idempotencyKey : undefined,
+          idempotencyKey:
+            typeof inputObj.idempotencyKey === 'string' ? inputObj.idempotencyKey : undefined,
         });
         if (!outboxRes.ok) {
           throw outboxRes.error;

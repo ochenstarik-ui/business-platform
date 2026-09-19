@@ -25,7 +25,6 @@ import {
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
@@ -193,7 +192,6 @@ const ORDER_SELECT = `id, customer_type, customer_id, deal_id, warehouse_id, ord
 const LINE_SELECT = `id, product_variant_id, name_snapshot, sku_snapshot, quantity,
   unit_price, gross_amount, discount_amount, base_amount, tax_amount, total_amount,
   currency_code, created_at, updated_at`;
-
 
 function validation(field: string, reason: string): ValidationError {
   return new ValidationError({ field, reason });
@@ -548,12 +546,7 @@ export class OrdersService {
       }
       const mapped = mapRows(ordersWithLines, ({ row, lines }) => orderFromRow(row, lines));
       const page = unwrapPage(
-        buildPage(
-          mapped.items,
-          options.limit,
-          (order) => order.id,
-          this.cursorSecret,
-        ),
+        buildPage(mapped.items, options.limit, (order) => order.id, this.cursorSecret),
       );
       return Object.freeze({
         ...page,

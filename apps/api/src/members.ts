@@ -27,7 +27,6 @@ import {
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
@@ -56,13 +55,7 @@ export const MEMBER_PERMISSIONS = {
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
-export const MEMBER_FIELDS = [
-  'id',
-  'email',
-  'role',
-  'joined_at',
-  'created_at',
-] as const;
+export const MEMBER_FIELDS = ['id', 'email', 'role', 'joined_at', 'created_at'] as const;
 
 export type MemberField = (typeof MEMBER_FIELDS)[number];
 
@@ -124,7 +117,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'in',
   'contains',
 ]);
-
 
 /**
  * Every role this tenant has, built-in or owner-created. The core ranks a name outside the
@@ -365,9 +357,9 @@ export class MembersService {
         const anchorMember = mapRow(anchor, (r) => memberFromRow(r));
         const anchorValue =
           options.sort.field === 'joined_at'
-            ? anchor.joined_at ?? anchor.user_created_at
+            ? (anchor.joined_at ?? anchor.user_created_at)
             : options.sort.field === 'created_at'
-              ? anchor.user_created_at ?? anchor.joined_at
+              ? (anchor.user_created_at ?? anchor.joined_at)
               : anchorMember[options.sort.field as keyof Member];
 
         parameters.push(anchorValue);
@@ -394,12 +386,7 @@ export class MembersService {
 
       const mapped = mapRows(rows, (r) => memberFromRow(r));
       const page = unwrapPage(
-        buildPage(
-          mapped.items,
-          options.limit,
-          (member) => member.id,
-          this.cursorSecret,
-        ),
+        buildPage(mapped.items, options.limit, (member) => member.id, this.cursorSecret),
       );
       return Object.freeze({
         ...page,
@@ -451,7 +438,11 @@ export class MembersService {
       rawId = idOrInput;
       if (typeof maybeInput === 'string') {
         rawRole = maybeInput;
-      } else if (typeof maybeInput === 'object' && maybeInput !== null && !Array.isArray(maybeInput)) {
+      } else if (
+        typeof maybeInput === 'object' &&
+        maybeInput !== null &&
+        !Array.isArray(maybeInput)
+      ) {
         const obj = maybeInput as Record<string, unknown>;
         rawRole = obj.role ?? obj.new_role;
       }
@@ -459,13 +450,23 @@ export class MembersService {
       const obj = idOrInput as Record<string, unknown>;
       rawId = obj.id ?? obj.member_id ?? obj.user_id;
       rawRole = obj.role ?? obj.new_role;
-      if (rawRole === undefined && typeof maybeInput === 'object' && maybeInput !== null && !Array.isArray(maybeInput)) {
+      if (
+        rawRole === undefined &&
+        typeof maybeInput === 'object' &&
+        maybeInput !== null &&
+        !Array.isArray(maybeInput)
+      ) {
         const mObj = maybeInput as Record<string, unknown>;
         rawRole = mObj.role ?? mObj.new_role;
       }
     }
 
-    if (rawId === undefined && typeof maybeInput === 'object' && maybeInput !== null && !Array.isArray(maybeInput)) {
+    if (
+      rawId === undefined &&
+      typeof maybeInput === 'object' &&
+      maybeInput !== null &&
+      !Array.isArray(maybeInput)
+    ) {
       const mObj = maybeInput as Record<string, unknown>;
       rawId = mObj.id ?? mObj.member_id ?? mObj.user_id;
     }
@@ -572,7 +573,12 @@ export class MembersService {
       rawId = obj.id ?? obj.member_id ?? obj.user_id;
     }
 
-    if (rawId === undefined && typeof maybeInput === 'object' && maybeInput !== null && !Array.isArray(maybeInput)) {
+    if (
+      rawId === undefined &&
+      typeof maybeInput === 'object' &&
+      maybeInput !== null &&
+      !Array.isArray(maybeInput)
+    ) {
       const mObj = maybeInput as Record<string, unknown>;
       rawId = mObj.id ?? mObj.member_id ?? mObj.user_id;
     }
@@ -607,14 +613,16 @@ export class MembersService {
 
         const actorRole = resolveActorRole(context);
 
-        const members: OrganizationMember[] = memberRows.map((r) => ({
-          userId: r.id,
-          role: (r.id === context.userId && actorRole !== undefined
-            ? actorRole
-            : r.role) as OrganizationRole,
-          active: true,
-          mfaEnabled: false,
-        }));
+        const members: OrganizationMember[] = [
+          ...mapRows(memberRows, (r) => ({
+            userId: r.id,
+            role: (r.id === context.userId && actorRole !== undefined
+              ? actorRole
+              : r.role) as OrganizationRole,
+            active: true,
+            mfaEnabled: false,
+          })).items,
+        ];
 
         const roles = await tenantRoles(client, context.tenantId);
 

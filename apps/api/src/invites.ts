@@ -36,7 +36,6 @@ import {
 
 import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
@@ -160,7 +159,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'contains',
 ]);
 
-
 function isInviteField(value: string): value is InviteField {
   return (INVITE_FIELDS as readonly string[]).includes(value);
 }
@@ -237,11 +235,7 @@ function resolveActorRole(context: RequestContext): OrganizationRole | undefined
     if (context.permissions.some((p) => p === 'role:admin' || p === 'admin')) {
       return 'admin';
     }
-    if (
-      context.permissions.some(
-        (p) => p === 'organization:write' || p === 'invites:write',
-      )
-    ) {
+    if (context.permissions.some((p) => p === 'organization:write' || p === 'invites:write')) {
       return 'admin';
     }
     if (context.permissions.some((p) => p === 'role:member' || p === 'member')) {
@@ -286,9 +280,7 @@ function inviteFromRow(
       revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
     };
     const stateResult = resolveInviteState({ invite: inviteRecord, now });
-    resolvedState = !isErr(stateResult)
-      ? stateResult.value
-      : (row.state as InviteState);
+    resolvedState = !isErr(stateResult) ? stateResult.value : (row.state as InviteState);
   }
 
   return {
@@ -303,8 +295,7 @@ function inviteFromRow(
     accepted_at: row.accepted_at === null ? null : timestamp(row.accepted_at),
     ...(row.revoked_at !== undefined
       ? {
-          revoked_at:
-            row.revoked_at === null ? null : timestamp(row.revoked_at),
+          revoked_at: row.revoked_at === null ? null : timestamp(row.revoked_at),
         }
       : {}),
   };
@@ -442,12 +433,7 @@ export class InvitesService {
       );
       const mapped = mapRows(rows, (r) => inviteFromRow(r));
       const page = unwrapPage(
-        buildPage(
-          mapped.items,
-          options.limit,
-          (invite) => invite.id,
-          this.cursorSecret,
-        ),
+        buildPage(mapped.items, options.limit, (invite) => invite.id, this.cursorSecret),
       );
       return Object.freeze({
         ...page,
@@ -526,15 +512,17 @@ export class InvitesService {
             ),
           );
 
-          const existing: InviteRecord[] = existingRows.map((r) => ({
-            id: r.id,
-            email: r.email,
-            role: (r.role_name as InviteRole) ?? 'member',
-            secretHash: r.token_hash,
-            issuedAt: new Date(r.created_at),
-            acceptedAt: r.accepted_at ? new Date(r.accepted_at) : null,
-            revokedAt: r.revoked_at ? new Date(r.revoked_at) : null,
-          }));
+          const existing: InviteRecord[] = [
+            ...mapRows(existingRows, (r) => ({
+              id: r.id,
+              email: r.email,
+              role: (r.role_name as InviteRole) ?? 'member',
+              secretHash: r.token_hash,
+              issuedAt: new Date(r.created_at),
+              acceptedAt: r.accepted_at ? new Date(r.accepted_at) : null,
+              revokedAt: r.revoked_at ? new Date(r.revoked_at) : null,
+            })).items,
+          ];
 
           if (roleId !== undefined && roleName === undefined) {
             const roleRows = rowsFrom<{ id: string; name: string }>(
