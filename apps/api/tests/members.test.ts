@@ -46,6 +46,29 @@ const thirdMemberId = assertUlid('01J00000000000000000000012');
 const roleAdminId = assertUlid('01J00000000000000000000050');
 const roleMemberId = assertUlid('01J00000000000000000000051');
 const roleGuestId = assertUlid('01J00000000000000000000052');
+const roleOwnerId = assertUlid('01J00000000000000000000053');
+const roleCashierId = assertUlid('01J00000000000000000000054');
+const foreignTenantId = assertUlid('01J00000000000000000000098');
+const roleForeignLoaderId = assertUlid('01J00000000000000000000055');
+
+/** The roles table as two tenants see it: ours holds the built-in four plus "Кассир", the other one holds "Грузчик". */
+const rolesTable = [
+  { tenant_id: tenantId, id: roleOwnerId, name: 'owner' },
+  { tenant_id: tenantId, id: roleAdminId, name: 'admin' },
+  { tenant_id: tenantId, id: roleMemberId, name: 'member' },
+  { tenant_id: tenantId, id: roleGuestId, name: 'guest' },
+  { tenant_id: tenantId, id: roleCashierId, name: 'Кассир' },
+  { tenant_id: foreignTenantId, id: roleForeignLoaderId, name: 'Грузчик' },
+] as const;
+
+/** Answers a `FROM roles` query the way the table would: scoped to `$1` only when the SQL asks for it. */
+function rolesQueryResult(sql: string, params?: readonly unknown[]) {
+  const visible = sql.includes('tenant_id = $1')
+    ? rolesTable.filter((row) => row.tenant_id === params?.[0])
+    : rolesTable;
+  const rows = visible.map(({ id, name }) => ({ id, name }));
+  return { rows, rowCount: rows.length };
+}
 
 function buildContext(
   roles: string[],
@@ -87,7 +110,7 @@ const unauthorizedContext = buildContext(['admin'], []);
 function memberDbRow(
   id: string,
   email: string,
-  role: OrganizationRole,
+  role: string,
   options?: Partial<{
     role_id: string;
     joined_at: Date;
@@ -358,9 +381,32 @@ describe('resolveActorRole', () => {
     expect(resolveActorRole(ctx)).toBe('guest');
   });
 
-  it('returns undefined when context has no organization roles', () => {
-    const ctx = buildContext(['billing_admin', 'viewer'], []);
+  it('returns the tenant-created role when the context holds no built-in one', () => {
+    const ctx = buildContext(['Кассир'], []);
+    expect(resolveActorRole(ctx)).toBe('Кассир');
+  });
+
+  it('prefers a built-in role over a tenant-created one held alongside it', () => {
+    const ctx = buildContext(['Кассир', 'admin'], []);
+    expect(resolveActorRole(ctx)).toBe('admin');
+  });
+
+  it('does not let permissions promote a tenant-created role to admin', () => {
+    const ctx = buildContext(
+      ['Кассир'],
+      [permission('members:write'), permission('organization:write'), permission('invites:write')],
+    );
+    expect(resolveActorRole(ctx)).toBe('Кассир');
+  });
+
+  it('returns undefined when context has neither roles nor telling permissions', () => {
+    const ctx = buildContext([], []);
     expect(resolveActorRole(ctx)).toBeUndefined();
+  });
+
+  it('falls back to permissions only when the context carries no role names', () => {
+    const ctx = buildContext([], [permission('members:write')]);
+    expect(resolveActorRole(ctx)).toBe('admin');
   });
 });
 
@@ -542,7 +588,7 @@ describe('MembersService.get & getMember', () => {
 });
 
 describe('MembersService.assignRole: business logic & core rules', () => {
-  function setupAssignHarness(existingRole: OrganizationRole = 'member') {
+  function setupAssignHarness(existingRole: string = 'member') {
     const updatedTargetRow = memberDbRow(targetMemberId, 'target@example.com', existingRole);
     let capturedRoleUpdate: { roleId: string; userId: string } | undefined;
     const query = vi.fn(async (sql: string, params?: readonly unknown[]) => {
@@ -550,9 +596,7 @@ describe('MembersService.assignRole: business logic & core rules', () => {
         return { rows: [updatedTargetRow], rowCount: 1 };
       }
       if (sql.includes('SELECT') && sql.includes('FROM roles')) {
-        const roleName = params?.[1];
-        const id = roleName === 'admin' ? roleAdminId : roleName === 'guest' ? roleGuestId : roleMemberId;
-        return { rows: [{ id, name: roleName }], rowCount: 1 };
+        return rolesQueryResult(sql, params);
       }
       if (sql.includes('UPDATE user_roles')) {
         capturedRoleUpdate = { roleId: String(params?.[2]), userId: String(params?.[1]) };
@@ -727,6 +771,213 @@ describe('MembersService.assignRole: business logic & core rules', () => {
     }
 
     expect(caught).toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('MembersService.assignRole: roles the owner created (FND-API-77)', () => {
+  const cashierContext = buildContext(
+    ['Кассир'],
+    [permission('members:read'), permission('members:write'), permission('organization:read'), permission('organization:write')],
+  );
+
+  function setupTenantRolesHarness(existingRole: string) {
+    const targetRow = memberDbRow(targetMemberId, 'target@example.com', existingRole);
+    let capturedRoleUpdate: { roleId: string; userId: string } | undefined;
+    const query = vi.fn(async (sql: string, params?: readonly unknown[]) => {
+      if (sql.includes('SELECT') && sql.includes('FOR UPDATE')) {
+        return { rows: [targetRow], rowCount: 1 };
+      }
+      if (sql.includes('SELECT') && sql.includes('FROM roles')) {
+        return rolesQueryResult(sql, params);
+      }
+      if (sql.includes('UPDATE user_roles')) {
+        capturedRoleUpdate = { roleId: String(params?.[2]), userId: String(params?.[1]) };
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: sql.includes('UPDATE') || sql.includes('INSERT') ? 1 : 0 };
+    });
+    const h = harness(query);
+    return { ...h, getCapturedRoleUpdate: () => capturedRoleUpdate };
+  }
+
+  /** True when any statement was an UPDATE proper (the locking SELECT ... FOR UPDATE does not count). */
+  function wroteAnyRow(query: ReturnType<typeof vi.fn>): boolean {
+    return query.mock.calls.some(([sql]) => String(sql).trimStart().startsWith('UPDATE'));
+  }
+
+  async function refusal(run: () => Promise<unknown>): Promise<ValidationError> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ValidationError);
+    return caught as ValidationError;
+  }
+
+  it('lets the owner assign a role the owner created, writing that role row id', async () => {
+    const { service, query, getCapturedRoleUpdate } = setupTenantRolesHarness('member');
+
+    const updated = await runWithRequestContext(ownerAuthorizedContext, () =>
+      service.assignRole(targetMemberId, 'Кассир'),
+    );
+
+    expect(updated.role).toBe('Кассир');
+    expect(updated.id).toBe(targetMemberId);
+    expect(getCapturedRoleUpdate()).toEqual({ roleId: roleCashierId, userId: targetMemberId });
+    expect(wroteAnyRow(query)).toBe(true);
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO audit_log'))).toBe(true);
+  });
+
+  it('lets an admin assign a role the owner created: it stands on the member rung', async () => {
+    const { service, getCapturedRoleUpdate } = setupTenantRolesHarness('guest');
+
+    const updated = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.assignRole({ member_id: targetMemberId, role: 'Кассир' }),
+    );
+
+    expect(updated.role).toBe('Кассир');
+    expect(getCapturedRoleUpdate()).toEqual({ roleId: roleCashierId, userId: targetMemberId });
+  });
+
+  it('lets an admin move a holder of an owner-created role onto a built-in one', async () => {
+    const { service, getCapturedRoleUpdate } = setupTenantRolesHarness('Кассир');
+
+    const updated = await runWithRequestContext(adminAuthorizedContext, () =>
+      service.assignRole(targetMemberId, 'member'),
+    );
+
+    expect(updated.role).toBe('member');
+    expect(getCapturedRoleUpdate()).toEqual({ roleId: roleMemberId, userId: targetMemberId });
+  });
+
+  it('hands the tenant role names to the core alongside the three roles', async () => {
+    const canAssignRoleSpy = vi.spyOn(core, 'canAssignRole');
+    const { service } = setupTenantRolesHarness('member');
+
+    await runWithRequestContext(ownerAuthorizedContext, () =>
+      service.assignRole(targetMemberId, 'Кассир'),
+    );
+
+    expect(canAssignRoleSpy).toHaveBeenCalledTimes(1);
+    expect(canAssignRoleSpy).toHaveBeenCalledWith('owner', 'member', 'Кассир', [
+      'owner',
+      'admin',
+      'member',
+      'guest',
+      'Кассир',
+    ]);
+  });
+
+  it('refuses a role name that belongs to another tenant and touches no row', async () => {
+    const { service, query, getCapturedRoleUpdate } = setupTenantRolesHarness('member');
+
+    const error = await refusal(() =>
+      runWithRequestContext(ownerAuthorizedContext, () =>
+        service.assignRole(targetMemberId, 'Грузчик'),
+      ),
+    );
+
+    expect(error.details).toEqual({ field: 'targetNewRole', reason: 'invalid_role' });
+    expect(getCapturedRoleUpdate()).toBeUndefined();
+    expect(wroteAnyRow(query)).toBe(false);
+  });
+
+  it('asks the roles table for this tenant only', async () => {
+    const { service, query } = setupTenantRolesHarness('member');
+
+    await runWithRequestContext(ownerAuthorizedContext, () =>
+      service.assignRole(targetMemberId, 'Кассир'),
+    );
+
+    const rolesCalls = query.mock.calls.filter(([sql]) => sql.includes('FROM roles') && !sql.includes('JOIN'));
+    expect(rolesCalls).toHaveLength(1);
+    const [sql, params] = rolesCalls[0] as [string, readonly unknown[]];
+    expect(sql).toContain('tenant_id = $1');
+    expect(params).toEqual([tenantId]);
+  });
+
+  it('refuses a role name no tenant has and touches no row', async () => {
+    const { service, query, getCapturedRoleUpdate } = setupTenantRolesHarness('member');
+
+    const error = await refusal(() =>
+      runWithRequestContext(ownerAuthorizedContext, () =>
+        service.assignRole(targetMemberId, 'Сторож'),
+      ),
+    );
+
+    expect(error.details).toEqual({ field: 'targetNewRole', reason: 'invalid_role' });
+    expect(getCapturedRoleUpdate()).toBeUndefined();
+    expect(wroteAnyRow(query)).toBe(false);
+  });
+
+  it('refuses the holder of an owner-created role as an actor even with write permissions', async () => {
+    const canAssignRoleSpy = vi.spyOn(core, 'canAssignRole');
+    const { service, query, getCapturedRoleUpdate } = setupTenantRolesHarness('guest');
+
+    const error = await refusal(() =>
+      runWithRequestContext(cashierContext, () => service.assignRole(targetMemberId, 'member')),
+    );
+
+    expect(error.details).toEqual({ field: 'actorRole', reason: 'not_allowed' });
+    expect(canAssignRoleSpy).toHaveBeenCalledTimes(1);
+    expect(canAssignRoleSpy.mock.calls[0]?.[0]).toBe('Кассир');
+    expect(getCapturedRoleUpdate()).toBeUndefined();
+    expect(wroteAnyRow(query)).toBe(false);
+  });
+
+  it('refuses the holder of an owner-created role as an actor for an owner-created target too', async () => {
+    const { service, getCapturedRoleUpdate } = setupTenantRolesHarness('member');
+
+    const error = await refusal(() =>
+      runWithRequestContext(cashierContext, () => service.assignRole(targetMemberId, 'Кассир')),
+    );
+
+    expect(error.details).toEqual({ field: 'actorRole', reason: 'not_allowed' });
+    expect(getCapturedRoleUpdate()).toBeUndefined();
+  });
+
+  it('refuses assigning the owner-created role the target already holds', async () => {
+    const { service, getCapturedRoleUpdate } = setupTenantRolesHarness('Кассир');
+
+    const error = await refusal(() =>
+      runWithRequestContext(ownerAuthorizedContext, () =>
+        service.assignRole(targetMemberId, 'Кассир'),
+      ),
+    );
+
+    expect(error.details).toEqual({ field: 'targetNewRole', reason: 'same_role' });
+    expect(getCapturedRoleUpdate()).toBeUndefined();
+  });
+
+  it('still refuses owner through this section, whatever the target holds', async () => {
+    for (const existing of ['member', 'Кассир']) {
+      const { service, query, getCapturedRoleUpdate } = setupTenantRolesHarness(existing);
+
+      const error = await refusal(() =>
+        runWithRequestContext(ownerAuthorizedContext, () =>
+          service.assignRole(targetMemberId, 'owner'),
+        ),
+      );
+
+      expect(error.details).toEqual({ field: 'targetNewRole', reason: 'use_ownership_transfer' });
+      expect(getCapturedRoleUpdate()).toBeUndefined();
+      expect(wroteAnyRow(query)).toBe(false);
+    }
+  });
+
+  it('refuses an admin assigning owner even when the roles table lists it', async () => {
+    const { service, getCapturedRoleUpdate } = setupTenantRolesHarness('Кассир');
+
+    const error = await refusal(() =>
+      runWithRequestContext(adminAuthorizedContext, () =>
+        service.assignRole(targetMemberId, 'owner'),
+      ),
+    );
+
+    expect(error.details).toEqual({ field: 'targetNewRole', reason: 'not_allowed' });
+    expect(getCapturedRoleUpdate()).toBeUndefined();
   });
 });
 
@@ -1444,7 +1695,7 @@ describe('Requirement 4: Eight Mutation Guards as specified in task criteria', (
     );
 
     expect(canAssignRoleSpy).toHaveBeenCalledTimes(1);
-    expect(canAssignRoleSpy).toHaveBeenCalledWith('owner', 'member', 'admin');
+    expect(canAssignRoleSpy).toHaveBeenCalledWith('owner', 'member', 'admin', ['admin']);
   });
 
   it('Mutation guard 6: служба решает сама, не зовя planMembershipRemoval роняет прогон (delegates decision to core.planMembershipRemoval with removed_by_admin cause)', async () => {

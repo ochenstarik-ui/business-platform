@@ -65,10 +65,11 @@ export const MEMBER_FIELDS = [
 
 export type MemberField = (typeof MEMBER_FIELDS)[number];
 
+/** `role` is the name of a row in the tenant's roles table: a built-in one or one the owner created. */
 export type Member = Readonly<{
   id: Ulid;
   email: string;
-  role: OrganizationRole;
+  role: string;
   joined_at: string;
   created_at?: string;
 }>;
@@ -76,7 +77,7 @@ export type Member = Readonly<{
 export type ChangeMemberRoleInput = Readonly<{
   id?: string;
   member_id?: string;
-  role: OrganizationRole | string;
+  role: string;
   [key: string]: unknown;
 }>;
 
@@ -160,19 +161,25 @@ function memberFromRow(row: {
   return {
     id: assertUlid(row.id),
     email: row.email,
-    role: row.role as OrganizationRole,
+    role: row.role,
     joined_at: timestamp(joinedTime),
   };
 }
 
-export function resolveActorRole(context: RequestContext): OrganizationRole | undefined {
-  if (Array.isArray(context.roles)) {
+/**
+ * The actor's role as the tenant's roles table names it: the most senior built-in role held, or
+ * else the tenant-created role held. Permissions are consulted only when the context carries no
+ * role names at all.
+ */
+export function resolveActorRole(context: RequestContext): string | undefined {
+  if (Array.isArray(context.roles) && context.roles.length > 0) {
     const orgRoles = context.roles.filter(isOrganizationRole);
     for (const role of ORGANIZATION_ROLES) {
       if (orgRoles.includes(role)) {
         return role;
       }
     }
+    return context.roles[0];
   }
   if (Array.isArray(context.permissions)) {
     if (context.permissions.some((p) => p === 'role:owner' || p === 'owner')) {
@@ -493,18 +500,26 @@ export class MembersService {
 
         const actorRole = resolveActorRole(context);
 
-        const assignResult = canAssignRole(actorRole, row.role, targetNewRole);
+        // Every role this tenant has, built-in or owner-created: the core ranks a name outside
+        // the built-in four only when it is listed here, so a stranger's or a made-up name is
+        // refused as invalid_role.
+        const tenantRoles = rowsFrom<{ id: string; name: string }>(
+          await client.query(`SELECT id, name FROM roles WHERE tenant_id = $1`, [
+            context.tenantId,
+          ]),
+        );
+
+        const assignResult = canAssignRole(
+          actorRole,
+          row.role,
+          targetNewRole,
+          tenantRoles.map((role) => role.name),
+        );
         if (!assignResult.ok) {
           throw assignResult.error;
         }
 
-        const roleRows = rowsFrom<{ id: string }>(
-          await client.query(
-            `SELECT id FROM roles WHERE tenant_id = $1 AND name = $2 LIMIT 1`,
-            [context.tenantId, targetNewRole],
-          ),
-        );
-        const newRoleRow = roleRows[0];
+        const newRoleRow = tenantRoles.find((role) => role.name === targetNewRole);
         if (newRoleRow === undefined) {
           throw validation('role', 'not_found');
         }
@@ -583,10 +598,9 @@ export class MembersService {
 
         const members: OrganizationMember[] = memberRows.map((r) => ({
           userId: r.id,
-          role:
-            r.id === context.userId && actorRole
-              ? actorRole
-              : (r.role as OrganizationRole),
+          role: (r.id === context.userId && actorRole !== undefined
+            ? actorRole
+            : r.role) as OrganizationRole,
           active: true,
           mfaEnabled: false,
         }));

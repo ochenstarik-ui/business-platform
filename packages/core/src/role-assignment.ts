@@ -1,13 +1,13 @@
 /**
  * Role rank and assignment rules for organization members.
- * FND-CORE-60
+ * FND-CORE-60, FND-API-77
  */
 
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 
 export type OrganizationRole = 'owner' | 'admin' | 'member' | 'guest';
- 
+
 export const ORGANIZATION_ROLES: readonly OrganizationRole[] = Object.freeze([
   'owner',
   'admin',
@@ -27,14 +27,30 @@ export function isOrganizationRole(role: unknown): role is OrganizationRole {
 }
 
 /**
- * Returns numeric rank for an organization role.
- * owner (4) > admin (3) > member (2) > guest (1).
+ * The seniority ladder, written once. A built-in role keeps its own rank; a role the tenant's
+ * owner created (any name listed in `tenantRoleNames`) stands on the member rung. A name that is
+ * neither built-in nor listed has no rung at all.
  */
-export function roleRank(role: unknown): Result<number, ValidationError> {
-  if (!isOrganizationRole(role)) {
+function ladderRank(role: unknown, tenantRoleNames: readonly string[]): number | undefined {
+  if (isOrganizationRole(role)) return ROLE_RANKS[role];
+  if (typeof role === 'string' && tenantRoleNames.includes(role)) return ROLE_RANKS.member;
+  return undefined;
+}
+
+/**
+ * Returns numeric rank for a role.
+ * owner (4) > admin (3) > member (2) > guest (1); a tenant-created role listed in
+ * `tenantRoleNames` ranks as member (2).
+ */
+export function roleRank(
+  role: unknown,
+  tenantRoleNames: readonly string[] = [],
+): Result<number, ValidationError> {
+  const rank = ladderRank(role, tenantRoleNames);
+  if (rank === undefined) {
     return err(new ValidationError({ field: 'role', reason: 'invalid_role' }));
   }
-  return ok(ROLE_RANKS[role]);
+  return ok(rank);
 }
 
 /**
@@ -46,19 +62,27 @@ export function roleRank(role: unknown): Result<number, ValidationError> {
  * 4. Owner role cannot be assigned via this function (must use ownership transfer).
  * 5. Cannot assign the same role target already has.
  * 6. Invalid roles return ValidationError with the invalid field name and reason 'invalid_role'.
+ *
+ * `tenantRoleNames` lists the roles that exist for the tenant (FND-API-77): a name outside the
+ * four built-in ones is a valid role only when listed there, and it stands on the member rung —
+ * so owner and admin may assign it, while its holder assigns nobody (rule 1).
  */
 export function canAssignRole(
   actorRole: unknown,
   targetCurrentRole: unknown,
   targetNewRole: unknown,
+  tenantRoleNames: readonly string[] = [],
 ): Result<true, ValidationError> {
-  if (!isOrganizationRole(actorRole)) {
+  const actorRank = ladderRank(actorRole, tenantRoleNames);
+  if (actorRank === undefined) {
     return err(new ValidationError({ field: 'actorRole', reason: 'invalid_role' }));
   }
-  if (!isOrganizationRole(targetCurrentRole)) {
+  const targetCurrentRank = ladderRank(targetCurrentRole, tenantRoleNames);
+  if (targetCurrentRank === undefined) {
     return err(new ValidationError({ field: 'targetCurrentRole', reason: 'invalid_role' }));
   }
-  if (!isOrganizationRole(targetNewRole)) {
+  const targetNewRank = ladderRank(targetNewRole, tenantRoleNames);
+  if (targetNewRank === undefined) {
     return err(new ValidationError({ field: 'targetNewRole', reason: 'invalid_role' }));
   }
 
@@ -66,10 +90,6 @@ export function canAssignRole(
   if (actorRole !== 'owner' && actorRole !== 'admin') {
     return err(new ValidationError({ field: 'actorRole', reason: 'not_allowed' }));
   }
-
-  const actorRank = ROLE_RANKS[actorRole];
-  const targetNewRank = ROLE_RANKS[targetNewRole];
-  const targetCurrentRank = ROLE_RANKS[targetCurrentRole];
 
   // 3. Cannot change role of someone with higher or equal rank
   // (owner can change anyone except owner, i.e. targetCurrentRank >= actorRank works for both)
