@@ -114,3 +114,57 @@ if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.arg
 ### Спорные моменты
 
 Спорных моментов нет. Реализация точно следует установленным архитектурным границам и спецификации задачи FND-API-80. Пути в отчёте оформлены без использования ссылок.
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair3/api-entry-without-node-env`
+- **Коммит тестов:** `3e27416e` — `test(core,api): добавить тесты isEntryModule и отсутствия NODE_ENV (FND-API-80)`
+- **Добавленные файлы проверок:**
+  - `packages/core/tests/entry.test.ts` (11 утверждений)
+  - `apps/api/tests/api-entry.test.ts` (12 утверждений)
+
+### 1. Что проверено
+
+1. **Отсутствие NODE_ENV в боевом коде (критерии 1 и 2):**
+   - Статический аудит файлов `apps/api/src` — найдено 0 упоминаний `NODE_ENV`.
+   - Статический аудит файлов всех пакетов `packages/*/src` — найдено 0 упоминаний `NODE_ENV`.
+   - Самопадающая проверка в `apps/api/tests/api-entry.test.ts`: падает при возвращении любого упоминания `NODE_ENV` или `process.env.NODE_ENV` в `apps/api/src/index.ts`.
+2. **Прямой запуск и независимость от окружения (критерий 3, порча 1):**
+   - Условие прямого запуска в `apps/api/src/index.ts` вызывает `isEntryModule(import.meta.url, process.argv)` без проверки `NODE_ENV`.
+   - Поведение `isEntryModule` не меняется при `NODE_ENV = 'test'`, `'production'`, `'development'` или отсутствии переменной.
+3. **Нормализация адресов без строковой склейки (критерий 3, порча 2):**
+   - Проверено отсутствие строковой склейки `file://${...}` в `apps/api/src/index.ts`.
+   - `isEntryModule` корректно сопоставляет адрес для относительных путей (например, `apps/api/dist/index.js`), на которых наивная склейка даёт сбой из-за несовпадения `file://...` с абсолютным URL.
+   - Проверена работа с системным разделителем путей `sep`.
+4. **Защита от самозапуска при ввозе пакета (критерий 3, порча 3):**
+   - При импорте модуля `apps/api` вызов `isEntryModule(import.meta.url, process.argv)` возвращает `false`.
+   - Пакет `apps/api` успешно экспортирует функцию `isEntryModule` на своей поверхности.
+   - В тестовом процессе самозапуск `startApi()` не срабатывает при ввозе.
+5. **Ядро платформы (`packages/core/tests/entry.test.ts`):**
+   - Базовое сопоставление по абсолютному и относительному путям.
+   - Отказ при несовпадении файла, пустом `moduleUrl`, пустом или отсутствующем `argv[1]`.
+   - Экспорт `isEntryModule` из серверного корня `packages/core/src/index.ts`.
+   - Отсутствие экспорта `isEntryModule` в браузерном индексе `packages/core/src/index.browser.ts`.
+
+### 2. Самопроверка порчами
+
+Перед каждой порчей проверено наличие ровно одного вхождения якоря (`grep -c` → 1). Изменения проверялись по `git diff` и возвращались командой `git checkout -- <файл>`. Рабочее дерево после каждой порчи возвращалось в чистое состояние (`git status --short` пуст). Число упавших взято строго из итоговой строки `Tests:` каждого прогона.
+
+| Порча | Файл и якорь | Прогон | Упало |
+| --- | --- | --- | --- |
+| Условие запуска снова смотрит на имя окружения | `apps/api/src/index.ts`, `if (isEntryModule(import.meta.url, process.argv)) {` → добавлен `process.env.NODE_ENV !== 'test' &&` | `apps/api/tests/api-entry.test.ts` | 3 из 12 (Tests: 3 failed \| 9 passed (12)) |
+| Адрес собирается склейкой строк и ломается на путях с косыми чертами | `packages/core/src/entry.ts`, `return moduleUrl === pathToFileURL(resolve(scriptPath)).href;` → `return moduleUrl === \`file://${scriptPath}\`;` | `packages/core/tests/entry.test.ts`, `apps/api/tests/api-entry.test.ts` | 2 из 23 (Tests: 2 failed \| 21 passed (23), по 1 падению в каждом файле) |
+| При ввозе пакета апи самозапуск всё-таки срабатывает | `packages/core/src/entry.ts`, `return moduleUrl === pathToFileURL(resolve(scriptPath)).href;` → `return true;` | `packages/core/tests/entry.test.ts`, `apps/api/tests/api-entry.test.ts` | 5 из 23 (Tests: 5 failed \| 18 passed (23)) + 1 unhandled error `DATABASE_URL is required` при попытке фонового вызова `startApi()` |
+
+### 3. Контрольные прогоны гейта
+
+- `npm run lint` (`eslint .`) — 0 ошибок (чисто).
+- `npm run typecheck` (`tsc --build`) — 0 ошибок (чисто).
+- `npm run build` (`turbo run build`) — успешно (все 15 пакетов собраны).
+- `npx vitest run packages/core` — 69 файлов, 3999 тестов пройдено, 0 упало.
+- `npx vitest run apps/api` — 81 файл пройден, 1 пропущен, 3079 тестов пройдено, 1 пропущен, 0 упало.
+- `npm test` (`vitest run`) — 291 файл пройден, 1 пропущен, 13861 тест пройден, 1 пропущен, 0 упало.
+
+### Итог
+
+Гейт полностью пройден. Задача FND-API-80 перенесена в done. Пути в отчёте оформлены без использования ссылок.
