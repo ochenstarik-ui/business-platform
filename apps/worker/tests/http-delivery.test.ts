@@ -85,7 +85,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
     it('returns success for 200 OK', async () => {
       const event = makeDispatchedEvent();
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
 
       const result = await deliverHttpEvent(event, {
         resolver,
@@ -101,7 +101,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns success for 201 Created and 204 No Content', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
 
       for (const status of [201, 204]) {
         const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status }));
@@ -119,7 +119,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns permanent failure for 400, 401, 403, 404, 422 (excluding 408, 429)', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const permanentStatuses = [400, 401, 403, 404, 422];
 
       for (const status of permanentStatuses) {
@@ -144,7 +144,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure for 408 Request Timeout', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const mockFetch = vi.fn().mockResolvedValue(
         makeMockResponse({ status: 408, bodyText: '{"error":"Request Timeout"}' }),
       );
@@ -162,7 +162,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure for 429 Too Many Requests', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const mockFetch = vi.fn().mockResolvedValue(
         makeMockResponse({ status: 429, bodyText: '{"error":"Too Many Requests"}' }),
       );
@@ -180,7 +180,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure for 5xx server errors (500, 502, 503, 504)', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const transientStatuses = [500, 502, 503, 504];
 
       for (const status of transientStatuses) {
@@ -205,7 +205,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure when network connection breaks (fetch rejects)', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const mockFetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
       const result = await deliverHttpEvent(event, {
@@ -221,7 +221,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure when connection is refused (ECONNREFUSED)', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const mockFetch = vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:4000'));
 
       const result = await deliverHttpEvent(event, {
@@ -249,7 +249,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
         return Promise.resolve(makeMockResponse({ status: 200 }));
       });
 
-      const resolver = vi.fn().mockReturnValue('http://staff.internal.net:8080');
+      const resolver = vi.fn().mockReturnValue({ state: 'enabled', address: 'http://staff.internal.net:8080' });
 
       const result = await deliverHttpEvent(event, {
         moduleId: 'krona-staff',
@@ -270,7 +270,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
         return Promise.resolve(makeMockResponse({ status: 200 }));
       });
 
-      const resolver = vi.fn().mockResolvedValue('https://modules.cluster.local/staff');
+      const resolver = vi.fn().mockResolvedValue({ state: 'enabled', address: 'https://modules.cluster.local/staff' });
 
       const result = await deliverHttpEvent(event, {
         moduleId: 'staff',
@@ -290,7 +290,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
         return Promise.resolve(makeMockResponse({ status: 200 }));
       });
 
-      const resolver = () => 'http://module-srv:5000/';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://module-srv:5000/' });
 
       await deliverHttpEvent(event, {
         resolver,
@@ -301,7 +301,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       expect(capturedUrl).toBe('http://module-srv:5000/v1/events');
 
       await deliverHttpEvent(event, {
-        resolver: () => 'http://module-srv:5000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://module-srv:5000' }),
         endpoint: 'events/inbox',
         fetch: mockFetch,
       });
@@ -338,10 +338,10 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       expect(res2.success).toBe(false);
     });
 
-    it('fails without network call when module is unknown (resolver returns undefined)', async () => {
+    it('fails without network call when module is unknown (resolver returns not_installed)', async () => {
       const event = makeDispatchedEvent({ event_type: 'unknown.module.event' });
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
-      const resolver = vi.fn().mockReturnValue(undefined);
+      const resolver = vi.fn().mockReturnValue({ state: 'not_installed' });
 
       const result = await deliverHttpEvent(event, {
         resolver,
@@ -355,29 +355,43 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       }
     });
 
-    it('fails without network call when resolver returns null or empty string', async () => {
+    it('returns transient failure without network call when resolver returns disabled state', async () => {
       const event = makeDispatchedEvent();
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
 
-      const resNull = await deliverHttpEvent(event, {
-        resolver: () => null,
+      const resDisabled = await deliverHttpEvent(event, {
+        moduleId: 'crm',
+        resolver: () => ({ state: 'disabled' }),
         fetch: mockFetch,
       });
       expect(mockFetch).not.toHaveBeenCalled();
-      expect(resNull.success).toBe(false);
-      if (!resNull.success) {
-        expect(resNull.errorKind).toBe<DeliveryErrorKind>('permanent');
+      expect(resDisabled.success).toBe(false);
+      if (!resDisabled.success) {
+        expect(resDisabled.errorKind).toBe<DeliveryErrorKind>('transient');
       }
+    });
 
-      const resEmpty = await deliverHttpEvent(event, {
-        resolver: () => '',
-        fetch: mockFetch,
-      });
+    it('rejects with ValidationError when resolver returns null or empty string', async () => {
+      const event = makeDispatchedEvent();
+      const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
+
+      await expect(
+        deliverHttpEvent(event, {
+          moduleId: 'crm',
+          resolver: () => null as unknown as { state: 'not_installed' },
+          fetch: mockFetch,
+        }),
+      ).rejects.toThrow();
       expect(mockFetch).not.toHaveBeenCalled();
-      expect(resEmpty.success).toBe(false);
-      if (!resEmpty.success) {
-        expect(resEmpty.errorKind).toBe<DeliveryErrorKind>('permanent');
-      }
+
+      await expect(
+        deliverHttpEvent(event, {
+          moduleId: 'crm',
+          resolver: () => '' as unknown as { state: 'not_installed' },
+          fetch: mockFetch,
+        }),
+      ).rejects.toThrow();
+      expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it('fails without network call when no resolver is provided in options', async () => {
@@ -413,7 +427,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       });
 
       const result = await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
       });
 
@@ -436,7 +450,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       });
 
       await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
         headers: {
           'X-Custom-Client': 'worker-outbox-v1',
@@ -470,7 +484,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       });
 
       await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
       });
 
@@ -506,7 +520,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure and does NOT throw when request times out via AbortSignal', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
 
       const mockFetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
         return new Promise<Response>((_resolve, reject) => {
@@ -536,7 +550,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('returns transient failure when mock fetch rejects with TimeoutError', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
 
       const timeoutError = new Error('Request timed out after 5000ms');
       timeoutError.name = 'TimeoutError';
@@ -555,7 +569,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('honors custom timeoutMs option', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       let abortTriggered = false;
 
       const mockFetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
@@ -605,7 +619,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       );
 
       const result = await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
       });
 
@@ -642,7 +656,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       );
 
       await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
         logger: mockLogger,
       });
@@ -676,7 +690,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       );
 
       await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
         logger: { error: errorFn, warn: warnFn, info: infoFn },
       });
@@ -701,7 +715,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
   describe('Acceptance criteria & Mutation guards (6 mandatory tests)', () => {
     it('guard 1: 4xx statuses (400, 401, 403, 404, 422) must NOT be classified as transient', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
 
       for (const status of [400, 401, 403, 404, 422]) {
         const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status }));
@@ -720,7 +734,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('guard 2: 429 status must NOT be classified as permanent', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 429 }));
 
       const result = await deliverHttpEvent(event, {
@@ -746,7 +760,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       });
 
       const result = await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
       });
 
@@ -767,9 +781,9 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
       const resolver = vi.fn().mockImplementation((mod: string) => {
         if (mod === 'custom-module' || mod === 'custom' || mod === 'custom.module.event') {
-          return targetAddress;
+          return { state: 'enabled', address: targetAddress };
         }
-        return null;
+        return { state: 'not_installed' };
       });
 
       const resKnown = await deliverHttpEvent(event, {
@@ -798,7 +812,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
 
     it('guard 5: Timeout must return transient failure without throwing an unhandled exception', async () => {
       const event = makeDispatchedEvent();
-      const resolver = () => 'http://127.0.0.1:4000';
+      const resolver = () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' });
 
       const mockFetch = vi.fn().mockImplementation(() => {
         const err = new DOMException('Timeout aborted', 'AbortError');
@@ -843,7 +857,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       );
 
       const result = await deliverHttpEvent(event, {
-        resolver: () => 'http://127.0.0.1:4000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://127.0.0.1:4000' }),
         fetch: mockFetch,
         logger: mockLogger,
       });
@@ -872,7 +886,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       });
 
       const handler = createHttpDeliveryHandler({
-        resolver: () => 'http://handler-bound:8000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://handler-bound:8000' }),
         fetch: mockFetch,
         endpoint: 'webhook',
       });
@@ -889,7 +903,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
 
       const handler = createHttpDeliveryHandlerDirect({
-        resolver: () => 'http://direct-test:8000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://direct-test:8000' }),
         fetch: mockFetch,
       });
 
@@ -901,7 +915,7 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       const event = makeDispatchedEvent();
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
       const opts: HttpDeliveryOptions = {
-        resolver: () => 'http://alias-test:9000',
+        resolver: () => ({ state: 'enabled' as const, address: 'http://alias-test:9000' }),
         fetch: mockFetch,
       };
 
