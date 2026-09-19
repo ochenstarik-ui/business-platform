@@ -39,6 +39,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 
 import {
@@ -159,9 +160,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'contains',
 ]);
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function isInviteField(value: string): value is InviteField {
   return (INVITE_FIELDS as readonly string[]).includes(value);
@@ -442,14 +440,20 @@ export class InvitesService {
           parameters,
         ),
       );
-      return unwrapPage(
+      const mapped = mapRows(rows, (r) => inviteFromRow(r));
+      const page = unwrapPage(
         buildPage(
-          rows.map((r) => inviteFromRow(r)),
+          mapped.items,
           options.limit,
           (invite) => invite.id,
           this.cursorSecret,
         ),
       );
+      return Object.freeze({
+        ...page,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -469,7 +473,7 @@ export class InvitesService {
       );
       const row = rows[0];
       if (row === undefined) throw new NotFoundError();
-      return inviteFromRow(row);
+      return mapRow(row, (r) => inviteFromRow(r));
     });
   }
 
@@ -691,7 +695,8 @@ export class InvitesService {
       );
 
       const updatedRow = updateRows[0] ?? row;
-      return inviteFromRow({ ...updatedRow, role_name: row.role_name }, now);
+      const fullRow = { ...updatedRow, role_name: row.role_name };
+      return mapRow(fullRow, (r) => inviteFromRow(r, now));
     });
   }
 
@@ -778,7 +783,8 @@ export class InvitesService {
         state: 'revoked',
         revoked_at: revokedInvite.revokedAt,
       };
-      return inviteFromRow({ ...updatedRow, role_name: row.role_name }, now);
+      const fullRow = { ...updatedRow, role_name: row.role_name };
+      return mapRow(fullRow, (r) => inviteFromRow(r, now));
     });
   }
 

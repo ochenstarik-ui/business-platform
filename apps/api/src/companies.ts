@@ -21,6 +21,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissions.js';
 
@@ -87,9 +88,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'contains',
 ]);
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function isCompanyField(value: string): value is CompanyField {
   return (COMPANY_FIELDS as readonly string[]).includes(value);
@@ -314,14 +312,20 @@ export class CompaniesService {
           parameters,
         ),
       );
-      return unwrapPage(
+      const mapped = mapRows(rows, companyFromRow);
+      const page = unwrapPage(
         buildPage(
-          rows.map(companyFromRow),
+          mapped.items,
           options.limit,
           (company) => company.id,
           this.cursorSecret,
         ),
       );
+      return Object.freeze({
+        ...page,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -366,7 +370,7 @@ export class CompaniesService {
               ],
             ),
           );
-          return companyFromRow(rows[0]!);
+          return mapRow(rows[0]!, companyFromRow);
         },
       );
     } catch (error: unknown) {
@@ -426,7 +430,7 @@ export class CompaniesService {
         );
         const row = rows[0];
         if (row === undefined) throw new NotFoundError();
-        return { before: companyFromRow(beforeRow), after: companyFromRow(row) };
+        return { before: mapRow(beforeRow, companyFromRow), after: mapRow(row, companyFromRow) };
       },
     );
     return result.after;
@@ -475,7 +479,7 @@ export class CompaniesService {
            WHERE id = $1`,
           [companyId],
         );
-        return companyFromRow(company);
+        return mapRow(company, companyFromRow);
       },
     );
   }
@@ -490,6 +494,6 @@ export class CompaniesService {
     );
     const row = rows[0];
     if (row === undefined) throw new NotFoundError();
-    return companyFromRow(row);
+    return mapRow(row, companyFromRow);
   }
 }

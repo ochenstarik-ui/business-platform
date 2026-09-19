@@ -30,6 +30,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 
 import {
@@ -124,9 +125,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'contains',
 ]);
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 /**
  * Every role this tenant has, built-in or owner-created. The core ranks a name outside the
@@ -364,7 +362,7 @@ export class MembersService {
         );
         const anchor = anchorRows[0];
         if (anchor === undefined) throw validation('cursor', 'missing_anchor');
-        const anchorMember = memberFromRow(anchor);
+        const anchorMember = mapRow(anchor, (r) => memberFromRow(r));
         const anchorValue =
           options.sort.field === 'joined_at'
             ? anchor.joined_at ?? anchor.user_created_at
@@ -394,14 +392,20 @@ export class MembersService {
         ),
       );
 
-      return unwrapPage(
+      const mapped = mapRows(rows, (r) => memberFromRow(r));
+      const page = unwrapPage(
         buildPage(
-          rows.map((r) => memberFromRow(r)),
+          mapped.items,
           options.limit,
           (member) => member.id,
           this.cursorSecret,
         ),
       );
+      return Object.freeze({
+        ...page,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -429,7 +433,7 @@ export class MembersService {
       if (row === undefined) {
         throw new NotFoundError();
       }
-      return memberFromRow(row);
+      return mapRow(row, (r) => memberFromRow(r));
     });
   }
 

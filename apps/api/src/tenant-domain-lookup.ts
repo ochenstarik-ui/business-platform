@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { normalizeTenantDomain } from '@krona/core';
 
 import type { SqlClient, SqlPool } from './transaction.js';
+import { rowsFrom } from './row-mapper.js';
 
 export type TenantDomainLookupOptions = Readonly<{
   rateLimitSecret: string;
@@ -55,9 +56,6 @@ type VerifyOutcome =
   | { readonly kind: 'failure'; readonly retryAfterMs: number }
   | { readonly kind: 'success'; readonly retryAfterMs: 0; readonly result: TenantDomainLookupResult };
 
-function rowsFrom<Row>(result: unknown): readonly Row[] {
-  return (result as { rows?: readonly Row[] })?.rows ?? [];
-}
 
 function parseDateMs(value: Date | string | number | null | undefined): number | null {
   if (value === null || value === undefined) return null;

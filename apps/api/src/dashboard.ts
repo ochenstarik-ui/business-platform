@@ -21,6 +21,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 
 import { PERMISSION_CONTACTS_READ, PERMISSION_ORDERS_READ } from './permissions.js';
@@ -163,9 +164,6 @@ function validation(field: string, reason: string): ValidationError {
   return new ValidationError({ field, reason });
 }
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function unwrap<T>(
   result:
@@ -525,25 +523,31 @@ export class DashboardService {
           ],
         ),
       );
+      const mappedBranches = mapRows(branchRows, (row): DashboardBranch => ({
+        id: assertUlid(row.id),
+        name: row.name,
+        revenue: {
+          current: moneyTransport(amount(row.current_revenue_minor), settings.base_currency_code),
+          previous: moneyTransport(
+            amount(row.previous_revenue_minor),
+            settings.base_currency_code,
+          ),
+        },
+        orders: { current: count(row.current_orders), previous: count(row.previous_orders) },
+      }));
       const branches = unwrapPage(
         buildPage(
-          branchRows.map((row): DashboardBranch => ({
-            id: assertUlid(row.id),
-            name: row.name,
-            revenue: {
-              current: moneyTransport(amount(row.current_revenue_minor), settings.base_currency_code),
-              previous: moneyTransport(
-                amount(row.previous_revenue_minor),
-                settings.base_currency_code,
-              ),
-            },
-            orders: { current: count(row.current_orders), previous: count(row.previous_orders) },
-          })),
+          mappedBranches.items,
           options.branchLimit,
           (branch) => branch.id,
           this.cursorSecret,
         ),
       );
+      const branchesWithSkipped = Object.freeze({
+        ...branches,
+        skippedCount: mappedBranches.skippedCount,
+        skippedReasons: mappedBranches.skippedReasons,
+      });
 
       let recentAnchor: Pick<RecentOrderRow, 'created_at'> | undefined;
       if (recentCursorId !== undefined) {
@@ -590,25 +594,31 @@ export class DashboardService {
           ],
         ),
       );
+      const mappedRecent = mapRows(recentRows, (row): DashboardRecentOrder => ({
+        id: assertUlid(row.id),
+        order_number: row.order_number,
+        status: row.status,
+        customer_type: row.customer_type,
+        customer_id: assertUlid(row.customer_id),
+        customer_name: row.customer_name,
+        branch_id: row.warehouse_id === null ? null : assertUlid(row.warehouse_id),
+        branch_name: row.warehouse_name,
+        total: moneyTransport(amount(row.total_amount), row.currency_code),
+        created_at: timestamp(row.created_at),
+      }));
       const recentOrders = unwrapPage(
         buildPage(
-          recentRows.map((row): DashboardRecentOrder => ({
-            id: assertUlid(row.id),
-            order_number: row.order_number,
-            status: row.status,
-            customer_type: row.customer_type,
-            customer_id: assertUlid(row.customer_id),
-            customer_name: row.customer_name,
-            branch_id: row.warehouse_id === null ? null : assertUlid(row.warehouse_id),
-            branch_name: row.warehouse_name,
-            total: moneyTransport(amount(row.total_amount), row.currency_code),
-            created_at: timestamp(row.created_at),
-          })),
+          mappedRecent.items,
           options.recentLimit,
           (order) => order.id,
           this.cursorSecret,
         ),
       );
+      const recentOrdersWithSkipped = Object.freeze({
+        ...recentOrders,
+        skippedCount: mappedRecent.skippedCount,
+        skippedReasons: mappedRecent.skippedReasons,
+      });
 
       const currentRevenue = amount(summary.current_revenue_minor);
       const previousRevenue = amount(summary.previous_revenue_minor);
@@ -638,8 +648,8 @@ export class DashboardService {
           },
         },
         series,
-        branches,
-        recent_orders: recentOrders,
+        branches: branchesWithSkipped,
+        recent_orders: recentOrdersWithSkipped,
       };
     });
   }

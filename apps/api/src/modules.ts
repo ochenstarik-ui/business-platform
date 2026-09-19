@@ -14,6 +14,7 @@ import { buildModuleInstallPlan } from './module-install-plan.js';
 import { MODULE_ID_RE } from './module-permissions.js';
 import { type ModuleState } from './module-lifecycle.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom, type SkippedRow } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 
 export const INSTALLED_MODULE_STATES = Object.freeze([
@@ -129,20 +130,6 @@ interface InstalledModuleDbRow {
   updated_at: string | Date;
 }
 
-function rowsFrom<T>(res: unknown): readonly T[] {
-  if (
-    res &&
-    typeof res === 'object' &&
-    'rows' in res &&
-    Array.isArray((res as { rows: unknown }).rows)
-  ) {
-    return (res as { rows: T[] }).rows;
-  }
-  if (Array.isArray(res)) {
-    return res as T[];
-  }
-  return [];
-}
 
 function recordFromRow(row: InstalledModuleDbRow): InstalledModuleRecord {
   return Object.freeze({
@@ -172,7 +159,16 @@ export class ModulesService {
       }
       const dbRes = await client.query(selectRes.value.sql, selectRes.value.values);
       const rows = rowsFrom<InstalledModuleDbRow>(dbRes);
-      return Object.freeze(rows.map(recordFromRow));
+      const mapped = mapRows(rows, recordFromRow);
+      const result = [...mapped.items] as unknown as InstalledModuleRecord[] & {
+        skippedCount?: number;
+        skippedReasons?: readonly SkippedRow[];
+      };
+      if (mapped.skippedCount > 0) {
+        result.skippedCount = mapped.skippedCount;
+        result.skippedReasons = mapped.skippedReasons;
+      }
+      return Object.freeze(result);
     });
   }
 
@@ -336,7 +332,7 @@ export class ModulesService {
       if (insertedRows.length === 0) {
         throw new ModuleInvalidInputError('Failed to record installed module');
       }
-      return recordFromRow(insertedRows[0]!);
+      return mapRow(insertedRows[0]!, recordFromRow);
     });
   }
 
@@ -434,7 +430,7 @@ export class ModulesService {
       if (updatedRows.length === 0) {
         throw new NotFoundError();
       }
-      return recordFromRow(updatedRows[0]!);
+      return mapRow(updatedRows[0]!, recordFromRow);
     });
   }
 
@@ -479,7 +475,7 @@ export class ModulesService {
       if (deletedRows.length === 0) {
         throw new NotFoundError();
       }
-      return recordFromRow(deletedRows[0]!);
+      return mapRow(deletedRows[0]!, recordFromRow);
     });
   }
 

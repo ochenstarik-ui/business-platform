@@ -58,6 +58,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
 export const ENTITY_RECORD_CREATED_EVENT = 'entity.record.created.v1' as const;
@@ -360,9 +361,6 @@ type EntityRecordDbRow = Readonly<{
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -784,10 +782,10 @@ export class EntityRecordsService {
         await client.query(selectRes.value.sql, selectRes.value.values as unknown[]),
       );
 
-      const records = rows.map((r) => entityRecordFromRow(r));
+      const mapped = mapRows(rows, (r) => entityRecordFromRow(r));
 
       const pageResult = buildPage(
-        records,
+        mapped.items,
         options.limit,
         (record) => record.id,
         this.cursorSecret,
@@ -798,6 +796,8 @@ export class EntityRecordsService {
         ...basePage,
         total,
         totalCount: total,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
       });
     });
   }
@@ -836,7 +836,6 @@ export class EntityRecordsService {
     if (typeof rawId !== 'string' || rawId.trim().length === 0) {
       throw validation('id', 'required');
     }
-
     const entityTypeId = (rawEntityTypeId as string).trim();
     const recordId = assertUlid((rawId as string).trim());
 
@@ -853,7 +852,7 @@ export class EntityRecordsService {
       if (!row) {
         throw new NotFoundError();
       }
-      return entityRecordFromRow(row);
+      return mapRow(row, (r) => entityRecordFromRow(r));
     });
   }
 
@@ -1006,7 +1005,7 @@ export class EntityRecordsService {
           if (!insertedRow) {
             throw new NotFoundError();
           }
-          const record = entityRecordFromRow(insertedRow, fieldRows);
+          const record = mapRow(insertedRow, (r) => entityRecordFromRow(r, fieldRows));
 
           const outboxRes = buildEntityRecordOutboxInsert({
             tenantId: context.tenantId,
@@ -1195,7 +1194,7 @@ export class EntityRecordsService {
         if (!updatedRow) {
           throw new NotFoundError();
         }
-        const record = entityRecordFromRow(updatedRow, fieldRows);
+        const record = mapRow(updatedRow, (r) => entityRecordFromRow(r, fieldRows));
 
         const outboxRes = buildEntityRecordOutboxInsert({
           tenantId: context.tenantId,
@@ -1378,7 +1377,7 @@ export class EntityRecordsService {
           throw new NotFoundError();
         }
 
-        const record = entityRecordFromRow(deletedRow);
+        const record = mapRow(deletedRow, (r) => entityRecordFromRow(r));
 
         const outboxRes = buildEntityRecordOutboxInsert({
           tenantId: context.tenantId,

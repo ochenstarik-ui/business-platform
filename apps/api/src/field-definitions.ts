@@ -21,6 +21,7 @@ import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
+import { mapRow, mapRows, rowsFrom, type SkippedRow } from './row-mapper.js';
 
 import { PERMISSION_RECORDS_READ, PERMISSION_RECORDS_WRITE } from './permissions.js';
 
@@ -112,16 +113,6 @@ interface FieldDefinitionDbRow {
   created_at?: string | Date;
   updated_at?: string | Date;
   default_value?: string;
-}
-
-function rowsFrom<T>(res: unknown): readonly T[] {
-  if (res && typeof res === 'object' && 'rows' in res && Array.isArray((res as { rows: unknown }).rows)) {
-    return (res as { rows: T[] }).rows;
-  }
-  if (Array.isArray(res)) {
-    return res as T[];
-  }
-  return [];
 }
 
 function fieldDefinitionFromRow(row: FieldDefinitionDbRow): FieldDefinitionRecord {
@@ -238,7 +229,16 @@ export class FieldDefinitionsService {
     return this.transaction.execute(async (client) => {
       const res = await client.query(queryRes.value.sql, queryRes.value.values as unknown[]);
       const rows = rowsFrom<FieldDefinitionDbRow>(res);
-      return rows.map(fieldDefinitionFromRow);
+      const mapped = mapRows(rows, fieldDefinitionFromRow);
+      const result = [...mapped.items] as unknown as FieldDefinitionRecord[] & {
+        skippedCount?: number;
+        skippedReasons?: readonly SkippedRow[];
+      };
+      if (mapped.skippedCount > 0) {
+        result.skippedCount = mapped.skippedCount;
+        result.skippedReasons = mapped.skippedReasons;
+      }
+      return Object.freeze(result);
     });
   }
 
@@ -302,7 +302,7 @@ export class FieldDefinitionsService {
       if (!row) {
         throw new NotFoundError();
       }
-      return fieldDefinitionFromRow(row);
+      return mapRow(row, fieldDefinitionFromRow);
     });
   }
 
@@ -445,7 +445,7 @@ export class FieldDefinitionsService {
             updatedAt: new Date().toISOString(),
           };
         }
-        return fieldDefinitionFromRow(row);
+        return mapRow(row, fieldDefinitionFromRow);
       },
     );
   }
@@ -584,7 +584,7 @@ export class FieldDefinitionsService {
         if (!row) {
           throw new NotFoundError();
         }
-        return fieldDefinitionFromRow(row);
+        return mapRow(row, fieldDefinitionFromRow);
       },
     );
   }

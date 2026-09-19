@@ -25,6 +25,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
 import {
@@ -130,9 +131,6 @@ const USAGE_COLUMNS = `
   (SELECT count(*) FROM user_roles ur WHERE ur.tenant_id = r.tenant_id AND ur.role_id = r.id) AS members_count,
   (SELECT count(*) FROM invites i WHERE i.tenant_id = r.tenant_id AND i.role_id = r.id) AS invites_count`;
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function isRoleField(value: string): value is RoleField {
   return (ROLE_FIELDS as readonly string[]).includes(value);
@@ -394,14 +392,20 @@ export class RolesService {
         ),
       );
 
-      return unwrapPage(
+      const mapped = mapRows(rows, (row) => roleFromRow(row));
+      const page = unwrapPage(
         buildPage(
-          rows.map((row) => roleFromRow(row)),
+          mapped.items,
           options.limit,
           (role) => role.id,
           this.cursorSecret,
         ),
       );
+      return Object.freeze({
+        ...page,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -420,7 +424,7 @@ export class RolesService {
       );
       const row = rows[0];
       if (row === undefined) throw new NotFoundError();
-      return roleFromRow(row);
+      return mapRow(row, (r) => roleFromRow(r));
     });
   }
 
@@ -469,7 +473,7 @@ export class RolesService {
             ),
           );
           const row = rows[0] ?? { id: roleId, name, permissions, created_at: new Date() };
-          return roleFromRow(row, { members_count: 0, invites_count: 0 });
+          return mapRow(row, (r) => roleFromRow(r, { members_count: 0, invites_count: 0 }));
         },
       );
     } catch (error: unknown) {
@@ -519,7 +523,7 @@ export class RolesService {
           );
           const row = rows[0];
           if (row === undefined) throw new NotFoundError();
-          const current = roleFromRow(row);
+          const current = mapRow(row, (r) => roleFromRow(r));
           before = { name: current.name, permissions: current.permissions };
 
           if (isOwnerRole(row)) {
@@ -557,7 +561,8 @@ export class RolesService {
             ),
           );
           const usage = await this.usageOf(client, context.tenantId, roleId);
-          return roleFromRow(updated[0] ?? { ...row, name, permissions }, usage);
+          const updatedRow = updated[0] ?? { ...row, name, permissions };
+          return mapRow(updatedRow, (r) => roleFromRow(r, usage));
         },
       );
     } catch (error: unknown) {
@@ -612,7 +617,7 @@ export class RolesService {
           context.tenantId,
           roleId,
         ]);
-        return roleFromRow(row, usage);
+        return mapRow(row, (r) => roleFromRow(r, usage));
       },
     );
   }
