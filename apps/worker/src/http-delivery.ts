@@ -136,23 +136,22 @@ function assembleUrl(baseUrl: string, path?: string, endpoint?: string): string 
   return `${cleanBase}/${cleanExtra}`;
 }
 
+/**
+ * Единственный принимаемый вид ответа решателя — запись `ModuleAddress`.
+ * Голая строка, массив, второе имя поля адреса, неизвестное состояние —
+ * отказ `ValidationError` с полем `resolver`, без догадок.
+ */
 export function parseModuleResolution(res: unknown): ModuleAddress {
-  if (res && typeof res === 'object' && !Array.isArray(res)) {
-    const obj = res as Record<string, unknown>;
-    if ('url' in obj) {
-      throw new ValidationError({ field: 'resolver', reason: 'invalid_field' });
-    }
-    if (obj.state === 'enabled') {
-      if (typeof obj.address === 'string' && obj.address.trim().length > 0) {
-        return Object.freeze({
-          state: 'enabled',
-          address: obj.address.trim(),
-        });
-      }
-    } else if (obj.state === 'disabled') {
+  if (typeof res === 'object' && res !== null && !Array.isArray(res)) {
+    const { state, address } = res as { readonly state?: unknown; readonly address?: unknown };
+    if (state === 'disabled') {
       return Object.freeze({ state: 'disabled' });
-    } else if (obj.state === 'not_installed') {
+    }
+    if (state === 'not_installed') {
       return Object.freeze({ state: 'not_installed' });
+    }
+    if (state === 'enabled' && typeof address === 'string' && address.trim().length > 0) {
+      return Object.freeze({ state: 'enabled', address: address.trim() });
     }
   }
   throw new ValidationError({ field: 'resolver', reason: 'invalid_resolution' });
@@ -164,23 +163,18 @@ export async function deliverHttpEvent(
 ): Promise<OutboxDeliveryResult> {
   const eventId = typeof event?.id === 'string' ? event.id : '';
 
-  let resolvedAddress: string | undefined = undefined;
-  let isModuleDisabled = false;
-  const explicitModuleId = findModuleId(event, options);
+  // Без решателя адрес взять неоткуда — считаем модуль неустановленным.
+  let resolution: ModuleAddress = { state: 'not_installed' };
 
   if (typeof options?.resolver === 'function') {
-    const targetId = explicitModuleId ?? event?.event_type;
-    const raw = await options.resolver(targetId);
-    const resolution = parseModuleResolution(raw);
-
-    if (resolution.state === 'disabled') {
-      isModuleDisabled = true;
-    } else if (resolution.state === 'enabled') {
-      resolvedAddress = resolution.address;
-    }
+    const targetId = findModuleId(event, options) ?? event?.event_type;
+    resolution = parseModuleResolution(await options.resolver(targetId));
   }
 
-  if (typeof resolvedAddress !== 'string' || resolvedAddress.trim().length === 0) {
+  if (resolution.state !== 'enabled') {
+    // «Выключен» — временный отказ, событие ждёт следующей попытки;
+    // «не установлен» — окончательный, повторов нет.
+    const isModuleDisabled = resolution.state === 'disabled';
     const errorKind: DeliveryErrorKind = isModuleDisabled ? 'transient' : 'permanent';
     const reason = isModuleDisabled ? 'module_disabled' : 'unknown_module';
     const failureRecord: DeliveryFailureRecord = Object.freeze({
@@ -198,7 +192,7 @@ export async function deliverHttpEvent(
     });
   }
 
-  const url = assembleUrl(resolvedAddress.trim(), options?.path, options?.endpoint);
+  const url = assembleUrl(resolution.address, options?.path, options?.endpoint);
   const idempotencyHeader =
     typeof event?.idempotency_key === 'string' ? event.idempotency_key : '';
 
