@@ -67,3 +67,36 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** pair/core-browser-entry
+- **Что сделано:**
+  1. Первым коммитом 599a243 (feat(core): surface for FND-CORE-72 browser entry) опубликована поверхность браузерного входа и отправлена в origin pair/core-browser-entry как сигнал тестировщику.
+  2. В packages/core/package.json в карту вывоза exports["."] добавлено поле "browser": "./src/index.browser.ts" перед полями "import" и "types" по точному образцу соседних пакетов packages/config и packages/contracts. Обычный вход packages/core/src/index.ts полностью сохранён без сокращений.
+  3. Создан файл packages/core/src/index.browser.ts, экспортирующий исключительно браузеробезопасное ядро:
+     - slugifyIdentifier, uniqueIdentifier и IDENTIFIER_MAX_LENGTH из ./slugify-identifier.js;
+     - Result и его спутники: ok, err, isOk, isErr, map, mapErr, flatMap, unwrap, unwrapOr, типы Ok, Err, Result из ./result.js, а также collectResults и partitionResults из ./result-collect.js;
+     - Иерархия доменных ошибок: ValidationError, DomainError, NotFoundError, ConflictError, ForbiddenError, типы DomainErrorCode, DomainErrorDetails из ./errors.js;
+     - Константы версий KRONA_CORE_VERSION и KRONA_PLATFORM_NAME.
+  4. Проведён сквозной аудит графа зависимостей дерева браузерного входа:
+     - index.browser.ts -> result.ts (зависимостей нет);
+     - index.browser.ts -> result-collect.ts -> result.ts;
+     - index.browser.ts -> errors.ts (зависимостей нет);
+     - index.browser.ts -> slugify-identifier.ts -> errors.ts, result.ts, tenant-domain-slug.ts -> tenant-domain.ts -> errors.ts, result.ts.
+     Ни один файл из вывезенного графа не тянет node:* или системных узлов окружения ни прямо, ни транзитивно.
+  5. Модули с ключами, подписями, случайностью и node:crypto (paging.ts, identity.ts, events.ts, totp.ts, recovery-codes.ts, one-time-secret.ts, ulid.ts) в браузерный вход не включены и остаются строго на Node-входе.
+  6. Двухмодельная оркестрация: черновик сформирован моделью Flash (high), глубокий анализ краевых случаев, чистоты и инвариантов проведён моделью Gemini Pro (high).
+  7. Дисциплина ролей PAIRED-TESTING строго соблюдена: изменения вносились только в packages/core/src/** и packages/core/package.json. Файлы тестов tests/** не исследовались и не изменялись.
+  8. Все заглушки «не реализовано» отсутствуют, код полностью рабочий.
+- **Результаты локального прогона проверок:**
+  - npx eslint .: чисто (0 ошибок, 0 предупреждений).
+  - npm run typecheck: чисто (tsc --build завершён без ошибок).
+  - npm run test:boundaries: 4 теста успешно пройдены.
+  - npm run build: все 15 пакетов монорепозитория успешно собраны (включая @krona/admin через vite build и @krona/core).
+  - npx vitest run packages/core: все 67 тестовых файлов и 3952 теста пройдены успешно (0 фейлов).
+- **Что спорно:**
+  Спорных моментов и расхождений со спецификацией FND-CORE-72 нет.
+
