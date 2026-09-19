@@ -16,8 +16,25 @@ import * as dbExports from '../src/index.js';
 const currentDir = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = resolve(currentDir, '../../..');
 
-function collectSourceFiles(dir: string): string[] {
-  const results: string[] = [];
+interface SourceFile {
+  readonly fullPath: string;
+  readonly repoRelativePath: string;
+}
+
+/**
+ * Normalizes any file path (Windows or POSIX) to a repo-relative POSIX path
+ * starting with a forward slash (e.g. '/packages/db/src/database-pool.ts').
+ * Replaces system path separators with '/' and strips the repo root.
+ */
+function toRepoRelativePath(filePath: string): string {
+  const normFile = filePath.replaceAll('\\', '/');
+  const normRoot = repoRoot.replaceAll('\\', '/');
+  const rel = normFile.replace(normRoot, '');
+  return rel.startsWith('/') ? rel : `/${rel}`;
+}
+
+function collectSourceFiles(dir: string): SourceFile[] {
+  const results: SourceFile[] = [];
   if (!existsSync(dir)) return results;
   const entries = readdirSync(dir);
   for (const entry of entries) {
@@ -28,7 +45,10 @@ function collectSourceFiles(dir: string): string[] {
         results.push(...collectSourceFiles(fullPath));
       }
     } else if (entry.endsWith('.ts') && !entry.endsWith('.d.ts')) {
-      results.push(fullPath);
+      results.push({
+        fullPath,
+        repoRelativePath: toRepoRelativePath(fullPath),
+      });
     }
   }
   return results;
@@ -36,6 +56,16 @@ function collectSourceFiles(dir: string): string[] {
 
 describe('FND-WRK-12 — Shared Database Access in packages/db', () => {
   describe('Criterion 1 & 2: Single implementation across codebase, no duplicate implementations or aliases', () => {
+    it('normalizes file paths to posix format across Windows and Linux separators', () => {
+      expect(toRepoRelativePath(`${repoRoot}/packages/db/src/database-pool.ts`)).toBe(
+        '/packages/db/src/database-pool.ts',
+      );
+      // Windows backslash style:
+      const winRepoRoot = repoRoot.replaceAll('/', '\\');
+      const winFilePath = `${winRepoRoot}\\packages\\db\\src\\database-pool.ts`;
+      expect(toRepoRelativePath(winFilePath)).toBe('/packages/db/src/database-pool.ts');
+    });
+
     it('finds exactly one implementation of withTenantConnection', () => {
       const srcFiles = [
         ...collectSourceFiles(resolve(repoRoot, 'packages/db/src')),
@@ -45,11 +75,11 @@ describe('FND-WRK-12 — Shared Database Access in packages/db', () => {
 
       const matches: { file: string; line: number; content: string }[] = [];
       for (const file of srcFiles) {
-        const content = readFileSync(file, 'utf8');
+        const content = readFileSync(file.fullPath, 'utf8');
         const lines = content.split('\n');
         lines.forEach((line, idx) => {
           if (/(?:async\s+)?function\s+withTenantConnection\s*(?:<[^>]+>)?\s*\(/.test(line)) {
-            matches.push({ file: file.replace(repoRoot, ''), line: idx + 1, content: line.trim() });
+            matches.push({ file: file.repoRelativePath, line: idx + 1, content: line.trim() });
           }
         });
       }
@@ -67,11 +97,11 @@ describe('FND-WRK-12 — Shared Database Access in packages/db', () => {
 
       const matches: { file: string; line: number; content: string }[] = [];
       for (const file of srcFiles) {
-        const content = readFileSync(file, 'utf8');
+        const content = readFileSync(file.fullPath, 'utf8');
         const lines = content.split('\n');
         lines.forEach((line, idx) => {
           if (/function\s+createDatabasePool\s*\(/.test(line)) {
-            matches.push({ file: file.replace(repoRoot, ''), line: idx + 1, content: line.trim() });
+            matches.push({ file: file.repoRelativePath, line: idx + 1, content: line.trim() });
           }
         });
       }
@@ -89,11 +119,11 @@ describe('FND-WRK-12 — Shared Database Access in packages/db', () => {
 
       const matches: { file: string; line: number; content: string }[] = [];
       for (const file of srcFiles) {
-        const content = readFileSync(file, 'utf8');
+        const content = readFileSync(file.fullPath, 'utf8');
         const lines = content.split('\n');
         lines.forEach((line, idx) => {
           if (/function\s+createInstalledModuleResolver\s*\(/.test(line)) {
-            matches.push({ file: file.replace(repoRoot, ''), line: idx + 1, content: line.trim() });
+            matches.push({ file: file.repoRelativePath, line: idx + 1, content: line.trim() });
           }
         });
       }
@@ -308,12 +338,12 @@ describe('FND-WRK-12 — Shared Database Access in packages/db', () => {
       const violations: { file: string; line: number; content: string }[] = [];
 
       for (const file of srcFiles) {
-        const content = readFileSync(file, 'utf8');
+        const content = readFileSync(file.fullPath, 'utf8');
         const lines = content.split('\n');
         lines.forEach((line, idx) => {
           if (/(?:apps\/|\.\.\/\.\.\/apps|\.\.\/apps)/.test(line)) {
             violations.push({
-              file: file.replace(repoRoot, ''),
+              file: file.repoRelativePath,
               line: idx + 1,
               content: line.trim(),
             });
