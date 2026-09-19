@@ -54,7 +54,7 @@ import {
   dashboardOptionsFromEnvironment,
   parseDashboardQuery,
 } from './dashboard.js';
-import { createDatabasePool } from '@krona/db';
+import { createDatabasePool } from './database-pool.js';
 import { HistoryService, parseHistoryListOptions, type HistoryEntityType } from './history.js';
 import {
   InvalidCredentialsError,

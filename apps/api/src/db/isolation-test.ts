@@ -9,7 +9,7 @@ import { psql } from './psql.js';
 import { CompaniesService } from '../companies.js';
 import { ContactsService } from '../contacts.js';
 import { DashboardService } from '../dashboard.js';
-import { createDatabasePool, type QueryResult } from '@krona/db';
+import { createDatabasePool, type QueryResult } from '../database-pool.js';
 import { HistoryService } from '../history.js';
 import { runWithRequestContext, type RequestContext } from '../request-context.js';
 import { ApplicationTransaction } from '../transaction.js';

@@ -14,6 +14,8 @@ import { loadWorkerConfig } from './worker-config.js';
 import type { ProcessSignalSource } from './worker-loop.js';
 import { createWorkerPass } from './worker-pass.js';
 
+const WORKER_DRIVER_LOCATION = new URL('../../api/runtime/package.json', import.meta.url);
+
 export const DATABASE_URL_ENV = 'DATABASE_URL';
 
 /** Всё, что работнику нужно от процесса, — передаётся снаружи, сам он к процессу не обращается. */
@@ -92,7 +94,10 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
     throw new Error(`${DATABASE_URL_ENV} is required`);
   }
 
-  const createPool = typeof runtime.createPool === 'function' ? runtime.createPool : createDatabasePool;
+  const createPool =
+    typeof runtime.createPool === 'function'
+      ? runtime.createPool
+      : (url: string) => createDatabasePool(url, { driverLocation: WORKER_DRIVER_LOCATION });
   const pool = createPool(databaseUrl);
   const inbox = createInboxQueue();
 

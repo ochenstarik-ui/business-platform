@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+
 export type QueryResult<Row extends Record<string, unknown> = Record<string, unknown>> = Readonly<{
   rows: readonly Row[];
   rowCount: number | null;
@@ -40,10 +42,60 @@ export interface DatabasePoolOptions {
   readonly idleTimeoutMillis?: number;
 }
 
+function resolvePoolConstructor(options?: DatabasePoolOptions): PgPoolConstructor {
+  if (options?.driver !== undefined) {
+    if (typeof options.driver === 'function') {
+      return options.driver;
+    }
+    if (
+      options.driver !== null &&
+      typeof options.driver === 'object' &&
+      'Pool' in options.driver &&
+      typeof (options.driver as PgModule).Pool === 'function'
+    ) {
+      return (options.driver as PgModule).Pool;
+    }
+    throw new TypeError('Invalid driver provided: expected Pool constructor or module with Pool property');
+  }
+
+  const location = options?.driverLocation;
+  if (location !== undefined) {
+    try {
+      const req = createRequire(location);
+      const mod = req('pg') as PgModule;
+      if (!mod || typeof mod.Pool !== 'function') {
+        throw new Error(`Driver 'pg' loaded from ${String(location)} does not export Pool`);
+      }
+      return mod.Pool;
+    } catch (cause: unknown) {
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`Failed to load driver 'pg' from ${String(location)}: ${detail}`, { cause });
+    }
+  }
+
+  try {
+    const req = createRequire(import.meta.url);
+    const mod = req('pg') as PgModule;
+    if (!mod || typeof mod.Pool !== 'function') {
+      throw new Error(`Driver 'pg' loaded from ${import.meta.url} does not export Pool`);
+    }
+    return mod.Pool;
+  } catch (cause: unknown) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`Failed to load driver 'pg' from ${import.meta.url}: ${detail}`, { cause });
+  }
+}
+
 export function createDatabasePool(
   databaseUrl: string,
   options?: DatabasePoolOptions,
 ): DatabasePool {
-  throw new Error('не реализовано');
+  const Pool = resolvePoolConstructor(options);
+  return new Pool({
+    connectionString: databaseUrl,
+    max: options?.max ?? 10,
+    connectionTimeoutMillis: options?.connectionTimeoutMillis ?? 2_000,
+    idleTimeoutMillis: options?.idleTimeoutMillis ?? 30_000,
+  });
 }
 
