@@ -65,10 +65,11 @@ export const MEMBER_FIELDS = [
 
 export type MemberField = (typeof MEMBER_FIELDS)[number];
 
+/** `role` is the name of a row in the tenant's roles table: a built-in one or one the owner created. */
 export type Member = Readonly<{
   id: Ulid;
   email: string;
-  role: OrganizationRole;
+  role: string;
   joined_at: string;
   created_at?: string;
 }>;
@@ -76,7 +77,7 @@ export type Member = Readonly<{
 export type ChangeMemberRoleInput = Readonly<{
   id?: string;
   member_id?: string;
-  role: OrganizationRole | string;
+  role: string;
   [key: string]: unknown;
 }>;
 
@@ -127,6 +128,20 @@ function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonl
   return (result as QueryResult<Row>).rows;
 }
 
+/**
+ * Every role this tenant has, built-in or owner-created. The core ranks a name outside the
+ * built-in four only when it is listed here, so both assigning and removing a member read the
+ * same list from the same place (FND-API-77).
+ */
+async function tenantRoles(
+  client: { query: (sql: string, params: readonly unknown[]) => Promise<unknown> },
+  tenantId: string,
+): Promise<readonly { id: string; name: string }[]> {
+  return rowsFrom<{ id: string; name: string }>(
+    await client.query(`SELECT id, name FROM roles WHERE tenant_id = $1`, [tenantId]),
+  );
+}
+
 function isMemberField(value: string): value is MemberField {
   return (MEMBER_FIELDS as readonly string[]).includes(value);
 }
@@ -160,19 +175,25 @@ function memberFromRow(row: {
   return {
     id: assertUlid(row.id),
     email: row.email,
-    role: row.role as OrganizationRole,
+    role: row.role,
     joined_at: timestamp(joinedTime),
   };
 }
 
-export function resolveActorRole(context: RequestContext): OrganizationRole | undefined {
-  if (Array.isArray(context.roles)) {
+/**
+ * The actor's role as the tenant's roles table names it: the most senior built-in role held, or
+ * else the tenant-created role held. Permissions are consulted only when the context carries no
+ * role names at all.
+ */
+export function resolveActorRole(context: RequestContext): string | undefined {
+  if (Array.isArray(context.roles) && context.roles.length > 0) {
     const orgRoles = context.roles.filter(isOrganizationRole);
     for (const role of ORGANIZATION_ROLES) {
       if (orgRoles.includes(role)) {
         return role;
       }
     }
+    return context.roles[0];
   }
   if (Array.isArray(context.permissions)) {
     if (context.permissions.some((p) => p === 'role:owner' || p === 'owner')) {
@@ -493,18 +514,19 @@ export class MembersService {
 
         const actorRole = resolveActorRole(context);
 
-        const assignResult = canAssignRole(actorRole, row.role, targetNewRole);
+        const roles = await tenantRoles(client, context.tenantId);
+
+        const assignResult = canAssignRole(
+          actorRole,
+          row.role,
+          targetNewRole,
+          roles.map((role) => role.name),
+        );
         if (!assignResult.ok) {
           throw assignResult.error;
         }
 
-        const roleRows = rowsFrom<{ id: string }>(
-          await client.query(
-            `SELECT id FROM roles WHERE tenant_id = $1 AND name = $2 LIMIT 1`,
-            [context.tenantId, targetNewRole],
-          ),
-        );
-        const newRoleRow = roleRows[0];
+        const newRoleRow = roles.find((role) => role.name === targetNewRole);
         if (newRoleRow === undefined) {
           throw validation('role', 'not_found');
         }
@@ -583,20 +605,24 @@ export class MembersService {
 
         const members: OrganizationMember[] = memberRows.map((r) => ({
           userId: r.id,
-          role:
-            r.id === context.userId && actorRole
-              ? actorRole
-              : (r.role as OrganizationRole),
+          role: (r.id === context.userId && actorRole !== undefined
+            ? actorRole
+            : r.role) as OrganizationRole,
           active: true,
           mfaEnabled: false,
         }));
 
-        const planResult = planMembershipRemoval({
-          members,
-          actorUserId: context.userId,
-          targetUserId: memberId,
-          cause: 'removed_by_admin',
-        });
+        const roles = await tenantRoles(client, context.tenantId);
+
+        const planResult = planMembershipRemoval(
+          {
+            members,
+            actorUserId: context.userId,
+            targetUserId: memberId,
+            cause: 'removed_by_admin',
+          },
+          roles.map((role) => role.name),
+        );
         if (!planResult.ok) {
           throw planResult.error;
         }

@@ -534,5 +534,182 @@ describe('packages/core role assignment rules (FND-CORE-60)', () => {
       });
     });
   });
+
+  describe('FND-API-77 roles the tenant owner created (tenantRoleNames)', () => {
+    const tenantRoleNames: readonly string[] = ['owner', 'admin', 'member', 'guest', 'Кассир', 'Грузчик'];
+
+    describe('roleRank with tenantRoleNames', () => {
+      it('ranks a listed tenant role exactly as member', () => {
+        expect(assertOk(roleRank('Кассир', tenantRoleNames))).toBe(assertOk(roleRank('member')));
+        expect(assertOk(roleRank('Грузчик', tenantRoleNames))).toBe(assertOk(roleRank('member')));
+      });
+
+      it('keeps the built-in ranks untouched when a list is given', () => {
+        for (const role of ORGANIZATION_ROLES) {
+          expect(assertOk(roleRank(role, tenantRoleNames))).toBe(assertOk(roleRank(role)));
+        }
+      });
+
+      it('rejects a tenant role that is not listed, and any tenant role without a list', () => {
+        assertValidationError(roleRank('Сторож', tenantRoleNames), 'role', 'invalid_role');
+        assertValidationError(roleRank('Кассир'), 'role', 'invalid_role');
+        assertValidationError(roleRank('Кассир', []), 'role', 'invalid_role');
+      });
+
+      it('does not let a list make a non-string or a case variant valid', () => {
+        assertValidationError(roleRank(null, tenantRoleNames), 'role', 'invalid_role');
+        assertValidationError(roleRank(2, tenantRoleNames), 'role', 'invalid_role');
+        assertValidationError(roleRank('кассир', tenantRoleNames), 'role', 'invalid_role');
+      });
+    });
+
+    describe('canAssignRole: owner and admin may assign a tenant role', () => {
+      it('allows owner to put member or guest onto a tenant role', () => {
+        expect(assertOk(canAssignRole('owner', 'member', 'Кассир', tenantRoleNames))).toBe(true);
+        expect(assertOk(canAssignRole('owner', 'guest', 'Кассир', tenantRoleNames))).toBe(true);
+      });
+
+      it('allows admin to put member or guest onto a tenant role, as admin may assign member', () => {
+        expect(assertOk(canAssignRole('admin', 'member', 'Кассир', tenantRoleNames))).toBe(true);
+        expect(assertOk(canAssignRole('admin', 'guest', 'Кассир', tenantRoleNames))).toBe(true);
+      });
+
+      it('allows owner and admin to move a tenant-role holder onto any assignable built-in role', () => {
+        for (const actor of ['owner', 'admin'] as const) {
+          expect(assertOk(canAssignRole(actor, 'Кассир', 'admin', tenantRoleNames))).toBe(true);
+          expect(assertOk(canAssignRole(actor, 'Кассир', 'member', tenantRoleNames))).toBe(true);
+          expect(assertOk(canAssignRole(actor, 'Кассир', 'guest', tenantRoleNames))).toBe(true);
+        }
+      });
+
+      it('allows moving between two tenant roles: same rung, different role', () => {
+        expect(assertOk(canAssignRole('owner', 'Кассир', 'Грузчик', tenantRoleNames))).toBe(true);
+        expect(assertOk(canAssignRole('admin', 'Грузчик', 'Кассир', tenantRoleNames))).toBe(true);
+      });
+
+      it('allows owner to demote an admin onto a tenant role, but not admin to touch an admin', () => {
+        expect(assertOk(canAssignRole('owner', 'admin', 'Кассир', tenantRoleNames))).toBe(true);
+        assertValidationError(
+          canAssignRole('admin', 'admin', 'Кассир', tenantRoleNames),
+          'targetCurrentRole',
+          'not_allowed',
+        );
+      });
+    });
+
+    describe('canAssignRole: a tenant-role holder assigns nobody', () => {
+      it('rejects a tenant-role actor with not_allowed for every target and every new role', () => {
+        const currents = [...ORGANIZATION_ROLES, 'Кассир', 'Грузчик'];
+        const nexts = [...ORGANIZATION_ROLES, 'Кассир', 'Грузчик'];
+        let checked = 0;
+        for (const current of currents) {
+          for (const next of nexts) {
+            assertValidationError(
+              canAssignRole('Кассир', current, next, tenantRoleNames),
+              'actorRole',
+              'not_allowed',
+            );
+            checked += 1;
+          }
+        }
+        expect(checked).toBe(36);
+      });
+
+      it('answers not_allowed rather than invalid_role for a listed actor, and invalid_role for an unlisted one', () => {
+        assertValidationError(
+          canAssignRole('Кассир', 'member', 'guest', tenantRoleNames),
+          'actorRole',
+          'not_allowed',
+        );
+        assertValidationError(canAssignRole('Кассир', 'member', 'guest'), 'actorRole', 'invalid_role');
+        assertValidationError(
+          canAssignRole('Сторож', 'member', 'guest', tenantRoleNames),
+          'actorRole',
+          'invalid_role',
+        );
+      });
+    });
+
+    describe('canAssignRole: names outside the list stay invalid', () => {
+      it('rejects an unlisted new role with invalid_role for owner and admin', () => {
+        assertValidationError(
+          canAssignRole('owner', 'member', 'Сторож', tenantRoleNames),
+          'targetNewRole',
+          'invalid_role',
+        );
+        assertValidationError(
+          canAssignRole('admin', 'guest', 'Сторож', tenantRoleNames),
+          'targetNewRole',
+          'invalid_role',
+        );
+      });
+
+      it('rejects an unlisted current role with invalid_role', () => {
+        assertValidationError(
+          canAssignRole('owner', 'Сторож', 'member', tenantRoleNames),
+          'targetCurrentRole',
+          'invalid_role',
+        );
+      });
+
+      it('rejects a tenant role as new role when no list is given', () => {
+        assertValidationError(canAssignRole('owner', 'member', 'Кассир'), 'targetNewRole', 'invalid_role');
+        assertValidationError(canAssignRole('owner', 'member', 'Кассир', []), 'targetNewRole', 'invalid_role');
+      });
+    });
+
+    describe('canAssignRole: the ladder itself does not move', () => {
+      it('still refuses owner as new role with the list present', () => {
+        assertValidationError(
+          canAssignRole('owner', 'Кассир', 'owner', tenantRoleNames),
+          'targetNewRole',
+          'use_ownership_transfer',
+        );
+        assertValidationError(
+          canAssignRole('owner', 'member', 'owner', tenantRoleNames),
+          'targetNewRole',
+          'use_ownership_transfer',
+        );
+        assertValidationError(
+          canAssignRole('admin', 'Кассир', 'owner', tenantRoleNames),
+          'targetNewRole',
+          'not_allowed',
+        );
+      });
+
+      it('still protects the owner as a target with the list present', () => {
+        assertValidationError(
+          canAssignRole('admin', 'owner', 'Кассир', tenantRoleNames),
+          'targetCurrentRole',
+          'not_allowed',
+        );
+        assertValidationError(
+          canAssignRole('owner', 'owner', 'Кассир', tenantRoleNames),
+          'targetCurrentRole',
+          'not_allowed',
+        );
+      });
+
+      it('still refuses the same tenant role the target already holds', () => {
+        assertValidationError(
+          canAssignRole('owner', 'Кассир', 'Кассир', tenantRoleNames),
+          'targetNewRole',
+          'same_role',
+        );
+      });
+
+      it('reproduces the 64-combination matrix unchanged when the list is present', () => {
+        for (const actor of ORGANIZATION_ROLES) {
+          for (const current of ORGANIZATION_ROLES) {
+            for (const next of ORGANIZATION_ROLES) {
+              expect(canAssignRole(actor, current, next, tenantRoleNames)).toEqual(
+                canAssignRole(actor, current, next),
+              );
+            }
+          }
+        }
+      });
+    });
+  });
 });
 

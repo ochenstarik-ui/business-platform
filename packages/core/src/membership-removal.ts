@@ -21,11 +21,17 @@ function isObj(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isValidOrganizationMember(value: unknown): value is OrganizationMember {
+function isValidOrganizationMember(
+  value: unknown,
+  tenantRoleNames: readonly string[],
+): value is OrganizationMember {
   if (!isObj(value)) return false;
   const { userId, role, active, mfaEnabled } = value;
   if (typeof userId !== 'string' || userId === '') return false;
-  if (role !== 'owner' && role !== 'admin' && role !== 'member' && role !== 'guest') return false;
+  // The rung of the role is the single place that knows which names exist: the four built-in
+  // ones and the positions the owner created for this tenant (FND-API-77). A member holding a
+  // created position must not make the whole list unreadable.
+  if (!roleRank(role, tenantRoleNames).ok) return false;
   if (typeof active !== 'boolean') return false;
   if (typeof mfaEnabled !== 'boolean') return false;
   return true;
@@ -40,12 +46,15 @@ type ValidatedInput = {
   target: OrganizationMember;
 };
 
-function validateInput(input: {
-  readonly members: unknown;
-  readonly actorUserId: unknown;
-  readonly targetUserId: unknown;
-  readonly cause: unknown;
-}): Result<ValidatedInput, ValidationError> {
+function validateInput(
+  input: {
+    readonly members: unknown;
+    readonly actorUserId: unknown;
+    readonly targetUserId: unknown;
+    readonly cause: unknown;
+  },
+  tenantRoleNames: readonly string[],
+): Result<ValidatedInput, ValidationError> {
   if (!isObj(input)) {
     return err(new ValidationError({ field: 'members', reason: 'invalid_type' }));
   }
@@ -58,7 +67,7 @@ function validateInput(input: {
   const validMembers: OrganizationMember[] = [];
   const seenUserIds = new Set<string>();
   for (const m of input.members) {
-    if (!isValidOrganizationMember(m) || seenUserIds.has(m.userId)) {
+    if (!isValidOrganizationMember(m, tenantRoleNames) || seenUserIds.has(m.userId)) {
       return err(new ValidationError({ field: 'members', reason: 'invalid_type' }));
     }
     seenUserIds.add(m.userId);
@@ -105,7 +114,10 @@ function validateInput(input: {
   });
 }
 
-function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
+function checkRemovalRules(
+  validated: ValidatedInput,
+  tenantRoleNames: readonly string[],
+): ValidationError | null {
   const { validMembers, actorUserId, targetUserId, cause, actor, target } = validated;
 
   // Причина left означает, что человек уходит сам: действующий и исключаемый обязаны совпадать, иначе { field: 'cause', reason: 'invalid_value' }.
@@ -125,8 +137,8 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
     if (actor.role !== 'owner' && actor.role !== 'admin') {
       return new ValidationError({ field: 'actorUserId', reason: 'not_allowed' });
     }
-    const actorRankRes = roleRank(actor.role);
-    const targetRankRes = roleRank(target.role);
+    const actorRankRes = roleRank(actor.role, tenantRoleNames);
+    const targetRankRes = roleRank(target.role, tenantRoleNames);
     if (!actorRankRes.ok) {
       return actorRankRes.error;
     }
@@ -157,19 +169,22 @@ function checkRemovalRules(validated: ValidatedInput): ValidationError | null {
 /**
  * Plans a member removal from an organization according to FND-CORE-43.
  */
-export function planMembershipRemoval(input: {
-  readonly members: unknown;
-  readonly actorUserId: unknown;
-  readonly targetUserId: unknown;
-  readonly cause: unknown;
-}): Result<MembershipRemoval, ValidationError> {
-  const validatedResult = validateInput(input);
+export function planMembershipRemoval(
+  input: {
+    readonly members: unknown;
+    readonly actorUserId: unknown;
+    readonly targetUserId: unknown;
+    readonly cause: unknown;
+  },
+  tenantRoleNames: readonly string[] = [],
+): Result<MembershipRemoval, ValidationError> {
+  const validatedResult = validateInput(input, tenantRoleNames);
   if (!validatedResult.ok) {
     return validatedResult;
   }
 
   const validated = validatedResult.value;
-  const ruleError = checkRemovalRules(validated);
+  const ruleError = checkRemovalRules(validated, tenantRoleNames);
   if (ruleError !== null) {
     return err(ruleError);
   }
@@ -202,18 +217,21 @@ export function planMembershipRemoval(input: {
 /**
  * Checks whether a member can be removed from an organization according to FND-CORE-43.
  */
-export function canRemoveMember(input: {
-  readonly members: unknown;
-  readonly actorUserId: unknown;
-  readonly targetUserId: unknown;
-  readonly cause: unknown;
-}): Result<boolean, ValidationError> {
-  const validatedResult = validateInput(input);
+export function canRemoveMember(
+  input: {
+    readonly members: unknown;
+    readonly actorUserId: unknown;
+    readonly targetUserId: unknown;
+    readonly cause: unknown;
+  },
+  tenantRoleNames: readonly string[] = [],
+): Result<boolean, ValidationError> {
+  const validatedResult = validateInput(input, tenantRoleNames);
   if (!validatedResult.ok) {
     return validatedResult;
   }
 
-  const ruleError = checkRemovalRules(validatedResult.value);
+  const ruleError = checkRemovalRules(validatedResult.value, tenantRoleNames);
   if (ruleError !== null) {
     return ok(false);
   }
