@@ -74,10 +74,10 @@ describe('KRONA-DEV-10 App Shell (Layout, Routing, Providers)', () => {
     it('defines all required shell routes in NAV_ITEMS', () => {
       const routeIds = NAV_ITEMS.map((item) => item.id);
       expect(routeIds).toEqual([
-        'dashboard', 'crm', 'orders', 'team', 'inventory', 'documents', 'finance',
+        'dashboard', 'crm', 'orders', 'team', 'roles', 'inventory', 'documents', 'finance',
         'tasks', 'marketing', 'analytics', 'site', 'ai-team', 'settings', 'directories',
       ]);
-      expect(routeIds).toHaveLength(14);
+      expect(routeIds).toHaveLength(15);
       expect(new Set(routeIds).size).toBe(routeIds.length);
     });
 

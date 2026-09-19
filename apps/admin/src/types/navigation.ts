@@ -9,6 +9,7 @@ export type RouteId =
   | 'companies'
   | 'orders'
   | 'team'
+  | 'roles'
   | 'inventory'
   | 'documents'
   | 'finance'
@@ -35,6 +36,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'crm', labelKey: 'navigation:crm', path: '#/crm' },
   { id: 'orders', labelKey: 'navigation:orders', path: '#/orders' },
   { id: 'team', labelKey: 'navigation:team', path: '#/team' },
+  { id: 'roles', labelKey: 'navigation:roles', path: '#/roles' },
   { id: 'inventory', labelKey: 'navigation:inventory', path: '#/inventory' },
   { id: 'documents', labelKey: 'navigation:documents', path: '#/documents' },
   { id: 'finance', labelKey: 'navigation:finance', path: '#/finance' },
@@ -77,6 +79,7 @@ export function parseRouteFromHash(hash: string): RouteId {
     'companies',
     'orders',
     'team',
+    'roles',
     'inventory',
     'documents',
     'finance',

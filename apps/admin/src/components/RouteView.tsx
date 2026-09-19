@@ -14,6 +14,7 @@ import type { ContactsApiClient } from '../crm/contacts-api-client.js';
 import { OrdersScreen } from '../orders/OrdersScreen.js';
 import type { OrdersApiClient, OrdersServiceInterface } from '../orders/index.js';
 import { MembersScreen, type MembersApiClient } from '../team/index.js';
+import { RolesScreen, type RolesApiClient } from '../roles/index.js';
 import { DirectoriesScreen, type DirectoriesApiClient } from '../directories/index.js';
 import type { FieldsApiClient } from '../fields/index.js';
 import type { RecordsApiClient } from '../records/index.js';
@@ -28,6 +29,7 @@ export interface RouteViewProps {
   dashboardService?: DashboardServiceInterface | undefined;
   ordersService?: OrdersApiClient | OrdersServiceInterface | undefined;
   membersService?: MembersApiClient | undefined;
+  rolesService?: RolesApiClient | undefined;
   directoriesService?: DirectoriesApiClient | undefined;
   fieldsService?: FieldsApiClient | undefined;
   recordsService?: RecordsApiClient | undefined;
@@ -43,6 +45,7 @@ export function RouteView({
   dashboardService,
   ordersService,
   membersService,
+  rolesService,
   directoriesService,
   fieldsService,
   recordsService,
@@ -93,6 +96,15 @@ export function RouteView({
     return (
       <MembersScreen
         membersService={membersService}
+        className={className}
+      />
+    );
+  }
+
+  if (activeRoute === 'roles') {
+    return (
+      <RolesScreen
+        rolesService={rolesService}
         className={className}
       />
     );
