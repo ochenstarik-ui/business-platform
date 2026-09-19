@@ -146,6 +146,19 @@ describe('FND-CFG-37 — Единый реестр видов полей и ва
       };
       expect(testField.type).toBe('integer');
     });
+
+    it('packages/core и packages/config не нарушают границы пакетов относительными импортами из ../../contracts/src', () => {
+      const coreCoerceSource = readFileSync(
+        resolve(process.cwd(), 'packages/core/src/field-coerce.ts'),
+        'utf8',
+      );
+      const configSchemaSource = readFileSync(
+        resolve(process.cwd(), 'packages/config/src/settings-schema.ts'),
+        'utf8',
+      );
+      expect(coreCoerceSource).not.toMatch(/from\s+['"]\.\.\/\.\.\/contracts\/src/);
+      expect(configSchemaSource).not.toMatch(/from\s+['"]\.\.\/\.\.\/contracts\/src/);
+    });
   });
 
   // ---------------------------------------------------------------------------
