@@ -20,10 +20,15 @@ import {
 } from '../src/transaction.js';
 
 // Mock database pool for CLI execution tests
-const mockCliQuery = vi.fn(async () => ({ rows: [], rowCount: 1 }));
+let activeCliHarness: ReturnType<typeof createMockDbHarness> | null = null;
 const mockCliRelease = vi.fn();
 const mockCliClient: TransactionClient = {
-  query: mockCliQuery,
+  query: vi.fn(async (sql: string, params: readonly unknown[] = []) => {
+    if (!activeCliHarness) {
+      activeCliHarness = createMockDbHarness();
+    }
+    return activeCliHarness.client.query(sql, params);
+  }),
   release: mockCliRelease,
 };
 const mockCliPool: SqlPool & { end: () => Promise<void> } = {
@@ -192,7 +197,11 @@ function createMockDbHarness(options?: {
     // SELECT from entity_types
     if (/^SELECT\s+.*?\s+FROM\s+"?entity_types"?/i.test(trimmed)) {
       const tenant = String(params[0] ?? '');
-      const matching = Array.from(entityTypes.values()).filter((et) => et.tenant_id === tenant);
+      const hasSlug = /slug\s*=\s*\$2/i.test(trimmed);
+      const targetSlug = hasSlug && params[1] !== undefined ? String(params[1]) : undefined;
+      const matching = Array.from(entityTypes.values()).filter(
+        (et) => et.tenant_id === tenant && (targetSlug === undefined || et.slug === targetSlug),
+      );
       return { rows: matching, rowCount: matching.length };
     }
 
@@ -235,7 +244,11 @@ function createMockDbHarness(options?: {
     // SELECT from field_definitions
     if (/^SELECT\s+.*?\s+FROM\s+"?field_definitions"?/i.test(trimmed)) {
       const tenant = String(params[0] ?? '');
-      const matching = Array.from(fieldDefs.values()).filter((fd) => fd.tenant_id === tenant);
+      const hasEtId = /entity_type_id\s*=\s*\$2/i.test(trimmed);
+      const targetEtId = hasEtId && params[1] !== undefined ? String(params[1]) : undefined;
+      const matching = Array.from(fieldDefs.values()).filter(
+        (fd) => fd.tenant_id === tenant && (targetEtId === undefined || fd.entity_type_id === targetEtId),
+      );
       return { rows: matching, rowCount: matching.length };
     }
 
@@ -909,7 +922,7 @@ describe('FND-API-78: Base Directories Seeding for New and Existing Organization
       const harness = createMockDbHarness();
       let customIdIndex = 1;
       const customCreateId = vi.fn(
-        () => assertUlid(`01ARZ3NDEKTSV4RRFFQ69CUST${String(customIdIndex++).padStart(2, '0')}`),
+        () => assertUlid(`01ARZ3NDEKTSV4RRFFQ69G5C${String(customIdIndex++).padStart(2, '0')}`),
       );
 
       const result = await seedBaseDirectories(harness.client, testTenantId, {
@@ -989,7 +1002,7 @@ describe('FND-API-78: Base Directories Seeding for New and Existing Organization
     it('runSeedBaseDirectoriesCli exits with code 0 on valid environment', async () => {
       const exitCode = await runSeedBaseDirectoriesCli({
         MIGRATION_DATABASE_URL: 'postgres://migration:secret@localhost:5432/krona_test',
-        SEED_TENANT_ID: testTenantId,
+        TENANT_ID: testTenantId,
       });
 
       expect(exitCode).toBe(0);
