@@ -277,7 +277,6 @@ export {
 
 export {
   BASE_DIRECTORIES,
-  getBaseDirectories,
   seedBaseDirectories,
   runSeedBaseDirectoriesCli,
   type BaseDirectory,

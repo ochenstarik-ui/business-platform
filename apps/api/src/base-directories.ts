@@ -7,7 +7,7 @@ import {
 import type { SqlClient, SqlPool, TransactionClient } from './transaction.js';
 import { ApplicationTransaction } from './transaction.js';
 
-export interface BaseFieldDefinitionSpec {
+export interface BaseDirectoryFieldSpec {
   readonly label: string;
   readonly type: CoreFieldType;
   readonly required?: boolean;
@@ -15,7 +15,7 @@ export interface BaseFieldDefinitionSpec {
 
 export interface BaseDirectorySpec {
   readonly name: string;
-  readonly fields: readonly BaseFieldDefinitionSpec[];
+  readonly fields: readonly BaseDirectoryFieldSpec[];
 }
 
 export interface BaseDirectoryField {
@@ -47,8 +47,6 @@ export interface SeedBaseDirectoriesResult {
 export interface SeedBaseDirectoriesOptions {
   readonly createId?: () => Ulid;
 }
-
-export type BaseDirectoryFieldSpec = BaseFieldDefinitionSpec;
 
 export const BASE_DIRECTORIES_SPEC: readonly BaseDirectorySpec[] = Object.freeze([
   {
@@ -205,10 +203,6 @@ export function buildBaseDirectories(
 
 export const BASE_DIRECTORIES: readonly BaseDirectory[] = buildBaseDirectories();
 
-export function getBaseDirectories(): readonly BaseDirectory[] {
-  return BASE_DIRECTORIES;
-}
-
 interface DbRow {
   id: string;
   slug?: string;
@@ -231,42 +225,36 @@ async function doSeedBaseDirectories(
   options?: SeedBaseDirectoriesOptions,
 ): Promise<SeedBaseDirectoriesResult> {
   const createId = options?.createId ?? generateUlid;
-  const directories = getBaseDirectories();
+  const directories = BASE_DIRECTORIES;
   const seededEntities: SeededEntityTypeInfo[] = [];
   let totalFieldsCount = 0;
 
   await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
 
   for (const dir of directories) {
-    const existingRes = await client.query(
-      'SELECT id, slug, name FROM entity_types WHERE tenant_id = $1 AND slug = $2 LIMIT 1',
-      [tenantId, dir.slug],
+    const newId = createId();
+    const insertRes = await client.query(
+      `INSERT INTO entity_types (id, tenant_id, slug, name, is_system)
+       VALUES ($1, $2, $3, $4, false)
+       ON CONFLICT (tenant_id, slug) DO NOTHING
+       RETURNING id, slug, name`,
+      [newId, tenantId, dir.slug, dir.name],
     );
-    const existingRows = rowsFrom<DbRow>(existingRes);
+    const insertedRows = rowsFrom<DbRow>(insertRes);
 
     let entityTypeId: string;
-    if (existingRows.length > 0 && existingRows[0]?.id) {
-      entityTypeId = existingRows[0].id;
+    let entityTypeName = dir.name;
+    if (insertedRows.length > 0 && insertedRows[0]?.id) {
+      entityTypeId = insertedRows[0].id;
+      entityTypeName = insertedRows[0].name ?? dir.name;
     } else {
-      const newId = createId();
-      const insertRes = await client.query(
-        `INSERT INTO entity_types (id, tenant_id, slug, name, is_system)
-         VALUES ($1, $2, $3, $4, false)
-         ON CONFLICT (tenant_id, slug) DO NOTHING
-         RETURNING id, slug, name`,
-        [newId, tenantId, dir.slug, dir.name],
+      const fallbackRes = await client.query(
+        'SELECT id, slug, name FROM entity_types WHERE tenant_id = $1 AND slug = $2 LIMIT 1',
+        [tenantId, dir.slug],
       );
-      const insertedRows = rowsFrom<DbRow>(insertRes);
-      if (insertedRows.length > 0 && insertedRows[0]?.id) {
-        entityTypeId = insertedRows[0].id;
-      } else {
-        const fallbackRes = await client.query(
-          'SELECT id, slug, name FROM entity_types WHERE tenant_id = $1 AND slug = $2 LIMIT 1',
-          [tenantId, dir.slug],
-        );
-        const fallbackRows = rowsFrom<DbRow>(fallbackRes);
-        entityTypeId = fallbackRows[0]?.id ?? newId;
-      }
+      const fallbackRows = rowsFrom<DbRow>(fallbackRes);
+      entityTypeId = fallbackRows[0]?.id ?? newId;
+      entityTypeName = fallbackRows[0]?.name ?? dir.name;
     }
 
     for (const field of dir.fields) {
@@ -294,7 +282,7 @@ async function doSeedBaseDirectories(
       Object.freeze({
         id: entityTypeId,
         slug: dir.slug,
-        name: dir.name,
+        name: entityTypeName,
         fieldsCount: dir.fields.length,
       }),
     );
