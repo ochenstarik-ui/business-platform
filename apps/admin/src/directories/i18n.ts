@@ -36,16 +36,19 @@ export const directoriesRu = {
     title: 'Завести справочник',
     nameLabel: 'Название',
     namePlaceholder: 'Единицы измерения',
-    slugLabel: 'Опознаватель',
-    slugPlaceholder: 'units',
-    slugHint: 'Строчные латинские буквы, цифры и подчёркивание; начинается с буквы; до 63 знаков',
+    slugPreview: 'Будет заведён как:',
+    slugHint: 'Опознаватель выводится из названия сам — вводить его не нужно',
     submit: 'Завести',
     success: 'Справочник заведён',
     error: 'Не удалось завести справочник',
-    invalidSlug:
-      'Опознаватель не подходит: нужны строчные латинские буквы, цифры и подчёркивание, первая — буква, не длиннее 63 знаков',
-    invalid: 'Название или опознаватель не того вида',
-    slugTaken: 'Такой опознаватель уже занят',
+    emptyName: 'Введите название справочника',
+    unslugifiable: 'Из такого названия опознаватель не выходит: нужна хотя бы одна буква или цифра',
+    reasons: {
+      slug_taken: 'Такой опознаватель уже занят',
+      invalid_slug: 'Апи не приняло опознаватель, выведенный из названия',
+      invalid_name: 'Апи не приняло название',
+      invalid_body: 'Апи не приняло запрос: название или опознаватель не того вида',
+    },
   },
 };
 
@@ -85,16 +88,19 @@ export const directoriesEn = {
     title: 'Create a directory',
     nameLabel: 'Name',
     namePlaceholder: 'Units of measure',
-    slugLabel: 'Identifier',
-    slugPlaceholder: 'units',
-    slugHint: 'Lowercase latin letters, digits and underscore; starts with a letter; up to 63 characters',
+    slugPreview: 'Will be created as:',
+    slugHint: 'The identifier is derived from the name; there is nothing to type',
     submit: 'Create',
     success: 'Directory created',
     error: 'Could not create the directory',
-    invalidSlug:
-      'The identifier does not fit: lowercase latin letters, digits and underscore, the first one a letter, at most 63 characters',
-    invalid: 'The name or the identifier has the wrong shape',
-    slugTaken: 'This identifier is already taken',
+    emptyName: 'Enter the directory name',
+    unslugifiable: 'No identifier comes out of such a name: it needs at least one letter or digit',
+    reasons: {
+      slug_taken: 'This identifier is already taken',
+      invalid_slug: 'The API refused the identifier derived from the name',
+      invalid_name: 'The API refused the name',
+      invalid_body: 'The API refused the request: the name or the identifier has the wrong shape',
+    },
   },
 };
 
