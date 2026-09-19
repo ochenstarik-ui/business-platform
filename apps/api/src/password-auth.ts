@@ -13,6 +13,7 @@ import { LoginChallengeService } from './login-challenge.js';
 import { MfaSecretStore } from './mfa-secret-store.js';
 import type { SessionService, SessionTokens } from './session.js';
 import type { SqlClient, SqlPool } from './transaction.js';
+import { rowsFrom } from './row-mapper.js';
 
 const PASSWORD_HASH_PATTERN =
   /^\$scrypt\$N=(\d+),r=(\d+),p=(\d+),l=(\d+)\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/;
@@ -276,10 +277,6 @@ async function verifyPassword(
   };
   const actual = await derivePassword(password, descriptor.salt, descriptor.options);
   return parsed !== undefined && timingSafeEqual(actual, descriptor.expected);
-}
-
-function rowsFrom<Row>(result: unknown): readonly Row[] {
-  return (result as { rows: readonly Row[] }).rows;
 }
 
 export class PasswordAuthenticationService {

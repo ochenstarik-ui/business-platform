@@ -25,9 +25,9 @@ import {
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_ORDERS_READ, PERMISSION_ORDERS_WRITE } from './permissions.js';
 
@@ -192,10 +192,6 @@ const ORDER_SELECT = `id, customer_type, customer_id, deal_id, warehouse_id, ord
 const LINE_SELECT = `id, product_variant_id, name_snapshot, sku_snapshot, quantity,
   unit_price, gross_amount, discount_amount, base_amount, tax_amount, total_amount,
   currency_code, created_at, updated_at`;
-
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function validation(field: string, reason: string): ValidationError {
   return new ValidationError({ field, reason });
@@ -537,20 +533,26 @@ export class OrdersService {
           parameters,
         ),
       );
-      const rowPage = unwrapPage(
-        buildPage(
-          rows,
-          options.limit,
-          (row) => assertUlid(row.id),
-          this.cursorSecret,
-        ),
+      const ordersWithLines: Array<{ row: OrderRow; lines: readonly OrderLineRow[] }> = [];
+      for (const row of rows) {
+        let lines: readonly OrderLineRow[] = [];
+        try {
+          const id = assertUlid(row.id);
+          lines = await this.findLines(client, id);
+        } catch {
+          // If row.id is invalid, lines will be empty; mapper will catch row.id
+        }
+        ordersWithLines.push({ row, lines });
+      }
+      const mapped = mapRows(ordersWithLines, ({ row, lines }) => orderFromRow(row, lines));
+      const page = unwrapPage(
+        buildPage(mapped.items, options.limit, (order) => order.id, this.cursorSecret),
       );
-      const items = await Promise.all(
-        rowPage.items.map(async (row) =>
-          orderFromRow(row, await this.findLines(client, assertUlid(row.id))),
-        ),
-      );
-      return { ...rowPage, items };
+      return Object.freeze({
+        ...page,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -656,7 +658,7 @@ export class OrdersService {
             )[0]!;
             persistedLines.push(line);
           }
-          return orderFromRow(inserted, persistedLines);
+          return mapRow(inserted, (r) => orderFromRow(r, persistedLines));
         },
       );
     } catch (error: unknown) {
@@ -738,7 +740,8 @@ export class OrdersService {
             reason,
           ],
         );
-        return orderFromRow(updated, await this.findLines(client, orderId));
+        const lines = await this.findLines(client, orderId);
+        return mapRow(updated, (r) => orderFromRow(r, lines));
       },
     );
   }
@@ -751,7 +754,8 @@ export class OrdersService {
       ),
     )[0];
     if (row === undefined) throw new NotFoundError();
-    return orderFromRow(row, await this.findLines(client, orderId));
+    const lines = await this.findLines(client, orderId);
+    return mapRow(row, (r) => orderFromRow(r, lines));
   }
 
   private async findLines(client: SqlClient, orderId: Ulid): Promise<readonly OrderLineRow[]> {

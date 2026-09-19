@@ -6,6 +6,7 @@ import {
 } from '@krona/core';
 import type { SqlClient, SqlPool, TransactionClient } from './transaction.js';
 import { ApplicationTransaction } from './transaction.js';
+import { rowsFrom } from './row-mapper.js';
 
 export interface BaseDirectoryFieldSpec {
   readonly label: string;
@@ -209,15 +210,6 @@ interface DbRow {
   name?: string;
 }
 
-function rowsFrom<T>(res: unknown): readonly T[] {
-  if (res && typeof res === 'object' && 'rows' in res && Array.isArray((res as { rows: unknown }).rows)) {
-    return (res as { rows: T[] }).rows;
-  }
-  if (Array.isArray(res)) {
-    return res as T[];
-  }
-  return [];
-}
 
 async function doSeedBaseDirectories(
   client: SqlClient,
