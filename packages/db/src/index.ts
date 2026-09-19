@@ -171,4 +171,17 @@ export {
   type InstalledModuleDeleteSpec,
 } from './installed-module-queries.js';
 
+export {
+  createDatabasePool,
+  type DatabasePool,
+  type DatabaseClient,
+  type QueryResult,
+} from './database-pool.js';
 
+export { withTenantConnection } from './tenant-connection.js';
+
+export {
+  createInstalledModuleResolver,
+  type ModuleAddress,
+  type ModuleAddressResolver,
+} from './module-address.js';
