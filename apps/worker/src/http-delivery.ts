@@ -1,10 +1,14 @@
-import type { DeliveryErrorKind } from '@krona/core';
+import { ValidationError, type DeliveryErrorKind } from '@krona/core';
 import type { OutboxDispatchedEvent, OutboxDeliveryResult } from './outbox-dispatcher.js';
+
+export type ModuleAddress =
+  | { readonly state: 'enabled'; readonly address: string }
+  | { readonly state: 'disabled' }
+  | { readonly state: 'not_installed' };
 
 export type ModuleAddressResolver = (
   moduleId: string,
-) => Promise<string | null | undefined> | string | null | undefined;
-
+) => Promise<ModuleAddress> | ModuleAddress;
 
 export interface DeliveryFailureRecord {
   readonly eventId: string;
@@ -132,54 +136,63 @@ function assembleUrl(baseUrl: string, path?: string, endpoint?: string): string 
   return `${cleanBase}/${cleanExtra}`;
 }
 
+/**
+ * Единственный принимаемый вид ответа решателя — запись `ModuleAddress`.
+ * Голая строка, массив, второе имя поля адреса, неизвестное состояние —
+ * отказ `ValidationError` с полем `resolver`, без догадок.
+ */
+export function parseModuleResolution(res: unknown): ModuleAddress {
+  if (typeof res === 'object' && res !== null && !Array.isArray(res)) {
+    const { state, address } = res as { readonly state?: unknown; readonly address?: unknown };
+    if (state === 'disabled') {
+      return Object.freeze({ state: 'disabled' });
+    }
+    if (state === 'not_installed') {
+      return Object.freeze({ state: 'not_installed' });
+    }
+    if (state === 'enabled' && typeof address === 'string' && address.trim().length > 0) {
+      return Object.freeze({ state: 'enabled', address: address.trim() });
+    }
+  }
+  throw new ValidationError({ field: 'resolver', reason: 'invalid_resolution' });
+}
+
 export async function deliverHttpEvent(
   event: OutboxDispatchedEvent,
   options?: HttpDeliveryOptions,
 ): Promise<OutboxDeliveryResult> {
   const eventId = typeof event?.id === 'string' ? event.id : '';
 
-  let resolvedAddress: string | null | undefined = undefined;
-  const explicitModuleId = findModuleId(event, options);
+  // Без решателя адрес взять неоткуда — считаем модуль неустановленным.
+  let resolution: ModuleAddress = { state: 'not_installed' };
 
   if (typeof options?.resolver === 'function') {
-    try {
-      if (explicitModuleId) {
-        resolvedAddress = await options.resolver(explicitModuleId);
-      } else if (event?.event_type) {
-        resolvedAddress = await options.resolver(event.event_type);
-        if (!resolvedAddress && event.event_type.includes('.')) {
-          const firstPart = event.event_type.split('.')[0]!;
-          resolvedAddress = await options.resolver(firstPart);
-        }
-        if (!resolvedAddress && event.event_type.startsWith('ru.krona.')) {
-          const parts = event.event_type.split('.');
-          if (parts.length >= 3) {
-            resolvedAddress = await options.resolver(`${parts[0]}.${parts[1]}.${parts[2]}`);
-          }
-        }
-      }
-    } catch {
-      resolvedAddress = undefined;
-    }
+    const targetId = findModuleId(event, options) ?? event?.event_type;
+    resolution = parseModuleResolution(await options.resolver(targetId));
   }
 
-  if (!resolvedAddress || typeof resolvedAddress !== 'string' || resolvedAddress.trim().length === 0) {
+  if (resolution.state !== 'enabled') {
+    // «Выключен» — временный отказ, событие ждёт следующей попытки;
+    // «не установлен» — окончательный, повторов нет.
+    const isModuleDisabled = resolution.state === 'disabled';
+    const errorKind: DeliveryErrorKind = isModuleDisabled ? 'transient' : 'permanent';
+    const reason = isModuleDisabled ? 'module_disabled' : 'unknown_module';
     const failureRecord: DeliveryFailureRecord = Object.freeze({
       eventId,
       statusCode: null,
-      errorKind: 'permanent',
-      reason: 'unknown_module',
+      errorKind,
+      reason,
     });
     logFailure(options?.logger, failureRecord);
     return Object.freeze({
       success: false,
       ok: false,
-      errorKind: 'permanent',
+      errorKind,
       error: failureRecord,
     });
   }
 
-  const url = assembleUrl(resolvedAddress.trim(), options?.path, options?.endpoint);
+  const url = assembleUrl(resolution.address, options?.path, options?.endpoint);
   const idempotencyHeader =
     typeof event?.idempotency_key === 'string' ? event.idempotency_key : '';
 

@@ -178,6 +178,7 @@ export {
   createHttpDeliveryHandler,
   createModuleDeliveryHandler,
   type ModuleAddressResolver,
+  type ModuleAddress,
   type HttpDeliveryOptions,
   type HttpDeliveryHandler,
   type HttpDeliveryFetch,
