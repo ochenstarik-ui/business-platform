@@ -23,24 +23,6 @@ export const FIELD_TYPES: readonly SettingsFieldType[] = KRONA_FIELD_TYPES.filte
   (t): t is SettingsFieldType => !NON_SETTINGS_FIELD_TYPES.has(t),
 );
 
-/**
- * Валидация подмножества типов полей настроек относительно полного перечня.
- */
-export function validateSettingsFieldTypes(): boolean {
-  const types: readonly string[] = FIELD_TYPES;
-  if (!Array.isArray(types) || types.length === 0) {
-    return false;
-  }
-  const fullSet = new Set<string>(KRONA_FIELD_TYPES);
-  const seen = new Set<string>();
-  for (const item of types) {
-    if (typeof item !== 'string' || !fullSet.has(item) || seen.has(item)) {
-      return false;
-    }
-    seen.add(item);
-  }
-  return true;
-}
 
 const FIELD_TYPE_SET: ReadonlySet<string> = new Set<string>(FIELD_TYPES);
 
@@ -104,7 +86,6 @@ function isNonEmptyString(val: unknown): val is string {
 export function normalizeSettingsSchema(
   input: unknown,
 ): Result<NormalizedSettingsSchema, ValidationError> {
-  validateSettingsFieldTypes();
   try {
     if (!isPlainObject(input)) {
       return err(new ValidationError({ field: 'settings_schema', reason: 'invalid_type' }));

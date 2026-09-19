@@ -398,7 +398,6 @@ export {
   type FieldType,
   CORE_FIELD_TYPES,
   KNOWN_TYPES,
-  validateCoreFieldTypes,
   coerceFieldValue,
   type CoreFieldType,
 } from './field-coerce.js';

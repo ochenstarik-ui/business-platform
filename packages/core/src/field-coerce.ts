@@ -54,24 +54,6 @@ export const CORE_FIELD_TYPES: readonly CoreFieldType[] = KRONA_FIELD_TYPES.filt
 
 export const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set<CoreFieldType>(CORE_FIELD_TYPES);
 
-/**
- * Валидация подмножества типов полей ядра относительно полного перечня.
- */
-export function validateCoreFieldTypes(): boolean {
-  const types: readonly string[] = CORE_FIELD_TYPES;
-  if (!Array.isArray(types) || types.length === 0) {
-    return false;
-  }
-  const fullSet = new Set<string>(KRONA_FIELD_TYPES);
-  const seen = new Set<string>();
-  for (const item of types) {
-    if (typeof item !== 'string' || !fullSet.has(item) || seen.has(item)) {
-      return false;
-    }
-    seen.add(item);
-  }
-  return true;
-}
 
 const INTEGER_RE = /^[+-]?\d+$/;
 const MONEY_RE = /^[+-]?\d+$/;
@@ -136,7 +118,6 @@ export function coerceFieldValue(
   raw: string,
   type: CoreFieldType,
 ): Result<string | bigint | boolean, ValidationError> {
-  validateCoreFieldTypes();
   if (typeof raw !== 'string') {
     return fail('value', 'invalid_type');
   }
