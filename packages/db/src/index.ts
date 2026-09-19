@@ -176,6 +176,10 @@ export {
   type DatabasePool,
   type DatabaseClient,
   type QueryResult,
+  type DatabasePoolOptions,
+  type DatabaseDriver,
+  type PgModule,
+  type PgPoolConstructor,
 } from './database-pool.js';
 
 export {
