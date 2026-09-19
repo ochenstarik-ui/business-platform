@@ -1709,6 +1709,15 @@ describe('Requirement 4: Eight Mutation Guards as specified in task criteria', (
       if (sql.includes('SELECT') && sql.includes('FOR UPDATE')) {
         return { rows: membersList, rowCount: membersList.length };
       }
+      if (sql.includes('SELECT') && sql.includes('FROM roles')) {
+        return {
+          rows: [
+            { id: roleAdminId, name: 'admin' },
+            { id: roleMemberId, name: 'Кассир' },
+          ],
+          rowCount: 2,
+        };
+      }
       if (sql.includes('DELETE FROM user_roles') || sql.includes('UPDATE users')) {
         return { rows: [], rowCount: 1 };
       }
@@ -1731,6 +1740,9 @@ describe('Requirement 4: Eight Mutation Guards as specified in task criteria', (
           expect.objectContaining({ userId: targetMemberId, role: 'member' }),
         ]),
       }),
+      // The positions the owner created go to the core too: without them a member holding one
+      // makes the whole list unreadable and nobody can be removed (FND-API-77).
+      expect.arrayContaining(['Кассир']),
     );
   });
 

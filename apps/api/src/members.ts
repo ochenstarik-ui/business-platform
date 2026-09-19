@@ -128,6 +128,20 @@ function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonl
   return (result as QueryResult<Row>).rows;
 }
 
+/**
+ * Every role this tenant has, built-in or owner-created. The core ranks a name outside the
+ * built-in four only when it is listed here, so both assigning and removing a member read the
+ * same list from the same place (FND-API-77).
+ */
+async function tenantRoles(
+  client: { query: (sql: string, params: readonly unknown[]) => Promise<unknown> },
+  tenantId: string,
+): Promise<readonly { id: string; name: string }[]> {
+  return rowsFrom<{ id: string; name: string }>(
+    await client.query(`SELECT id, name FROM roles WHERE tenant_id = $1`, [tenantId]),
+  );
+}
+
 function isMemberField(value: string): value is MemberField {
   return (MEMBER_FIELDS as readonly string[]).includes(value);
 }
@@ -500,26 +514,19 @@ export class MembersService {
 
         const actorRole = resolveActorRole(context);
 
-        // Every role this tenant has, built-in or owner-created: the core ranks a name outside
-        // the built-in four only when it is listed here, so a stranger's or a made-up name is
-        // refused as invalid_role.
-        const tenantRoles = rowsFrom<{ id: string; name: string }>(
-          await client.query(`SELECT id, name FROM roles WHERE tenant_id = $1`, [
-            context.tenantId,
-          ]),
-        );
+        const roles = await tenantRoles(client, context.tenantId);
 
         const assignResult = canAssignRole(
           actorRole,
           row.role,
           targetNewRole,
-          tenantRoles.map((role) => role.name),
+          roles.map((role) => role.name),
         );
         if (!assignResult.ok) {
           throw assignResult.error;
         }
 
-        const newRoleRow = tenantRoles.find((role) => role.name === targetNewRole);
+        const newRoleRow = roles.find((role) => role.name === targetNewRole);
         if (newRoleRow === undefined) {
           throw validation('role', 'not_found');
         }
@@ -605,12 +612,17 @@ export class MembersService {
           mfaEnabled: false,
         }));
 
-        const planResult = planMembershipRemoval({
-          members,
-          actorUserId: context.userId,
-          targetUserId: memberId,
-          cause: 'removed_by_admin',
-        });
+        const roles = await tenantRoles(client, context.tenantId);
+
+        const planResult = planMembershipRemoval(
+          {
+            members,
+            actorUserId: context.userId,
+            targetUserId: memberId,
+            cause: 'removed_by_admin',
+          },
+          roles.map((role) => role.name),
+        );
         if (!planResult.ok) {
           throw planResult.error;
         }
