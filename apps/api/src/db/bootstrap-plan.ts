@@ -1,12 +1,16 @@
+import { createHash } from 'node:crypto';
 import {
   checkPasswordPolicy,
   err,
   normalizeLoginEmail,
   normalizeTenantDomain,
   ok,
+  type OrganizationRole,
   type Result,
   ValidationError,
 } from '@krona/core';
+
+import { DEFAULT_ROLE_PERMISSIONS } from '../permissions.js';
 
 export interface BootstrapAdminInput {
   readonly tenantName: string;
@@ -20,6 +24,10 @@ export interface BootstrapIds {
   readonly tenantId: string;
   readonly userId: string;
   readonly roleId: string;
+  readonly adminRoleId?: string;
+  readonly memberRoleId?: string;
+  readonly guestRoleId?: string;
+  readonly roleIds?: Readonly<Record<string, string>>;
 }
 
 export interface BootstrapStatement {
@@ -34,16 +42,17 @@ export interface BootstrapPlan {
   readonly normalizedEmail: string;
 }
 
-export const BOOTSTRAP_ADMIN_PERMISSIONS: readonly string[] = Object.freeze([
-  'contacts:read',
-  'contacts:write',
-  'context:read',
-  'orders:read',
-  'orders:write',
-  'session:revoke',
-]);
-
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+function deterministicUlid(seed: string): string {
+  const hash = createHash('sha256').update(seed).digest();
+  let out = CROCKFORD[hash[0]! % 8]!;
+  for (let i = 1; i < 26; i++) {
+    out += CROCKFORD[hash[i]! % 32]!;
+  }
+  return out;
+}
 
 function buildInsertSql(table: string, columns: readonly string[]): string {
   const colGroups = new Map<string, number[]>();
@@ -61,13 +70,13 @@ function buildInsertSql(table: string, columns: readonly string[]): string {
 
   for (const [col, indices] of colGroups.entries()) {
     colNames.push(col);
-    if (indices.length === 1) {
+    if (col === 'permissions' || indices.length > 1) {
+      valueExpressions.push(`ARRAY[${indices.map((i) => `$${i}`).join(', ')}]`);
+    } else {
       const idx = indices[0];
       if (idx !== undefined) {
         valueExpressions.push(`$${idx}`);
       }
-    } else {
-      valueExpressions.push(`ARRAY[${indices.map((i) => `$${i}`).join(', ')}]`);
     }
   }
 
@@ -179,7 +188,7 @@ export function buildBootstrapPlan(
     }
   }
 
-  // 6. Validate deps.ids (all 3 must be ULIDs)
+  // 6. Validate deps.ids (all 3 required must be ULIDs)
   const idsRaw = deps.ids as unknown;
   if (
     typeof idsRaw !== 'object' ||
@@ -205,6 +214,66 @@ export function buildBootstrapPlan(
     return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
   }
 
+  let adminRoleId: string;
+  if (idsRecord.adminRoleId !== undefined) {
+    if (typeof idsRecord.adminRoleId !== 'string' || !ULID_RE.test(idsRecord.adminRoleId)) {
+      return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
+    }
+    adminRoleId = idsRecord.adminRoleId;
+  } else if (idsRecord.roleIds && typeof idsRecord.roleIds === 'object' && !Array.isArray(idsRecord.roleIds)) {
+    const rIds = idsRecord.roleIds as Record<string, unknown>;
+    if (rIds.admin !== undefined) {
+      if (typeof rIds.admin !== 'string' || !ULID_RE.test(rIds.admin)) {
+        return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
+      }
+      adminRoleId = rIds.admin;
+    } else {
+      adminRoleId = deterministicUlid(`${tenantId}:admin`);
+    }
+  } else {
+    adminRoleId = deterministicUlid(`${tenantId}:admin`);
+  }
+
+  let memberRoleId: string;
+  if (idsRecord.memberRoleId !== undefined) {
+    if (typeof idsRecord.memberRoleId !== 'string' || !ULID_RE.test(idsRecord.memberRoleId)) {
+      return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
+    }
+    memberRoleId = idsRecord.memberRoleId;
+  } else if (idsRecord.roleIds && typeof idsRecord.roleIds === 'object' && !Array.isArray(idsRecord.roleIds)) {
+    const rIds = idsRecord.roleIds as Record<string, unknown>;
+    if (rIds.member !== undefined) {
+      if (typeof rIds.member !== 'string' || !ULID_RE.test(rIds.member)) {
+        return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
+      }
+      memberRoleId = rIds.member;
+    } else {
+      memberRoleId = deterministicUlid(`${tenantId}:member`);
+    }
+  } else {
+    memberRoleId = deterministicUlid(`${tenantId}:member`);
+  }
+
+  let guestRoleId: string;
+  if (idsRecord.guestRoleId !== undefined) {
+    if (typeof idsRecord.guestRoleId !== 'string' || !ULID_RE.test(idsRecord.guestRoleId)) {
+      return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
+    }
+    guestRoleId = idsRecord.guestRoleId;
+  } else if (idsRecord.roleIds && typeof idsRecord.roleIds === 'object' && !Array.isArray(idsRecord.roleIds)) {
+    const rIds = idsRecord.roleIds as Record<string, unknown>;
+    if (rIds.guest !== undefined) {
+      if (typeof rIds.guest !== 'string' || !ULID_RE.test(rIds.guest)) {
+        return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
+      }
+      guestRoleId = rIds.guest;
+    } else {
+      guestRoleId = deterministicUlid(`${tenantId}:guest`);
+    }
+  } else {
+    guestRoleId = deterministicUlid(`${tenantId}:guest`);
+  }
+
   // 7. Validate deps.passwordHash (must start with '$scrypt$')
   const passwordHashRaw = deps.passwordHash as unknown;
   if (
@@ -215,26 +284,55 @@ export function buildBootstrapPlan(
     return err(new ValidationError(Object.freeze({ field: 'passwordHash', reason: 'invalid_value' })));
   }
 
-  // 8. Statements: tenants, tenant_domains, roles, users, user_roles
-  const roleColumns = ['id', 'tenant_id', 'name', ...BOOTSTRAP_ADMIN_PERMISSIONS.map(() => 'permissions')];
-  const roleParams = [roleId, tenantId, 'admin', ...BOOTSTRAP_ADMIN_PERMISSIONS];
+  // 8. Statements: tenants, tenant_domains, roles (owner), users, user_roles, roles (admin, member, guest).
+  // Every role takes its set from DEFAULT_ROLE_PERMISSIONS; the owner's entry is ALL_API_PERMISSIONS.
+  const roleStatement = (role: OrganizationRole, id: string): BootstrapStatement => {
+    const perms = DEFAULT_ROLE_PERMISSIONS[role];
+    return createBootstrapStatement(
+      'roles',
+      ['id', 'tenant_id', 'name', ...perms.map(() => 'permissions')],
+      [id, tenantId, role, ...perms],
+    );
+  };
 
   const statements: readonly BootstrapStatement[] = Object.freeze([
     createBootstrapStatement('tenants', ['id', 'name', 'default_locale'], [tenantId, tenantName, defaultLocale]),
     createBootstrapStatement('tenant_domains', ['tenant_id', 'domain', 'kind'], [tenantId, normalizedDomain, 'primary']),
-    createBootstrapStatement('roles', roleColumns, roleParams),
+    roleStatement('owner', roleId),
     createBootstrapStatement('users', ['id', 'tenant_id', 'email', 'password_hash'], [userId, tenantId, normalizedEmail, passwordHashRaw]),
     createBootstrapStatement('user_roles', ['tenant_id', 'user_id', 'role_id'], [tenantId, userId, roleId]),
+    roleStatement('admin', adminRoleId),
+    roleStatement('member', memberRoleId),
+    roleStatement('guest', guestRoleId),
   ]);
+
+  const returnedIds: Record<string, unknown> = {
+    tenantId,
+    userId,
+    roleId,
+  };
+  if (idsRecord.adminRoleId !== undefined) {
+    returnedIds.adminRoleId = adminRoleId;
+  }
+  if (idsRecord.memberRoleId !== undefined) {
+    returnedIds.memberRoleId = memberRoleId;
+  }
+  if (idsRecord.guestRoleId !== undefined) {
+    returnedIds.guestRoleId = guestRoleId;
+  }
+  if (idsRecord.roleIds !== undefined) {
+    returnedIds.roleIds = Object.freeze({
+      owner: roleId,
+      admin: adminRoleId,
+      member: memberRoleId,
+      guest: guestRoleId,
+    });
+  }
 
   return ok(
     Object.freeze({
       statements,
-      ids: Object.freeze({
-        tenantId,
-        userId,
-        roleId,
-      }),
+      ids: Object.freeze(returnedIds as unknown as BootstrapIds),
       normalizedEmail,
     }),
   );

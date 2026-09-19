@@ -6,7 +6,6 @@ import {
   assertUlid,
   generateUlid,
   isUlid,
-  permission,
   validateFieldDefinition,
 } from '@krona/core';
 import {
@@ -23,8 +22,10 @@ import { requirePermission } from './authorization.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
 
-export const READ_FIELD_DEFINITIONS = permission('records:read');
-export const WRITE_FIELD_DEFINITIONS = permission('records:write');
+import { PERMISSION_RECORDS_READ, PERMISSION_RECORDS_WRITE } from './permissions.js';
+
+export const READ_FIELD_DEFINITIONS = PERMISSION_RECORDS_READ;
+export const WRITE_FIELD_DEFINITIONS = PERMISSION_RECORDS_WRITE;
 
 export const FIELD_DEFINITION_PERMISSIONS = Object.freeze([
   READ_FIELD_DEFINITIONS,

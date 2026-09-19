@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { isErr, isOk, ValidationError } from '@krona/core';
+import { isErr, isOk, ORGANIZATION_ROLES, ValidationError } from '@krona/core';
 
 import {
-  BOOTSTRAP_ADMIN_PERMISSIONS,
   buildBootstrapPlan,
   type BootstrapAdminInput,
   type BootstrapIds,
@@ -11,8 +10,53 @@ import {
   type BootstrapStatement,
 } from '../src/db/bootstrap-plan.js';
 import * as apiIndex from '../src/index.js';
+import {
+  ALL_API_PERMISSIONS,
+  DEFAULT_ROLE_PERMISSIONS,
+  PERMISSION_CONTACTS_READ,
+  PERMISSION_CONTACTS_WRITE,
+  PERMISSION_CONTEXT_READ,
+  PERMISSION_INVITES_READ,
+  PERMISSION_INVITES_WRITE,
+  PERMISSION_MEMBERS_READ,
+  PERMISSION_MEMBERS_WRITE,
+  PERMISSION_ORDERS_READ,
+  PERMISSION_ORDERS_WRITE,
+  PERMISSION_ORGANIZATION_READ,
+  PERMISSION_ORGANIZATION_WRITE,
+  PERMISSION_RECORDS_READ,
+  PERMISSION_RECORDS_WRITE,
+  PERMISSION_SESSION_REVOKE,
+  PERMISSION_SETTINGS_READ,
+  PERMISSION_SETTINGS_WRITE,
+} from '../src/permissions.js';
 
-describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () => {
+// FND-API-76: the plan holds four fixed statements (tenants, tenant_domains, users, user_roles)
+// plus one `roles` statement per organization role declared in DEFAULT_ROLE_PERMISSIONS.
+// The counts below are derived from the code, never written by hand.
+const FIXED_TABLES = ['tenants', 'tenant_domains', 'users', 'user_roles'] as const;
+const ROLE_NAMES: readonly string[] = Object.freeze(Object.keys(DEFAULT_ROLE_PERMISSIONS));
+const EXPECTED_STATEMENT_COUNT = FIXED_TABLES.length + ROLE_NAMES.length;
+const OWNER_ROLE_STATEMENT_INDEX = 2;
+const EXTRA_ROLE_STATEMENTS_START = 5;
+const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+
+function tableOf(stmt: BootstrapStatement): string {
+  const match = /^INSERT INTO (\w+) /.exec(stmt.sql);
+  if (!match || match[1] === undefined) {
+    throw new Error(`Cannot read table name from sql: ${stmt.sql}`);
+  }
+  return match[1];
+}
+
+function permissionParams(stmt: BootstrapStatement): string[] {
+  return stmt.columns
+    .map((col, idx) => ({ col, val: stmt.params[idx] }))
+    .filter((p) => p.col === 'permissions')
+    .map((p) => p.val);
+}
+
+describe('FND-API-41: buildBootstrapPlan and ALL_API_PERMISSIONS', () => {
   const validIds: BootstrapIds = {
     tenantId: '01ARZ3NDEKTSV4RRFFQ69G5FA1',
     userId: '01ARZ3NDEKTSV4RRFFQ69G5FA2',
@@ -52,40 +96,69 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       expect((apiIndex as Record<string, unknown>).buildBootstrapPlan).toBe(buildBootstrapPlan);
     });
 
-    it('exports BOOTSTRAP_ADMIN_PERMISSIONS constant from bootstrap-plan module', () => {
-      expect(Array.isArray(BOOTSTRAP_ADMIN_PERMISSIONS)).toBe(true);
+    it('exports the permission set from apps/api/src/index.ts under exactly one name (FND-API-76)', () => {
+      const surface = apiIndex as Record<string, unknown>;
+      expect(Array.isArray(surface.ALL_API_PERMISSIONS)).toBe(true);
+      expect(surface.ALL_API_PERMISSIONS).toBe(ALL_API_PERMISSIONS);
+
+      // One set, one name: no other export of the api may be bound to the same array.
+      const namesForTheSet = Object.keys(surface).filter(
+        (name) => surface[name] === ALL_API_PERMISSIONS,
+      );
+      expect(namesForTheSet).toEqual(['ALL_API_PERMISSIONS']);
     });
 
-    it('re-exports BOOTSTRAP_ADMIN_PERMISSIONS from apps/api/src/index.ts', () => {
-      expect(Array.isArray((apiIndex as Record<string, unknown>).BOOTSTRAP_ADMIN_PERMISSIONS)).toBe(
-        true,
-      );
-      expect((apiIndex as Record<string, unknown>).BOOTSTRAP_ADMIN_PERMISSIONS).toBe(
-        BOOTSTRAP_ADMIN_PERMISSIONS,
-      );
-    });
+    it('strictly equals ALL_API_PERMISSIONS: the owner gets every permission the api asks for (FND-API-76)', () => {
+      // The set is taken from the code, not rewritten by hand: one list, no second copy.
+      expect(ALL_API_PERMISSIONS.length).toBeGreaterThan(0);
+      expect(new Set(ALL_API_PERMISSIONS).size).toBe(ALL_API_PERMISSIONS.length);
 
-    it('strictly matches exact list of six permissions in BOOTSTRAP_ADMIN_PERMISSIONS', () => {
-      const expected = [
-        'contacts:read',
-        'contacts:write',
-        'context:read',
-        'orders:read',
-        'orders:write',
-        'session:revoke',
+      // Every permission any api service asks for must be in the owner's set. Each constant is
+      // named explicitly so that dropping one from ALL_API_PERMISSIONS (records, members, ...)
+      // fails here even though the two arrays would still be equal.
+      const everyDeclaredPermission = [
+        PERMISSION_CONTACTS_READ,
+        PERMISSION_CONTACTS_WRITE,
+        PERMISSION_CONTEXT_READ,
+        PERMISSION_INVITES_READ,
+        PERMISSION_INVITES_WRITE,
+        PERMISSION_MEMBERS_READ,
+        PERMISSION_MEMBERS_WRITE,
+        PERMISSION_ORDERS_READ,
+        PERMISSION_ORDERS_WRITE,
+        PERMISSION_ORGANIZATION_READ,
+        PERMISSION_ORGANIZATION_WRITE,
+        PERMISSION_RECORDS_READ,
+        PERMISSION_RECORDS_WRITE,
+        PERMISSION_SESSION_REVOKE,
+        PERMISSION_SETTINGS_READ,
+        PERMISSION_SETTINGS_WRITE,
       ];
-      expect(BOOTSTRAP_ADMIN_PERMISSIONS).toEqual(expected);
-      expect(BOOTSTRAP_ADMIN_PERMISSIONS).toHaveLength(6);
-      expect(Object.isFrozen(BOOTSTRAP_ADMIN_PERMISSIONS)).toBe(true);
+      expect(new Set(everyDeclaredPermission).size).toBe(everyDeclaredPermission.length);
+      expect(ALL_API_PERMISSIONS).toHaveLength(everyDeclaredPermission.length);
+      for (const perm of everyDeclaredPermission) {
+        expect(ALL_API_PERMISSIONS, `owner must hold ${perm}`).toContain(perm);
+      }
+
+      // The owner's set is the union of every role's set: no role may hold a permission the
+      // owner lacks, and the owner role in DEFAULT_ROLE_PERMISSIONS is exactly this set.
+      for (const [role, perms] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+        for (const perm of perms) {
+          expect(ALL_API_PERMISSIONS, `role ${role} holds ${perm} but owner does not`).toContain(perm);
+        }
+      }
+      expect(DEFAULT_ROLE_PERMISSIONS.owner).toEqual([...ALL_API_PERMISSIONS]);
+
+      expect(Object.isFrozen(ALL_API_PERMISSIONS)).toBe(true);
       expect(() => {
         // @ts-expect-error verifying runtime immutability
-        (BOOTSTRAP_ADMIN_PERMISSIONS as string[]).push('extra:permission');
+        (ALL_API_PERMISSIONS as string[]).push('extra:permission');
       }).toThrow();
     });
   });
 
   describe('Happy Path: Plan Generation and Immutability', () => {
-    it('returns an Ok Result with valid BootstrapPlan structure containing 5 statements', () => {
+    it('returns an Ok Result with valid BootstrapPlan structure: 4 fixed statements plus one roles statement per organization role (FND-API-76)', () => {
       const result = buildBootstrapPlan(validRawInput, {
         passwordHash: validPasswordHash,
         ids: validIds,
@@ -100,7 +173,22 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       expect(typeof plan.normalizedEmail).toBe('string');
       expect(plan.normalizedEmail).toBe('admin.super+ops@krona-platform.example');
       expect(Array.isArray(plan.statements)).toBe(true);
-      expect(plan.statements).toHaveLength(5);
+
+      // The role set is the full organization role list from core, so the count of `roles`
+      // statements is the count of organization roles, not a number written by hand.
+      expect([...ROLE_NAMES].sort()).toEqual([...ORGANIZATION_ROLES].sort());
+      expect(ROLE_NAMES.length).toBeGreaterThan(1);
+      expect(plan.statements).toHaveLength(EXPECTED_STATEMENT_COUNT);
+
+      const roleStatements = plan.statements.filter((s) => tableOf(s) === 'roles');
+      expect(roleStatements).toHaveLength(ROLE_NAMES.length);
+      const roleNamesInPlan = roleStatements.map((s) => getStatementParam(s, 'name'));
+      expect(new Set(roleNamesInPlan).size).toBe(roleNamesInPlan.length);
+      expect([...roleNamesInPlan].sort()).toEqual([...ORGANIZATION_ROLES].sort());
+      for (const table of FIXED_TABLES) {
+        expect(plan.statements.filter((s) => tableOf(s) === table)).toHaveLength(1);
+      }
+
       expect(Object.isFrozen(plan)).toBe(true);
       expect(Object.isFrozen(plan.ids)).toBe(true);
       expect(Object.isFrozen(plan.statements)).toBe(true);
@@ -189,7 +277,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
   });
 
   describe('Statement Ordering, Foreign Key Constraints, and Parameter Integrity', () => {
-    it('contains exactly five statements in order: tenants -> tenant_domains -> roles -> users -> user_roles', () => {
+    it('contains statements in order: tenants -> tenant_domains -> roles(owner) -> users -> user_roles -> roles(other organization roles)', () => {
       const result = buildBootstrapPlan(validRawInput, {
         passwordHash: validPasswordHash,
         ids: validIds,
@@ -197,6 +285,23 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
 
       expect(isOk(result)).toBe(true);
       if (!result.ok) return;
+
+      // Exact table sequence, derived from the role list: the owner role comes before users
+      // (user_roles references it), every other organization role follows user_roles.
+      const otherRoles = ORGANIZATION_ROLES.filter((r) => r !== 'owner');
+      const expectedTables = [
+        'tenants',
+        'tenant_domains',
+        'roles',
+        'users',
+        'user_roles',
+        ...otherRoles.map(() => 'roles'),
+      ];
+      expect(result.value.statements.map(tableOf)).toEqual(expectedTables);
+      expect(result.value.statements).toHaveLength(EXPECTED_STATEMENT_COUNT);
+      expect(
+        result.value.statements.slice(EXTRA_ROLE_STATEMENTS_START).map((s) => getStatementParam(s, 'name')),
+      ).toEqual(otherRoles);
 
       const [s0, s1, s2, s3, s4] = result.value.statements;
 
@@ -272,7 +377,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       expect(stmt.sql).not.toMatch(/'primary'/i);
     });
 
-    it('strictly pairs columns and params for Statement 2: roles with BOOTSTRAP_ADMIN_PERMISSIONS', () => {
+    it('strictly pairs columns and params for Statement 2: owner role with ALL_API_PERMISSIONS (FND-API-76)', () => {
       const result = buildBootstrapPlan(validRawInput, {
         passwordHash: validPasswordHash,
         ids: validIds,
@@ -281,7 +386,8 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       expect(isOk(result)).toBe(true);
       if (!result.ok) return;
 
-      const stmt = result.value.statements[2];
+      const stmt = result.value.statements[OWNER_ROLE_STATEMENT_INDEX];
+      expect(tableOf(stmt)).toBe('roles');
       expect(Array.isArray(stmt.columns)).toBe(true);
       expect(stmt.columns.length).toBe(stmt.params.length);
       expect(Object.isFrozen(stmt.columns)).toBe(true);
@@ -289,15 +395,121 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
 
       expect(getStatementParam(stmt, 'id')).toBe(validIds.roleId);
       expect(getStatementParam(stmt, 'tenant_id')).toBe(validIds.tenantId);
-      expect(getStatementParam(stmt, 'name')).toBe('admin');
 
-      // Permissions in roles statement
-      const permParams = stmt.columns
-        .map((col, idx) => ({ col, val: stmt.params[idx] }))
-        .filter((p) => p.col === 'permissions' || p.col.startsWith('permissions'))
-        .map((p) => p.val);
+      // One name for the tenant owner everywhere: the role bound to the creator is `owner`,
+      // the same name isTenantOwner looks up. Mutation catch: the old `admin` name.
+      expect(getStatementParam(stmt, 'name')).toBe('owner');
+      expect(getStatementParam(stmt, 'name')).not.toBe('admin');
+      expect(ORGANIZATION_ROLES).toContain(getStatementParam(stmt, 'name'));
 
-      expect(permParams).toEqual(BOOTSTRAP_ADMIN_PERMISSIONS);
+      // Permissions in the owner statement: exactly the full api set, in order, nothing else.
+      const permParams = permissionParams(stmt);
+      expect(permParams).toEqual([...ALL_API_PERMISSIONS]);
+      expect(permParams).toEqual([...DEFAULT_ROLE_PERMISSIONS.owner]);
+      expect(permParams).toHaveLength(ALL_API_PERMISSIONS.length);
+      expect(stmt.columns.filter((c) => c.startsWith('permissions'))).toHaveLength(permParams.length);
+
+      // permissions must be sent as a single ARRAY[...] of placeholders, one per permission.
+      expect((stmt.sql.match(/ARRAY\[/g) ?? []).length).toBe(1);
+      const arrayMatch = /ARRAY\[([^\]]+)\]/.exec(stmt.sql);
+      expect(arrayMatch, `expected ARRAY[...] for permissions in: ${stmt.sql}`).not.toBeNull();
+      const placeholders = (arrayMatch?.[1] ?? '').split(',').map((s) => s.trim());
+      expect(placeholders).toHaveLength(ALL_API_PERMISSIONS.length);
+      expect(placeholders).toEqual(
+        ALL_API_PERMISSIONS.map((_, i) => `$${stmt.columns.indexOf('permissions') + i + 1}`),
+      );
+      expect((stmt.sql.match(/permissions/g) ?? []).length).toBe(1);
+    });
+
+    it('strictly pairs columns and params for Statements 5..: admin/member/guest roles with DEFAULT_ROLE_PERMISSIONS (FND-API-76)', () => {
+      const result = buildBootstrapPlan(validRawInput, {
+        passwordHash: validPasswordHash,
+        ids: validIds,
+      });
+
+      expect(isOk(result)).toBe(true);
+      if (!result.ok) return;
+
+      const extraRoleStatements = result.value.statements.slice(EXTRA_ROLE_STATEMENTS_START);
+      const otherRoles = ORGANIZATION_ROLES.filter((r) => r !== 'owner');
+      expect(extraRoleStatements).toHaveLength(otherRoles.length);
+
+      const seenIds = new Set<string>([validIds.roleId]);
+      extraRoleStatements.forEach((stmt, i) => {
+        const roleName = otherRoles[i];
+        if (roleName === undefined) {
+          throw new Error(`No organization role at index ${i}`);
+        }
+        expect(tableOf(stmt)).toBe('roles');
+        expect(stmt.columns.length).toBe(stmt.params.length);
+        expect(Object.isFrozen(stmt.columns)).toBe(true);
+        expect(Object.isFrozen(stmt.params)).toBe(true);
+
+        expect(getStatementParam(stmt, 'name')).toBe(roleName);
+        expect(getStatementParam(stmt, 'tenant_id')).toBe(validIds.tenantId);
+
+        // Each role gets its own id: a valid ULID, distinct from the owner and from each other,
+        // and never the tenant or user id.
+        const id = getStatementParam(stmt, 'id');
+        expect(id, `${roleName} role id must be a ULID`).toMatch(ULID_RE);
+        expect(seenIds.has(id), `${roleName} role id must be unique`).toBe(false);
+        seenIds.add(id);
+        expect(id).not.toBe(validIds.tenantId);
+        expect(id).not.toBe(validIds.userId);
+
+        // Each role gets exactly its own declared set, in order.
+        const expectedPerms = DEFAULT_ROLE_PERMISSIONS[roleName];
+        expect(expectedPerms.length).toBeGreaterThan(0);
+        expect(permissionParams(stmt)).toEqual([...expectedPerms]);
+        // Mutation catch: no role but the owner may receive the full set.
+        expect(permissionParams(stmt)).not.toEqual([...ALL_API_PERMISSIONS]);
+
+        // Even a single permission is sent as ARRAY[...], never as a bare scalar placeholder.
+        expect(stmt.sql).toMatch(/ARRAY\[\$\d+(?:, \$\d+)*\]\)$/);
+      });
+
+      // The owner keeps a strictly larger set than any other role.
+      for (const roleName of otherRoles) {
+        expect(DEFAULT_ROLE_PERMISSIONS[roleName].length).toBeLessThan(ALL_API_PERMISSIONS.length);
+      }
+    });
+
+    it('uses explicit admin/member/guest role ids from deps.ids when given and rejects malformed ones', () => {
+      const explicit = {
+        ...validIds,
+        adminRoleId: '01ARZ3NDEKTSV4RRFFQ69G5FB1',
+        memberRoleId: '01ARZ3NDEKTSV4RRFFQ69G5FB2',
+        guestRoleId: '01ARZ3NDEKTSV4RRFFQ69G5FB3',
+      };
+      const result = buildBootstrapPlan(validRawInput, {
+        passwordHash: validPasswordHash,
+        ids: explicit,
+      });
+
+      expect(isOk(result)).toBe(true);
+      if (!result.ok) return;
+
+      const byName = new Map(
+        result.value.statements
+          .filter((s) => tableOf(s) === 'roles')
+          .map((s) => [getStatementParam(s, 'name'), getStatementParam(s, 'id')] as const),
+      );
+      expect(byName.get('owner')).toBe(validIds.roleId);
+      expect(byName.get('admin')).toBe(explicit.adminRoleId);
+      expect(byName.get('member')).toBe(explicit.memberRoleId);
+      expect(byName.get('guest')).toBe(explicit.guestRoleId);
+      expect(result.value.ids).toEqual(explicit);
+
+      for (const field of ['adminRoleId', 'memberRoleId', 'guestRoleId'] as const) {
+        const bad = buildBootstrapPlan(validRawInput, {
+          passwordHash: validPasswordHash,
+          ids: { ...validIds, [field]: 'not-a-ulid' },
+        });
+        expect(isErr(bad), `${field} must be validated as a ULID`).toBe(true);
+        if (!bad.ok) {
+          expect(bad.error.details).toEqual({ field: 'ids', reason: 'invalid_value' });
+        }
+      }
     });
 
     it('strictly pairs columns and params for Statement 3: users (detects swapped userId/tenantId and email/password_hash)', () => {

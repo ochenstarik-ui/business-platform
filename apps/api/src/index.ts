@@ -212,7 +212,6 @@ export {
   type LoginChallengeServiceDeps,
 } from './login-challenge.js';
 export {
-  BOOTSTRAP_ADMIN_PERMISSIONS,
   buildBootstrapPlan,
   type BootstrapAdminInput,
   type BootstrapIds,
@@ -260,6 +259,7 @@ export {
 } from './compose-env.js';
 
 export const API_APP_NAME = 'krona-api';
+export * from './permissions.js';
 
 if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.argv[1]}`) {
   void import('./server.js').then(({ startApi }) => startApi());

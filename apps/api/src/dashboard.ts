@@ -5,7 +5,6 @@ import {
   isoWeekday,
   localDate,
   money,
-  permission,
   roundDiv,
   toTransport,
   ValidationError,
@@ -24,8 +23,10 @@ import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
+import { PERMISSION_CONTACTS_READ, PERMISSION_ORDERS_READ } from './permissions.js';
+
 const READ_DASHBOARD = {
-  allOf: [permission('orders:read'), permission('contacts:read')],
+  allOf: [PERMISSION_ORDERS_READ, PERMISSION_CONTACTS_READ],
 } as const;
 const DEFAULT_PAGE_LIMIT = 10;
 const ABSOLUTE_MAX_PAGE_LIMIT = 200;

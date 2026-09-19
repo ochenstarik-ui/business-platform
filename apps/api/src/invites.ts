@@ -16,7 +16,6 @@ import {
   issueOneTimeSecret,
   NotFoundError,
   ORGANIZATION_ROLES,
-  permission,
   resolveInviteState,
   revokeInvite,
   sortBy,
@@ -42,12 +41,19 @@ import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';
 
+import {
+  PERMISSION_INVITES_READ,
+  PERMISSION_INVITES_WRITE,
+  PERMISSION_ORGANIZATION_READ,
+  PERMISSION_ORGANIZATION_WRITE,
+} from './permissions.js';
+
 export const READ_INVITES = {
-  anyOf: [permission('invites:read'), permission('organization:read')],
+  anyOf: [PERMISSION_INVITES_READ, PERMISSION_ORGANIZATION_READ],
 } as const;
 
 export const WRITE_INVITES = {
-  anyOf: [permission('invites:write'), permission('organization:write')],
+  anyOf: [PERMISSION_INVITES_WRITE, PERMISSION_ORGANIZATION_WRITE],
 } as const;
 
 export const INVITE_PERMISSIONS = {

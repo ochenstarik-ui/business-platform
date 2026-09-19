@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { isErr, isOk, ValidationError } from '@krona/core';
 
-import type { BootstrapIds } from '../src/db/bootstrap-plan.js';
+import { buildBootstrapPlan, type BootstrapIds } from '../src/db/bootstrap-plan.js';
 import {
   BOOTSTRAP_MAX_ATTEMPTS,
   runBootstrap,
@@ -13,7 +13,16 @@ import {
   type BootstrapRunResult,
 } from '../src/db/bootstrap-run.js';
 import * as apiIndex from '../src/index.js';
+import { DEFAULT_ROLE_PERMISSIONS } from '../src/permissions.js';
 import type { SqlClient } from '../src/transaction.js';
+
+// FND-API-76: the plan inserts four fixed rows (tenants, tenant_domains, users, user_roles)
+// plus one `roles` row per organization role. Counts are derived from the code, not hand-written.
+const FIXED_INSERTS = 4;
+const ROLE_NAMES: readonly string[] = Object.freeze(Object.keys(DEFAULT_ROLE_PERMISSIONS));
+const PLAN_INSERTS = FIXED_INSERTS + ROLE_NAMES.length;
+// BEGIN + set_config + inserts + COMMIT
+const EXPECTED_QUERY_COUNT = 2 + PLAN_INSERTS + 1;
 
 type ExecutedQuery = {
   sql: string;
@@ -178,7 +187,7 @@ describe('FND-API-45: runBootstrap and Bootstrap Executor', () => {
   });
 
   describe('Happy Path Transaction and Query Sequencing (главное)', () => {
-    it('executes exactly one transaction: BEGIN -> set_config(app.tenant_id, true) -> 5 inserts -> COMMIT', async () => {
+    it('executes exactly one transaction: BEGIN -> set_config(app.tenant_id, true) -> 4 fixed inserts + one roles insert per organization role -> COMMIT (FND-API-76)', async () => {
       const harness = createTestDeps();
       const result = await runBootstrap(validBootstrapInput, harness.deps);
 
@@ -191,7 +200,8 @@ describe('FND-API-45: runBootstrap and Bootstrap Executor', () => {
       expect(client.release).toHaveBeenCalledOnce();
 
       const queries = client.executedQueries;
-      expect(queries.length).toBe(8);
+      expect(ROLE_NAMES.length).toBeGreaterThan(1);
+      expect(queries.length).toBe(EXPECTED_QUERY_COUNT);
 
       // Query 0: BEGIN
       expect(queries[0].sql.trim()).toBe('BEGIN');
@@ -199,6 +209,27 @@ describe('FND-API-45: runBootstrap and Bootstrap Executor', () => {
       // Query 1: set_config('app.tenant_id', $1, true)
       expect(queries[1].sql).toMatch(/SELECT\s+set_config\s*\(\s*'app\.tenant_id'\s*,\s*\$1\s*,\s*true\s*\)/i);
       expect(queries[1].parameters[0]).toBe('01ARZ3NDEKTSV4RRFFQ69G5FA1');
+
+      // Queries 2..(2 + PLAN_INSERTS - 1): every plan statement, in plan order, with the plan's
+      // own sql and params. The expected plan is built from the very same inputs the run used.
+      const expectedPlan = buildBootstrapPlan(
+        { ...validBootstrapInput, domain: 'alpha-tenant' },
+        {
+          passwordHash: '$scrypt$mockhash$Correct-Horse-Battery-Staple-99!',
+          ids: {
+            tenantId: '01ARZ3NDEKTSV4RRFFQ69G5FA1',
+            userId: '01ARZ3NDEKTSV4RRFFQ69G5FA2',
+            roleId: '01ARZ3NDEKTSV4RRFFQ69G5FA3',
+          },
+        },
+      );
+      expect(isOk(expectedPlan)).toBe(true);
+      if (!expectedPlan.ok) return;
+      expect(expectedPlan.value.statements).toHaveLength(PLAN_INSERTS);
+      const insertQueries = queries.slice(2, 2 + PLAN_INSERTS);
+      expect(insertQueries.map((q) => ({ sql: q.sql, params: [...q.parameters] }))).toEqual(
+        expectedPlan.value.statements.map((s) => ({ sql: s.sql, params: [...s.params] })),
+      );
 
       // Query 2: tenants insert
       expect(queries[2].sql.toLowerCase()).toContain('insert into tenants');
@@ -212,11 +243,15 @@ describe('FND-API-45: runBootstrap and Bootstrap Executor', () => {
       expect(queries[3].parameters).toContain('alpha-tenant');
       expect(queries[3].parameters).toContain('primary');
 
-      // Query 4: roles insert
+      // Query 4: owner role insert, bound to the generated roleId, with the full api set
       expect(queries[4].sql.toLowerCase()).toContain('insert into roles');
       expect(queries[4].parameters).toContain('01ARZ3NDEKTSV4RRFFQ69G5FA3');
       expect(queries[4].parameters).toContain('01ARZ3NDEKTSV4RRFFQ69G5FA1');
-      expect(queries[4].parameters).toContain('admin');
+      expect(queries[4].parameters).toContain('owner');
+      expect(queries[4].parameters).not.toContain('admin');
+      for (const perm of DEFAULT_ROLE_PERMISSIONS.owner) {
+        expect(queries[4].parameters).toContain(perm);
+      }
 
       // Query 5: users insert
       expect(queries[5].sql.toLowerCase()).toContain('insert into users');
@@ -225,14 +260,37 @@ describe('FND-API-45: runBootstrap and Bootstrap Executor', () => {
       expect(queries[5].parameters).toContain('admin.super+ops@krona-platform.example');
       expect(queries[5].parameters).toContain('$scrypt$mockhash$Correct-Horse-Battery-Staple-99!');
 
-      // Query 6: user_roles insert
+      // Query 6: user_roles insert binds the creator to the owner role
       expect(queries[6].sql.toLowerCase()).toContain('insert into user_roles');
       expect(queries[6].parameters).toContain('01ARZ3NDEKTSV4RRFFQ69G5FA1');
       expect(queries[6].parameters).toContain('01ARZ3NDEKTSV4RRFFQ69G5FA2');
       expect(queries[6].parameters).toContain('01ARZ3NDEKTSV4RRFFQ69G5FA3');
 
-      // Query 7: COMMIT
-      expect(queries[7].sql.trim()).toBe('COMMIT');
+      // Queries 7..: one roles insert per remaining organization role, each with its own set
+      const otherRoles = ROLE_NAMES.filter((r) => r !== 'owner');
+      const extraRoleQueries = queries.slice(7, 7 + otherRoles.length);
+      expect(extraRoleQueries).toHaveLength(otherRoles.length);
+      const rolesInserted = new Set<string>(['owner']);
+      for (const q of extraRoleQueries) {
+        expect(q.sql.toLowerCase()).toContain('insert into roles');
+        expect(q.parameters).toContain('01ARZ3NDEKTSV4RRFFQ69G5FA1');
+        const name = otherRoles.find((r) => q.parameters.includes(r));
+        expect(name, `roles insert must name one of ${otherRoles.join(', ')}`).toBeDefined();
+        if (name === undefined) return;
+        expect(rolesInserted.has(name), `role ${name} inserted twice`).toBe(false);
+        rolesInserted.add(name);
+        const perms = DEFAULT_ROLE_PERMISSIONS[name as keyof typeof DEFAULT_ROLE_PERMISSIONS];
+        expect(q.parameters.length).toBe(3 + perms.length);
+        for (const perm of perms) {
+          expect(q.parameters).toContain(perm);
+        }
+      }
+      expect([...rolesInserted].sort()).toEqual([...ROLE_NAMES].sort());
+
+      // Last query: COMMIT, and nothing after it
+      expect(queries[EXPECTED_QUERY_COUNT - 1].sql.trim()).toBe('COMMIT');
+      expect(queries.filter((q) => q.sql.trim() === 'COMMIT')).toHaveLength(1);
+      expect(queries.filter((q) => q.sql.trim() === 'ROLLBACK')).toHaveLength(0);
 
       // Result shape
       expect(result.value).toEqual({

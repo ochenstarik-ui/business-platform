@@ -1,7 +1,6 @@
 import {
   NotFoundError,
   generateUlid,
-  permission,
 } from '@krona/core';
 import { parseModuleServiceUrl } from '@krona/config/server';
 import {
@@ -79,8 +78,10 @@ export class ModuleInvalidInputError extends Error {
   }
 }
 
+import { PERMISSION_ORGANIZATION_READ, PERMISSION_SETTINGS_READ } from './permissions.js';
+
 export const READ_MODULES = {
-  anyOf: [permission('settings:read'), permission('organization:read')],
+  anyOf: [PERMISSION_SETTINGS_READ, PERMISSION_ORGANIZATION_READ],
 } as const;
 
 export const MODULE_PERMISSIONS = Object.freeze({
