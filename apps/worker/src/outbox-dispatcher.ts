@@ -22,6 +22,13 @@ import {
   buildOutboxClaim,
   buildOutboxUpdate,
 } from '@krona/db';
+import {
+  deliverHttpEvent,
+  type ModuleAddressResolver,
+  type HttpDeliveryFetch,
+  type HttpDeliveryLogger,
+  type HttpDeliveryLoggerFn,
+} from './http-delivery.js';
 
 export interface OutboxDbClient {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
@@ -57,7 +64,15 @@ export type OutboxDeliveryHandler = (
 export interface OutboxDispatcherOptions {
   readonly db: OutboxDbClient;
   readonly tenantId: string;
-  readonly deliver: OutboxDeliveryHandler;
+  readonly deliver?: OutboxDeliveryHandler;
+  readonly resolver?: ModuleAddressResolver;
+  readonly fetch?: HttpDeliveryFetch;
+  readonly timeoutMs?: number;
+  readonly logger?: HttpDeliveryLogger | HttpDeliveryLoggerFn;
+  readonly moduleId?: string;
+  readonly path?: string;
+  readonly endpoint?: string;
+  readonly headers?: Record<string, string>;
   readonly batchSize?: number;
   readonly concurrency?: number;
   readonly state?: DeliveryState | string;
@@ -108,6 +123,14 @@ export async function dispatchOutboxPass(
     db,
     tenantId,
     deliver,
+    resolver,
+    fetch: fetchFn,
+    timeoutMs,
+    logger,
+    moduleId,
+    path: deliveryPath,
+    endpoint,
+    headers,
     batchSize,
     concurrency,
     state: requestedState,
@@ -125,9 +148,36 @@ export async function dispatchOutboxPass(
     return err(new ValidationError({ field: 'db', reason: 'invalid_type' }));
   }
 
-  if (typeof deliver !== 'function') {
+  if (resolver !== undefined && typeof resolver !== 'function') {
+    return err(new ValidationError({ field: 'resolver', reason: 'invalid_type' }));
+  }
+
+  if (deliver !== undefined && typeof deliver !== 'function') {
     return err(new ValidationError({ field: 'deliver', reason: 'invalid_type' }));
   }
+
+  if (resolver !== undefined && deliver !== undefined) {
+    return err(new ValidationError({ field: 'deliver', reason: 'conflict' }));
+  }
+
+  if (typeof resolver !== 'function' && typeof deliver !== 'function') {
+    return err(new ValidationError({ field: 'deliver', reason: 'invalid_type' }));
+  }
+
+  const deliverFn: OutboxDeliveryHandler =
+    typeof resolver === 'function'
+      ? (event: OutboxDispatchedEvent) =>
+          deliverHttpEvent(event, {
+            resolver,
+            ...(fetchFn !== undefined ? { fetch: fetchFn } : {}),
+            ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            ...(logger !== undefined ? { logger } : {}),
+            ...(moduleId !== undefined ? { moduleId } : {}),
+            ...(deliveryPath !== undefined ? { path: deliveryPath } : {}),
+            ...(endpoint !== undefined ? { endpoint } : {}),
+            ...(headers !== undefined ? { headers } : {}),
+          })
+      : deliver!;
 
   if (batchSize !== undefined) {
     if (typeof batchSize !== 'number' || !isFinite(batchSize) || batchSize % 1 !== 0 || batchSize < 1) {
@@ -325,9 +375,7 @@ export async function dispatchOutboxPass(
         continue;
       }
 
-      const rawAttempts = hasOwn(row, 'attempt_count')
-        ? row['attempt_count']
-        : (hasOwn(row, 'attemptCount') ? row['attemptCount'] : 0);
+      const rawAttempts = hasOwn(row, 'attempt_count') ? row['attempt_count'] : 0;
       const attemptCount = typeof rawAttempts === 'number' && isFinite(rawAttempts)
         ? Math.floor(rawAttempts)
         : 0;
@@ -423,8 +471,12 @@ export async function dispatchOutboxPass(
 
       let deliveryResult: OutboxDeliveryResult;
       try {
-        deliveryResult = await deliver(dispatchedEvent);
+        deliveryResult = await deliverFn(dispatchedEvent);
       } catch (deliveryError) {
+        if (deliveryError instanceof ValidationError) {
+          fatalError = deliveryError;
+          break;
+        }
         const isPerm =
           deliveryError !== null &&
           typeof deliveryError === 'object' &&
@@ -635,3 +687,8 @@ export async function dispatchOutboxPass(
 export const runOutboxPass = dispatchOutboxPass;
 export const dispatchOutboxBatch = dispatchOutboxPass;
 export { planEventDelivery };
+export type {
+  ModuleAddressResolver,
+  ModuleAddress,
+} from './http-delivery.js';
+
