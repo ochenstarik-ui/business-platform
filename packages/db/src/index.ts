@@ -178,7 +178,10 @@ export {
   type QueryResult,
 } from './database-pool.js';
 
-export { withTenantConnection } from './tenant-connection.js';
+export {
+  withTenantConnection,
+  type TenantConnectionOptions,
+} from './tenant-connection.js';
 
 export {
   createInstalledModuleResolver,

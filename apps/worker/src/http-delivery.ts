@@ -1,14 +1,8 @@
 import { ValidationError, type DeliveryErrorKind } from '@krona/core';
+import type { ModuleAddress, ModuleAddressResolver } from '@krona/db';
 import type { OutboxDispatchedEvent, OutboxDeliveryResult } from './outbox-dispatcher.js';
 
-export type ModuleAddress =
-  | { readonly state: 'enabled'; readonly address: string }
-  | { readonly state: 'disabled' }
-  | { readonly state: 'not_installed' };
-
-export type ModuleAddressResolver = (
-  moduleId: string,
-) => Promise<ModuleAddress> | ModuleAddress;
+export type { ModuleAddress, ModuleAddressResolver };
 
 export interface DeliveryFailureRecord {
   readonly eventId: string;

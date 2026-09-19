@@ -8,6 +8,8 @@ import {
   buildInstalledModulesSelect,
   buildInstalledModuleSelect,
   buildInstalledModuleUpsert,
+  createInstalledModuleResolver,
+  type DatabaseClient,
 } from '@krona/db';
 import { requirePermission } from './authorization.js';
 import { buildModuleInstallPlan } from './module-install-plan.js';
@@ -491,23 +493,9 @@ export class ModulesService {
     const tenantId = context.tenantId;
 
     return this.transaction.execute(async (client) => {
-      const selectRes = buildInstalledModuleSelect({
-        tenant_id: tenantId,
-        module_id: moduleId.trim(),
-      });
-      if (!selectRes.ok) {
-        return undefined;
-      }
-      const selectDbRes = await client.query(selectRes.value.sql, selectRes.value.values);
-      const rows = rowsFrom<InstalledModuleDbRow>(selectDbRes);
-      if (rows.length === 0) {
-        return undefined;
-      }
-      const row = rows[0]!;
-      if (row.state !== 'enabled') {
-        return undefined;
-      }
-      return row.service_url;
+      const resolver = createInstalledModuleResolver(client as unknown as DatabaseClient, tenantId);
+      const address = await resolver(moduleId.trim());
+      return address.state === 'enabled' ? address.address : undefined;
     });
   }
 }

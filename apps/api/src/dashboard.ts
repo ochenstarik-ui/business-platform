@@ -18,7 +18,7 @@ import {
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from './database-pool.js';
+import type { QueryResult } from '@krona/db';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction } from './transaction.js';

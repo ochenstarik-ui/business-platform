@@ -1,17 +1,19 @@
 import { ValidationError } from '@krona/core';
-import type { WorkerDbPool } from './database-pool.js';
+import {
+  createInstalledModuleResolver,
+  withTenantConnection,
+  type DatabasePool,
+} from '@krona/db';
 import type { HttpDeliveryFetch } from './http-delivery.js';
 import { consumeInboxEvent, type InboxEventHandler, type InboxProcessResult } from './inbox-consumer.js';
 import type { InboxSource } from './inbox-queue.js';
-import { createInstalledModuleResolver } from './module-address.js';
 import { dispatchOutboxPass } from './outbox-dispatcher.js';
 import { type WorkerLogger, writeWorkerLog } from './start-worker.js';
-import { withTenantConnection } from './tenant-connection.js';
 import type { WorkerConfig } from './worker-config.js';
 import type { WorkerPassFn } from './worker-loop.js';
 
 export interface WorkerPassOptions {
-  readonly pool: WorkerDbPool;
+  readonly pool: DatabasePool;
   /**
    * Кого обслуживать. Спрашивается у базы на каждом проходе, поэтому организация, заведённая
    * минуту назад, попадает в обслуживание без перезапуска работника и без правки окружения.
