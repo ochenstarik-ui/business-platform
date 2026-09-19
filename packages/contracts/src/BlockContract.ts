@@ -9,27 +9,27 @@
  * Только контракт: без рантайма, кроме реестра имён типов полей.
  */
 
-/**
- * Единый реестр типов полей (docs/52-FIELD-TYPES-REFERENCE). И системные, и
- * пользовательские поля во всех блоках описываются этими типами — одинаково.
- */
-export const KRONA_FIELD_TYPES = [
-  'text',
-  'number',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'select',
-  'multiselect',
-  'relation',
-  'email',
-  'phone',
-  'url',
-  'json',
-] as const;
+import { KRONA_FIELD_TYPES, type FieldType } from '@krona/core';
 
-export type FieldType = (typeof KRONA_FIELD_TYPES)[number];
+export { KRONA_FIELD_TYPES, type FieldType };
+
+/**
+ * Валидация подмножества типов полей относительно полного перечня KRONA_FIELD_TYPES.
+ */
+export function validateFieldTypeSubset(subset: readonly string[]): boolean {
+  if (!Array.isArray(subset) || subset.length === 0) {
+    return false;
+  }
+  const fullSet = new Set<string>(KRONA_FIELD_TYPES);
+  const seen = new Set<string>();
+  for (const item of subset) {
+    if (typeof item !== 'string' || !fullSet.has(item) || seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+  }
+  return true;
+}
 
 /**
  * Режим системного поля (docs/51-CONFIGURATION-ENGINE §2). Определяет, что

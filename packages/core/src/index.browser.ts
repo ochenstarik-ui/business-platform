@@ -42,3 +42,8 @@ export {
   slugifyIdentifier,
   uniqueIdentifier,
 } from './slugify-identifier.js';
+
+export {
+  KRONA_FIELD_TYPES,
+  type FieldType,
+} from './field-coerce.js';

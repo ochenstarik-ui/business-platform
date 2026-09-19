@@ -1,19 +1,28 @@
 /* eslint-disable boundaries/dependencies */
-import { type Result, ValidationError, err, ok } from '@krona/core';
+import {
+  type Result,
+  ValidationError,
+  err,
+  ok,
+  KRONA_FIELD_TYPES,
+  type FieldType,
+} from '@krona/core';
 
-export const FIELD_TYPES = [
-  'text',
-  'integer',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'select',
-  'multiselect',
-  'json',
-] as const;
+const NON_SETTINGS_FIELD_TYPES = new Set<string>([
+  'relation',
+  'email',
+  'phone',
+  'url',
+]);
 
-export type SettingsFieldType = (typeof FIELD_TYPES)[number];
+export type NonSettingsFieldType = 'relation' | 'email' | 'phone' | 'url';
+
+export type SettingsFieldType = Exclude<FieldType, NonSettingsFieldType>;
+
+export const FIELD_TYPES: readonly SettingsFieldType[] = KRONA_FIELD_TYPES.filter(
+  (t): t is SettingsFieldType => !NON_SETTINGS_FIELD_TYPES.has(t),
+);
+
 
 const FIELD_TYPE_SET: ReadonlySet<string> = new Set<string>(FIELD_TYPES);
 
