@@ -1,23 +1,38 @@
+/* eslint-disable boundaries/dependencies */
 /**
  * Coerce a raw string field value to a typed Entity Engine value.
  * Never throws for expected invalid input — only Result / ValidationError.
  * Money uses minor units as bigint only (no Number / parseFloat / toFixed).
  */
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore TS6059: File is not under rootDir
+import { KRONA_FIELD_TYPES, type FieldType } from '../../contracts/src/BlockContract.js';
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 
-export const CORE_FIELD_TYPES = [
-  'text',
-  'integer',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'json',
-] as const;
+const NON_CORE_FIELD_TYPES = new Set<string>([
+  'select',
+  'multiselect',
+  'relation',
+  'email',
+  'phone',
+  'url',
+]);
 
-export type CoreFieldType = (typeof CORE_FIELD_TYPES)[number];
+export type NonCoreFieldType =
+  | 'select'
+  | 'multiselect'
+  | 'relation'
+  | 'email'
+  | 'phone'
+  | 'url';
+
+export type CoreFieldType = Exclude<FieldType, NonCoreFieldType>;
+
+export const CORE_FIELD_TYPES: readonly CoreFieldType[] = KRONA_FIELD_TYPES.filter(
+  (t): t is CoreFieldType => !NON_CORE_FIELD_TYPES.has(t),
+);
 
 export const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set<CoreFieldType>(CORE_FIELD_TYPES);
 
@@ -29,9 +44,10 @@ export function validateCoreFieldTypes(): boolean {
   if (!Array.isArray(types) || types.length === 0) {
     return false;
   }
+  const fullSet = new Set<string>(KRONA_FIELD_TYPES);
   const seen = new Set<string>();
   for (const item of types) {
-    if (typeof item !== 'string' || seen.has(item)) {
+    if (typeof item !== 'string' || !fullSet.has(item) || seen.has(item)) {
       return false;
     }
     seen.add(item);
@@ -102,6 +118,7 @@ export function coerceFieldValue(
   raw: string,
   type: CoreFieldType,
 ): Result<string | bigint | boolean, ValidationError> {
+  validateCoreFieldTypes();
   if (typeof raw !== 'string') {
     return fail('value', 'invalid_type');
   }

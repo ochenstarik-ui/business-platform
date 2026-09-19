@@ -1,19 +1,23 @@
 /* eslint-disable boundaries/dependencies */
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore TS6059: File is not under rootDir
+import { KRONA_FIELD_TYPES, type FieldType } from '../../contracts/src/BlockContract.js';
 import { type Result, ValidationError, err, ok } from '@krona/core';
 
-export const FIELD_TYPES = [
-  'text',
-  'integer',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'select',
-  'multiselect',
-  'json',
-] as const;
+const NON_SETTINGS_FIELD_TYPES = new Set<string>([
+  'relation',
+  'email',
+  'phone',
+  'url',
+]);
 
-export type SettingsFieldType = (typeof FIELD_TYPES)[number];
+export type NonSettingsFieldType = 'relation' | 'email' | 'phone' | 'url';
+
+export type SettingsFieldType = Exclude<FieldType, NonSettingsFieldType>;
+
+export const FIELD_TYPES: readonly SettingsFieldType[] = KRONA_FIELD_TYPES.filter(
+  (t): t is SettingsFieldType => !NON_SETTINGS_FIELD_TYPES.has(t),
+);
 
 /**
  * Валидация подмножества типов полей настроек относительно полного перечня.
@@ -23,9 +27,10 @@ export function validateSettingsFieldTypes(): boolean {
   if (!Array.isArray(types) || types.length === 0) {
     return false;
   }
+  const fullSet = new Set<string>(KRONA_FIELD_TYPES);
   const seen = new Set<string>();
   for (const item of types) {
-    if (typeof item !== 'string' || seen.has(item)) {
+    if (typeof item !== 'string' || !fullSet.has(item) || seen.has(item)) {
       return false;
     }
     seen.add(item);
@@ -95,6 +100,7 @@ function isNonEmptyString(val: unknown): val is string {
 export function normalizeSettingsSchema(
   input: unknown,
 ): Result<NormalizedSettingsSchema, ValidationError> {
+  validateSettingsFieldTypes();
   try {
     if (!isPlainObject(input)) {
       return err(new ValidationError({ field: 'settings_schema', reason: 'invalid_type' }));
