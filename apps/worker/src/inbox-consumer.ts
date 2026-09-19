@@ -349,7 +349,3 @@ export async function consumeInboxEvent<TPayload = unknown>(
     throw error;
   }
 }
-
-export const processInboxEvent = consumeInboxEvent;
-export const handleInboxEvent = consumeInboxEvent;
-export const receiveInboxEvent = consumeInboxEvent;
