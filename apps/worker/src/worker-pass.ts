@@ -12,7 +12,11 @@ import type { WorkerPassFn } from './worker-loop.js';
 
 export interface WorkerPassOptions {
   readonly pool: WorkerDbPool;
-  readonly tenantIds: readonly string[];
+  /**
+   * Кого обслуживать. Спрашивается у базы на каждом проходе, поэтому организация, заведённая
+   * минуту назад, попадает в обслуживание без перезапуска работника и без правки окружения.
+   */
+  readonly listTenantIds: () => Promise<readonly string[]>;
   readonly config: Pick<WorkerConfig, 'batchSize' | 'concurrency'>;
   readonly logger: WorkerLogger;
   readonly inboxSource: InboxSource;
@@ -66,8 +70,8 @@ function validateOptions(options: unknown): asserts options is WorkerPassOptions
   if (!pool || typeof pool !== 'object' || typeof pool.connect !== 'function') {
     throw new ValidationError({ field: 'pool', reason: 'invalid_type' });
   }
-  if (!Array.isArray(o.tenantIds) || o.tenantIds.some((id) => typeof id !== 'string' || id.length === 0)) {
-    throw new ValidationError({ field: 'tenantIds', reason: 'invalid_type' });
+  if (typeof o.listTenantIds !== 'function') {
+    throw new ValidationError({ field: 'listTenantIds', reason: 'invalid_type' });
   }
   const config = o.config as { batchSize?: unknown; concurrency?: unknown } | undefined;
   if (
@@ -112,7 +116,7 @@ export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
 
   const {
     pool,
-    tenantIds,
+    listTenantIds,
     config,
     logger,
     inboxSource,
@@ -121,9 +125,8 @@ export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
     fetch: fetchFn,
     deliveryTimeoutMs,
   } = options;
-  const tenants: readonly string[] = Object.freeze([...new Set(tenantIds)]);
-
   return async (): Promise<WorkerPassOutcome> => {
+    const tenants: readonly string[] = Object.freeze([...new Set(await listTenantIds())]);
     let claimedCount = 0;
     let deliveredCount = 0;
     let delayedCount = 0;

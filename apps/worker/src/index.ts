@@ -46,12 +46,8 @@ export {
   type WorkerQueryResult,
 } from './database-pool.js';
 export { parseDuration } from './parse-duration.js';
-export {
-  WORKER_TENANTS_ENV,
-  loadWorkerConfig,
-  loadWorkerTenants,
-  type WorkerConfig,
-} from './worker-config.js';
+export { loadWorkerConfig, type WorkerConfig } from './worker-config.js';
+export { TENANT_LIST_FUNCTION, createTenantLister } from './tenant-list.js';
 export {
   dispatchOutboxPass,
   type OutboxDbClient,

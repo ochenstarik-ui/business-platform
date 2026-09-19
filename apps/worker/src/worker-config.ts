@@ -1,45 +1,5 @@
-import { type Result, type Ulid, ValidationError, err, isUlid, ok } from '@krona/core';
+import { type Result, ValidationError, err, ok } from '@krona/core';
 import { parseDuration } from './parse-duration.js';
-
-export const WORKER_TENANTS_ENV = 'KRONA_WORKER_TENANTS';
-
-/**
- * Арендаторы, которых обслуживает работник: перечень ULID через запятую.
- *
- * Таблицы очередей закрыты построчной изоляцией, и роль приложения не может
- * перечислить арендаторов сама — перечень приходит из окружения.
- * Пустой перечень — отказ: работнику без арендаторов нечего делать.
- */
-export function loadWorkerTenants(env: unknown): Result<readonly Ulid[], ValidationError> {
-  if (typeof env !== 'object' || env === null || Array.isArray(env)) {
-    return err(new ValidationError({ field: 'env', reason: 'invalid_type' }));
-  }
-  const raw = (env as Record<string, unknown>)[WORKER_TENANTS_ENV];
-  if (raw === undefined || raw === '') {
-    return err(new ValidationError({ field: WORKER_TENANTS_ENV, reason: 'required' }));
-  }
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: WORKER_TENANTS_ENV, reason: 'invalid_type' }));
-  }
-
-  const tenants: Ulid[] = [];
-  for (const part of raw.split(',')) {
-    const candidate = part.trim();
-    if (candidate === '') {
-      continue;
-    }
-    if (!isUlid(candidate)) {
-      return err(new ValidationError({ field: WORKER_TENANTS_ENV, reason: 'invalid_ulid' }));
-    }
-    if (!tenants.includes(candidate)) {
-      tenants.push(candidate);
-    }
-  }
-  if (tenants.length === 0) {
-    return err(new ValidationError({ field: WORKER_TENANTS_ENV, reason: 'required' }));
-  }
-  return ok(Object.freeze(tenants));
-}
 
 export interface WorkerConfig {
   readonly pollIntervalMs: number;   // как часто опрашивать очередь

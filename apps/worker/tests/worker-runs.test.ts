@@ -2,17 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ValidationError, isErr, isOk } from '@krona/core';
+import { ValidationError } from '@krona/core';
 import * as workerSurface from '../src/index.js';
 import {
+  TENANT_LIST_FUNCTION,
   WORKER_APP_NAME,
-  WORKER_TENANTS_ENV,
   WorkerPassError,
   createInboxQueue,
   createInstalledModuleResolver,
+  createTenantLister,
   createWorkerPass,
   isEntryModule,
-  loadWorkerTenants,
   runWorker,
   withTenantConnection,
   type InboxPendingEvent,
@@ -103,6 +103,8 @@ interface FakePoolState {
   readonly outboxRows: Map<string, Record<string, unknown>[]>;
   readonly installedModules: Map<string, { readonly state: string; readonly service_url: string }>;
   readonly connections: FakeConnection[];
+  /** кого отдаёт средство базы, отвечающее на вопрос об арендаторах */
+  tenantIds: string[];
   ended: boolean;
   failOn?: (sql: string, params: readonly unknown[] | undefined) => Error | undefined;
 }
@@ -130,6 +132,7 @@ function createFakePool(): WorkerDbPool & { readonly state: FakePoolState } {
     outboxRows: new Map(),
     installedModules: new Map(),
     connections: [],
+    tenantIds: [TENANT_A, TENANT_B],
     ended: false,
   };
 
@@ -157,6 +160,10 @@ function createFakePool(): WorkerDbPool & { readonly state: FakePoolState } {
         if (/set_config\('app\.tenant_id'/.test(sql)) {
           currentTenant = typeof params?.[0] === 'string' ? params[0] : undefined;
           return { rows: [], rowCount: 0 };
+        }
+        if (sql.includes(`${TENANT_LIST_FUNCTION}()`)) {
+          const rows = state.tenantIds.map((tenant_id) => ({ tenant_id }));
+          return { rows: rows as unknown as Row[], rowCount: rows.length };
         }
         if (/\bFROM\s+"?outbox"?\b/i.test(sql)) {
           const tenant = typeof params?.[0] === 'string' ? params[0] : currentTenant;
@@ -212,7 +219,6 @@ function makeResponse(status: number): Response {
 function baseEnv(): Record<string, string> {
   return {
     DATABASE_URL: 'postgres://krona_app:secret@postgres:5432/krona',
-    [WORKER_TENANTS_ENV]: `${TENANT_A},${TENANT_B}`,
     KRONA_WORKER_POLL_INTERVAL: '100ms',
     KRONA_WORKER_SHUTDOWN_GRACE: '200ms',
     KRONA_WORKER_BATCH_SIZE: '10',
@@ -374,7 +380,6 @@ describe('FND-WRK-11 — работник поднимается на живой
     it('секрет базы приходит только через переменную с обязательным значением, значений в файле нет', () => {
       const block = composeServiceBlock(compose, 'worker') ?? '';
       expect(block).toMatch(/^\s{6}DATABASE_URL:\s*\$\{DATABASE_URL:\?set DATABASE_URL\}\s*$/m);
-      expect(block).toMatch(new RegExp(`^\\s{6}${WORKER_TENANTS_ENV}:\\s*\\$\\{${WORKER_TENANTS_ENV}:-\\}\\s*$`, 'm'));
       const envLines = block
         .split('\n')
         .filter((line) => /^\s{6}[A-Z_]+:/.test(line));
@@ -420,38 +425,6 @@ describe('FND-WRK-11 — работник поднимается на живой
   // -------------------------------------------------------------------------
   // 4. Арендаторы из окружения
   // -------------------------------------------------------------------------
-  describe('loadWorkerTenants', () => {
-    it('разбирает перечень ULID через запятую, обрезая пробелы и повторы', () => {
-      const res = loadWorkerTenants({ [WORKER_TENANTS_ENV]: ` ${TENANT_A} , ${TENANT_B},${TENANT_A},` });
-      expect(isOk(res)).toBe(true);
-      if (isOk(res)) {
-        expect(res.value).toEqual([TENANT_A, TENANT_B]);
-        expect(Object.isFrozen(res.value)).toBe(true);
-      }
-    });
-
-    it('отказывает на пустом, отсутствующем и нестроковом перечне', () => {
-      for (const env of [{}, { [WORKER_TENANTS_ENV]: '' }, { [WORKER_TENANTS_ENV]: ' , ' }]) {
-        const res = loadWorkerTenants(env);
-        expect(isErr(res)).toBe(true);
-        if (isErr(res)) {
-          expect(res.error).toBeInstanceOf(ValidationError);
-          expect(JSON.stringify(res.error)).toContain(WORKER_TENANTS_ENV);
-        }
-      }
-      expect(isErr(loadWorkerTenants({ [WORKER_TENANTS_ENV]: 42 }))).toBe(true);
-      expect(isErr(loadWorkerTenants('not-an-env'))).toBe(true);
-    });
-
-    it('отказывает, если хотя бы один элемент — не ULID', () => {
-      const res = loadWorkerTenants({ [WORKER_TENANTS_ENV]: `${TENANT_A},tenant-two` });
-      expect(isErr(res)).toBe(true);
-      if (isErr(res)) {
-        expect(JSON.stringify(res.error)).toContain('invalid_ulid');
-      }
-    });
-  });
-
   // -------------------------------------------------------------------------
   // 5. Соединение, привязанное к арендатору
   // -------------------------------------------------------------------------
@@ -598,7 +571,7 @@ describe('FND-WRK-11 — работник поднимается на живой
         accepted,
         options: {
           pool,
-          tenantIds: [TENANT_A, TENANT_B],
+          listTenantIds: async () => [TENANT_A, TENANT_B],
           config: { batchSize: 10, concurrency: 2 },
           logger,
           inboxSource: inbox,
@@ -721,7 +694,7 @@ describe('FND-WRK-11 — работник поднимается на живой
     it('отвергает неполные настройки прохода', () => {
       const pool = createFakePool();
       const { options } = passOptions(pool, async () => makeResponse(200));
-      expect(() => createWorkerPass({ ...options, tenantIds: ['', TENANT_A] })).toThrow(ValidationError);
+      expect(() => createWorkerPass({ ...options, listTenantIds: 'nope' as never })).toThrow(ValidationError);
       expect(() => createWorkerPass({ ...options, config: { batchSize: 0, concurrency: 1 } })).toThrow(ValidationError);
       expect(() => createWorkerPass({ ...options, inboxSource: {} as never })).toThrow(ValidationError);
       expect(() => createWorkerPass({ ...options, inboxHandler: 'nope' as never })).toThrow(ValidationError);
@@ -807,22 +780,28 @@ describe('FND-WRK-11 — работник поднимается на живой
       expect(poolCreated).toBe(false);
     });
 
-    it('без арендаторов отказывает с именем переменной, базу не трогает', async () => {
-      const env = baseEnv();
-      env[WORKER_TENANTS_ENV] = '';
-      let poolCreated = false;
-      await expect(
-        runWorker({
-          env,
-          signalSource: createMockSignalEmitter(),
-          logger: createMockLogger(),
-          createPool: () => {
-            poolCreated = true;
-            return createFakePool();
-          },
-        }),
-      ).rejects.toSatisfy((error: unknown) => JSON.stringify(error).includes(WORKER_TENANTS_ENV));
-      expect(poolCreated).toBe(false);
+    it('установка без единой организации — не отказ: работник ждёт первую', async () => {
+      const pool = createFakePool();
+      pool.state.tenantIds = [];
+      const signals = createMockSignalEmitter();
+      const logger = createMockLogger();
+      const worker = await runWorker({ env: baseEnv(), signalSource: signals, logger, createPool: () => pool });
+      try {
+        await waitFor(() =>
+          pool.state.connections.some((c) =>
+            c.calls.some((call) => call.sql.includes(`${TENANT_LIST_FUNCTION}()`)),
+          ),
+        );
+        expect(worker.loop.running).toBe(true);
+
+        pool.state.tenantIds = [TENANT_A];
+        await waitFor(() =>
+          pool.state.connections.some((c) => c.calls.some((call) => call.params?.[0] === TENANT_A)),
+        );
+      } finally {
+        signals.emit('SIGINT');
+        await worker.done;
+      }
     });
 
     it('негодные настройки цикла — отказ до базы', async () => {
@@ -850,6 +829,63 @@ describe('FND-WRK-11 — работник поднимается на живой
       await expect(
         runWorker({ env: baseEnv(), signalSource: createMockSignalEmitter(), logger: undefined as never, createPool: () => createFakePool() }),
       ).rejects.toThrow(/logger/);
+    });
+
+    it('организация, заведённая после запуска, обслуживается со следующего прохода', async () => {
+      const pool = createFakePool();
+      pool.state.tenantIds = [TENANT_A];
+      const signals = createMockSignalEmitter();
+      const logger = createMockLogger();
+      const worker = await runWorker({ env: baseEnv(), signalSource: signals, logger, createPool: () => pool });
+      try {
+        const servedFirst = () =>
+          pool.state.connections.some((c) =>
+            c.calls.some((call) => call.params?.[0] === TENANT_A),
+          );
+        await waitFor(servedFirst);
+
+        // Никто не правил окружение и не перезапускал работника — только база изменилась.
+        pool.state.tenantIds = [TENANT_A, TENANT_B];
+        await waitFor(() =>
+          pool.state.connections.some((c) =>
+            c.calls.some((call) => call.params?.[0] === TENANT_B),
+          ),
+        );
+      } finally {
+        signals.emit('SIGINT');
+        await worker.done;
+      }
+    });
+
+    it('перечень арендаторов приходит из средства базы, а не из окружения', async () => {
+      const pool = createFakePool();
+      pool.state.tenantIds = [TENANT_B];
+      const lister = createTenantLister(pool);
+
+      expect(await lister()).toEqual([TENANT_B]);
+
+      const asked = pool.state.connections.flatMap((c) => c.calls).filter((call) =>
+        call.sql.includes(`${TENANT_LIST_FUNCTION}()`),
+      );
+      expect(asked.length).toBe(1);
+      expect(pool.state.connections.every((c) => c.released)).toBe(true);
+      expect(Object.keys(baseEnv()).some((name) => name.includes('TENANT'))).toBe(false);
+    });
+
+    it('перевод базы заводит это средство и отдаёт его роли приложения', () => {
+      const migrationsDirectory = resolve(rootDirectory, 'apps/api/migrations');
+      const texts = readdirSync(migrationsDirectory)
+        .filter((name) => name.endsWith('.up.sql'))
+        .map((name) => readFileSync(resolve(migrationsDirectory, name), 'utf8'));
+
+      const declaring = texts.filter((sql) =>
+        new RegExp(`FUNCTION\\s+${TENANT_LIST_FUNCTION}\\s*\\(`).test(sql),
+      );
+      expect(declaring.length).toBe(1);
+      const sql = declaring[0] ?? '';
+      expect(sql).toMatch(/SECURITY DEFINER/);
+      expect(sql).toMatch(new RegExp(`REVOKE ALL ON FUNCTION ${TENANT_LIST_FUNCTION}\\(\\) FROM PUBLIC`));
+      expect(sql).toMatch(new RegExp(`GRANT EXECUTE ON FUNCTION ${TENANT_LIST_FUNCTION}\\(\\) TO krona_app`));
     });
 
     it('отказ прохода попадает в журнал, а цикл продолжает жить до сигнала', async () => {

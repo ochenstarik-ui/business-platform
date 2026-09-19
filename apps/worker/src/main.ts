@@ -9,7 +9,8 @@ import {
   type WorkerLogger,
   writeWorkerLog,
 } from './start-worker.js';
-import { loadWorkerConfig, loadWorkerTenants } from './worker-config.js';
+import { createTenantLister } from './tenant-list.js';
+import { loadWorkerConfig } from './worker-config.js';
 import type { ProcessSignalSource } from './worker-loop.js';
 import { createWorkerPass } from './worker-pass.js';
 
@@ -22,6 +23,8 @@ export interface WorkerRuntime {
   readonly logger: WorkerLogger;
   /** чем поднять соединение с базой; по умолчанию — драйвер из runtime-набора апи */
   readonly createPool?: (databaseUrl: string) => WorkerDbPool;
+  /** кого обслуживать; по умолчанию перечень спрашивается у базы на каждом проходе */
+  readonly listTenantIds?: () => Promise<readonly string[]>;
   readonly fetch?: HttpDeliveryFetch;
   readonly deliveryTimeoutMs?: number;
 }
@@ -84,10 +87,6 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
   if (!configResult.ok) {
     throw configResult.error;
   }
-  const tenantsResult = loadWorkerTenants(env);
-  if (!tenantsResult.ok) {
-    throw tenantsResult.error;
-  }
   const databaseUrl = (env as Record<string, unknown>)[DATABASE_URL_ENV];
   if (typeof databaseUrl !== 'string' || databaseUrl.trim().length === 0) {
     throw new Error(`${DATABASE_URL_ENV} is required`);
@@ -99,7 +98,7 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
 
   const pass = createWorkerPass({
     pool,
-    tenantIds: tenantsResult.value,
+    listTenantIds: runtime.listTenantIds ?? createTenantLister(pool),
     config: configResult.value,
     logger,
     inboxSource: inbox,
@@ -132,7 +131,6 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
   writeWorkerLog(logger, 'info', {
     level: 'info',
     message: 'worker_started',
-    tenants: tenantsResult.value.length,
     pollIntervalMs: worker.config.pollIntervalMs,
     batchSize: worker.config.batchSize,
     concurrency: worker.config.concurrency,
