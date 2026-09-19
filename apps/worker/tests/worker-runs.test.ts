@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ValidationError } from '@krona/core';
 import * as workerSurface from '../src/index.js';
@@ -300,12 +300,15 @@ describe('FND-WRK-11 — работник поднимается на живой
       expect(isEntryModule(pathToFileURL(script).href, ['node', script])).toBe(true);
     });
 
-    it('истинно и для относительного пути, и для обратных косых Windows', () => {
+    it('истинно и для относительного пути, и для разделителя этой системы', () => {
       const script = resolve(rootDirectory, 'apps/worker/dist/index.js');
       const relativeScript = 'apps/worker/dist/index.js';
       const url = pathToFileURL(script).href;
       expect(isEntryModule(url, ['node', resolve(relativeScript)])).toBe(true);
-      expect(isEntryModule(url, ['node', script.split('/').join('\\')])).toBe(true);
+      // Разделитель берём у системы, где идёт прогон: на Windows это обратная косая, на Linux —
+      // прямая. Вписать обратную косую жёстко нельзя: на Linux это законный символ имени файла,
+      // и путь получится другой, а проверка станет той, что краснеет только на раннере.
+      expect(isEntryModule(url, ['node', script.split('/').join(sep)])).toBe(true);
     });
 
     it('ложно, когда запущен другой файл или довода нет вовсе', () => {
