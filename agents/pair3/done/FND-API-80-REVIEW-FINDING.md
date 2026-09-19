@@ -94,3 +94,51 @@
 - Реализация полностью завершена и зелёная на локальном прогоне.
 - Тестировщику передаётся ветка для добавления проверки, гарантирующей отсутствие второй реализации или альтернативного имени в пакете работника, и проведения полного гейта.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### 1. Что проверено
+- Ветка: `pair3/api-entry-without-node-env`
+- Коммит тестов: `9ab003e2`
+- Добавлены проверки в файлы тестов:
+  - `apps/worker/tests/worker-runs.test.ts`:
+    - Проверка отсутствия файла `apps/worker/src/entry.ts` (`existsSync` возвращает `false`).
+    - Проверка ссылочной идентичности экспортируемого работником `isEntryModule` каноническому `isEntryModule` из `@krona/core` (`toBe`).
+    - Проверка отсутствия объявления `function isEntryModule` в `apps/worker/src/**`.
+    - Проверка отсутствия псевдонимов (`isMainModule`, `isEntry`, `isDirectRun`, `checkEntryModule`, `isCurrentModule`) на поверхности работника.
+  - `apps/api/tests/api-entry.test.ts`:
+    - Репозиторная проверка: поиск по всему хранилищу (`apps/*/src` и `packages/*/src`) находит ровно одно определение `function isEntryModule` — в `packages/core/src/entry.ts`.
+    - Проверка отсутствия файла `apps/worker/src/entry.ts`.
+    - Проверка ссылочной идентичности экспортируемого `apiIndex.isEntryModule` средству из ядра `@krona/core`.
+- Исходный код реализации (`src/**`) тестировщиком не изменялся.
+
+### 2. Результаты проверки порч
+1. Порча 1 («у работника снова своя реализация опознания запуска»):
+   - При восстановлении файла `apps/worker/src/entry.ts` с собственной реализацией `isEntryModule`:
+     - Итоговая строка прогона `apps/worker/tests/worker-runs.test.ts`: Tests: 2 failed | 45 passed (47).
+     - Итоговая строка прогона `apps/api/tests/api-entry.test.ts`: Tests: 2 failed | 13 passed (15).
+     - Суммарная итоговая строка прогона `apps/worker/tests/worker-runs.test.ts apps/api/tests/api-entry.test.ts`: Tests: 4 failed | 58 passed (62).
+2. Порча 2 («условие запуска снова смотрит на имя окружения»):
+   - В `apps/worker/src/index.ts`: возврат `process.env.NODE_ENV !== 'test' &&`:
+     - Итоговая строка прогона `apps/worker/tests/worker-runs.test.ts`: Tests: 1 failed | 46 passed (47).
+   - В `apps/api/src/index.ts`: возврат `process.env.NODE_ENV !== 'test' &&`:
+     - Итоговая строка прогона `apps/api/tests/api-entry.test.ts`: Tests: 3 failed | 12 passed (15).
+3. Порча 3 («при ввозе пакета самозапуск всё-таки срабатывает»):
+   - В `apps/worker/src/index.ts`: замена условия запуска на безусловное срабатывание (`if (true)`):
+     - Итоговая строка прогона `apps/worker/tests/worker-runs.test.ts`: Tests: 1 failed | 46 passed (47).
+   - В `apps/api/src/index.ts`: замена условия запуска на безусловное срабатывание:
+     - Итоговая строка прогона `apps/api/tests/api-entry.test.ts`: Tests: 1 failed | 14 passed (15).
+
+### 3. Контрольные прогоны гейта
+- `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (чисто).
+- `npm run typecheck` (`tsc --build`): 0 ошибок (чисто).
+- `npm run build` (`turbo run build`): 15 из 15 пакетов собраны успешно.
+- `npx vitest run apps/api apps/worker packages/core`: Test Files: 159 passed | 1 skipped (160), Tests: 7360 passed | 1 skipped (7361), 0 упало.
+- `npm run test:boundaries`: Test Files: 1 passed (1), Tests: 4 passed (4), 0 упало.
+- `npm test` (`vitest run`): Test Files: 293 passed | 1 skipped (294), Tests: 13890 passed | 1 skipped (13891), 0 упавших тестов.
+- Новых подавлений по сравнению с main нет.
+
+### Итог
+Все критерии замечания выполнены, гейт полностью зелёный. Задача FND-API-80 перенесена в done. Пути в отчёте оформлены без ссылок.
+
