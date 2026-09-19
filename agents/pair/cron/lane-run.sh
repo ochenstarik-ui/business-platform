@@ -57,6 +57,21 @@ for user in $POOL; do
   # KRONA_WT. Без этого все полосы сходятся в общем дереве и портят друг другу ветки.
   sudo -n -u "$user" ln -sfn "$WT" "/home/$user/business-platform"
 
+  # Чистую копию возвращаем на main перед началом. Иначе роль видит бумаги задач в том виде,
+  # в каком их оставила прошлая работа, и берётся за уже закрытое: так полоса 3 переделала
+  # замечание, закрытое несколько часов назад. Грязную копию не трогаем — там незаконченное.
+  if [ -z "$(cd "$WT" && git status --porcelain 2>/dev/null)" ]; then
+    (
+      cd "$WT" || exit 0
+      GIT_SSH_COMMAND="ssh -p 2222 -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+        git fetch -q origin 2>/dev/null || exit 0
+      git checkout -q -B main origin/main 2>/dev/null || true
+    )
+    echo "$(date -Is) [$LANE/$ROLE] рабочая копия возвращена на main"
+  else
+    echo "$(date -Is) [$LANE/$ROLE] в рабочей копии есть незаконченное — оставляю как есть" >&2
+  fi
+
   out="$(sudo -n -u "$user" bash -lc "
     export KRONA_PAIR_LANE='$LANE' KRONA_AGY=/usr/local/bin/agy KRONA_WT='$WT' \
            KRONA_LOCK=/tmp/krona-rot-$LANE-$ROLE-\$(id -un).lock KRONA_AGY_TIMEOUT='$TIMEOUT' \
