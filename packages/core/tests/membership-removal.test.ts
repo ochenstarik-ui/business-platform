@@ -1380,4 +1380,80 @@ describe('packages/core membership removal rules (FND-CORE-43)', () => {
       }
     });
   });
+
+  describe('positions the owner created (FND-API-77)', () => {
+    const withCashier = (): readonly OrganizationMember[] => [
+      createMember({ userId: 'usr-owner-1', role: 'owner' }),
+      createMember({ userId: 'usr-cashier-1', role: 'Кассир' as OrganizationMember['role'] }),
+      createMember({ userId: 'usr-member-1', role: 'member' }),
+    ];
+
+    it('one holder of a created position does not make the whole list unreadable', () => {
+      const res = planMembershipRemoval(
+        {
+          members: withCashier(),
+          actorUserId: 'usr-owner-1',
+          targetUserId: 'usr-member-1',
+          cause: 'removed_by_admin',
+        },
+        ['owner', 'admin', 'member', 'guest', 'Кассир'],
+      );
+
+      expect(isOk(res)).toBe(true);
+      if (res.ok) {
+        expect(res.value.members.map((m) => m.userId)).toEqual(['usr-owner-1', 'usr-cashier-1']);
+      }
+    });
+
+    it('a holder of a created position can be removed by the owner: the position ranks as member', () => {
+      const res = planMembershipRemoval(
+        {
+          members: withCashier(),
+          actorUserId: 'usr-owner-1',
+          targetUserId: 'usr-cashier-1',
+          cause: 'removed_by_admin',
+        },
+        ['owner', 'admin', 'member', 'guest', 'Кассир'],
+      );
+
+      expect(isOk(res)).toBe(true);
+      if (res.ok) {
+        expect(res.value.removedUserId).toBe('usr-cashier-1');
+      }
+    });
+
+    it('a name that is not a position of this tenant is still refused', () => {
+      const res = planMembershipRemoval(
+        {
+          members: withCashier(),
+          actorUserId: 'usr-owner-1',
+          targetUserId: 'usr-member-1',
+          cause: 'removed_by_admin',
+        },
+        ['owner', 'admin', 'member', 'guest'],
+      );
+
+      expect(isErr(res)).toBe(true);
+      if (!res.ok) {
+        expect(res.error.details).toEqual({ field: 'members', reason: 'invalid_type' });
+      }
+    });
+
+    it('a holder of a created position may not remove anyone: the rung is member', () => {
+      const res = planMembershipRemoval(
+        {
+          members: withCashier(),
+          actorUserId: 'usr-cashier-1',
+          targetUserId: 'usr-member-1',
+          cause: 'removed_by_admin',
+        },
+        ['owner', 'admin', 'member', 'guest', 'Кассир'],
+      );
+
+      expect(isErr(res)).toBe(true);
+      if (!res.ok) {
+        expect(res.error.details).toEqual({ field: 'actorUserId', reason: 'not_allowed' });
+      }
+    });
+  });
 });
