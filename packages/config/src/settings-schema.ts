@@ -1,8 +1,12 @@
 /* eslint-disable boundaries/dependencies */
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore TS6059: File is not under rootDir
-import { KRONA_FIELD_TYPES, type FieldType } from '../../contracts/src/BlockContract.js';
-import { type Result, ValidationError, err, ok } from '@krona/core';
+import {
+  type Result,
+  ValidationError,
+  err,
+  ok,
+  KRONA_FIELD_TYPES,
+  type FieldType,
+} from '@krona/core';
 
 const NON_SETTINGS_FIELD_TYPES = new Set<string>([
   'relation',

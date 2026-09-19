@@ -394,6 +394,11 @@ export {
 } from './inventory.js';
 
 export {
+  KRONA_FIELD_TYPES,
+  type FieldType,
+  CORE_FIELD_TYPES,
+  KNOWN_TYPES,
+  validateCoreFieldTypes,
   coerceFieldValue,
   type CoreFieldType,
 } from './field-coerce.js';
