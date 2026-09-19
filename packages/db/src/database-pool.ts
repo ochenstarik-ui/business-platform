@@ -34,6 +34,8 @@ type PgModule = Readonly<{ Pool: PgPoolConstructor }>;
 
 function loadPg(): PgModule {
   const candidates = [
+    new URL('../../apps/api/runtime/package.json', import.meta.url),
+    new URL('../apps/api/runtime/package.json', import.meta.url),
     new URL('../../../apps/api/runtime/package.json', import.meta.url),
     new URL('../../../../../apps/api/runtime/package.json', import.meta.url),
     new URL('../../../../apps/api/runtime/package.json', import.meta.url),
