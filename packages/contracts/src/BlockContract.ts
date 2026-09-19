@@ -15,7 +15,7 @@
  */
 export const KRONA_FIELD_TYPES = [
   'text',
-  'number',
+  'integer',
   'boolean',
   'date',
   'datetime',
@@ -30,6 +30,13 @@ export const KRONA_FIELD_TYPES = [
 ] as const;
 
 export type FieldType = (typeof KRONA_FIELD_TYPES)[number];
+
+/**
+ * Валидация подмножества типов полей относительно полного перечня KRONA_FIELD_TYPES.
+ */
+export function validateFieldTypeSubset(_subset: readonly string[]): boolean {
+  throw new Error('не реализовано');
+}
 
 /**
  * Режим системного поля (docs/51-CONFIGURATION-ENGINE §2). Определяет, что

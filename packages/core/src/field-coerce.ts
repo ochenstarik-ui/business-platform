@@ -7,14 +7,26 @@
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 
-export type CoreFieldType =
-  | 'text'
-  | 'integer'
-  | 'boolean'
-  | 'date'
-  | 'datetime'
-  | 'money'
-  | 'json';
+export const CORE_FIELD_TYPES = [
+  'text',
+  'integer',
+  'boolean',
+  'date',
+  'datetime',
+  'money',
+  'json',
+] as const;
+
+export type CoreFieldType = (typeof CORE_FIELD_TYPES)[number];
+
+export const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set<CoreFieldType>(CORE_FIELD_TYPES);
+
+/**
+ * Валидация подмножества типов полей ядра относительно полного перечня.
+ */
+export function validateCoreFieldTypes(): boolean {
+  throw new Error('не реализовано');
+}
 
 const INTEGER_RE = /^[+-]?\d+$/;
 const MONEY_RE = /^[+-]?\d+$/;
@@ -26,16 +38,6 @@ const DATETIME_RE =
 
 const TRUE_SET = new Set(['true', '1', 'yes', 'on']);
 const FALSE_SET = new Set(['false', '0', 'no', 'off']);
-
-const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set([
-  'text',
-  'integer',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'json',
-]);
 
 function fail(
   field: string,
