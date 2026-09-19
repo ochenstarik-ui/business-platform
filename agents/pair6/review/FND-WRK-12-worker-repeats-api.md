@@ -137,3 +137,24 @@
    - Итоговая строка прогона: `Tests 4 failed | 270 passed (274)`
    - Число упавших тестов: 4
 
+### Доработка по замечаниям rework
+
+1. **Исправлено**:
+   - В `packages/db/src/database-pool.ts` в список кандидатов `loadPg()` добавлены пути поиска рантайма:
+     `new URL('../../apps/api/runtime/package.json', import.meta.url)`,
+     `new URL('../apps/api/runtime/package.json', import.meta.url)`.
+   - В тестовом worktree устранено отсутствие рантайм-зависимостей `apps/api/runtime/node_modules`.
+
+2. **Коммиты**:
+   - `7c11ec29` — fix(db): добавить пути поиска рантайма pg в loadPg (FND-WRK-12)
+
+3. **Результаты проверок**:
+   - `apps/api/tests/module-host-env.test.ts`: 47 passed (0 failed).
+   - `packages/db`: 31 тестовый файл, 1731 passed (0 failed).
+   - `apps/worker`: 9 тестовых файлов, 274 passed (0 failed).
+   - `npm run typecheck`: 0 ошибок.
+   - `npm run build`: 15 пакетов собраны успешно.
+
+4. **Спорное / замечание тестировщику**:
+   - В тесте `packages/db/tests/shared-db-access.test.ts` (строка 6:3) присутствует неиспользуемый импорт `createDatabasePool`, из-за которого не проходит глобальный `eslint .` (`@typescript-eslint/no-unused-vars`). По дисциплине разделения ролей (agents/PAIRED-TESTING.md) кодер не имеет права модифицировать файлы в tests/**, поэтому исправление этого импорта возлагается на тестировщика. По всем файлам `src/**` линтер абсолютно чист.
+
