@@ -65,3 +65,75 @@
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+## Отчёт кодера
+
+### Что сделано и где
+
+1. **Общее место работы с базой вынесено в `packages/db`**:
+   - `packages/db/src/database-pool.ts`: создание пула соединений `createDatabasePool` и интерфейсы `DatabasePool`, `DatabaseClient`, `QueryResult`. Поддержка загрузки драйвера `pg` с различными путями поиска.
+   - `packages/db/src/tenant-connection.ts`: выполнение операций в сделке арендатора `withTenantConnection` с валидацией ULID через `assertUlid`, установкой транзакционно-локального контекста `set_config('app.tenant_id', $1, true)` и опциональных параметров сессии (`sessionVariables`), корректным откатом и уничтожением соединения при неудаче отката.
+   - `packages/db/src/module-address.ts`: разбор адреса установленного модуля `createInstalledModuleResolver` и типы `ModuleAddress`, `ModuleAddressResolver`.
+   - `packages/db/src/index.ts`: публичный экспорт перенесённых средств.
+
+2. **Очищен работник (`apps/worker`) от дубликатов**:
+   - Удалены локальные дубликаты: `apps/worker/src/database-pool.ts`, `apps/worker/src/tenant-connection.ts`, `apps/worker/src/module-address.ts`.
+   - Все точки использования переведены на `@krona/db`:
+     - `apps/worker/src/main.ts`
+     - `apps/worker/src/tenant-list.ts`
+     - `apps/worker/src/worker-pass.ts`
+     - `apps/worker/src/http-delivery.ts`
+     - `apps/worker/src/index.ts`
+
+3. **API (`apps/api`) переведён на общее место**:
+   - `apps/api/src/transaction.ts`: класс `ApplicationTransaction` делегирует выполнение функции `withTenantConnection` из `@krona/db` с передачей локальных переменных контекста (`app.user_id`, `app.request_id`).
+   - `apps/api/src/modules.ts`: `ModulesService.resolveServiceUrl` использует `createInstalledModuleResolver` из `@krona/db`.
+   - `apps/api/src/database-pool.ts`: реэкспортирует `createDatabasePool`, `DatabasePool`, `DatabaseClient`, `QueryResult` из `@krona/db` для сохранения контрактов.
+   - Прямые импорты переведены на `@krona/db` в:
+     - `apps/api/src/server.ts`
+     - `apps/api/src/readiness.ts`
+     - `apps/api/src/companies.ts`
+     - `apps/api/src/contacts.ts`
+     - `apps/api/src/dashboard.ts`
+     - `apps/api/src/history.ts`
+     - `apps/api/src/invites.ts`
+     - `apps/api/src/members.ts`
+     - `apps/api/src/orders.ts`
+     - `apps/api/src/roles.ts`
+     - `apps/api/src/entity-records.ts`
+     - `apps/api/src/db/isolation-test.ts`
+
+### Коммиты
+
+- `c8cdbf9f` — feat(db): поверхность общего доступа к базе (FND-WRK-12)
+- `2801f914` — feat(db,worker,api): общий доступ к базе в packages/db (FND-WRK-12)
+
+### Результаты проверок
+
+- `npx eslint .`: чист, 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): чист, код завершения 0.
+- `packages/db`: 30 тестовых файлов, 1718 тестов пройдено, 0 пропущено.
+- `apps/worker`: 9 тестовых файлов, 274 теста пройдено, 0 пропущено.
+- `apps/api`: 80 тестовых файлов (79 пройдено, 1 пропущен), 3049 тестов пройдено, 1 пропущен, 0 упавших.
+- Общее число тестов по целевым пакетам: 5041 пройден, 1 пропущен (всего 5042 теста).
+
+### Проверки устойчивости к порчам (мутационные тесты)
+
+По каждой порче число упавших тестов зафиксировано из итоговой строки прогона:
+
+1. **Порча 1: установка арендатора перестала быть местной для сделки** (параметр `is_local = false` в `set_config`):
+   - Итоговая строка прогона: `Tests 3 failed | 272 passed (275)`
+   - Число упавших тестов: 3
+
+2. **Порча 2: соединение после неудавшегося отката возвращается в пул вместо уничтожения** (`destroy = false` в блоке catch при сбое `ROLLBACK`):
+   - Итоговая строка прогона: `Tests 1 failed | 274 passed (275)`
+   - Число упавших тестов: 1
+
+3. **Порча 3: выключенный модуль разбирается как доступный** (состояние `disabled` возвращает адрес аналогично `enabled`):
+   - Итоговая строка прогона: `Tests 4 failed | 302 passed (306)`
+   - Число упавших тестов: 4
+
+4. **Порча 4: работник читает базу мимо общего места** (раздача исходящих запрашивает базу напрямую без `withTenantConnection`):
+   - Итоговая строка прогона: `Tests 4 failed | 270 passed (274)`
+   - Число упавших тестов: 4
+
