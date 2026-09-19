@@ -80,6 +80,23 @@ export {
   type RemoveMemberInput,
 } from './members.js';
 export {
+  normalizeRoleName,
+  normalizeRolePermissions,
+  OWNER_ROLE_NAME,
+  parseRoleListOptions,
+  READ_ROLES,
+  ROLE_FIELDS,
+  ROLE_PERMISSIONS,
+  RolesService,
+  WRITE_ROLES,
+  type RemoveRoleInput,
+  type Role,
+  type RoleField,
+  type RoleListOptions,
+  type RoleWrite,
+  type UpdateRoleInput,
+} from './roles.js';
+export {
   buildEntityRecordOutboxInsert,
   sanitizeEventPayloadFields,
   ENTITY_RECORD_CREATED_EVENT,

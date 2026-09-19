@@ -75,6 +75,7 @@ export * from './auth/index.js';
 export * from './dashboard/index.js';
 export * from './orders/index.js';
 export * from './team/index.js';
+export * from './roles/index.js';
 export * from './modules/index.js';
 export * from './module-settings/index.js';
 export * from './fields/index.js';
