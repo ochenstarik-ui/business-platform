@@ -171,4 +171,24 @@ export {
   type InstalledModuleDeleteSpec,
 } from './installed-module-queries.js';
 
+export {
+  createDatabasePool,
+  type DatabasePool,
+  type DatabaseClient,
+  type QueryResult,
+  type DatabasePoolOptions,
+  type DatabaseDriver,
+  type PgModule,
+  type PgPoolConstructor,
+} from './database-pool.js';
 
+export {
+  withTenantConnection,
+  type TenantConnectionOptions,
+} from './tenant-connection.js';
+
+export {
+  createInstalledModuleResolver,
+  type ModuleAddress,
+  type ModuleAddressResolver,
+} from './module-address.js';

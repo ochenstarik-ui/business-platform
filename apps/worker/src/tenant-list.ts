@@ -1,11 +1,12 @@
 import { isUlid } from '@krona/core';
-
-import type { WorkerDbPool, WorkerQueryResult } from './database-pool.js';
+import type { DatabasePool, QueryResult } from '@krona/db';
 
 /** Имя средства базы, которое отвечает, какие арендаторы есть у установки. */
 export const TENANT_LIST_FUNCTION = 'worker_tenant_ids';
 
-function rowsOf<Row extends Record<string, unknown>>(result: WorkerQueryResult<Row>): readonly Row[] {
+function rowsOf<Row extends Record<string, unknown>>(
+  result: QueryResult<Row> | readonly Row[],
+): readonly Row[] {
   return Array.isArray(result) ? result : (result as { readonly rows: readonly Row[] }).rows;
 }
 
@@ -17,7 +18,7 @@ function rowsOf<Row extends Record<string, unknown>>(result: WorkerQueryResult<R
  * приложения. Организация, заведённая в кабинете минуту назад, попадает в обслуживание сама,
  * без перезапуска работника и без правки окружения.
  */
-export function createTenantLister(pool: WorkerDbPool): () => Promise<readonly string[]> {
+export function createTenantLister(pool: DatabasePool): () => Promise<readonly string[]> {
   return async () => {
     const db = await pool.connect();
     try {
