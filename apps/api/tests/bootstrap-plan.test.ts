@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { isErr, isOk, ORGANIZATION_ROLES, ValidationError } from '@krona/core';
 
 import {
-  BOOTSTRAP_ADMIN_PERMISSIONS,
   buildBootstrapPlan,
   type BootstrapAdminInput,
   type BootstrapIds,
@@ -57,7 +56,7 @@ function permissionParams(stmt: BootstrapStatement): string[] {
     .map((p) => p.val);
 }
 
-describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () => {
+describe('FND-API-41: buildBootstrapPlan and ALL_API_PERMISSIONS', () => {
   const validIds: BootstrapIds = {
     tenantId: '01ARZ3NDEKTSV4RRFFQ69G5FA1',
     userId: '01ARZ3NDEKTSV4RRFFQ69G5FA2',
@@ -97,25 +96,22 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       expect((apiIndex as Record<string, unknown>).buildBootstrapPlan).toBe(buildBootstrapPlan);
     });
 
-    it('exports BOOTSTRAP_ADMIN_PERMISSIONS constant from bootstrap-plan module', () => {
-      expect(Array.isArray(BOOTSTRAP_ADMIN_PERMISSIONS)).toBe(true);
-    });
+    it('exports the permission set from apps/api/src/index.ts under exactly one name (FND-API-76)', () => {
+      const surface = apiIndex as Record<string, unknown>;
+      expect(Array.isArray(surface.ALL_API_PERMISSIONS)).toBe(true);
+      expect(surface.ALL_API_PERMISSIONS).toBe(ALL_API_PERMISSIONS);
 
-    it('re-exports BOOTSTRAP_ADMIN_PERMISSIONS from apps/api/src/index.ts', () => {
-      expect(Array.isArray((apiIndex as Record<string, unknown>).BOOTSTRAP_ADMIN_PERMISSIONS)).toBe(
-        true,
+      // One set, one name: no other export of the api may be bound to the same array.
+      const namesForTheSet = Object.keys(surface).filter(
+        (name) => surface[name] === ALL_API_PERMISSIONS,
       );
-      expect((apiIndex as Record<string, unknown>).BOOTSTRAP_ADMIN_PERMISSIONS).toBe(
-        BOOTSTRAP_ADMIN_PERMISSIONS,
-      );
+      expect(namesForTheSet).toEqual(['ALL_API_PERMISSIONS']);
     });
 
     it('strictly equals ALL_API_PERMISSIONS: the owner gets every permission the api asks for (FND-API-76)', () => {
       // The set is taken from the code, not rewritten by hand: one list, no second copy.
       expect(ALL_API_PERMISSIONS.length).toBeGreaterThan(0);
-      expect(BOOTSTRAP_ADMIN_PERMISSIONS).toEqual([...ALL_API_PERMISSIONS]);
-      expect(BOOTSTRAP_ADMIN_PERMISSIONS).toHaveLength(ALL_API_PERMISSIONS.length);
-      expect(new Set(BOOTSTRAP_ADMIN_PERMISSIONS).size).toBe(BOOTSTRAP_ADMIN_PERMISSIONS.length);
+      expect(new Set(ALL_API_PERMISSIONS).size).toBe(ALL_API_PERMISSIONS.length);
 
       // Every permission any api service asks for must be in the owner's set. Each constant is
       // named explicitly so that dropping one from ALL_API_PERMISSIONS (records, members, ...)
@@ -139,24 +135,24 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
         PERMISSION_SETTINGS_WRITE,
       ];
       expect(new Set(everyDeclaredPermission).size).toBe(everyDeclaredPermission.length);
-      expect(BOOTSTRAP_ADMIN_PERMISSIONS).toHaveLength(everyDeclaredPermission.length);
+      expect(ALL_API_PERMISSIONS).toHaveLength(everyDeclaredPermission.length);
       for (const perm of everyDeclaredPermission) {
-        expect(BOOTSTRAP_ADMIN_PERMISSIONS, `owner must hold ${perm}`).toContain(perm);
+        expect(ALL_API_PERMISSIONS, `owner must hold ${perm}`).toContain(perm);
       }
 
       // The owner's set is the union of every role's set: no role may hold a permission the
       // owner lacks, and the owner role in DEFAULT_ROLE_PERMISSIONS is exactly this set.
       for (const [role, perms] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
         for (const perm of perms) {
-          expect(BOOTSTRAP_ADMIN_PERMISSIONS, `role ${role} holds ${perm} but owner does not`).toContain(perm);
+          expect(ALL_API_PERMISSIONS, `role ${role} holds ${perm} but owner does not`).toContain(perm);
         }
       }
-      expect(DEFAULT_ROLE_PERMISSIONS.owner).toEqual([...BOOTSTRAP_ADMIN_PERMISSIONS]);
+      expect(DEFAULT_ROLE_PERMISSIONS.owner).toEqual([...ALL_API_PERMISSIONS]);
 
-      expect(Object.isFrozen(BOOTSTRAP_ADMIN_PERMISSIONS)).toBe(true);
+      expect(Object.isFrozen(ALL_API_PERMISSIONS)).toBe(true);
       expect(() => {
         // @ts-expect-error verifying runtime immutability
-        (BOOTSTRAP_ADMIN_PERMISSIONS as string[]).push('extra:permission');
+        (ALL_API_PERMISSIONS as string[]).push('extra:permission');
       }).toThrow();
     });
   });
@@ -381,7 +377,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       expect(stmt.sql).not.toMatch(/'primary'/i);
     });
 
-    it('strictly pairs columns and params for Statement 2: owner role with BOOTSTRAP_ADMIN_PERMISSIONS (FND-API-76)', () => {
+    it('strictly pairs columns and params for Statement 2: owner role with ALL_API_PERMISSIONS (FND-API-76)', () => {
       const result = buildBootstrapPlan(validRawInput, {
         passwordHash: validPasswordHash,
         ids: validIds,
@@ -408,7 +404,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
 
       // Permissions in the owner statement: exactly the full api set, in order, nothing else.
       const permParams = permissionParams(stmt);
-      expect(permParams).toEqual([...BOOTSTRAP_ADMIN_PERMISSIONS]);
+      expect(permParams).toEqual([...ALL_API_PERMISSIONS]);
       expect(permParams).toEqual([...DEFAULT_ROLE_PERMISSIONS.owner]);
       expect(permParams).toHaveLength(ALL_API_PERMISSIONS.length);
       expect(stmt.columns.filter((c) => c.startsWith('permissions'))).toHaveLength(permParams.length);
@@ -418,9 +414,9 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
       const arrayMatch = /ARRAY\[([^\]]+)\]/.exec(stmt.sql);
       expect(arrayMatch, `expected ARRAY[...] for permissions in: ${stmt.sql}`).not.toBeNull();
       const placeholders = (arrayMatch?.[1] ?? '').split(',').map((s) => s.trim());
-      expect(placeholders).toHaveLength(BOOTSTRAP_ADMIN_PERMISSIONS.length);
+      expect(placeholders).toHaveLength(ALL_API_PERMISSIONS.length);
       expect(placeholders).toEqual(
-        BOOTSTRAP_ADMIN_PERMISSIONS.map((_, i) => `$${stmt.columns.indexOf('permissions') + i + 1}`),
+        ALL_API_PERMISSIONS.map((_, i) => `$${stmt.columns.indexOf('permissions') + i + 1}`),
       );
       expect((stmt.sql.match(/permissions/g) ?? []).length).toBe(1);
     });
@@ -466,7 +462,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
         expect(expectedPerms.length).toBeGreaterThan(0);
         expect(permissionParams(stmt)).toEqual([...expectedPerms]);
         // Mutation catch: no role but the owner may receive the full set.
-        expect(permissionParams(stmt)).not.toEqual([...BOOTSTRAP_ADMIN_PERMISSIONS]);
+        expect(permissionParams(stmt)).not.toEqual([...ALL_API_PERMISSIONS]);
 
         // Even a single permission is sent as ARRAY[...], never as a bare scalar placeholder.
         expect(stmt.sql).toMatch(/ARRAY\[\$\d+(?:, \$\d+)*\]\)$/);
@@ -474,7 +470,7 @@ describe('FND-API-41: buildBootstrapPlan and BOOTSTRAP_ADMIN_PERMISSIONS', () =>
 
       // The owner keeps a strictly larger set than any other role.
       for (const roleName of otherRoles) {
-        expect(DEFAULT_ROLE_PERMISSIONS[roleName].length).toBeLessThan(BOOTSTRAP_ADMIN_PERMISSIONS.length);
+        expect(DEFAULT_ROLE_PERMISSIONS[roleName].length).toBeLessThan(ALL_API_PERMISSIONS.length);
       }
     });
 

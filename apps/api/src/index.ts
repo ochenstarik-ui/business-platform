@@ -212,7 +212,6 @@ export {
   type LoginChallengeServiceDeps,
 } from './login-challenge.js';
 export {
-  BOOTSTRAP_ADMIN_PERMISSIONS,
   buildBootstrapPlan,
   type BootstrapAdminInput,
   type BootstrapIds,
