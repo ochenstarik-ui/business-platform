@@ -23,6 +23,7 @@ import { getRequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
 
 import { PERMISSION_RECORDS_READ, PERMISSION_RECORDS_WRITE } from './permissions.js';
+import './self-check.js';
 
 export const READ_FIELD_DEFINITIONS = PERMISSION_RECORDS_READ;
 export const WRITE_FIELD_DEFINITIONS = PERMISSION_RECORDS_WRITE;

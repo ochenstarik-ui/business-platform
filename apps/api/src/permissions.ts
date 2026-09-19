@@ -72,3 +72,7 @@ export function getRolePermissions(role: OrganizationRole): readonly Permission[
   }
   return Object.freeze([]);
 }
+
+import { runSelfChecks } from './self-check.js';
+runSelfChecks(ALL_API_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS);
+

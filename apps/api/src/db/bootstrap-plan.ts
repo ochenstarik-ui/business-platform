@@ -286,8 +286,8 @@ export function buildBootstrapPlan(
   }
 
   // 8. Statements: tenants, tenant_domains, roles (owner), users, user_roles, roles (admin, member, guest)
-  const ownerColumns = ['id', 'tenant_id', 'name', ...BOOTSTRAP_ADMIN_PERMISSIONS.map(() => 'permissions')];
-  const ownerParams = [roleId, tenantId, 'owner', ...BOOTSTRAP_ADMIN_PERMISSIONS];
+  const ownerColumns = ['id', 'tenant_id', 'name', ...ALL_API_PERMISSIONS.map(() => 'permissions')];
+  const ownerParams = [roleId, tenantId, 'owner', ...ALL_API_PERMISSIONS];
 
   const adminPerms = DEFAULT_ROLE_PERMISSIONS.admin;
   const adminColumns = ['id', 'tenant_id', 'name', ...adminPerms.map(() => 'permissions')];
