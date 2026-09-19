@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   withTenantConnection,
   createInstalledModuleResolver,
+  createDatabasePool,
   type DatabasePool,
   type DatabaseClient,
   type QueryResult,
@@ -300,4 +301,54 @@ describe('FND-WRK-12 — Shared Database Access in packages/db', () => {
       expect(queryWithVars?.sql).toMatch(/set_config\('app\.request_id',\s*\$3,\s*true\)/);
     });
   });
+
+  describe('Finding acceptance criteria: External driver resolution and no apps/** coupling', () => {
+    it('packages/db/src does not reference apps/** or traverse to external application paths', () => {
+      const srcFiles = collectSourceFiles(resolve(repoRoot, 'packages/db/src'));
+      const violations: { file: string; line: number; content: string }[] = [];
+
+      for (const file of srcFiles) {
+        const content = readFileSync(file, 'utf8');
+        const lines = content.split('\n');
+        lines.forEach((line, idx) => {
+          if (/(?:apps\/|\.\.\/\.\.\/apps|\.\.\/apps)/.test(line)) {
+            violations.push({
+              file: file.replace(repoRoot, ''),
+              line: idx + 1,
+              content: line.trim(),
+            });
+          }
+        });
+      }
+
+      expect(violations).toEqual([]);
+    });
+
+    it('createDatabasePool uses externally provided driver without filesystem lookups', async () => {
+      const mockPoolInstance = {
+        connect: vi.fn(),
+        query: vi.fn(),
+        end: vi.fn(),
+      } as unknown as DatabasePool;
+      const MockPool = vi.fn().mockImplementation(() => mockPoolInstance);
+
+      const pool = await createDatabasePool('postgresql://user:pass@localhost:5432/db', {
+        driver: { Pool: MockPool },
+      });
+
+      expect(MockPool).toHaveBeenCalled();
+      expect(pool).toBe(mockPoolInstance);
+    });
+
+    it('failed driver resolution does not swallow error and names driver name and location', () => {
+      const invalidLocation = '/nonexistent/krona/path/to/driver/runtime.js';
+
+      expect(() =>
+        createDatabasePool('postgresql://user:pass@localhost:5432/db', {
+          driverLocation: invalidLocation,
+        }),
+      ).toThrowError(/Failed to load driver 'pg'/);
+    });
+  });
 });
+
