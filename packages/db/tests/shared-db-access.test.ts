@@ -3,7 +3,6 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  createDatabasePool,
   withTenantConnection,
   createInstalledModuleResolver,
   type DatabasePool,
