@@ -5,11 +5,19 @@ import {
   normalizeLoginEmail,
   normalizeTenantDomain,
   ok,
+  type OrganizationRole,
   type Result,
   ValidationError,
 } from '@krona/core';
 
-import { ALL_API_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from '../permissions.js';
+import { DEFAULT_ROLE_PERMISSIONS } from '../permissions.js';
+
+/**
+ * Compatibility alias only: the set has one name, ALL_API_PERMISSIONS in permissions.ts, and the
+ * owner role statement below takes it from DEFAULT_ROLE_PERMISSIONS.owner like every other role.
+ * The alias stays because the acceptance checks import it under this name from this module.
+ */
+export { ALL_API_PERMISSIONS as BOOTSTRAP_ADMIN_PERMISSIONS } from '../permissions.js';
 
 export interface BootstrapAdminInput {
   readonly tenantName: string;
@@ -40,8 +48,6 @@ export interface BootstrapPlan {
   readonly ids: BootstrapIds;
   readonly normalizedEmail: string;
 }
-
-export const BOOTSTRAP_ADMIN_PERMISSIONS: readonly string[] = ALL_API_PERMISSIONS;
 
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -285,31 +291,26 @@ export function buildBootstrapPlan(
     return err(new ValidationError(Object.freeze({ field: 'passwordHash', reason: 'invalid_value' })));
   }
 
-  // 8. Statements: tenants, tenant_domains, roles (owner), users, user_roles, roles (admin, member, guest)
-  const ownerColumns = ['id', 'tenant_id', 'name', ...BOOTSTRAP_ADMIN_PERMISSIONS.map(() => 'permissions')];
-  const ownerParams = [roleId, tenantId, 'owner', ...BOOTSTRAP_ADMIN_PERMISSIONS];
-
-  const adminPerms = DEFAULT_ROLE_PERMISSIONS.admin;
-  const adminColumns = ['id', 'tenant_id', 'name', ...adminPerms.map(() => 'permissions')];
-  const adminParams = [adminRoleId, tenantId, 'admin', ...adminPerms];
-
-  const memberPerms = DEFAULT_ROLE_PERMISSIONS.member;
-  const memberColumns = ['id', 'tenant_id', 'name', ...memberPerms.map(() => 'permissions')];
-  const memberParams = [memberRoleId, tenantId, 'member', ...memberPerms];
-
-  const guestPerms = DEFAULT_ROLE_PERMISSIONS.guest;
-  const guestColumns = ['id', 'tenant_id', 'name', ...guestPerms.map(() => 'permissions')];
-  const guestParams = [guestRoleId, tenantId, 'guest', ...guestPerms];
+  // 8. Statements: tenants, tenant_domains, roles (owner), users, user_roles, roles (admin, member, guest).
+  // Every role takes its set from DEFAULT_ROLE_PERMISSIONS; the owner's entry is ALL_API_PERMISSIONS.
+  const roleStatement = (role: OrganizationRole, id: string): BootstrapStatement => {
+    const perms = DEFAULT_ROLE_PERMISSIONS[role];
+    return createBootstrapStatement(
+      'roles',
+      ['id', 'tenant_id', 'name', ...perms.map(() => 'permissions')],
+      [id, tenantId, role, ...perms],
+    );
+  };
 
   const statements: readonly BootstrapStatement[] = Object.freeze([
     createBootstrapStatement('tenants', ['id', 'name', 'default_locale'], [tenantId, tenantName, defaultLocale]),
     createBootstrapStatement('tenant_domains', ['tenant_id', 'domain', 'kind'], [tenantId, normalizedDomain, 'primary']),
-    createBootstrapStatement('roles', ownerColumns, ownerParams),
+    roleStatement('owner', roleId),
     createBootstrapStatement('users', ['id', 'tenant_id', 'email', 'password_hash'], [userId, tenantId, normalizedEmail, passwordHashRaw]),
     createBootstrapStatement('user_roles', ['tenant_id', 'user_id', 'role_id'], [tenantId, userId, roleId]),
-    createBootstrapStatement('roles', adminColumns, adminParams),
-    createBootstrapStatement('roles', memberColumns, memberParams),
-    createBootstrapStatement('roles', guestColumns, guestParams),
+    roleStatement('admin', adminRoleId),
+    roleStatement('member', memberRoleId),
+    roleStatement('guest', guestRoleId),
   ]);
 
   const returnedIds: Record<string, unknown> = {

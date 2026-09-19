@@ -17,6 +17,12 @@ export const PERMISSION_SESSION_REVOKE: Permission = permission('session:revoke'
 export const PERMISSION_SETTINGS_READ: Permission = permission('settings:read');
 export const PERMISSION_SETTINGS_WRITE: Permission = permission('settings:write');
 
+/**
+ * The one and only list of every permission the api asks for. The owner role holds exactly this
+ * list (see DEFAULT_ROLE_PERMISSIONS.owner, a reference to the same array, never a copy), and the
+ * migration 202609190020_owner_permissions_and_roles is checked against it by
+ * apps/api/tests/owner-roles-migration.test.ts.
+ */
 export const ALL_API_PERMISSIONS: readonly Permission[] = Object.freeze([
   PERMISSION_CONTACTS_READ,
   PERMISSION_CONTACTS_WRITE,

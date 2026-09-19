@@ -20,114 +20,106 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql VOLATILE;
 
--- 1. If an existing tenant has role 'admin' and no role 'owner', rename 'admin' to 'owner'
--- so the tenant creator's existing role binding becomes 'owner'.
+-- 1. Rename the tenant creator's role to 'owner' where the tenant has no 'owner' role yet.
+-- The creator is the tenant's earliest user (users.created_at, then users.id as the tie-break);
+-- the role renamed is the 'admin' role bound to that user through user_roles. Exactly one role
+-- per tenant is renamed: DISTINCT ON (tenant_id) with a fixed order (roles.created_at, roles.id).
+-- An 'admin' role that is not the creator's stays 'admin'.
 UPDATE roles
 SET name = 'owner'
-WHERE name = 'admin'
-  AND NOT EXISTS (
-    SELECT 1 FROM roles r2 WHERE r2.tenant_id = roles.tenant_id AND r2.name = 'owner'
-  );
+WHERE id IN (
+  SELECT DISTINCT ON (r.tenant_id) r.id
+  FROM roles r
+  JOIN user_roles ur ON ur.tenant_id = r.tenant_id AND ur.role_id = r.id
+  JOIN users creator ON creator.tenant_id = ur.tenant_id AND creator.id = ur.user_id
+  WHERE r.name = 'admin'
+    AND creator.id = (
+      SELECT first_user.id
+      FROM users first_user
+      WHERE first_user.tenant_id = r.tenant_id
+      ORDER BY first_user.created_at, first_user.id
+      LIMIT 1
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM roles existing_owner
+      WHERE existing_owner.tenant_id = r.tenant_id AND existing_owner.name = 'owner'
+    )
+  ORDER BY r.tenant_id, r.created_at, r.id
+);
 
--- 2. Give the owner role the complete list of 16 permissions without duplicating existing ones.
--- Must be ONLY for role 'owner'!
+-- 2. The default set of every organization role, written once. The owner list is the full api
+-- set (ALL_API_PERMISSIONS in apps/api/src/permissions.ts), the other lists are
+-- DEFAULT_ROLE_PERMISSIONS from the same file; apps/api/tests/owner-roles-migration.test.ts
+-- compares this table with the code and fails on any difference in either direction.
+CREATE TEMP TABLE role_defaults (
+  name TEXT PRIMARY KEY,
+  permissions TEXT[] NOT NULL
+) ON COMMIT DROP;
+
+INSERT INTO role_defaults (name, permissions) VALUES
+  ('owner', ARRAY[
+    'contacts:read',
+    'contacts:write',
+    'context:read',
+    'invites:read',
+    'invites:write',
+    'members:read',
+    'members:write',
+    'orders:read',
+    'orders:write',
+    'organization:read',
+    'organization:write',
+    'records:read',
+    'records:write',
+    'session:revoke',
+    'settings:read',
+    'settings:write'
+  ]),
+  ('admin', ARRAY[
+    'contacts:read',
+    'contacts:write',
+    'context:read',
+    'invites:read',
+    'invites:write',
+    'members:read',
+    'members:write',
+    'orders:read',
+    'orders:write',
+    'organization:read',
+    'records:read',
+    'records:write',
+    'session:revoke',
+    'settings:read'
+  ]),
+  ('member', ARRAY[
+    'contacts:read',
+    'context:read',
+    'orders:read',
+    'records:read'
+  ]),
+  ('guest', ARRAY[
+    'context:read'
+  ]);
+
+-- 3. Give every existing owner role the complete owner set, keeping whatever it already holds.
+-- Only the 'owner' role is touched.
 UPDATE roles
 SET permissions = ARRAY(
   SELECT DISTINCT p
-  FROM unnest(
-    roles.permissions || ARRAY[
-      'contacts:read',
-      'contacts:write',
-      'context:read',
-      'invites:read',
-      'invites:write',
-      'members:read',
-      'members:write',
-      'orders:read',
-      'orders:write',
-      'organization:read',
-      'organization:write',
-      'records:read',
-      'records:write',
-      'session:revoke',
-      'settings:read',
-      'settings:write'
-    ]::text[]
-  ) AS p
+  FROM unnest(roles.permissions || role_defaults.permissions) AS p
   ORDER BY p
 )
-WHERE name = 'owner';
+FROM role_defaults
+WHERE role_defaults.name = 'owner'
+  AND roles.name = 'owner';
 
--- 3. Ensure all standard roles exist for each tenant: 'owner', 'admin', 'member', 'guest'.
--- Insert missing 'owner' if any tenant still lacks it
+-- 4. Every tenant gets every organization role it still lacks, each with its default set.
 INSERT INTO roles (id, tenant_id, name, permissions)
-SELECT generate_ulid(), t.id, 'owner', ARRAY[
-  'contacts:read',
-  'contacts:write',
-  'context:read',
-  'invites:read',
-  'invites:write',
-  'members:read',
-  'members:write',
-  'orders:read',
-  'orders:write',
-  'organization:read',
-  'organization:write',
-  'records:read',
-  'records:write',
-  'session:revoke',
-  'settings:read',
-  'settings:write'
-]::text[]
+SELECT generate_ulid(), t.id, d.name, d.permissions
 FROM tenants t
+CROSS JOIN role_defaults d
 WHERE NOT EXISTS (
-  SELECT 1 FROM roles r WHERE r.tenant_id = t.id AND r.name = 'owner'
-);
-
--- Insert missing 'admin'
-INSERT INTO roles (id, tenant_id, name, permissions)
-SELECT generate_ulid(), t.id, 'admin', ARRAY[
-  'contacts:read',
-  'contacts:write',
-  'context:read',
-  'invites:read',
-  'invites:write',
-  'members:read',
-  'members:write',
-  'orders:read',
-  'orders:write',
-  'organization:read',
-  'records:read',
-  'records:write',
-  'session:revoke',
-  'settings:read'
-]::text[]
-FROM tenants t
-WHERE NOT EXISTS (
-  SELECT 1 FROM roles r WHERE r.tenant_id = t.id AND r.name = 'admin'
-);
-
--- Insert missing 'member'
-INSERT INTO roles (id, tenant_id, name, permissions)
-SELECT generate_ulid(), t.id, 'member', ARRAY[
-  'contacts:read',
-  'context:read',
-  'orders:read',
-  'records:read'
-]::text[]
-FROM tenants t
-WHERE NOT EXISTS (
-  SELECT 1 FROM roles r WHERE r.tenant_id = t.id AND r.name = 'member'
-);
-
--- Insert missing 'guest'
-INSERT INTO roles (id, tenant_id, name, permissions)
-SELECT generate_ulid(), t.id, 'guest', ARRAY[
-  'context:read'
-]::text[]
-FROM tenants t
-WHERE NOT EXISTS (
-  SELECT 1 FROM roles r WHERE r.tenant_id = t.id AND r.name = 'guest'
+  SELECT 1 FROM roles r WHERE r.tenant_id = t.id AND r.name = d.name
 );
 
 INSERT INTO schema_migrations (version) VALUES ('202609190020')
