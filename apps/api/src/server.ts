@@ -14,6 +14,7 @@ import { requireJsonAccept } from './json-accept.js';
 import { ContactsService, parseContactListOptions } from './contacts.js';
 import { InvitesService, parseInviteListOptions } from './invites.js';
 import { MembersService, parseMemberListOptions, READ_MEMBERS, WRITE_MEMBERS } from './members.js';
+import { parseRoleListOptions, READ_ROLES, RolesService, WRITE_ROLES } from './roles.js';
 import {
   EntityRecordsService,
   parseEntityRecordListOptions,
@@ -132,6 +133,7 @@ export type ApiServerOptions = Readonly<{
     | 'removeMember'
     | 'remove'
   >;
+  rolesService?: Pick<RolesService, 'list' | 'get' | 'create' | 'update' | 'remove'>;
   entityRecordsService?: Pick<
     EntityRecordsService,
     | 'list'
@@ -487,6 +489,10 @@ function memberRemoveIdFromPath(pathname: string): string | undefined {
   return /^\/members\/([^/]+)\/remove$/.exec(pathname)?.[1];
 }
 
+function roleIdFromPath(pathname: string): string | undefined {
+  return /^\/roles\/([^/]+)$/.exec(pathname)?.[1];
+}
+
 function historyTargetFromPath(
   pathname: string,
 ): Readonly<{ entityType: HistoryEntityType; entityId: string }> | undefined {
@@ -568,6 +574,7 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/companies',
   '/invites',
   '/members',
+  '/roles',
   '/orders',
   '/history',
   '/entity-records',
@@ -1431,6 +1438,61 @@ export function createApiServer(options: ApiServerOptions): Server {
                 return;
               }
             }
+            const roles = options.rolesService;
+            if (pathname === '/roles') {
+              if (roles === undefined) {
+                sendJson(response, 503, { status: 'roles_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_ROLES);
+                const page = await roles.list(parseRoleListOptions(url.searchParams));
+                sendJson(response, 200, {
+                  data: page.items,
+                  meta: {
+                    request_id: requestId,
+                    next_cursor: page.nextCursor,
+                    has_more: page.hasMore,
+                  },
+                });
+                return;
+              }
+              if (request.method === 'POST') {
+                requirePermission(authenticated.context, WRITE_ROLES);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const role = await roles.create(body);
+                sendJson(response, 201, { data: role, meta: { request_id: requestId } });
+                return;
+              }
+            }
+            const roleId = roleIdFromPath(pathname);
+            if (roleId !== undefined) {
+              if (roles === undefined) {
+                sendJson(response, 503, { status: 'roles_unavailable' });
+                return;
+              }
+              if (request.method === 'GET') {
+                requirePermission(authenticated.context, READ_ROLES);
+                const role = await roles.get(roleId);
+                sendJson(response, 200, { data: role, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'PATCH') {
+                requirePermission(authenticated.context, WRITE_ROLES);
+                assertJsonContentType(request);
+                const body = (await readJsonBody(request)) as Record<string, unknown>;
+                const role = await roles.update(roleId, body);
+                sendJson(response, 200, { data: role, meta: { request_id: requestId } });
+                return;
+              }
+              if (request.method === 'DELETE') {
+                requirePermission(authenticated.context, WRITE_ROLES);
+                const role = await roles.remove(roleId);
+                sendJson(response, 200, { data: role, meta: { request_id: requestId } });
+                return;
+              }
+            }
             const entityRecords = options.entityRecordsService;
             if (pathname === '/entity-records') {
               if (entityRecords === undefined) {
@@ -2127,6 +2189,10 @@ export async function startApi(): Promise<void> {
     new ApplicationTransaction(pool),
     memberCursorSecret,
   );
+  const rolesService = new RolesService(
+    new ApplicationTransaction(pool),
+    process.env.ROLE_CURSOR_SECRET ?? memberCursorSecret,
+  );
   const entityRecordCursorSecret =
     process.env.ENTITY_RECORD_CURSOR_SECRET ?? memberCursorSecret;
   const entityRecordsService = new EntityRecordsService(
@@ -2153,6 +2219,7 @@ export async function startApi(): Promise<void> {
     companiesService,
     invitesService,
     membersService,
+    rolesService,
     entityRecordsService,
     entityTypesService,
     fieldDefinitionsService,
