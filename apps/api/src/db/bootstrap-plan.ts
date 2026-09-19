@@ -12,13 +12,6 @@ import {
 
 import { DEFAULT_ROLE_PERMISSIONS } from '../permissions.js';
 
-/**
- * Compatibility alias only: the set has one name, ALL_API_PERMISSIONS in permissions.ts, and the
- * owner role statement below takes it from DEFAULT_ROLE_PERMISSIONS.owner like every other role.
- * The alias stays because the acceptance checks import it under this name from this module.
- */
-export { ALL_API_PERMISSIONS as BOOTSTRAP_ADMIN_PERMISSIONS } from '../permissions.js';
-
 export interface BootstrapAdminInput {
   readonly tenantName: string;
   readonly domain: string;
