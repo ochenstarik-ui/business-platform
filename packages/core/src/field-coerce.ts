@@ -25,7 +25,18 @@ export const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set<CoreFieldType>(CO
  * Валидация подмножества типов полей ядра относительно полного перечня.
  */
 export function validateCoreFieldTypes(): boolean {
-  throw new Error('не реализовано');
+  const types: readonly string[] = CORE_FIELD_TYPES;
+  if (!Array.isArray(types) || types.length === 0) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const item of types) {
+    if (typeof item !== 'string' || seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+  }
+  return true;
 }
 
 const INTEGER_RE = /^[+-]?\d+$/;

@@ -34,8 +34,19 @@ export type FieldType = (typeof KRONA_FIELD_TYPES)[number];
 /**
  * Валидация подмножества типов полей относительно полного перечня KRONA_FIELD_TYPES.
  */
-export function validateFieldTypeSubset(_subset: readonly string[]): boolean {
-  throw new Error('не реализовано');
+export function validateFieldTypeSubset(subset: readonly string[]): boolean {
+  if (!Array.isArray(subset) || subset.length === 0) {
+    return false;
+  }
+  const fullSet = new Set<string>(KRONA_FIELD_TYPES);
+  const seen = new Set<string>();
+  for (const item of subset) {
+    if (typeof item !== 'string' || !fullSet.has(item) || seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+  }
+  return true;
 }
 
 /**

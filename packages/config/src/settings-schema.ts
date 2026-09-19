@@ -19,7 +19,18 @@ export type SettingsFieldType = (typeof FIELD_TYPES)[number];
  * Валидация подмножества типов полей настроек относительно полного перечня.
  */
 export function validateSettingsFieldTypes(): boolean {
-  throw new Error('не реализовано');
+  const types: readonly string[] = FIELD_TYPES;
+  if (!Array.isArray(types) || types.length === 0) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const item of types) {
+    if (typeof item !== 'string' || seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+  }
+  return true;
 }
 
 const FIELD_TYPE_SET: ReadonlySet<string> = new Set<string>(FIELD_TYPES);
