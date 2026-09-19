@@ -3,6 +3,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { isEntryModule as coreIsEntryModule } from '@krona/core';
 import * as apiIndex from '../src/index.js';
 import { isEntryModule } from '../src/index.js';
 
@@ -165,6 +166,48 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
       const importedUrl = new URL('../src/index.ts', import.meta.url).href;
       const isDirectRun = isEntryModule(importedUrl, process.argv);
       expect(isDirectRun, 'модуль апи не должен считаться точкой прямого запуска при импорте').toBe(false);
+    });
+  });
+
+  describe('Критерий замечания приёмки: единственная реализация в репозитории', () => {
+    it('поиск по хранилищу находит ровно одну реализацию опознания запуска (в packages/core)', async () => {
+      const appsDir = resolve(repoRoot, 'apps');
+      const packagesDir = resolve(repoRoot, 'packages');
+      const appsEntries = await readdir(appsDir, { withFileTypes: true });
+      const pkgEntries = await readdir(packagesDir, { withFileTypes: true });
+      const allSrcDirs = [
+        ...appsEntries.filter((e) => e.isDirectory()).map((e) => resolve(appsDir, e.name, 'src')),
+        ...pkgEntries.filter((e) => e.isDirectory()).map((e) => resolve(packagesDir, e.name, 'src')),
+      ];
+      const allFiles: string[] = [];
+      for (const d of allSrcDirs) {
+        try {
+          const files = await getProductionSourceFiles(d);
+          allFiles.push(...files);
+        } catch {
+          // у некоторых пакетов может не быть src
+        }
+      }
+
+      const entryImplFiles: string[] = [];
+      for (const filePath of allFiles) {
+        const text = await readFile(filePath, 'utf-8');
+        if (/\bfunction\s+isEntryModule\b/.test(text)) {
+          entryImplFiles.push(filePath.replace(repoRoot, ''));
+        }
+      }
+
+      expect(entryImplFiles).toEqual(['/packages/core/src/entry.ts']);
+    });
+
+    it('копия у работника отсутствует (apps/worker/src/entry.ts удалён)', async () => {
+      const { existsSync } = await import('node:fs');
+      const workerEntryFile = resolve(repoRoot, 'apps/worker/src/entry.ts');
+      expect(existsSync(workerEntryFile), 'apps/worker/src/entry.ts не должен существовать').toBe(false);
+    });
+
+    it('апи вывозит ту же каноническую функцию isEntryModule из ядра @krona/core', () => {
+      expect(apiIndex.isEntryModule).toBe(coreIsEntryModule);
     });
   });
 });
