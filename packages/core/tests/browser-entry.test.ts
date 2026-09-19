@@ -24,6 +24,11 @@ interface DependencyFinding {
   chain: string[];
 }
 
+/** Path relative to the package root, always with forward slashes (stable across OSes). */
+function relativeToCore(filePath: string): string {
+  return path.relative(coreRoot, filePath).split(path.sep).join('/');
+}
+
 function extractModuleSpecifiers(filePath: string, contentOverride?: string): string[] {
   const content = contentOverride ?? fs.readFileSync(filePath, 'utf8');
   const sourceFile = ts.createSourceFile(
@@ -118,7 +123,7 @@ function traceDependencies(entryFilePath: string): {
       const nextChain = [...current.chain, spec];
       if (spec.startsWith('node:') || nodeBuiltins.has(spec)) {
         nodeImports.push({
-          file: path.relative(coreRoot, current.file),
+          file: relativeToCore(current.file),
           specifier: spec,
           chain: nextChain,
         });
@@ -127,7 +132,7 @@ function traceDependencies(entryFilePath: string): {
         if (resolved && !visited.has(resolved)) {
           queue.push({
             file: resolved,
-            chain: [...current.chain, path.relative(coreRoot, resolved)],
+            chain: [...current.chain, relativeToCore(resolved)],
           });
         }
       }
@@ -135,7 +140,7 @@ function traceDependencies(entryFilePath: string): {
   }
 
   return {
-    visitedFiles: Array.from(visited).map((f) => path.relative(coreRoot, f)),
+    visitedFiles: Array.from(visited).map(relativeToCore),
     nodeImports,
   };
 }
