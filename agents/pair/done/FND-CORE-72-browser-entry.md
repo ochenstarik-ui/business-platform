@@ -100,3 +100,39 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 - **Что спорно:**
   Спорных моментов и расхождений со спецификацией FND-CORE-72 нет.
 
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+### Результаты прогона гейта
+- npm run lint (eslint .): чисто, 0 ошибок, 0 предупреждений.
+- npm run typecheck (tsc --build): чисто, 0 ошибок.
+- npm test (vitest run): 278 тестовых файлов успешно (1 пропущен), 13571 тест пройден, 0 упавших, 1 пропущен.
+- npm run build (turbo run build): 15 пакетов из 15 успешно собраны.
+- npm run test:boundaries: 4 теста из 4 успешно пройдены.
+- node scripts/check-docs.mjs: 720 Markdown-файлов проверено, замечаний нет.
+
+### Число утверждений и тестов
+- Файл packages/core/tests/browser-entry.test.ts:
+  - 14 тестов, все 14 пройдены успешно, 0 упавших, 0 пропущенных.
+  - 72 синтаксических утверждения expect.
+- Пакет packages/core:
+  - 68 тестовых файлов, все 3966 тестов пройдены успешно, 0 упавших, 0 пропущенных.
+- Полный прогон монорепозитория:
+  - 278 тестовых файлов успешно пройдено (1 пропущен), 13571 тест пройден, 0 упавших.
+
+### Результаты проверки по порчам (критерий приёмки 2)
+Каждая из обязательных порч гарантированно роняет прогон тестов:
+1. В браузерный вход добавлено средство, тянущее node:crypto:
+   - Роняет 2 теста: `traverses all files reachable from index.browser.ts and finds zero node:* or Node builtin imports` и `Safeguard 1: fails if a module importing node:crypto is added to browser entry` (AssertionError: список запрещённых зависимостей содержит node:crypto в цепочке вызовов).
+2. Из браузерного входа убран вывод опознавателя:
+   - Роняет 4 теста: `exports slugifyIdentifier as a callable function producing expected results`, `exports uniqueIdentifier as a callable function avoiding collision`, `Safeguard 2: fails if slugifyIdentifier is removed from browser entry`, и `Safeguard 3: fails if uniqueIdentifier is removed from browser entry` (AssertionError: свойства отсутствуют в объекте экспорта браузерного входа).
+
+### Дисциплина ролей
+- Границы ответственности строго соблюдены: тестировщик работал исключительно в каталоге packages/core/tests/**, создав новый файл packages/core/tests/browser-entry.test.ts. Исходные файлы реализации packages/core/src/** не исследовались и не модифицировались.
+- Пути в отчёте не оформлялись ссылками: отсутствуют круглые скобки с путём сразу после квадратных скобок с текстом.
+
+### Вердикт
+Все требования спецификации FND-CORE-72 выполнены в полном объёме. Гейт полностью зелёный (0 фейлов).
+Файл задачи перенесён из review в done.
