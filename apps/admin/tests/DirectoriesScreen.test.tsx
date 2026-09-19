@@ -7,11 +7,7 @@ import { I18nextProvider, changeLanguage, i18n } from '@krona/config/i18n';
 import { NotificationProvider } from '@krona/ui';
 
 import { DirectoriesScreen } from '../src/directories/DirectoriesScreen.js';
-import {
-  DirectoriesApiClient,
-  isValidSlug,
-  type DirectoryDto,
-} from '../src/directories/directories-api-client.js';
+import { DirectoriesApiClient, type DirectoryDto } from '../src/directories/directories-api-client.js';
 import { directoriesRu } from '../src/directories/i18n.js';
 import { FieldsApiClient, type FieldDefinitionDto } from '../src/fields/fields-api-client.js';
 import { fieldsRu } from '../src/fields/i18n.js';
@@ -29,6 +25,7 @@ const BASE_URL = 'http://api.test';
 const CONTACT_ID = '01JENTITYTYPE000000000CONTACT';
 const BOOKING_ID = '01JENTITYTYPE000000000BOOKING';
 const SUPPLIER_ID = '01JENTITYTYPE00000000SUPPLIER';
+const TOVARY_ID = '01JENTITYTYPE0000000000TOVARY';
 const CREATED_ID = '01JENTITYTYPE000000000CREATED';
 
 const mockEntityTypes: readonly DirectoryDto[] = [
@@ -261,9 +258,25 @@ async function waitForTable(): Promise<void> {
   });
 }
 
-function fillForm(name: string, slug: string): void {
+// The name is the only thing the form takes; the identifier is derived from it.
+function fillName(name: string): void {
   fireEvent.change(screen.getByTestId('add-directory-name-input'), { target: { value: name } });
-  fireEvent.change(screen.getByTestId('add-directory-slug-input'), { target: { value: slug } });
+}
+
+function submitButton(): HTMLButtonElement {
+  return screen.getByTestId('add-directory-submit-btn') as HTMLButtonElement;
+}
+
+function slugPreview(): HTMLElement {
+  return screen.getByTestId('add-directory-slug-preview');
+}
+
+function derivedSlug(): string | null {
+  return screen.queryByTestId('add-directory-slug')?.textContent ?? null;
+}
+
+function addError(): string | null {
+  return screen.queryByTestId('add-directory-error')?.textContent ?? null;
 }
 
 describe('ADM-5 Directories screen', () => {
@@ -341,7 +354,9 @@ describe('ADM-5 Directories screen', () => {
     expect(screen.getByTestId(`directory-fields-count-${SUPPLIER_ID}`).textContent).toBe('0');
   });
 
-  it('3. creating a directory sends POST /entity-types with exactly { slug, name }', async () => {
+  // ADM-9: the owner types the name only. The identifier is derived from it by
+  // slugifyIdentifier from @krona/core, shown read-only, and sent as it was shown.
+  it('3. creating a directory sends POST /entity-types with exactly { slug, name }, the slug derived from the name', async () => {
     const { fetchFn, calls } = createStubFetch({
       ...defaultHandlers(),
       'POST /entity-types': createHandler(),
@@ -350,14 +365,17 @@ describe('ADM-5 Directories screen', () => {
 
     await waitForTable();
 
-    const submit = screen.getByTestId('add-directory-submit-btn') as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('add-directory-name-input'), {
-      target: { value: 'Единицы измерения' },
-    });
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('add-directory-slug-input'), { target: { value: 'units' } });
-    expect(submit.disabled).toBe(false);
+    expect(submitButton().disabled).toBe(true);
+    expect(screen.queryByTestId('add-directory-slug-input')).toBeNull();
+    expect(derivedSlug()).toBeNull();
+    expect(slugPreview().textContent).toBe(directoriesRu.add.slugHint);
+
+    fillName(' Товары ');
+    expect(submitButton().disabled).toBe(false);
+    expect(derivedSlug()).toBe('tovary');
+    expect(screen.getByTestId('add-directory-slug').tagName).toBe('CODE');
+    expect(slugPreview().textContent).toBe(`${directoriesRu.add.slugPreview}tovary`);
+    expect(slugPreview().querySelectorAll('input')).toHaveLength(0);
 
     fireEvent.submit(screen.getByTestId('add-directory-form'));
 
@@ -366,7 +384,7 @@ describe('ADM-5 Directories screen', () => {
     });
 
     const createCall = findCall(calls, 'POST', '/entity-types')[0]!;
-    expect(createCall.body).toEqual({ slug: 'units', name: 'Единицы измерения' });
+    expect(createCall.body).toEqual({ slug: 'tovary', name: 'Товары' });
     expect(Object.keys(createCall.body as object)).toEqual(['slug', 'name']);
     expect(createCall.search).toBe('');
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
@@ -374,8 +392,8 @@ describe('ADM-5 Directories screen', () => {
     await vi.waitFor(() => {
       expect(screen.getByTestId(`directory-row-${CREATED_ID}`)).toBeDefined();
     });
-    expect(screen.getByTestId(`directory-name-${CREATED_ID}`).textContent).toBe('Единицы измерения');
-    expect(screen.getByTestId(`directory-slug-${CREATED_ID}`).textContent).toBe('units');
+    expect(screen.getByTestId(`directory-name-${CREATED_ID}`).textContent).toBe('Товары');
+    expect(screen.getByTestId(`directory-slug-${CREATED_ID}`).textContent).toBe('tovary');
     expect(screen.getByTestId(`directory-fields-count-${CREATED_ID}`).textContent).toBe('0');
     expect(screen.getByTestId(`directory-created-${CREATED_ID}`).textContent).toBe(
       '2026-09-18T10:00:00.000Z',
@@ -383,12 +401,82 @@ describe('ADM-5 Directories screen', () => {
     expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(3);
 
     expect(input('add-directory-name-input').value).toBe('');
-    expect(input('add-directory-slug-input').value).toBe('');
-    expect(screen.queryByTestId('add-directory-error')).toBeNull();
+    expect(derivedSlug()).toBeNull();
+    expect(slugPreview().textContent).toBe(directoriesRu.add.slugHint);
+    expect(submitButton().disabled).toBe(true);
+    expect(addError()).toBeNull();
     expect(findCall(calls, 'GET', '/entity-types')).toHaveLength(1);
   });
 
-  it('4. an invalid identifier is shown to the user and no request is sent', async () => {
+  it('3a. the form has no identifier input: the name is the only thing to type', async () => {
+    const { fetchFn } = createStubFetch(defaultHandlers());
+    renderScreen(createClient(fetchFn));
+
+    await waitForTable();
+
+    const form = screen.getByTestId('add-directory-form');
+    expect(screen.queryByTestId('add-directory-slug-input')).toBeNull();
+    expect(form.querySelectorAll('input')).toHaveLength(1);
+    expect(form.querySelector('input')!.getAttribute('data-testid')).toBe('add-directory-name-input');
+    expect(form.querySelectorAll('input[type="hidden"]')).toHaveLength(0);
+    expect(form.querySelectorAll('textarea, select')).toHaveLength(0);
+    expect(form.querySelectorAll('label')).toHaveLength(1);
+    expect(form.querySelector('label')!.textContent).toBe(directoriesRu.add.nameLabel);
+    expect(form.textContent).not.toContain('units');
+    expect(slugPreview().getAttribute('aria-live')).toBe('polite');
+    expect(slugPreview().textContent).toBe(directoriesRu.add.slugHint);
+  });
+
+  it('4. a taken identifier gets a numeric tail: a second "Товары" is sent as tovary_2', async () => {
+    const tovary: DirectoryDto = {
+      id: TOVARY_ID,
+      slug: 'tovary',
+      name: 'Товары',
+      is_system: false,
+      created_at: '2026-05-01T08:00:00.000Z',
+      updated_at: '2026-05-01T08:00:00.000Z',
+    };
+    const { fetchFn, calls } = createStubFetch({
+      ...defaultHandlers([...mockEntityTypes, tovary], mockFields),
+      'POST /entity-types': createHandler(),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await waitForTable();
+    expect(screen.getByTestId(`directory-slug-${TOVARY_ID}`).textContent).toBe('tovary');
+
+    fillName('Товары!');
+    expect(derivedSlug()).toBe('tovary_2');
+    fillName('Товары');
+    expect(derivedSlug()).toBe('tovary_2');
+    expect(slugPreview().textContent).toBe(`${directoriesRu.add.slugPreview}tovary_2`);
+    expect(submitButton().disabled).toBe(false);
+
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'POST', '/entity-types')).toHaveLength(1);
+    });
+    const createCall = findCall(calls, 'POST', '/entity-types')[0]!;
+    expect(createCall.body).toEqual({ slug: 'tovary_2', name: 'Товары' });
+    expect(Object.keys(createCall.body as object)).toEqual(['slug', 'name']);
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId(`directory-row-${CREATED_ID}`)).toBeDefined();
+    });
+    expect(screen.getByTestId(`directory-slug-${CREATED_ID}`).textContent).toBe('tovary_2');
+    expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(addError()).toBeNull();
+
+    // The one just created counts as taken too.
+    fillName('Товары');
+    expect(derivedSlug()).toBe('tovary_3');
+    fillName('Бронирование');
+    expect(derivedSlug()).toBe('bronirovanie');
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('4a. an empty name: no request is sent and the message is visible', async () => {
     const { fetchFn, calls } = createStubFetch({
       ...defaultHandlers(),
       'POST /entity-types': createHandler(),
@@ -397,29 +485,52 @@ describe('ADM-5 Directories screen', () => {
 
     await waitForTable();
 
-    const badSlugs = ['Units', 'unit s', '1units', 'units-of-measure', `a${'b'.repeat(63)}`];
-    for (const slug of badSlugs) {
-      fillForm('Единицы измерения', slug);
-      expect((screen.getByTestId('add-directory-submit-btn') as HTMLButtonElement).disabled).toBe(false);
+    expect(submitButton().disabled).toBe(true);
+    expect(addError()).toBeNull();
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+    expect(addError()).toBe(directoriesRu.add.emptyName);
+    expect(screen.getByTestId('add-directory-error').getAttribute('role')).toBe('alert');
+
+    fillName('   ');
+    expect(submitButton().disabled).toBe(true);
+    expect(derivedSlug()).toBeNull();
+    expect(slugPreview().textContent).toBe(directoriesRu.add.slugHint);
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+    expect(addError()).toBe(directoriesRu.add.emptyName);
+
+    expect(findCall(calls, 'POST', '/entity-types')).toHaveLength(0);
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(2);
+  });
+
+  it('4b. a name of punctuation only: no request is sent and the message is visible', async () => {
+    const { fetchFn, calls } = createStubFetch({
+      ...defaultHandlers(),
+      'POST /entity-types': createHandler(),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await waitForTable();
+
+    const badNames = ['...', '—', '!!!', '« »', '?!', '_'];
+    for (const name of badNames) {
+      fillName(name);
+      expect(submitButton().disabled).toBe(true);
+      expect(derivedSlug()).toBeNull();
+      expect(slugPreview().textContent).toBe(directoriesRu.add.unslugifiable);
       fireEvent.submit(screen.getByTestId('add-directory-form'));
-      expect(screen.getByTestId('add-directory-error').textContent).toBe(directoriesRu.add.invalidSlug);
-      expect(input('add-directory-slug-input').value).toBe(slug);
+      expect(addError()).toBe(directoriesRu.add.unslugifiable);
+      expect(input('add-directory-name-input').value).toBe(name);
     }
 
     expect(findCall(calls, 'POST', '/entity-types')).toHaveLength(0);
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
     expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(2);
 
-    expect(isValidSlug('units')).toBe(true);
-    expect(isValidSlug('unit_2')).toBe(true);
-    expect(isValidSlug(`a${'b'.repeat(62)}`)).toBe(true);
-    expect(isValidSlug('Units')).toBe(false);
-    expect(isValidSlug('unit s')).toBe(false);
-    expect(isValidSlug('1units')).toBe(false);
-    expect(isValidSlug('_units')).toBe(false);
-    expect(isValidSlug('')).toBe(false);
-    expect(isValidSlug(`a${'b'.repeat(63)}`)).toBe(false);
-    expect(isValidSlug('единицы')).toBe(false);
+    // One digit is enough for an identifier; it gets a letter in front.
+    fillName('1С');
+    expect(derivedSlug()).toBe('x1s');
+    expect(submitButton().disabled).toBe(false);
   });
 
   it('5. a 409 answer says the identifier is already taken', async () => {
@@ -431,22 +542,97 @@ describe('ADM-5 Directories screen', () => {
 
     await waitForTable();
 
-    fillForm('Бронирование', 'booking');
+    fillName('Бронирование');
+    expect(derivedSlug()).toBe('bronirovanie');
     fireEvent.submit(screen.getByTestId('add-directory-form'));
 
     await vi.waitFor(() => {
       expect(screen.getByTestId('add-directory-error')).toBeDefined();
     });
 
-    expect(screen.getByTestId('add-directory-error').textContent).toBe(directoriesRu.add.slugTaken);
+    expect(addError()).toBe(directoriesRu.add.reasons.slug_taken);
     expect(findCall(calls, 'POST', '/entity-types')).toHaveLength(1);
     expect(findCall(calls, 'POST', '/entity-types')[0]!.body).toEqual({
-      slug: 'booking',
+      slug: 'bronirovanie',
       name: 'Бронирование',
     });
     expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(2);
-    expect(input('add-directory-slug-input').value).toBe('booking');
     expect(input('add-directory-name-input').value).toBe('Бронирование');
+    expect(derivedSlug()).toBe('bronirovanie');
+  });
+
+  it('5a. any other refusal shows the reason the API returned, not a faceless line', async () => {
+    // An unknown reason with a message: the message is shown after the generic line.
+    const first = createStubFetch({
+      ...defaultHandlers(),
+      'POST /entity-types': () =>
+        jsonResponse(400, { error: { reason: 'name_too_long', message: 'Название длиннее 200 знаков' } }),
+    });
+    renderScreen(createClient(first.fetchFn));
+    await waitForTable();
+    fillName('Товары');
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-directory-error')).toBeDefined();
+    });
+    expect(addError()).toBe(`${directoriesRu.add.error}: Название длиннее 200 знаков`);
+    expect(addError()).not.toBe(directoriesRu.add.error);
+    expect(findCall(first.calls, 'POST', '/entity-types')).toHaveLength(1);
+
+    // A known reason is put in the user's words.
+    cleanup();
+    const second = createStubFetch({
+      ...defaultHandlers(),
+      'POST /entity-types': () => jsonResponse(400, { error: { reason: 'invalid_name' } }),
+    });
+    renderScreen(createClient(second.fetchFn));
+    await waitForTable();
+    fillName('Товары');
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-directory-error')).toBeDefined();
+    });
+    expect(addError()).toBe(directoriesRu.add.reasons.invalid_name);
+
+    // The `errors` shape of the shared handler: the field and the reason are shown.
+    cleanup();
+    const third = createStubFetch({
+      ...defaultHandlers(),
+      'POST /entity-types': () =>
+        jsonResponse(422, {
+          errors: [
+            {
+              code: 'VALIDATION_ERROR',
+              message: 'VALIDATION_ERROR',
+              details: { field: 'name', reason: 'too_long' },
+            },
+          ],
+        }),
+    });
+    renderScreen(createClient(third.fetchFn));
+    await waitForTable();
+    fillName('Товары');
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-directory-error')).toBeDefined();
+    });
+    expect(addError()).toBe(`${directoriesRu.add.error}: name: too_long`);
+
+    // A bare status: the status itself is the reason.
+    cleanup();
+    const fourth = createStubFetch({
+      ...defaultHandlers(),
+      'POST /entity-types': () => jsonResponse(500, { status: 'internal_error' }),
+    });
+    renderScreen(createClient(fourth.fetchFn));
+    await waitForTable();
+    fillName('Товары');
+    fireEvent.submit(screen.getByTestId('add-directory-form'));
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('add-directory-error')).toBeDefined();
+    });
+    expect(addError()).toBe(`${directoriesRu.add.error}: internal_error`);
+    expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(2);
   });
 
   it('6. a 503 from the list shows the unavailability text, not an empty list', async () => {
@@ -481,16 +667,15 @@ describe('ADM-5 Directories screen', () => {
 
     await waitForTable();
 
-    fillForm('Единицы измерения', 'units');
+    fillName('Единицы измерения');
+    expect(derivedSlug()).toBe('edinitsy_izmereniya');
     fireEvent.submit(screen.getByTestId('add-directory-form'));
 
     await vi.waitFor(() => {
       expect(screen.getByTestId('add-directory-error')).toBeDefined();
     });
 
-    expect(screen.getByTestId('add-directory-error').textContent).toBe(
-      directoriesRu.directoriesUnavailable,
-    );
+    expect(addError()).toBe(directoriesRu.directoriesUnavailable);
     expect(findCall(calls, 'POST', '/entity-types')).toHaveLength(1);
     expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(2);
   });
