@@ -75,6 +75,10 @@ services:
     networks: [backend]
 
   worker:
+    # Единственная часть платформы, которая сама ходит наружу: раздаёт исходящие события по
+    # адресам установленных модулей. Поэтому она поднимается ТОЛЬКО по явному требованию —
+    # docker compose --profile workers up -d worker. Общий подъём стека её не трогает.
+    profiles: ["workers"]
     build:
       context: ../..
       dockerfile: apps/worker/Dockerfile

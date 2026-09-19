@@ -21,6 +21,7 @@ import { requirePermission } from './authorization.js';
 import type { QueryResult } from '@krona/db';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissions.js';
 
@@ -122,9 +123,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
   'contains',
 ]);
 
-function rowsFrom<Row extends Record<string, unknown>>(result: unknown): readonly Row[] {
-  return (result as QueryResult<Row>).rows;
-}
 
 function isContactField(value: string): value is ContactField {
   return (CONTACT_FIELDS as readonly string[]).includes(value);
@@ -397,14 +395,20 @@ export class ContactsService {
           parameters,
         ),
       );
-      return unwrapPage(
+      const mapped = mapRows(rows, contactFromRow);
+      const page = unwrapPage(
         buildPage(
-          rows.map(contactFromRow),
+          mapped.items,
           options.limit,
           (contact) => contact.id,
           this.cursorSecret,
         ),
       );
+      return Object.freeze({
+        ...page,
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -457,7 +461,7 @@ export class ContactsService {
               ],
             ),
           );
-          return contactFromRow(rows[0]!);
+          return mapRow(rows[0]!, contactFromRow);
         },
       );
     } catch (error: unknown) {
@@ -532,7 +536,7 @@ export class ContactsService {
           );
           const row = rows[0];
           if (row === undefined) throw new NotFoundError();
-          return { before: contactFromRow(beforeRow), after: contactFromRow(row) };
+          return { before: mapRow(beforeRow, contactFromRow), after: mapRow(row, contactFromRow) };
         },
       );
       return result.after;
@@ -576,7 +580,7 @@ export class ContactsService {
           [contactId],
         )) as QueryResult;
         if (result.rowCount !== 1) throw new NotFoundError();
-        return contactFromRow(beforeRow);
+        return mapRow(beforeRow, contactFromRow);
       },
     );
   }
@@ -604,6 +608,6 @@ export class ContactsService {
     );
     const row = rows[0];
     if (row === undefined) throw new NotFoundError();
-    return contactFromRow(row);
+    return mapRow(row, contactFromRow);
   }
 }

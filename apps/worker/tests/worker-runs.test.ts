@@ -397,6 +397,21 @@ describe('FND-WRK-11 — работник поднимается на живой
       expect(composeServiceBlock(compose, 'worker')).toBeDefined();
     });
 
+    it('служба работника не поднимается общим подъёмом стека, только по требованию', () => {
+      const block = composeServiceBlock(compose, 'worker') ?? '';
+      // Работник — единственная часть платформы, которая сама ходит наружу. Без этой пометки
+      // одна команда `docker compose up -d` без имён служб подняла бы его молча.
+      expect(block).toMatch(/^\s{4}profiles:\s*\[\s*"workers"\s*\]\s*$/m);
+
+      // И наоборот: службы, которые обязаны подниматься всегда, такой пометки не несут.
+      for (const service of ['postgres', 'redis', 'migrate', 'api', 'caddy']) {
+        const other = composeServiceBlock(compose, service) ?? '';
+        expect(other, `служба ${service} помечена как поднимаемая по требованию`).not.toMatch(
+          /^\s{4}profiles:/m,
+        );
+      }
+    });
+
     it('служба работника собирается из своего Dockerfile тем же контекстом, что апи', () => {
       const block = composeServiceBlock(compose, 'worker') ?? '';
       expect(block).toMatch(/^\s{4}build:\s*$/m);

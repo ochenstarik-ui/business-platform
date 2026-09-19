@@ -10,9 +10,9 @@ import {
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
-import type { QueryResult } from '@krona/db';
 import { decodeCursor, unwrapCursor } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
+import { mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { PERMISSION_CONTACTS_READ } from './permissions.js';
 
@@ -55,10 +55,6 @@ function positiveLimit(raw: string | null): number {
     throw validation('limit', 'invalid_limit');
   }
   return parsed;
-}
-
-function rowsFrom(result: unknown): readonly AuditLogRow[] {
-  return (result as QueryResult<AuditLogRow>).rows;
 }
 
 function eventPayload(value: unknown): Readonly<Record<string, unknown>> {
@@ -109,7 +105,7 @@ export class HistoryService {
       const parameters: unknown[] = [context.tenantId, entityType, entityId];
       let cursorClause = '';
       if (cursorId !== undefined) {
-        const anchor = rowsFrom(
+        const anchor = rowsFrom<AuditLogRow>(
           await client.query(
             `SELECT id, tenant_id, actor_user_id, action, target_type, target_id,
                     request_id, payload, occurred_at
@@ -124,7 +120,7 @@ export class HistoryService {
       }
 
       parameters.push(options.limit + 1);
-      const rows = rowsFrom(
+      const rows = rowsFrom<AuditLogRow>(
         await client.query(
           `SELECT id, tenant_id, actor_user_id, action, target_type, target_id,
                   request_id, payload, occurred_at
@@ -140,7 +136,7 @@ export class HistoryService {
       for (const row of pageRows) {
         assertUlid(row.id);
       }
-      const events = pageRows.map((row) => {
+      const mapped = mapRows(pageRows, (row) => {
         const event = createDomainEvent({
           id: assertUlid(row.id),
           type: row.action,
@@ -154,7 +150,7 @@ export class HistoryService {
         if (!event.ok) throw event.error;
         return event.value;
       });
-      const history = buildFieldHistory(events, {
+      const history = buildFieldHistory(mapped.items, {
         sensitiveFields: SENSITIVE_FIELDS[entityType],
       });
       if (!history.ok) throw history.error;
@@ -167,14 +163,16 @@ export class HistoryService {
         return 0;
       });
       const last = pageRows.at(-1);
-      return {
+      return Object.freeze({
         items,
         hasMore,
         nextCursor:
           hasMore && last !== undefined
             ? unwrapCursor(encodeCursor(assertUlid(last.id), this.cursorSecret))
             : null,
-      };
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 }

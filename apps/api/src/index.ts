@@ -288,6 +288,14 @@ export {
   type SeededEntityTypeInfo,
 } from './base-directories.js';
 
+export {
+  mapRow,
+  mapRows,
+  rowsFrom,
+  type MappedRows,
+  type SkippedRow,
+} from './row-mapper.js';
+
 export const API_APP_NAME = 'krona-api';
 export * from './permissions.js';
 

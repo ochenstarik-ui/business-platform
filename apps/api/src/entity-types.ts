@@ -17,6 +17,7 @@ import {
 import { requirePermission } from './authorization.js';
 import { requireTenantOwner } from './modules.js';
 import { getRequestContext } from './request-context.js';
+import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlPool } from './transaction.js';
 import {
   seedBaseDirectories,
@@ -100,15 +101,6 @@ interface EntityTypeDbRow {
   updated_at: string | Date;
 }
 
-function rowsFrom<T>(res: unknown): readonly T[] {
-  if (res && typeof res === 'object' && 'rows' in res && Array.isArray((res as { rows: unknown }).rows)) {
-    return (res as { rows: T[] }).rows;
-  }
-  if (Array.isArray(res)) {
-    return res as T[];
-  }
-  return [];
-}
 
 function entityTypeFromRow(row: EntityTypeDbRow): EntityType {
   const isSystem = Boolean(row.is_system);
@@ -176,7 +168,11 @@ export class EntityTypesService {
     return this.transaction.execute(async (client) => {
       const res = await client.query(queryRes.value.sql, queryRes.value.values as unknown[]);
       const rows = rowsFrom<EntityTypeDbRow>(res);
-      return rows.map(entityTypeFromRow);
+      const mapped = mapRows(rows, entityTypeFromRow);
+      return Object.assign([...mapped.items], {
+        skippedCount: mapped.skippedCount,
+        skippedReasons: mapped.skippedReasons,
+      });
     });
   }
 
@@ -231,7 +227,7 @@ export class EntityTypesService {
       if (!row) {
         throw new NotFoundError();
       }
-      return entityTypeFromRow(row);
+      return mapRow(row, entityTypeFromRow);
     });
   }
 
