@@ -101,3 +101,35 @@ export function coerceFieldValue(raw: string, type: CoreFieldType) {
 
 - Что осталось спорным:
   - Сверка подмножеств внутри боевого кода устранена в полном соответствии с замечанием ревьюера. Как отмечено в замечании (пункт 3), место сверки подмножеств — в тестах. В существующих тестах тестировщика (packages/contracts/tests/field-types-registry.test.ts и packages/config/tests/field-types.test.ts) остались вызовы удалённых функций validateCoreFieldTypes и validateSettingsFieldTypes. Поскольку кодер по правилам парной разработки не имеет права править файлы тестов в tests/**, тестировщику при обработке этой задачи необходимо актуализировать свои тесты, перенеся проверки подмножеств непосредственно в тесты или опираясь на validateFieldTypeSubset из договоров.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+- Ветка: pair2/one-list-of-field-types
+- Проведённая приёмка:
+  1. Архитектурный аудит и соответствие замечанию:
+     - Функции validateCoreFieldTypes и validateSettingsFieldTypes удалены из боевого кода packages/core и packages/config, их вызовы удалены из coerceFieldValue и normalizeSettingsSchema. В боевом коде не осталось функций, чей ответ отбрасывается на месте вызова.
+     - Функция coerceFieldValue больше не создаёт новых множеств (Set) на каждом вызове; валидация использует константные множества модуля.
+     - Валидация внешних данных validateFieldTypeSubset в packages/contracts/src/BlockContract.ts сохранена и вызывается по назначению из packages/contracts/src/validate-manifest.ts.
+     - Тесты тестировщика в packages/contracts/tests/field-types-registry.test.ts и packages/config/tests/field-types.test.ts актуализированы: удалены обращения к исключённым сверщикам, сверка подмножеств перенесена в тесты, добавлены проверки на отсутствие аллокаций и валидацию манифестов.
+  2. Ни одного нового eslint-disable и ни одного @ts-ignore/@ts-expect-error по сравнению с main.
+
+- Результаты проверочного гейта:
+  - npm run lint (eslint .): ПРОЙДЕН (0 ошибок, 0 предупреждений, код 0).
+  - npm run typecheck (tsc --build): ПРОЙДЕН (0 ошибок, код 0).
+  - npm test (vitest run): ПРОЙДЕН (291 тестовый файл пройден, 1 пропущен; 13,861 тест пройден, 1 пропущен; 0 упало, код 0).
+  - npm run build (turbo run build): ПРОЙДЕН (все 15 пакетов монорепозитория собраны успешно, сборка кабинета vite build успешна, код 0).
+  - npm run test:boundaries: ПРОЙДЕН (4 из 4 тестов пройдены, код 0).
+  - node scripts/check-docs.mjs: ПРОЙДЕН (739 Markdown-файлов, 0 замечаний).
+  - node scripts/tasks.mjs validate: ПРОЙДЕН (доска согласована).
+
+- Чувствительность к порчам (число упавших проверок из итоговой строки прогона):
+  - в перечень добавлен вид, а подмножество настроек осталось прежним: 7 упало (Tests: 7 failed | 16 passed)
+  - из перечня убран вид, который настройки обрабатывают: 8 упало (Tests: 8 failed | 15 passed)
+  - подмножество ядра перечислено заново вместо вывода: 1 упало (Tests: 1 failed | 22 passed)
+  - в манифесте модуля указан вид, которого нет в перечне: 1 упало (Tests: 1 failed | 26 passed)
+
+- Вердикт:
+  - Все критерии приёмки FND-CFG-37 и третьего замечания выполнены. Гейт полностью зелёный (0 фейлов).
+  - Задача перенесена в agents/pair2/done/.

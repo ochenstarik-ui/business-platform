@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   FIELD_TYPES,
-  validateSettingsFieldTypes,
   normalizeSettingsSchema,
   type SettingsFieldType,
   type SettingsSchema,
 } from '../src/index.js';
-import { isOk } from '@krona/core';
+import { isOk, KRONA_FIELD_TYPES } from '@krona/core';
 
 describe('FND-CFG-37 — Виды полей настроек (packages/config)', () => {
   it('FIELD_TYPES содержит ровно 9 видов полей настроек', () => {
@@ -38,8 +37,11 @@ describe('FND-CFG-37 — Виды полей настроек (packages/config)'
     }
   });
 
-  it('validateSettingsFieldTypes() возвращает true для действующего набора настроек', () => {
-    expect(validateSettingsFieldTypes()).toBe(true);
+  it('FIELD_TYPES является строгим подмножеством KRONA_FIELD_TYPES', () => {
+    expect(FIELD_TYPES).toHaveLength(9);
+    for (const t of FIELD_TYPES) {
+      expect(KRONA_FIELD_TYPES).toContain(t);
+    }
   });
 
   it('normalizeSettingsSchema принимает и нормализует каждый из 9 типов полей', () => {

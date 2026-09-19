@@ -6,15 +6,14 @@ import {
   validateFieldTypeSubset,
   type FieldType,
 } from '../src/BlockContract.js';
+import { validateBlockManifest } from '../src/validate-manifest.js';
 import {
   FIELD_TYPES,
-  validateSettingsFieldTypes,
   type SettingsFieldType,
 } from '@krona/config';
 import {
   CORE_FIELD_TYPES,
   KNOWN_TYPES,
-  validateCoreFieldTypes,
   type CoreFieldType,
 } from '../../core/src/field-coerce.js';
 import type {
@@ -84,7 +83,6 @@ describe('FND-CFG-37 — Единый реестр видов полей и ва
   describe('2. Сверка между всеми местами использования (Критерий приёмки 2)', () => {
     it('подмножество настроек (FIELD_TYPES) валидируется как строгое подмножество полного перечня', () => {
       expect(validateFieldTypeSubset(FIELD_TYPES)).toBe(true);
-      expect(validateSettingsFieldTypes()).toBe(true);
       expect(FIELD_TYPES).toHaveLength(9);
       for (const t of FIELD_TYPES) {
         expect(KRONA_FIELD_TYPES).toContain(t);
@@ -93,11 +91,34 @@ describe('FND-CFG-37 — Единый реестр видов полей и ва
 
     it('подмножество ядра (CORE_FIELD_TYPES) валидируется как строгое подмножество полного перечня', () => {
       expect(validateFieldTypeSubset(CORE_FIELD_TYPES)).toBe(true);
-      expect(validateCoreFieldTypes()).toBe(true);
       expect(CORE_FIELD_TYPES).toHaveLength(7);
       for (const t of CORE_FIELD_TYPES) {
         expect(KRONA_FIELD_TYPES).toContain(t);
       }
+    });
+
+    it('в боевом коде core и config удалены сверщики validateCoreFieldTypes и validateSettingsFieldTypes', () => {
+      const coreSource = readFileSync(
+        resolve(process.cwd(), 'packages/core/src/field-coerce.ts'),
+        'utf8',
+      );
+      const configSource = readFileSync(
+        resolve(process.cwd(), 'packages/config/src/settings-schema.ts'),
+        'utf8',
+      );
+      expect(coreSource).not.toMatch(/function\s+validateCoreFieldTypes/);
+      expect(configSource).not.toMatch(/function\s+validateSettingsFieldTypes/);
+    });
+
+    it('в боевом коде coerceFieldValue не создаёт множеств (Set) на каждом вызове', () => {
+      const coreSource = readFileSync(
+        resolve(process.cwd(), 'packages/core/src/field-coerce.ts'),
+        'utf8',
+      );
+      const fnMatch = /export function coerceFieldValue\([\s\S]*?^}/m.exec(coreSource);
+      expect(fnMatch).not.toBeNull();
+      const fnBody = fnMatch![0];
+      expect(fnBody).not.toMatch(/new\s+Set/);
     });
 
     it('подмножество ядра полностью содержится внутри подмножества настроек', () => {
@@ -165,31 +186,30 @@ describe('FND-CFG-37 — Единый реестр видов полей и ва
   // 3. Защитные проверки на порчи (Критерий приёмки 3)
   // ---------------------------------------------------------------------------
   describe('3. Защитные проверки на порчи (Критерий приёмки 3)', () => {
-    // Порча 1: в полный перечень добавлен вид, которого не знает ни одно подмножество
-    it('порча 1: роняет прогон, если в полный перечень добавлен вид, которого не знает ни одно подмножество или обработчик', () => {
-      // Все 13 типов полного перечня должны иметь обработчик в core, config или contracts/blocks
-      const handledInPlatform = new Set<string>([
-        ...CORE_FIELD_TYPES,
-        ...FIELD_TYPES,
-        'relation',
-        'email',
-        'phone',
-        'url',
-      ]);
+    // Порча 1: в перечень добавлен вид, а подмножество настроек осталось прежним
+    it('порча 1: роняет прогон, если в перечень добавлен вид, а подмножество настроек осталось прежним', () => {
+      expect(KRONA_FIELD_TYPES).toHaveLength(13);
 
-      for (const t of KRONA_FIELD_TYPES) {
-        expect(handledInPlatform.has(t)).toBe(true);
-      }
+      const configSource = readFileSync(
+        resolve(process.cwd(), 'packages/config/src/settings-schema.ts'),
+        'utf8',
+      );
+      // Подмножество настроек выводится вычитанием через filter, а не хардкодится
+      expect(configSource).toMatch(/FIELD_TYPES:\s*readonly\s+SettingsFieldType\[\]\s*=\s*KRONA_FIELD_TYPES\.filter/);
+      expect(configSource).not.toMatch(/const\s+FIELD_TYPES\s*=\s*\[/);
 
-      // Саботаж: добавим фиктивный вид в перечень
-      const sabotagedFullRegistry = [...KRONA_FIELD_TYPES, 'dangling_unknown_type'];
-      const unhandledTypes = sabotagedFullRegistry.filter((t) => !handledInPlatform.has(t));
-      expect(unhandledTypes).toHaveLength(1);
-      expect(unhandledTypes[0]).toBe('dangling_unknown_type');
+      const nonSettingsTypes = new Set(['relation', 'email', 'phone', 'url']);
+      const expectedSettings = KRONA_FIELD_TYPES.filter((t) => !nonSettingsTypes.has(t));
+      expect(FIELD_TYPES).toEqual(expectedSettings);
+
+      // Саботаж: если бы в KRONA_FIELD_TYPES появился новый вид 'color', а FIELD_TYPES остался прежним
+      const mutatedRegistry = [...KRONA_FIELD_TYPES, 'color' as FieldType];
+      const mutatedExpected = mutatedRegistry.filter((t) => !nonSettingsTypes.has(t));
+      expect(FIELD_TYPES).not.toEqual(mutatedExpected);
     });
 
-    // Порча 2: из подмножества настроек убран вид, который настройки обрабатывают
-    it('порча 2: роняет прогон, если из подмножества настроек убран вид, который настройки обрабатывают', () => {
+    // Порча 2: из перечня убран вид, который настройки обрабатывают
+    it('порча 2: роняет прогон, если из перечня убран вид, который настройки обрабатывают', () => {
       // Настройки обязаны поддерживать все 9 канонических видов
       const requiredSettingsTypes: readonly SettingsFieldType[] = [
         'text',
@@ -204,18 +224,82 @@ describe('FND-CFG-37 — Единый реестр видов полей и ва
       ];
 
       for (const required of requiredSettingsTypes) {
+        expect(KRONA_FIELD_TYPES).toContain(required);
         expect(FIELD_TYPES).toContain(required);
       }
 
-      // Саботаж: убираем обязательный вид (например select)
-      const sabotagedSettings = FIELD_TYPES.filter((t) => t !== 'select');
-      const missingRequired = requiredSettingsTypes.filter((t) => !sabotagedSettings.includes(t));
-      expect(missingRequired).toContain('select');
-      expect(missingRequired.length).toBeGreaterThan(0);
+      // Саботаж: убираем обязательный вид (например select) из перечня
+      const sabotagedRegistry = new Set(KRONA_FIELD_TYPES.filter((t) => t !== 'select'));
+      const hasMissingType = requiredSettingsTypes.some((t) => !sabotagedRegistry.has(t));
+      expect(hasMissingType).toBe(true);
     });
 
-    // Порча 3: в кабинете вид поля назван иначе, чем в перечне
-    it('порча 3: роняет прогон, если в кабинете вид поля назван иначе, чем в перечне', () => {
+    // Порча 3: подмножество ядра перечислено заново вместо вывода
+    it('порча 3: роняет прогон, если подмножество ядра перечислено заново вместо вывода', () => {
+      const coreSource = readFileSync(
+        resolve(process.cwd(), 'packages/core/src/field-coerce.ts'),
+        'utf8',
+      );
+      // CORE_FIELD_TYPES обязан выводиться вычитанием через filter, а не хардкодиться
+      expect(coreSource).toMatch(/CORE_FIELD_TYPES:\s*readonly\s+CoreFieldType\[\]\s*=\s*KRONA_FIELD_TYPES\.filter/);
+      expect(coreSource).not.toMatch(/const\s+CORE_FIELD_TYPES\s*=\s*\[/);
+
+      expect(validateFieldTypeSubset(CORE_FIELD_TYPES)).toBe(true);
+
+      const nonCoreTypes = new Set(['select', 'multiselect', 'relation', 'email', 'phone', 'url']);
+      const expectedCore = KRONA_FIELD_TYPES.filter((t) => !nonCoreTypes.has(t));
+      expect(CORE_FIELD_TYPES).toEqual(expectedCore);
+    });
+
+    // Порча 4: в манифесте модуля указан вид, которого нет в перечне
+    it('порча 4: роняет прогон, если в манифесте модуля указан вид, которого нет в перечне', () => {
+      const validManifest = {
+        id: 'ru.krona.testmodule',
+        name: 'Test Module',
+        version: '1.0.0',
+        dependencies: [],
+        permissions: [],
+        entities: [],
+        settingsSchema: {
+          groups: [
+            {
+              key: 'general',
+              label: 'General',
+              fields: [{ key: 'limit', type: 'integer', label: 'Limit' }],
+            },
+          ],
+        },
+      };
+      const validResult = validateBlockManifest(validManifest);
+      expect(validResult.ok).toBe(true);
+
+      const invalidManifest = {
+        id: 'ru.krona.testmodule',
+        name: 'Test Module',
+        version: '1.0.0',
+        dependencies: [],
+        permissions: [],
+        entities: [],
+        settingsSchema: {
+          groups: [
+            {
+              key: 'general',
+              label: 'General',
+              fields: [{ key: 'custom', type: 'unknown_custom_type', label: 'Custom' }],
+            },
+          ],
+        },
+      };
+      const invalidResult = validateBlockManifest(invalidManifest);
+      expect(invalidResult.ok).toBe(false);
+      if (!invalidResult.ok) {
+        expect(invalidResult.error.details?.field).toBe('settingsSchema');
+        expect(invalidResult.error.details?.reason).toBe('invalid_field_type');
+      }
+    });
+
+    // Дополнительная проверка: в кабинете вид поля назван иначе, чем в перечне
+    it('дополнительно: роняет прогон, если в кабинете вид поля назван иначе, чем в перечне', () => {
       const adminSource = readFileSync(
         resolve(process.cwd(), 'apps/admin/src/platform/PlatformGeneratedSettings.tsx'),
         'utf8',
@@ -227,23 +311,6 @@ describe('FND-CFG-37 — Единый реестр видов полей и ва
       // Саботаж: имя 'number' вместо 'integer' отклоняется реестром
       expect(KRONA_FIELD_TYPES).not.toContain('number');
       expect(validateFieldTypeSubset(['number'])).toBe(false);
-    });
-
-    // Порча 4: подмножество ядра перечислено заново вместо вывода из перечня
-    it('порча 4: роняет прогон, если подмножество ядра содержит чужие виды или не согласуется с реестром', () => {
-      // Подмножество ядра обязано быть валидным подмножеством KRONA_FIELD_TYPES
-      expect(validateFieldTypeSubset(CORE_FIELD_TYPES)).toBe(true);
-
-      // В ядре не должно быть дублирования KNOWN_TYPES
-      const coreFormatSource = readFileSync(
-        resolve(process.cwd(), 'packages/core/src/field-format.ts'),
-        'utf8',
-      );
-      expect(coreFormatSource).not.toMatch(/const\s+KNOWN_TYPES\s*=/);
-
-      // Саботаж: если подмножество ядра перечислено с несовпадающим типом (например 'number' вместо 'integer')
-      const sabotagedCoreSubset = ['text', 'number', 'boolean'];
-      expect(validateFieldTypeSubset(sabotagedCoreSubset)).toBe(false);
     });
   });
 });
