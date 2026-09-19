@@ -45,3 +45,38 @@ AssertionError: expected [ 'src\index.browser.ts', …(6) ] to include 'src/inde
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- Ветка: `pair/core-browser-entry`
+- Что сделано:
+  1. В `packages/core/tests/browser-entry.test.ts` введена вспомогательная функция `relativeToCore`, которая нормализует пути относительно корня пакета через `split(path.sep).join('/')`. Все собираемые в `traceDependencies` пути приводятся к единому виду с прямой косой чертой (`/`).
+  2. Правило применено в одном месте: `relativeToCore` используется для `visitedFiles` и для цепочек `nodeImports`.
+  3. Состав проверяемых файлов и запрет на модули `node:*` и системные модули окружения сохранены в неизменном виде.
+  4. Проверка корректно работает кроссплатформенно: на Linux проверено локальным прогоном, для Windows гарантировано приведение системного разделителя путей `path.sep` (`\`) к косой черте (`/`).
+  5. Дисциплина ролей соблюдена: правка коснулась исключительно файла тестов `packages/core/tests/browser-entry.test.ts` и файла отчёта в `agents/pair/done/`. Файлы реализации в `packages/core/src/` не исследовались и не изменялись.
+
+### Результаты прогона гейта на ветке
+- `npx eslint .`: чисто, 0 ошибок, 0 предупреждений.
+- `npm run typecheck` (`tsc --build`): чисто, 0 ошибок.
+- `npx vitest run packages/core/tests`: 68 тестовых файлов успешно пройдено, 3966 тестов успешно (0 упавших, 0 пропущенных).
+- `npx vitest run packages/core/tests/browser-entry.test.ts`: 14 тестов успешно пройдено (0 упавших).
+- `npm test`: 278 тестовых файлов успешно пройдено (1 пропущен), 13571 тест успешно пройден (0 упавших).
+- `npm run build` (`turbo run build`): 15 пакетов из 15 успешно собраны (включая `@krona/admin` через vite build).
+- `npm run test:boundaries`: 4 теста из 4 успешно пройдены.
+- `node scripts/check-docs.mjs`: 721 Markdown-файл проверен, замечаний нет.
+
+### Результаты проверки по обязательным порчам
+1. Порча 1 (за браузерный вход добавлено средство, тянущее `node:crypto`):
+   - Упало проверок: 2 теста (`traverses all files reachable from index.browser.ts and finds zero node:* or Node builtin imports` и `Safeguard 1: fails if a module importing node:crypto is added to browser entry`).
+2. Порча 2 (из браузерного входа убран вывод опознавателя):
+   - Упало проверок: 4 теста (`exports slugifyIdentifier as a callable function producing expected results`, `exports uniqueIdentifier as a callable function avoiding collision`, `Safeguard 2: fails if slugifyIdentifier is removed from browser entry`, `Safeguard 3: fails if uniqueIdentifier is removed from browser entry`).
+
+### Оформление отчёта
+Требование оформления соблюдено: пути к файлам в тексте отчёта не оформлены ссылками, круглые скобки с путём сразу после квадратных скобок с текстом отсутствуют.
+
+### Итог
+Замечание приёмки FND-CORE-72 полностью устранено, проверка устойчива к операционным системам Windows и Linux, задача находится в `agents/pair/done/`.
+
