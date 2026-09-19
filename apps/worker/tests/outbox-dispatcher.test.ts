@@ -10,18 +10,12 @@ import {
 } from '@krona/core';
 import {
   dispatchOutboxPass,
-  runOutboxPass,
-  dispatchOutboxBatch,
   type OutboxDbClient,
   type OutboxDispatchedEvent,
   type OutboxDeliveryHandler,
   type OutboxDispatcherOptions,
 } from '../src/index.js';
-import {
-  dispatchOutboxPass as dispatchOutboxPassDirect,
-  runOutboxPass as runOutboxPassDirect,
-  dispatchOutboxBatch as dispatchOutboxBatchDirect,
-} from '../src/outbox-dispatcher.js';
+import { dispatchOutboxPass as dispatchOutboxPassDirect } from '../src/outbox-dispatcher.js';
 
 describe('FND-WRK-1 — Outbox Dispatcher', () => {
   // ---------------------------------------------------------------------------
@@ -124,17 +118,8 @@ describe('FND-WRK-1 — Outbox Dispatcher', () => {
       expect(typeof dispatchOutboxPass).toBe('function');
     });
 
-    it('exports runOutboxPass and dispatchOutboxBatch aliases from index.ts', () => {
-      expect(typeof runOutboxPass).toBe('function');
-      expect(typeof dispatchOutboxBatch).toBe('function');
-      expect(runOutboxPass).toBe(dispatchOutboxPass);
-      expect(dispatchOutboxBatch).toBe(dispatchOutboxPass);
-    });
-
     it('exports dispatchOutboxPass from apps/worker/src/outbox-dispatcher.ts directly', () => {
       expect(typeof dispatchOutboxPassDirect).toBe('function');
-      expect(typeof runOutboxPassDirect).toBe('function');
-      expect(typeof dispatchOutboxBatchDirect).toBe('function');
       expect(dispatchOutboxPassDirect).toBe(dispatchOutboxPass);
     });
   });

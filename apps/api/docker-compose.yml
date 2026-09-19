@@ -74,6 +74,21 @@ services:
       redis: { condition: service_healthy }
     networks: [backend]
 
+  worker:
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      KRONA_WORKER_POLL_INTERVAL: ${KRONA_WORKER_POLL_INTERVAL:-5s}
+      KRONA_WORKER_BATCH_SIZE: ${KRONA_WORKER_BATCH_SIZE:-50}
+      KRONA_WORKER_CONCURRENCY: ${KRONA_WORKER_CONCURRENCY:-4}
+      KRONA_WORKER_SHUTDOWN_GRACE: ${KRONA_WORKER_SHUTDOWN_GRACE:-30s}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    networks: [backend]
+
   caddy:
     # Serves admin SPA static build directly from image without volumes
     build:
