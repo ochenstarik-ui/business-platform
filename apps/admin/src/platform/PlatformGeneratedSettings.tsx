@@ -1,28 +1,10 @@
-export type SettingsFieldType =
-  | 'text'
-  | 'integer'
-  | 'boolean'
-  | 'date'
-  | 'datetime'
-  | 'money'
-  | 'select'
-  | 'multiselect'
-  | 'json';
+import type {
+  SettingsField,
+  SettingsFieldType,
+  SettingsGroup,
+} from '@krona/config';
 
-export interface SettingsField {
-  key: string;
-  type: SettingsFieldType;
-  label: string;
-  required: boolean;
-  description?: string;
-  options?: ReadonlyArray<{ value: string; label: string }>;
-}
-
-export interface SettingsGroup {
-  key: string;
-  label: string;
-  fields: SettingsField[];
-}
+export type { SettingsField, SettingsFieldType, SettingsGroup };
 
 export interface PlatformGeneratedSettingsProps {
   schema: { groups: SettingsGroup[] };

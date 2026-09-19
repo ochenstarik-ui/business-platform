@@ -7,18 +7,8 @@
  */
 
 import { ValidationError } from './errors.js';
-import type { CoreFieldType } from './field-coerce.js';
+import { KNOWN_TYPES, type CoreFieldType } from './field-coerce.js';
 import { err, ok, type Result } from './result.js';
-
-const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set([
-  'text',
-  'integer',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'json',
-]);
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 

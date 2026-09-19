@@ -9,6 +9,7 @@ import {
   type PromoteTarget,
   type UiExtension,
   type SettingsSchema,
+  validateFieldTypeSubset,
 } from './BlockContract.js';
 
 /** Own-property only (prototype-safe). */
@@ -206,6 +207,22 @@ function readSettingsSchema(
     const schemaObj = raw as Record<string, unknown>;
     if (!hasOwn(schemaObj, 'groups') || !Array.isArray(schemaObj.groups)) {
       return err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_type' }));
+    }
+    const fieldTypes: string[] = [];
+    for (const grp of schemaObj.groups) {
+      if (grp && typeof grp === 'object' && Array.isArray((grp as Record<string, unknown>).fields)) {
+        for (const fld of (grp as Record<string, unknown>).fields as unknown[]) {
+          if (fld && typeof fld === 'object' && typeof (fld as Record<string, unknown>).type === 'string') {
+            fieldTypes.push((fld as Record<string, unknown>).type as string);
+          }
+        }
+      }
+    }
+    if (fieldTypes.length > 0) {
+      const uniqueTypes = Array.from(new Set(fieldTypes));
+      if (!validateFieldTypeSubset(uniqueTypes)) {
+        return err(new ValidationError({ field: 'settingsSchema', reason: 'invalid_field_type' }));
+      }
     }
     return ok(raw as SettingsSchema);
   }

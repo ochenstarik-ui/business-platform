@@ -7,14 +7,53 @@
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 
-export type CoreFieldType =
-  | 'text'
-  | 'integer'
-  | 'boolean'
-  | 'date'
-  | 'datetime'
-  | 'money'
-  | 'json';
+/**
+ * Единый реестр типов полей (docs/52-FIELD-TYPES-REFERENCE). И системные, и
+ * пользовательские поля во всех блоках описываются этими типами — одинаково.
+ */
+export const KRONA_FIELD_TYPES = [
+  'text',
+  'integer',
+  'boolean',
+  'date',
+  'datetime',
+  'money',
+  'select',
+  'multiselect',
+  'relation',
+  'email',
+  'phone',
+  'url',
+  'json',
+] as const;
+
+export type FieldType = (typeof KRONA_FIELD_TYPES)[number];
+
+const NON_CORE_FIELD_TYPES = new Set<string>([
+  'select',
+  'multiselect',
+  'relation',
+  'email',
+  'phone',
+  'url',
+]);
+
+export type NonCoreFieldType =
+  | 'select'
+  | 'multiselect'
+  | 'relation'
+  | 'email'
+  | 'phone'
+  | 'url';
+
+export type CoreFieldType = Exclude<FieldType, NonCoreFieldType>;
+
+export const CORE_FIELD_TYPES: readonly CoreFieldType[] = KRONA_FIELD_TYPES.filter(
+  (t): t is CoreFieldType => !NON_CORE_FIELD_TYPES.has(t),
+);
+
+export const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set<CoreFieldType>(CORE_FIELD_TYPES);
+
 
 const INTEGER_RE = /^[+-]?\d+$/;
 const MONEY_RE = /^[+-]?\d+$/;
@@ -26,16 +65,6 @@ const DATETIME_RE =
 
 const TRUE_SET = new Set(['true', '1', 'yes', 'on']);
 const FALSE_SET = new Set(['false', '0', 'no', 'off']);
-
-const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set([
-  'text',
-  'integer',
-  'boolean',
-  'date',
-  'datetime',
-  'money',
-  'json',
-]);
 
 function fail(
   field: string,
