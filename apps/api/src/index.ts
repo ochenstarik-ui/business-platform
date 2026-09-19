@@ -298,6 +298,7 @@ export {
 
 export const API_APP_NAME = 'krona-api';
 export * from './permissions.js';
+export { isEntryModule } from '@krona/core';
 
 if (process.env.NODE_ENV !== 'test' && import.meta.url === `file://${process.argv[1]}`) {
   void import('./server.js').then(({ startApi }) => startApi());

@@ -706,3 +706,4 @@ export {
   slugifyIdentifier,
   uniqueIdentifier,
 } from './slugify-identifier.js';
+export { isEntryModule } from './entry.js';
