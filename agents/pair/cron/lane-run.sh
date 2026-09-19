@@ -77,6 +77,16 @@ for user in $POOL; do
     continue
   fi
 
+  # «authentication required» — под этим пользователем не выполнен вход в программу. Такой
+  # аккаунт не станет годным сам по себе, поэтому откладываем его надолго и идём дальше.
+  # Без этой ветки скрипт считал отказ входа успешной работой и останавливался на первом же
+  # аккаунте, где вход не сделан.
+  if printf '%s' "$out" | grep -qi 'authentication required\|authentication failed'; then
+    mark_spent "$user" $(( now + 7 * 24 * 3600 ))
+    echo "$(date -Is) [$LANE/$ROLE] у аккаунта $user нет входа в программу, беру следующий" >&2
+    continue
+  fi
+
   echo "$(date -Is) [$LANE/$ROLE] отработал аккаунт $user"
   exit 0
 done
