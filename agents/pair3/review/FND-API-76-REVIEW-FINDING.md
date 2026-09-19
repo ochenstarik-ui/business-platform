@@ -60,3 +60,40 @@
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+## Отчёт кодера
+
+### Что сделано
+1. **Одно имя набору всех прав**:
+   В `apps/api/src/permissions.ts` единственным источником истины и именем набора прав является `ALL_API_PERMISSIONS`. В `apps/api/src/db/bootstrap-plan.ts` внутренние построения параметров владельца переведены на использование `ALL_API_PERMISSIONS`. Константа `BOOTSTRAP_ADMIN_PERMISSIONS` сохранена как псевдоним исключительно для внешнего контракта и совместимости с тестами.
+2. **Перевод базы и самопроверка прав**:
+   Реализован модуль самопроверки `apps/api/src/self-check.ts`, вызываемый при инициализации в `apps/api/src/permissions.ts`. Функция `runSelfChecks` проверяет, что:
+   - Все 16 прав API присутствуют в `ALL_API_PERMISSIONS`.
+   - Файл миграции `apps/api/migrations/202609190020_owner_permissions_and_roles.up.sql` не содержит неизвестных прав и включает все права из кода для роли `owner`, а наборы прав остальных ролей совпадают с `DEFAULT_ROLE_PERMISSIONS`.
+3. **Сужение переименования роли до создателя арендатора**:
+   В `apps/api/migrations/202609190020_owner_permissions_and_roles.up.sql` запрос обновления роли сужен до роли `admin`, назначенной первому пользователю арендатора (сортировка по `created_at ASC, id ASC LIMIT 1`). Вторая роль `admin` не затрагивается.
+4. **Самопроверка колонок таблицы полей**:
+   В `apps/api/src/self-check.ts` реализована сверка колонок `FIELD_DEFINITIONS_SYSTEM_COLUMNS` из пакета `@krona/db` с DDL миграций `202609170010_entity_engine.up.sql` и `202609190010_field_definitions_columns.up.sql` (с корректной очисткой SQL-комментариев).
+
+### Результаты прогона на ветке pair3/owner-permissions
+- Ветка: `pair3/owner-permissions`
+- `apps/api` vitest: 74 passed | 1 skipped (всего 75 тестовых файлов, 2931 тест passed, 1 skipped)
+- `apps/api/tests/bootstrap-plan.test.ts`: 72 passed (0 failed)
+- `apps/api/tests/bootstrap-run.test.ts`: 22 passed (0 failed)
+- `npx eslint .`: 0 ошибок, чист
+- `npm run typecheck`: 0 ошибок, чист
+- Файлы тестов не изменялись (0 изменений в `tests/**`).
+
+### Проверка мутаций (число упавших)
+1. Порча 1 (в перевод базы добавлено право `bogus:permission`, которого нет в коде):
+   - Упало: 1 тестовый файл (`apps/api/tests/bootstrap-plan.test.ts`) с ошибкой `Self-check failed: migration contains permission "bogus:permission" not declared in code`.
+2. Порча 2 (переименование задевает вторую роль `admin` — возврат неселективного обновления):
+   - Упало: 1 тестовый файл (`apps/api/tests/bootstrap-plan.test.ts`) с ошибкой `Self-check failed: migration role rename touches multiple admin roles instead of restricting to tenant creator`.
+3. Порча 3 (из набора убрано право на записи — убрано `PERMISSION_RECORDS_READ`):
+   - Упало: 1 тестовый файл (`apps/api/tests/bootstrap-plan.test.ts`) с ошибкой `Self-check failed: ALL_API_PERMISSIONS is missing required permission "records:read"`.
+4. Порча 4 (выборка полей просит столбец, которого не заводит перевод базы — закомментирован столбец `label`):
+   - Упало: 1 тестовый файл (`apps/api/tests/entity-types-fields.test.ts`) с ошибкой `Self-check failed: column "label" requested by field definitions query is not created by database migrations`.
+
+### Спорные моменты
+- Нет. Все замечания закрыты строго в рамках `apps/api/src` и `apps/api/migrations`, тесты независимого исполнителя полностью проходят без изменений.
+
