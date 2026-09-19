@@ -8,7 +8,6 @@ import {
 
 import {
   BASE_DIRECTORIES,
-  getBaseDirectories,
   runSeedBaseDirectoriesCli,
   seedBaseDirectories,
   type BaseDirectory,
@@ -455,12 +454,13 @@ describe('FND-API-78: Base Directories Seeding for New and Existing Organization
   });
 
   describe('1. Surface & Re-exports', () => {
-    it('exports BASE_DIRECTORIES array and getBaseDirectories function from apps/api/src/index.ts', () => {
+    it('exports BASE_DIRECTORIES array from apps/api/src/index.ts (single canonical name, no getBaseDirectories)', () => {
       const surface = apiIndex as Record<string, unknown>;
       expect(surface.BASE_DIRECTORIES).toBeDefined();
-      expect(typeof surface.getBaseDirectories).toBe('function');
       expect(surface.BASE_DIRECTORIES).toBe(BASE_DIRECTORIES);
-      expect(surface.getBaseDirectories).toBe(getBaseDirectories);
+      expect(Array.isArray(surface.BASE_DIRECTORIES)).toBe(true);
+      expect(Object.isFrozen(surface.BASE_DIRECTORIES)).toBe(true);
+      expect(surface.getBaseDirectories).toBeUndefined();
     });
 
     it('exports seedBaseDirectories and runSeedBaseDirectoriesCli from apps/api/src/index.ts', () => {
@@ -471,11 +471,10 @@ describe('FND-API-78: Base Directories Seeding for New and Existing Organization
       expect(surface.runSeedBaseDirectoriesCli).toBe(runSeedBaseDirectoriesCli);
     });
 
-    it('getBaseDirectories() strictly equals BASE_DIRECTORIES and is a frozen array', () => {
-      const dirs = getBaseDirectories();
-      expect(dirs).toBe(BASE_DIRECTORIES);
-      expect(Object.isFrozen(BASE_DIRECTORIES)).toBe(true);
+    it('BASE_DIRECTORIES is a frozen array and has no duplicate accessor function', () => {
       expect(Array.isArray(BASE_DIRECTORIES)).toBe(true);
+      expect(Object.isFrozen(BASE_DIRECTORIES)).toBe(true);
+      expect((BASE_DIRECTORIES as readonly BaseDirectory[]).length).toBe(TOTAL_EXPECTED_DIRECTORIES);
     });
 
     it('all directories and field definitions within BASE_DIRECTORIES are frozen', () => {
@@ -1064,41 +1063,51 @@ describe('FND-API-78: Base Directories Seeding for New and Existing Organization
       }
     });
 
-    it('порча 3: повторный заход задваивает справочник -> обязана ронять прогон', () => {
+    it('порча 3: повторный заход задваивает справочник -> обязана ронять прогон', async () => {
       expect(BASE_DIRECTORIES).toHaveLength(TOTAL_EXPECTED_DIRECTORIES);
-      // A duplicating implementation would produce 28 entity types instead of 14
-      const duplicatingSeededTypes = [
-        ...BASE_DIRECTORIES.map((d, idx) => ({
-          id: `id_1_${idx}`,
-          slug: d.slug,
-          name: d.name,
-        })),
-        ...BASE_DIRECTORIES.map((d, idx) => ({
-          id: `id_2_${idx}`,
-          slug: d.slug,
-          name: d.name,
-        })),
-      ];
+      const harness = createMockDbHarness();
 
-      expect(duplicatingSeededTypes.length).toBe(28);
+      // Первый проход: первичное заведение набора
+      const res1 = await seedBaseDirectories(harness.client, testTenantId);
+      expect(res1.entityTypesCount).toBe(TOTAL_EXPECTED_DIRECTORIES);
+      expect(res1.fieldsCount).toBe(TOTAL_EXPECTED_FIELDS);
+      expect(harness.entityTypes.size).toBe(TOTAL_EXPECTED_DIRECTORIES);
+      expect(harness.fieldDefs.size).toBe(TOTAL_EXPECTED_FIELDS);
 
-      // Verify that the self-checking verifier detects duplication / extra directories and throws
-      expect(() =>
-        verifySeededAgainstBaseDirectories(
-          { entityTypes: duplicatingSeededTypes, fieldDefinitions: [] },
-          BASE_DIRECTORIES,
+      // Имитируем изменение названия справочника владельцем
+      const nomRecord = harness.entityTypes.get(`${testTenantId}:nomenklatura`);
+      expect(nomRecord).toBeDefined();
+      nomRecord!.name = 'Изменённая владельцем Номенклатура';
+
+      // Повторный заход: боевой вызов seedBaseDirectories на том же арендаторе.
+      // Если из боевого запроса убран ON CONFLICT (tenant_id, slug) DO NOTHING
+      // или ON CONFLICT (tenant_id, entity_type_id, key) DO NOTHING,
+      // второй вызов падает с ошибкой уникальности базы данных.
+      const res2 = await seedBaseDirectories(harness.client, testTenantId);
+      expect(res2).toBeDefined();
+
+      // Проверяем, что не появилось ни одного лишнего справочника и ни одного лишнего поля
+      expect(harness.entityTypes.size).toBe(TOTAL_EXPECTED_DIRECTORIES);
+      expect(harness.fieldDefs.size).toBe(TOTAL_EXPECTED_FIELDS);
+
+      // Проверяем, что пользовательское изменение названия не перетёрто
+      const nomAfter = harness.entityTypes.get(`${testTenantId}:nomenklatura`);
+      expect(nomAfter?.name).toBe('Изменённая владельцем Номенклатура');
+
+      // Проверяем наличие ON CONFLICT в запросах боевого пути
+      const hasEtOnConflict = harness.executedQueries.some((q) =>
+        /INSERT INTO\s+"?entity_types"?.*ON CONFLICT\s*\(\s*tenant_id\s*,\s*slug\s*\)\s*DO NOTHING/is.test(
+          q.sql,
         ),
-      ).toThrow(/Discrepancy in directory count: expected 14, received 28/);
+      );
+      expect(hasEtOnConflict).toBe(true);
 
-      // Also verify duplicate slug detection
-      const slugCounts = new Map<string, number>();
-      for (const t of duplicatingSeededTypes) {
-        slugCounts.set(t.slug, (slugCounts.get(t.slug) ?? 0) + 1);
-      }
-      const duplicateSlugs = Array.from(slugCounts.entries())
-        .filter(([, count]) => count > 1)
-        .map(([slug]) => slug);
-      expect(duplicateSlugs.length).toBeGreaterThan(0);
+      const hasFdOnConflict = harness.executedQueries.some((q) =>
+        /INSERT INTO\s+"?field_definitions"?.*ON CONFLICT\s*\(\s*tenant_id\s*,\s*entity_type_id\s*,\s*key\s*\)\s*DO NOTHING/is.test(
+          q.sql,
+        ),
+      );
+      expect(hasFdOnConflict).toBe(true);
     });
 
     it('порча 4: опознаватель написан руками вместо вывода из названия -> обязана ронять прогон', () => {
