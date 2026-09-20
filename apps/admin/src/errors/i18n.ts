@@ -194,3 +194,8 @@ export const errorsEn = {
 
 i18n.addResourceBundle('ru', 'errors', errorsRu, true, true);
 i18n.addResourceBundle('en', 'errors', errorsEn, true, true);
+
+if (i18n.language !== 'ru') {
+  void i18n.changeLanguage('ru');
+}
+

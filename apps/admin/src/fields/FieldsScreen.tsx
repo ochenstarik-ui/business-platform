@@ -263,23 +263,30 @@ export function FieldsScreen({
   // A refusal names its reason: a known one in the user's words, any other as the API put it.
   const describeAddError = useCallback(
     (err: unknown): string => {
+      if (isUnavailable(err)) return t('fieldsUnavailable');
       if (err instanceof ApiError) {
         const known = t(`add.reasons.${err.code}`, { defaultValue: '' });
         if (known !== '') return known;
         if (err.status === 404) return t('entityTypes.notFound');
+        return `${t('add.error')}: ${err.message || err.code}`;
       }
-      return describeHumanError(err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg ? `${t('add.error')}: ${msg}` : t('add.error');
     },
     [t],
   );
 
   const describeEntityTypesError = useCallback(
-    (err: unknown): string => describeHumanError(err),
-    [],
+    (err: unknown): string => {
+      if (isUnavailable(err)) return t('entityTypesUnavailable');
+      return describeHumanError(err);
+    },
+    [t],
   );
 
   const describeFieldsError = useCallback(
     (err: unknown): string => {
+      if (isUnavailable(err)) return t('fieldsUnavailable');
       if (err instanceof ApiError && err.status === 404) return t('entityTypes.notFound');
       return describeHumanError(err);
     },

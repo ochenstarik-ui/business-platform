@@ -51,9 +51,9 @@ export function ErrorBanner({
     ? { message: error, code: undefined, suggestion: undefined }
     : getHumanError(error);
 
-  const displayTitle = title || t('errorTitle', { defaultValue: 'Ошибка загрузки' });
-  const displayRetry = retryLabel || t('retry', { defaultValue: 'Повторить' });
-  const codeLabel = t('codeLabel', { defaultValue: 'Код:' });
+  const displayTitle = title || t('errorTitle');
+  const displayRetry = retryLabel || t('retry');
+  const codeLabel = t('codeLabel');
 
   return (
     <div

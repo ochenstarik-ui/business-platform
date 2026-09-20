@@ -110,6 +110,7 @@ export function MembersScreen({
 
   const describeError = useCallback(
     (err: unknown): string => {
+      if (isUnavailable(err)) return t('unavailable');
       if (err instanceof ApiError) {
         const details =
           err.details && typeof err.details === 'object' ? (err.details as Record<string, unknown>) : {};

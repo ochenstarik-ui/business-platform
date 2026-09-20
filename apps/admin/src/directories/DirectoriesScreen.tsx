@@ -32,6 +32,10 @@ function useSafeNotifications() {
   }
 }
 
+function isUnavailable(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
+}
+
 // The identifier the directory will be stored under: the name turned into latin letters,
 // digits and underscores, made distinct from the identifiers already in the list. Null when
 // nothing usable is left of the name (empty, or punctuation only).
@@ -395,18 +399,25 @@ export function DirectoriesScreen({
   const [addError, setAddError] = useState<string | null>(null);
 
   const describeListError = useCallback(
-    (err: unknown): string => describeHumanError(err),
-    [],
+    (err: unknown): string => {
+      if (isUnavailable(err)) return t('directoriesUnavailable');
+      return describeHumanError(err);
+    },
+    [t],
   );
 
   // A refusal names its reason: a known one in the user's words, any other as the API put it.
   const describeAddError = useCallback(
     (err: unknown): string => {
+      if (isUnavailable(err)) return t('directoriesUnavailable');
       if (err instanceof ApiError) {
         const known = t(`add.reasons.${err.code}`, { defaultValue: '' });
         if (known !== '') return known;
+        const msg = err.message || err.code;
+        return msg ? `${t('add.error')}: ${msg}` : t('add.error');
       }
-      return describeHumanError(err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg ? `${t('add.error')}: ${msg}` : t('add.error');
     },
     [t],
   );

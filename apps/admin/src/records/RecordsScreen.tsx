@@ -400,8 +400,11 @@ export function RecordsScreen({
   const [addError, setAddError] = useState<string | null>(null);
 
   const describeEntityTypesError = useCallback(
-    (err: unknown): string => describeHumanError(err),
-    [],
+    (err: unknown): string => {
+      if (isUnavailable(err)) return t('entityTypesUnavailable');
+      return describeHumanError(err);
+    },
+    [t],
   );
 
   const describeRecordsError = useCallback(
@@ -409,6 +412,7 @@ export function RecordsScreen({
       if (err instanceof ApiError && err.code === 'field_definitions_unavailable') {
         return t('fieldsUnavailable');
       }
+      if (isUnavailable(err)) return t('recordsUnavailable');
       if (err instanceof ApiError && err.status === 404) return t('entityTypes.notFound');
       return describeHumanError(err);
     },
