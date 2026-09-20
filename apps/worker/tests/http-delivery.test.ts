@@ -2,11 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { DeliveryErrorKind } from '@krona/core';
 import {
   deliverHttpEvent,
-  deliverEventToModule,
-  deliverToModule,
-  httpDeliveryHandler,
   createHttpDeliveryHandler,
-  createModuleDeliveryHandler,
   type OutboxDispatchedEvent,
   type OutboxDeliveryResult,
   type HttpDeliveryOptions,
@@ -911,29 +907,34 @@ describe('FND-WRK-8 — HTTP Delivery to Module', () => {
       expect(result.success).toBe(true);
     });
 
-    it('all exported aliases are callable and match deliverHttpEvent behavior', async () => {
+    it('deliverHttpEventDirect behaves identically to index export', async () => {
       const event = makeDispatchedEvent();
       const mockFetch = vi.fn().mockResolvedValue(makeMockResponse({ status: 200 }));
       const opts: HttpDeliveryOptions = {
-        resolver: () => ({ state: 'enabled' as const, address: 'http://alias-test:9000' }),
+        resolver: () => ({ state: 'enabled' as const, address: 'http://single-name-test:9000' }),
         fetch: mockFetch,
       };
 
-      const res1 = await deliverEventToModule(event, opts);
-      expect(res1.success).toBe(true);
-
-      const res2 = await deliverToModule(event, opts);
-      expect(res2.success).toBe(true);
-
-      const res3 = await httpDeliveryHandler(event, opts);
-      expect(res3.success).toBe(true);
-
-      const handler = createModuleDeliveryHandler(opts);
-      const res4 = await handler(event);
-      expect(res4.success).toBe(true);
-
       const resDirect = await deliverHttpEventDirect(event, opts);
       expect(resDirect.success).toBe(true);
+
+      const resIndex = await deliverHttpEvent(event, opts);
+      expect(resIndex.success).toBe(true);
+    });
+
+    it('removed aliases are absent from exports', async () => {
+      const indexMod = (await import('../src/index.js')) as Record<string, unknown>;
+      const deliveryMod = (await import('../src/http-delivery.js')) as Record<string, unknown>;
+      const removedAliases = [
+        'deliverEventToModule',
+        'deliverToModule',
+        'httpDeliveryHandler',
+        'createModuleDeliveryHandler',
+      ];
+      for (const alias of removedAliases) {
+        expect(alias in indexMod).toBe(false);
+        expect(alias in deliveryMod).toBe(false);
+      }
     });
   });
 });
