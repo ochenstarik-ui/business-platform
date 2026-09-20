@@ -112,7 +112,10 @@ export default [
             // config — общие конфигурации
             {
               from: { element: { type: 'config' } },
-              allow: [{ to: { element: { type: 'config' } } }],
+              allow: [
+                { to: { element: { type: 'config' } } },
+                { to: { element: { type: 'core' } } },
+              ],
             },
             // ui — дизайн-система без бизнес-логики (не импортирует доменные модули)
             {
