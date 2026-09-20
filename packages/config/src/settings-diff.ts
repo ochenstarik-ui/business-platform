@@ -1,4 +1,3 @@
-/* eslint-disable boundaries/dependencies */
 import { type Result, ValidationError, err, ok } from '@krona/core';
 
 export type SettingsChangeKind = 'added' | 'removed' | 'changed';

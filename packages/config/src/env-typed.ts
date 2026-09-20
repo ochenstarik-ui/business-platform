@@ -1,4 +1,3 @@
-/* eslint-disable boundaries/dependencies */
 import { ValidationError, ok, err, type Result } from '@krona/core';
 import { readEnv } from './env.js';
 

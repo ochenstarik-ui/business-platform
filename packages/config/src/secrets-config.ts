@@ -1,4 +1,3 @@
-/* eslint-disable boundaries/dependencies */
 import { Buffer } from 'node:buffer';
 import {
   type Result,

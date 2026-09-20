@@ -1,4 +1,3 @@
-/* eslint-disable boundaries/dependencies */
 import { type Result, type ValidationError, ok } from '@krona/core';
 
 import { type NormalizedSettingsSchema, normalizeSettingsSchema } from './settings-schema.js';
