@@ -5,6 +5,7 @@
 
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { isKnownCurrency } from './currency-registry.js';
 
 /** ISO-4217 alphabetic code (3 uppercase letters). */
 export type CurrencyCode = string & { readonly __brand: 'CurrencyCode' };
@@ -24,8 +25,11 @@ const CURRENCY_RE = /^[A-Z]{3}$/;
 const AMOUNT_MINOR_RE = /^-?[0-9]+$/;
 
 export function parseCurrencyCode(value: string): Result<CurrencyCode, ValidationError> {
-  if (!CURRENCY_RE.test(value)) {
+  if (typeof value !== 'string' || !CURRENCY_RE.test(value)) {
     return err(new ValidationError({ field: 'currency_code', reason: 'invalid_iso4217' }));
+  }
+  if (!isKnownCurrency(value)) {
+    return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
   }
   return ok(value as CurrencyCode);
 }
