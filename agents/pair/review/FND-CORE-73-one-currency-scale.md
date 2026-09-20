@@ -95,3 +95,43 @@ MGA -> 0    MRU -> 2    CLF -> 4    UYW -> 4    XYZ -> 2
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком, а не
 только по своему пакету.
+
+## Отчёт кодера (agy-codex)
+
+- Ветка: `pair/one-currency-scale`
+- Задача: FND-CORE-73 — у денежной шкалы три разных ответа на один вопрос
+- Пакет: `packages/core`
+
+### Что сделано
+
+1. **Единая таблица масштабов валют (`packages/core/src/currency-registry.ts`):**
+   - В `CURRENCY_MINOR_UNITS` перенесены 16 валют из частной таблицы форматтера:
+     - 0 знаков: `BIF`, `DJF`, `GNF`, `KMF`, `PYG`, `RWF`, `UGX`, `VND`, `VUV`, `XAF`, `XOF`, `XPF`.
+     - 3 знака: `IQD`, `JOD`, `LYD`.
+     - 4 знака: `CLF`.
+   - Общее количество поддерживаемых валют в реестре доведено до 34.
+   - Экспорты `CURRENCY_MINOR_UNITS`, `isKnownCurrency`, `getCurrencyDecimals` сохранены.
+
+2. **Удаление частной таблицы и функции из форматтера (`packages/core/src/money-format.ts`):**
+   - Полностью удалены частная таблица `CURRENCY_DECIMALS` и частная функция `getCurrencyDecimals`.
+   - Число знаков валюты получается строго через `getCurrencyDecimals` из `currency-registry.ts`.
+   - Если валюта неизвестна реестру, возвращается `err(ValidationError({ field: 'currency', reason: 'unknown_currency' }))`.
+   - Полностью убрано обращение к `Intl.NumberFormat` за определением числа знаков (никаких `maximumFractionDigits` из `resolvedOptions()`). `Intl.NumberFormat` используется исключительно для локализованного форматирования с явно заданными `minimumFractionDigits: decimals, maximumFractionDigits: decimals`.
+
+3. **Согласование построения денег с реестром (`packages/core/src/money.ts`):**
+   - Функция `parseCurrencyCode` теперь проверяет код не только на формат `/^[A-Z]{3}$/`, но и через `isKnownCurrency(value)`.
+   - При невалидном синтаксисе (не 3 заглавных буквы) возвращается отказ `invalid_iso4217`.
+   - При неизвестной валюте (например `XYZ` или `MGA`) возвращается отказ `unknown_currency`.
+   - Теперь `money`, `parseMoney` и `formatMoney` дают единый ответ `unknown_currency` для любых неизвестных реестру валют.
+
+4. **Проверки гейта:**
+   - `npm run lint`: чисто (0 ошибок, 0 предупреждений).
+   - `npm run typecheck`: чисто (0 ошибок компиляции).
+   - `npm test`: 296 passed (1 skipped), 13927 passed, 0 failed.
+   - `npm run build`: 15 packages successful (full turbo).
+   - `node scripts/check-docs.mjs`: OK (748 Markdown-файлов, замечаний нет).
+
+### Что замечено / что спорно
+
+- В пакете `packages/config` (`packages/config/i18n/constants.ts`) обнаружена отдельная таблица `CURRENCY_MINOR_UNITS` на 22 валюты с дефолтом на 2 знака (`AMD, GEL, UZS` есть там, но отсутствуют в `@krona/core`). Так как задача ограничена пакетом `packages/core`, чужой пакет `packages/config` не модифицировался. Рекомендуется завести отдельную задачу на синхронизацию `packages/config` с ядром.
+
