@@ -5,10 +5,10 @@
  * Файл — и поверхность пакета, и программа: блок прямого запуска внизу
  * срабатывает только когда этот модуль передан интерпретатору первым доводом.
  */
-import { isEntryModule } from './entry.js';
+import { isEntryModule } from '@krona/core';
 import { runWorker } from './main.js';
 
-export { isEntryModule } from './entry.js';
+export { isEntryModule } from '@krona/core';
 export {
   WORKER_APP_NAME,
   startWorker,

@@ -13,9 +13,16 @@ export function isEntryModule(moduleUrl: string, argv: readonly string[]): boole
   if (typeof moduleUrl !== 'string' || moduleUrl.length === 0) {
     return false;
   }
+  if (!Array.isArray(argv) || argv.length < 2) {
+    return false;
+  }
   const scriptPath = argv[1];
   if (typeof scriptPath !== 'string' || scriptPath.length === 0) {
     return false;
   }
-  return moduleUrl === pathToFileURL(resolve(scriptPath)).href;
+  try {
+    return moduleUrl === pathToFileURL(resolve(scriptPath)).href;
+  } catch {
+    return false;
+  }
 }
