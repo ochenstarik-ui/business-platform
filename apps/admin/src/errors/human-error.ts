@@ -1,6 +1,6 @@
 import { i18n } from '@krona/config/i18n';
 import { ApiError } from '../crm/contacts-api-client.js';
-import { errorsRu } from './i18n.js';
+import { errorsRu, errorsEn } from './i18n.js';
 import type { HumanErrorDetails, SkippedNoticeParams, SkippedRowInfo } from './types.js';
 
 export const KNOWN_API_ERROR_REASONS = [
@@ -73,17 +73,32 @@ export type KnownApiErrorReason = (typeof KNOWN_API_ERROR_REASONS)[number];
 export const API_ERROR_REASONS = KNOWN_API_ERROR_REASONS;
 export const KNOWN_ERROR_CODES = KNOWN_API_ERROR_REASONS;
 
-export function hasReasonTranslation(reason: string): boolean {
+export function hasReasonTranslation(reason: string, lang?: string): boolean {
   if (!reason || typeof reason !== 'string') return false;
-  const normalized = reason.trim().toLowerCase();
-  const direct = reason.trim();
-  const ruReasons = (errorsRu as unknown as { reasons: Record<string, string> }).reasons;
-  return (
-    Boolean(ruReasons[direct]) ||
-    Boolean(ruReasons[normalized]) ||
-    KNOWN_API_ERROR_REASONS.includes(normalized as KnownApiErrorReason) ||
-    KNOWN_API_ERROR_REASONS.includes(direct as KnownApiErrorReason)
-  );
+
+  const trimmed = reason.trim();
+  if (!trimmed) return false;
+
+  const searchKey = trimmed.toLowerCase();
+  const currentLang = lang ?? (i18n.language?.startsWith('en') ? 'en' : 'ru');
+
+  const dict =
+    currentLang === 'en'
+      ? (errorsEn.reasons as Record<string, string | undefined>)
+      : (errorsRu.reasons as Record<string, string | undefined>);
+
+  const directVal = dict[trimmed];
+  if (typeof directVal === 'string' && directVal.length > 0) {
+    return true;
+  }
+
+  for (const [key, value] of Object.entries(dict)) {
+    if (key.toLowerCase() === searchKey && typeof value === 'string' && value.length > 0) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function interpolate(template: string, params: Record<string, unknown>): string {
