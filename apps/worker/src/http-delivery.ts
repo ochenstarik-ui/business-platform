@@ -290,14 +290,10 @@ export async function deliverHttpEvent(
 export function createHttpDeliveryHandler(
   options: HttpDeliveryOptions,
 ): HttpDeliveryHandler {
-  return async function httpDeliveryHandler(
+  return async (
     event: OutboxDispatchedEvent,
-  ): Promise<OutboxDeliveryResult> {
+  ): Promise<OutboxDeliveryResult> => {
     return deliverHttpEvent(event, options);
   };
 }
 
-export const deliverEventToModule = deliverHttpEvent;
-export const deliverToModule = deliverHttpEvent;
-export const httpDeliveryHandler = deliverHttpEvent;
-export const createModuleDeliveryHandler = createHttpDeliveryHandler;
