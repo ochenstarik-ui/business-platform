@@ -39,9 +39,14 @@ NM="$(node -v 2>/dev/null)"; NM="${NM#v}"; NM="${NM%%.*}"
 cd "$WT" || { echo "$(date -Is) нет worktree $WT" >&2; exit 1; }
 git fetch -q origin --prune || exit 0
 
-has_md() { git ls-tree -r --name-only origin/main -- "$1" 2>/dev/null | grep -q '\.md$'; }
-if has_md "agents/$LANE/review" || has_md "agents/$LANE/coder-inbox"; then
-  BR="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$LANE/*" 2>/dev/null | head -1)"
+# Отчёт кодера — в agents/<полоса>/review НА ВЕТКЕ полосы; на main этой бумаги
+# нет и быть не может, пока ветка не влита. Читать review с main означало спать
+# ровно тогда, когда работа для тестировщика есть: так полоса 3 простояла с
+# готовым отчётом кодера, а тик при этом отрабатывал и выходил с нулём.
+has_md_at() { git ls-tree -r --name-only "$1" -- "$2" 2>/dev/null | grep -q '\.md$'; }
+BR="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$LANE/*" 2>/dev/null | head -1)"
+if has_md_at origin/main "agents/$LANE/coder-inbox" \
+  || { [ -n "$BR" ] && has_md_at "$BR" "agents/$LANE/review"; }; then
   [ -z "$BR" ] && exit 0
   CUR="$(git rev-parse "$BR")"; LAST="$(cat "$STAMP" 2>/dev/null || echo '')"
   [ "$CUR" = "$LAST" ] && exit 0
