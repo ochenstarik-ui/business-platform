@@ -24,7 +24,13 @@ STATE="${KRONA_ACCOUNT_STATE:-/srv/projects/krona-accounts.tsv}"
 TIMEOUT="${KRONA_AGY_TIMEOUT:-40m}"
 
 # Аккаунты, которые можно занимать. null закреплён за владельцем — его здесь нет и быть не должно.
-POOL="${KRONA_ACCOUNT_POOL:-one two tree four five six seven eight victor family semya sushigedza asushigedza a010}"
+# victor, family, semya переданы третьей сессии (secretary-ai) и закреплены за ней —
+# здесь их быть не должно, иначе две сессии возьмут один аккаунт.
+POOL="${KRONA_ACCOUNT_POOL:-one two tree four five six seven eight sushigedza asushigedza a010}"
+
+# Каталог замков занятости аккаунтов. Замок держится ровно столько, сколько идёт прогон.
+LOCKDIR="${KRONA_ACCOUNT_LOCKDIR:-/srv/projects/krona-acct-locks}"
+mkdir -p "$LOCKDIR"
 
 TICK="$REPO_MAIN/agents/pair/cron/pair-$([ "$ROLE" = codex ] && echo coder || echo tester)-tick.sh"
 [ -x "$TICK" ] || [ -f "$TICK" ] || { echo "нет скрипта тика: $TICK" >&2; exit 1; }
@@ -45,6 +51,18 @@ mark_spent() {
 
 for user in $POOL; do
   id -u "$user" >/dev/null 2>&1 || continue
+
+  # Аккаунт занимаем на время прогона. Без этого две полосы, запущенные подряд,
+  # берут один и тот же свободный аккаунт: у него ОДИН домашний каталог, и ссылка
+  # ~/business-platform, которую ставит роль, перебивается второй полосой. Каталоги
+  # прогонов при этом разные, а вот всё, что агент ищет через домашний путь, уводит
+  # в чужую полосу. 2026-09-20 так столкнулись полоса 1 и полоса 3 на аккаунте four.
+  exec 8>"$LOCKDIR/$user.lock"
+  if ! flock -n 8; then
+    echo "$(date -Is) [$LANE/$ROLE] аккаунт $user занят другой полосой, беру следующий"
+    exec 8>&-
+    continue
+  fi
 
   until_ts="$(spent_until "$user")"
   if [ -n "$until_ts" ] && [ "$until_ts" -gt "$now" ] 2>/dev/null; then
