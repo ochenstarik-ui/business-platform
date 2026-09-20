@@ -11,8 +11,22 @@ import {
   ErrorBanner,
   SkippedRecordsNotice,
 } from '../src/errors/index.js';
+import { I18nextProvider, changeLanguage, i18n } from '@krona/config/i18n';
+
+function renderWithI18n(ui: React.ReactElement) {
+  const res = render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
+  return {
+    ...res,
+    rerender: (nextUi: React.ReactElement) =>
+      res.rerender(<I18nextProvider i18n={i18n}>{nextUi}</I18nextProvider>),
+  };
+}
 
 describe('Automated audit of reachable API error reasons (Criterion 1)', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
   it('covers all required API error categories from the specification', () => {
     // Requirements: отказ в праве, не найдено, занято, повтор имени, недопустимое значение, слишком большой запрос, нет связи.
     const categories: Record<string, readonly string[]> = {
@@ -74,6 +88,21 @@ describe('Automated audit of reachable API error reasons (Criterion 1)', () => {
     }
   });
 
+  it('automatically iterates over KNOWN_API_ERROR_REASONS and verifies each has human text in English too', async () => {
+    await changeLanguage('en');
+    for (const reason of KNOWN_API_ERROR_REASONS) {
+      expect(hasReasonTranslation(reason)).toBe(true);
+      const details = getHumanError({ reason });
+      expect(typeof details.message).toBe('string');
+      expect(details.message.trim().length, `Reason "${reason}" in English should not be blank`).toBeGreaterThan(5);
+      expect(details.message.trim().toLowerCase()).not.toBe(reason.toLowerCase());
+      expect(details.message).not.toMatch(/^[A-Z0-9_]+$/);
+      expect(details.message, `Reason "${reason}" in English should contain Latin letters`).toMatch(/[a-zA-Z]/);
+      expect(typeof details.fullMessage).toBe('string');
+      expect(details.fullMessage.length).toBeGreaterThan(5);
+    }
+  });
+
   it('drops run when a translation is removed from a reason (Mutation 2 guard)', () => {
     const dummyReason = 'simulated_missing_translation_code';
     expect(hasReasonTranslation(dummyReason)).toBe(false);
@@ -88,6 +117,10 @@ describe('Automated audit of reachable API error reasons (Criterion 1)', () => {
 });
 
 describe('Unknown reason handling: never show raw machine words alone (Mutation 1 guard)', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
   const unknownReasons = [
     'UNKNOWN_SYSTEM_CRASH_CODE',
     'INTERNAL_RPC_FAULT_99',
@@ -126,7 +159,7 @@ describe('Unknown reason handling: never show raw machine words alone (Mutation 
 
   it('ErrorBanner renders a human phrase and never only the raw code for unknown errors', () => {
     for (const unk of unknownReasons) {
-      render(
+      renderWithI18n(
         <ErrorBanner error={{ reason: unk }} testId={`error-banner-${unk}`} />
       );
 
@@ -157,6 +190,10 @@ describe('Unknown reason handling: never show raw machine words alone (Mutation 
 });
 
 describe('Skipped records notice: showing skipped count visibly (Mutation 3 guard)', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
   it('formatSkippedNotice formats human notice with shown, total, and skipped counts', () => {
     // "показано 2 из 3, одна запись повреждена"
     const notice1 = formatSkippedNotice({ shown: 2, total: 3, skippedCount: 1 });
@@ -191,7 +228,7 @@ describe('Skipped records notice: showing skipped count visibly (Mutation 3 guar
   });
 
   it('SkippedRecordsNotice component renders visible count of skipped records', () => {
-    const { rerender } = render(
+    const { rerender } = renderWithI18n(
       <SkippedRecordsNotice
         testId="skipped-notice"
         shown={2}
@@ -219,7 +256,7 @@ describe('Skipped records notice: showing skipped count visibly (Mutation 3 guar
   });
 
   it('SkippedRecordsNotice does not render when skippedCount is 0', () => {
-    const { container } = render(
+    const { container } = renderWithI18n(
       <SkippedRecordsNotice
         testId="skipped-notice-empty"
         shown={5}
@@ -235,6 +272,10 @@ describe('Skipped records notice: showing skipped count visibly (Mutation 3 guar
 });
 
 describe('Safety invariants: no full server dumps, single translation source', () => {
+  beforeEach(async () => {
+    await changeLanguage('ru');
+  });
+
   it('never dumps full server payload or internal debug fields to user', () => {
     const leakyServerPayload = {
       status: 500,
@@ -252,7 +293,7 @@ describe('Safety invariants: no full server dumps, single translation source', (
     expect(details.message).not.toContain('private_debug_info');
     expect(details.message).not.toContain('{"');
 
-    render(<ErrorBanner error={leakyServerPayload} testId="safe-banner" />);
+    renderWithI18n(<ErrorBanner error={leakyServerPayload} testId="safe-banner" />);
     const bannerText = screen.getByTestId('safe-banner').textContent ?? '';
 
     expect(bannerText).not.toContain('SELECT * FROM secrets');
@@ -292,7 +333,7 @@ describe('Safety invariants: no full server dumps, single translation source', (
 
   it('ErrorBanner supports retry button callback and custom title', () => {
     const onRetry = vi.fn();
-    render(
+    renderWithI18n(
       <ErrorBanner
         testId="retry-banner"
         title="Пользовательский заголовок"
