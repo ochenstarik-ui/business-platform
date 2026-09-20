@@ -84,6 +84,7 @@ export * from './settings/index.js';
 export * from './types/navigation.js';
 export * from './demo/index.js';
 export * from './platform/PlatformGeneratedSettings.js';
+export * from './errors/index.js';
 
 export const ADMIN_APP_NAME = 'krona-admin';
 

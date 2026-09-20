@@ -4,6 +4,12 @@ import { Button, Card, Checkbox, Input, Select, useNotifications } from '@krona/
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
+import {
   FILTER_INCOMPLETE,
   FILTER_OPS,
   RecordsApiClient,
@@ -41,6 +47,8 @@ interface RecordsState {
   hasMore: boolean;
   isLoading: boolean;
   error: string | null;
+  skippedCount: number;
+  skippedReasons: readonly SkippedRowInfo[];
 }
 
 // What the filter row holds before "Filter" is pressed. Empty strings mean "not chosen".
@@ -83,6 +91,8 @@ const EMPTY_RECORDS: RecordsState = {
   hasMore: false,
   isLoading: false,
   error: null,
+  skippedCount: 0,
+  skippedReasons: [],
 };
 
 const EMPTY_FILTER_DRAFT: FilterDraft = { field: '', op: '', value: '' };
@@ -392,8 +402,7 @@ export function RecordsScreen({
   const describeEntityTypesError = useCallback(
     (err: unknown): string => {
       if (isUnavailable(err)) return t('entityTypesUnavailable');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -405,8 +414,7 @@ export function RecordsScreen({
       }
       if (isUnavailable(err)) return t('recordsUnavailable');
       if (err instanceof ApiError && err.status === 404) return t('entityTypes.notFound');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -436,6 +444,8 @@ export function RecordsScreen({
           service.listFieldDefinitions({ entity_type_id: entityTypeId }),
           service.listEntityRecords(toListParams(entityTypeId, EMPTY_QUERY)),
         ]);
+        const { skippedCount, skippedReasons } = extractSkippedInfo(page);
+
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
             ? {
@@ -446,6 +456,8 @@ export function RecordsScreen({
                 hasMore: page.has_more,
                 isLoading: false,
                 error: null,
+                skippedCount,
+                skippedReasons,
               }
             : prev,
         );
@@ -471,6 +483,8 @@ export function RecordsScreen({
       setRecords((prev) => ({ ...prev, isLoading: true, error: null }));
       try {
         const page = await service.listEntityRecords(toListParams(entityTypeId, nextQuery));
+        const { skippedCount, skippedReasons } = extractSkippedInfo(page);
+
         setQuery(nextQuery);
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
@@ -481,6 +495,8 @@ export function RecordsScreen({
                 hasMore: page.has_more,
                 isLoading: false,
                 error: null,
+                skippedCount,
+                skippedReasons,
               }
             : prev,
         );
@@ -562,6 +578,8 @@ export function RecordsScreen({
     setIsLoadingMore(true);
     try {
       const page = await service.listEntityRecords(toListParams(entityTypeId, query, cursor));
+      const { skippedCount: pageSkipped, skippedReasons: pageReasons } = extractSkippedInfo(page);
+
       setRecords((prev) =>
         prev.entityTypeId === entityTypeId
           ? {
@@ -569,6 +587,8 @@ export function RecordsScreen({
               items: [...prev.items, ...page.items],
               nextCursor: page.next_cursor,
               hasMore: page.has_more,
+              skippedCount: prev.skippedCount + pageSkipped,
+              skippedReasons: [...prev.skippedReasons, ...pageReasons],
             }
           : prev,
       );
@@ -838,6 +858,28 @@ export function RecordsScreen({
         ) : (
           <>
             <Card>
+              {records.skippedCount > 0 && (
+                <div
+                  data-testid="records-skipped-notice"
+                  role="status"
+                  style={{
+                    padding: '10px 16px',
+                    borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                    backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                    color: 'var(--krona-text-warning, #92400E)',
+                    fontSize: '13px',
+                  }}
+                >
+                  <span data-testid="skipped-records-notice">
+                    {formatSkippedNotice({
+                      shown: records.items.length,
+                      total: records.items.length + records.skippedCount,
+                      skippedCount: records.skippedCount,
+                      skippedReasons: records.skippedReasons,
+                    })}
+                  </span>
+                </div>
+              )}
               {records.items.length === 0 ? (
                 <div data-testid="records-empty" style={HINT_STYLE}>
                   <strong style={{ display: 'block', marginBottom: '4px' }}>

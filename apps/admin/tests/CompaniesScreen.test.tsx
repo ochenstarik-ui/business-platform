@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { render, screen, cleanup } from '@testing-library/react';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,6 +71,7 @@ describe('KRONA-DEV-49 Companies Screen (W-49)', () => {
   });
 
   afterEach(async () => {
+    cleanup();
     await changeLanguage('ru');
     if (typeof window !== 'undefined') {
       window.location.hash = '';
@@ -323,4 +325,40 @@ describe('KRONA-DEV-49 Companies Screen (W-49)', () => {
       expect(check).toBeNull();
     });
   });
+
+  // =========================================================================
+  // 4. Skipped Records Notice on Screen (Mutation 2 guard)
+  // =========================================================================
+  describe('4. Skipped records notice on screen', () => {
+    it('renders visible notice on CompaniesScreen when list contains skipped records', async () => {
+      await changeLanguage('ru');
+      const stubService = {
+        listCompanies: vi.fn().mockResolvedValue({
+          items: mockCompanies,
+          nextCursor: null,
+          hasMore: false,
+          skippedCount: 2,
+          skippedReasons: [{ reason: 'invalid_format', field: 'tax_number' }],
+        }),
+      } as unknown as CompaniesApiClient;
+
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ThemeProvider>
+            <NotificationProvider>
+              <CompaniesScreen companiesService={stubService} />
+            </NotificationProvider>
+          </ThemeProvider>
+        </I18nextProvider>,
+      );
+
+      const notice = await screen.findByTestId('companies-skipped-notice');
+      expect(notice).toBeDefined();
+      const textEl = screen.getByTestId('skipped-records-notice');
+      expect(textEl.textContent).toMatch(/2|две/i);
+      expect(textEl.textContent).toContain('3');
+      expect(textEl.textContent).toContain('5');
+    });
+  });
 });
+

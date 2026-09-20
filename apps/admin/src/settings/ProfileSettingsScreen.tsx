@@ -20,6 +20,7 @@ import {
   defaultSettingsApiClient,
   SettingsError,
 } from './settings-api-client.js';
+import { describeHumanError } from '../errors/index.js';
 import type {
   PasswordStrengthResult,
   SettingsClientInterface,
@@ -162,8 +163,7 @@ export function ProfileSettingsScreen({
       setProfile(updated);
       notifications?.notify.success(t('settings:profile.successNotification'));
     } catch (err) {
-      const code = err instanceof SettingsError ? err.code : 'profile_update_failed';
-      notifications?.notify.error(code);
+      notifications?.notify.error(describeHumanError(err));
     } finally {
       setIsProfileSaving(false);
     }
@@ -235,8 +235,7 @@ export function ProfileSettingsScreen({
           currentPassword: t('settings:password.errors.invalidCurrent'),
         });
       } else {
-        const code = err instanceof SettingsError ? err.code : 'password_change_failed';
-        notifications?.notify.error(code);
+        notifications?.notify.error(describeHumanError(err));
       }
     } finally {
       setIsPasswordSubmitting(false);
@@ -253,8 +252,7 @@ export function ProfileSettingsScreen({
       notifications?.notify.success(t('settings:sessions.revokeSuccessNotification'));
       setRevokingSession(null);
     } catch (err) {
-      const code = err instanceof SettingsError ? err.code : 'session_revoke_failed';
-      notifications?.notify.error(code);
+      notifications?.notify.error(describeHumanError(err));
     } finally {
       setIsRevoking(false);
     }
