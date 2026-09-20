@@ -32,6 +32,7 @@ import {
 } from './companies-api-client.js';
 import { ContactsApiClient, type ContactDto } from './contacts-api-client.js';
 import { useAuthSafe } from '../auth/index.js';
+import { describeHumanError } from '../errors/index.js';
 
 export interface CompanyCardProps {
   companyId: string;
@@ -196,8 +197,7 @@ export function CompanyCard({
         setIsEditing(false);
         onSaved?.(updated);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        notifications?.notify.error(msg || t('companies.card.saveErrorDescription'));
+        notifications?.notify.error(describeHumanError(err));
         throw err;
       }
     },
@@ -331,12 +331,11 @@ export function CompanyCard({
       setHistoryHasMore(page.hasMore);
       setHasLoadedHistory(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setHistoryError(msg || t('companies.card.errorDescription'));
+      setHistoryError(describeHumanError(err));
     } finally {
       setIsHistoryLoading(false);
     }
-  }, [companyApi, companyId, t]);
+  }, [companyApi, companyId]);
 
   const loadMoreHistory = useCallback(async () => {
     if (!historyHasMore || isHistoryLoadingMore || !historyNextCursor) return;
@@ -350,12 +349,11 @@ export function CompanyCard({
       setHistoryNextCursor(page.nextCursor ?? null);
       setHistoryHasMore(page.hasMore);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setHistoryError(msg || t('companies.card.errorDescription'));
+      setHistoryError(describeHumanError(err));
     } finally {
       setIsHistoryLoadingMore(false);
     }
-  }, [companyApi, companyId, historyHasMore, isHistoryLoadingMore, historyNextCursor, t]);
+  }, [companyApi, companyId, historyHasMore, isHistoryLoadingMore, historyNextCursor]);
 
   useEffect(() => {
     if (activeTab === 'history' && !hasLoadedHistory && !isHistoryLoading) {
@@ -429,13 +427,12 @@ export function CompanyCard({
         // Show human-friendly blocked modal with action to contacts
         setIsDeleteBlockedModalOpen(true);
       } else {
-        const msg = err instanceof Error ? err.message : String(err);
-        notifications?.notify.error(msg || t('companies.card.errorDescription'));
+        notifications?.notify.error(describeHumanError(err));
       }
     } finally {
       setIsDeleting(false);
     }
-  }, [companyApi, companyId, notifications, onDeleted, t]);
+  }, [companyApi, companyId, notifications, onDeleted]);
 
   const handleGoToContacts = useCallback(() => {
     setIsDeleteBlockedModalOpen(false);
@@ -455,8 +452,7 @@ export function CompanyCard({
       notifications?.notify.success(t('companies.contactsSection.unlinkSuccess'));
       setContactToUnlink(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      notifications?.notify.error(msg);
+      notifications?.notify.error(describeHumanError(err));
     } finally {
       setIsUnlinking(false);
     }
@@ -491,8 +487,7 @@ export function CompanyCard({
       setIsLinkModalOpen(false);
       setSelectedContactIdToLink(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      notifications?.notify.error(msg);
+      notifications?.notify.error(describeHumanError(err));
     } finally {
       setIsLinking(false);
     }

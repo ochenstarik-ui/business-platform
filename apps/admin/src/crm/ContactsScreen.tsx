@@ -38,6 +38,12 @@ import {
   type ListContactsParams,
 } from './contacts-api-client.js';
 import { useAuthSafe } from '../auth/index.js';
+import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
 
 export { ContactCard };
 export type {
@@ -332,6 +338,8 @@ export function ContactsScreen({
   );
   const [isFetchingNextPage, setIsFetchingNextPage] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(() => initialError ?? null);
+  const [skippedCount, setSkippedCount] = useState<number>(0);
+  const [skippedReasons, setSkippedReasons] = useState<readonly SkippedRowInfo[]>([]);
   const [isSortError, setIsSortError] = useState<boolean>(false);
   const [paginationError, setPaginationError] = useState<string | null>(null);
 
@@ -391,10 +399,9 @@ export function ContactsScreen({
         } catch (err: unknown) {
           failed++;
           failedIds.push(id);
-          const msg = err instanceof Error ? err.message : String(err);
           errors.push({
             id,
-            message: msg || t('contacts.deleteError'),
+            message: describeHumanError(err),
           });
         }
 
@@ -494,9 +501,13 @@ export function ContactsScreen({
       try {
         const page = await fetchContacts(service, buildListParams(searchQuery, sort));
         if (!isCancelled) {
+          const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+            extractSkippedInfo(page);
           setContacts(page.items as ContactDto[]);
           setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
           setHasMore(Boolean(page.hasMore));
+          setSkippedCount(pageSkippedCount);
+          setSkippedReasons(pageSkippedReasons);
         }
       } catch (err) {
         if (!isCancelled) {
@@ -510,8 +521,9 @@ export function ContactsScreen({
             setIsSortError(true);
             setError(t('contacts.invalidSortMessage'));
           } else {
-            const msg = err instanceof Error ? err.message : String(err);
-            setError(msg || t('contacts.errorDescription'));
+            setError(describeHumanError(err));
+            setSkippedCount(0);
+            setSkippedReasons([]);
           }
         }
       } finally {
@@ -535,9 +547,13 @@ export function ContactsScreen({
     setPaginationError(null);
     void fetchContacts(service, buildListParams(searchQuery, sort))
       .then((page) => {
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(page);
         setContacts(page.items as ContactDto[]);
         setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
         setHasMore(Boolean(page.hasMore));
+        setSkippedCount(pageSkippedCount);
+        setSkippedReasons(pageSkippedReasons);
       })
       .catch((err) => {
         const isInvalidSort =
@@ -550,8 +566,9 @@ export function ContactsScreen({
           setIsSortError(true);
           setError(t('contacts.invalidSortMessage'));
         } else {
-          const msg = err instanceof Error ? err.message : String(err);
-          setError(msg || t('contacts.errorDescription'));
+          setError(describeHumanError(err));
+          setSkippedCount(0);
+          setSkippedReasons([]);
         }
       })
       .finally(() => {
@@ -566,19 +583,22 @@ export function ContactsScreen({
       setPaginationError(null);
       try {
         const page = await fetchContacts(service, buildListParams(searchQuery, sort, cursor));
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(page);
         setContacts((prev) => [...prev, ...(page.items as ContactDto[])]);
         setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
         setHasMore(Boolean(page.hasMore));
+        setSkippedCount((prev) => prev + pageSkippedCount);
+        setSkippedReasons((prev) => [...prev, ...pageSkippedReasons]);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const errorText = msg || t('contacts.errorDescription');
+        const errorText = describeHumanError(err);
         setPaginationError(errorText);
         notifications?.notify.error(errorText);
       } finally {
         setIsFetchingNextPage(false);
       }
     },
-    [isFetchingNextPage, service, searchQuery, sort, notifications, t],
+    [isFetchingNextPage, service, searchQuery, sort, notifications],
   );
 
   const handleSearchChange = useCallback(
@@ -982,7 +1002,30 @@ export function ContactsScreen({
             />
           </div>
         ) : (
-          <DataTable<ContactDto, ContactSortField>
+          <>
+            {skippedCount > 0 && (
+              <div
+                data-testid="contacts-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: displayedContacts.length,
+                    total: displayedContacts.length + skippedCount,
+                    skippedCount,
+                    skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
+            <DataTable<ContactDto, ContactSortField>
             columns={columns}
             data={displayedContacts}
             nextCursor={nextCursor}
@@ -1007,7 +1050,8 @@ export function ContactsScreen({
               ) : undefined
             }
           />
-        )}
+        </>
+      )}
       </Card>
 
       <ConfirmDialog

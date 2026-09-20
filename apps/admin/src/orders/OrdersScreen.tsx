@@ -16,6 +16,12 @@ import {
 } from '@krona/ui';
 import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
+import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
 import { DEFAULT_DEMO_ORDERS } from './demo-orders.js';
 import { OrderDetailsCard } from './OrderDetailsCard.js';
 import { OrdersApiClient } from './orders-api-client.js';
@@ -191,6 +197,8 @@ export function OrdersScreen({
   );
   const [isFetchingNextPage, setIsFetchingNextPage] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(() => initialError ?? null);
+  const [skippedCount, setSkippedCount] = useState<number>(0);
+  const [skippedReasons, setSkippedReasons] = useState<readonly SkippedRowInfo[]>([]);
   const [singleOrder, setSingleOrder] = useState<OrderDto | null>(null);
 
   const loadOrders = useCallback(
@@ -210,13 +218,19 @@ export function OrdersScreen({
         const resolvedHasMore = Array.isArray(res)
           ? false
           : Boolean(res?.hasMore ?? Boolean(rawNextCursor));
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(res);
         flushSync(() => {
           setOrders(items);
           setNextCursor(rawNextCursor ? (rawNextCursor as Cursor) : null);
           setHasMore(resolvedHasMore && Boolean(rawNextCursor));
+          setSkippedCount(pageSkippedCount);
+          setSkippedReasons(pageSkippedReasons);
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(describeHumanError(err));
+        setSkippedCount(0);
+        setSkippedReasons([]);
       } finally {
         setIsLoading(false);
       }
@@ -330,11 +344,15 @@ export function OrdersScreen({
         const resolvedHasMore = Array.isArray(res)
           ? false
           : Boolean(res?.hasMore ?? Boolean(rawNextCursor));
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(res);
         setOrders((prev) => [...prev, ...newItems]);
         setNextCursor(rawNextCursor ? (rawNextCursor as Cursor) : null);
         setHasMore(resolvedHasMore && Boolean(rawNextCursor));
+        setSkippedCount((prev) => prev + pageSkippedCount);
+        setSkippedReasons((prev) => [...prev, ...pageSkippedReasons]);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(describeHumanError(err));
       } finally {
         setIsFetchingNextPage(false);
       }
@@ -625,6 +643,28 @@ export function OrdersScreen({
           </div>
         ) : (
           <div data-testid="orders-table-wrapper">
+            {skippedCount > 0 && (
+              <div
+                data-testid="orders-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: displayedOrders.length,
+                    total: displayedOrders.length + skippedCount,
+                    skippedCount,
+                    skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             <DataTable<OrderDto, OrderSortField>
               columns={columns}
               data={displayedOrders}
