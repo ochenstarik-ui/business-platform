@@ -9,7 +9,7 @@
  * Запуск: node scripts/check-docs.mjs
  */
 
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,17 +22,24 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * @param {string[]} [out]
  * @returns {string[]}
  */
-export function walk(dir, out = []) {
+export function walk(dir, out = [], dirSet = null) {
   if (!existsSync(dir)) return out;
-  for (const name of readdirSync(dir)) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    const name = entry.name;
     // dist — сборочный вывод (например ASSETS.md сборки кабинета): git его игнорирует, в комплект он не входит.
     if (name === '.git' || name === 'node_modules' || name === 'dist') continue;
     const full = join(dir, name);
-    try {
-      if (statSync(full).isDirectory()) walk(full, out);
-      else out.push(full);
-    } catch {
-      // Игнорируем недоступные при обходе файлы
+    if (entry.isDirectory()) {
+      if (dirSet) dirSet.add(full);
+      walk(full, out, dirSet);
+    } else {
+      out.push(full);
     }
   }
   return out;
@@ -54,10 +61,28 @@ export function walk(dir, out = []) {
  */
 export function collectDocStats(rootDir = ROOT) {
   const allFiles = walk(rootDir);
-  const mdFiles = allFiles.filter((f) => f.endsWith('.md'));
-  const relPath = (f) => relative(rootDir, f).split('\\').join('/');
-  const countIn = (prefix, ext = '.md') =>
-    allFiles.filter((f) => relPath(f).startsWith(prefix) && f.endsWith(ext)).length;
+  const rel = (f) => relative(rootDir, f).split('\\').join('/');
+
+  let markdown = 0;
+  let docs = 0;
+  let adr = 0;
+  let erd = 0;
+  let pilot = 0;
+  let root = 0;
+
+  for (const f of allFiles) {
+    if (!f.endsWith('.md')) continue;
+    markdown++;
+    const r = rel(f);
+    if (!r.includes('/')) {
+      root++;
+    } else if (r.startsWith('docs/')) {
+      docs++;
+      if (r.startsWith('docs/adr/')) adr++;
+      else if (r.startsWith('docs/erd/')) erd++;
+      else if (r.startsWith('docs/pilot1/')) pilot++;
+    }
+  }
 
   let requirementsCount = 0;
   const coveragePath = join(rootDir, 'REQUIREMENTS-COVERAGE.md');
@@ -72,12 +97,12 @@ export function collectDocStats(rootDir = ROOT) {
   }
 
   return {
-    markdown: mdFiles.length,
-    docs: countIn('docs/'),
-    adr: countIn('docs/adr/'),
-    erd: countIn('docs/erd/'),
-    pilot: countIn('docs/pilot1/'),
-    root: mdFiles.filter((f) => !relPath(f).includes('/')).length,
+    markdown,
+    docs,
+    adr,
+    erd,
+    pilot,
+    root,
     openapi: existsSync(join(rootDir, 'api/openapi.yaml')) ? 1 : 0,
     requirements: requirementsCount,
   };
@@ -226,69 +251,76 @@ export function checkDocs(options = {}) {
   const problems = [];
   const fail = (file, message) => problems.push({ file, message });
 
-  const allFiles = walk(rootDir);
+  const dirSet = new Set();
+  const allFiles = walk(rootDir, [], dirSet);
+  const pathSet = new Set(allFiles);
+  for (const d of dirSet) pathSet.add(d);
+
   const mdFiles = allFiles.filter((f) => f.endsWith('.md'));
   const rel = (f) => relative(rootDir, f).split('\\').join('/');
 
   /* 1. Кодировка: UTF-8 без повреждений; NUL-байты означают фрагмент UTF-16 внутри UTF-8. */
   const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+  const parsedDocs = [];
+
   for (const file of mdFiles) {
+    const relPath = rel(file);
     const buf = readFileSync(file);
     if (buf.includes(0)) {
-      fail(rel(file), 'содержит NUL-байты — вероятно, фрагмент в другой кодировке');
+      fail(relPath, 'содержит NUL-байты — вероятно, фрагмент в другой кодировке');
       continue;
     }
+    let text;
     try {
-      utf8Decoder.decode(buf);
+      text = utf8Decoder.decode(buf);
     } catch {
-      fail(rel(file), 'недопустимая кодировка: файл не является корректным UTF-8');
+      fail(relPath, 'недопустимая кодировка: файл не является корректным UTF-8');
+      continue;
     }
+    parsedDocs.push({ file, relPath, text, lines: null });
   }
 
   /* 1a. Переводы строк только LF. */
-  for (const file of mdFiles) {
-    const text = readFileSync(file, 'utf8');
+  for (const { relPath, text } of parsedDocs) {
     if (text.includes('\r\n')) {
-      fail(rel(file), 'содержит CRLF — репозиторий использует только LF (см. .gitattributes)');
+      fail(relPath, 'содержит CRLF — репозиторий использует только LF (см. .gitattributes)');
     }
   }
 
   /* 2. Внутренние ссылки. */
   const LINK = /\[[^\]]*\]\(([^)]+)\)/g;
-  for (const file of mdFiles) {
-    const text = readFileSync(file, 'utf8');
+  for (const { file, relPath, text } of parsedDocs) {
     for (const match of text.matchAll(LINK)) {
       const raw = match[1].trim();
       if (/^(https?:|mailto:|#)/.test(raw)) continue;
       const target = raw.split('#')[0];
       if (!target) continue;
       const resolved = resolve(dirname(file), decodeURIComponent(target));
-      if (!existsSync(resolved)) {
-        fail(rel(file), `битая ссылка: ${raw}`);
+      if (!pathSet.has(resolved) && !existsSync(resolved)) {
+        fail(relPath, `битая ссылка: ${raw}`);
       }
     }
   }
 
   /* 3. Деньги: дробные типы запрещены правилом 07-DATABASE-ARCHITECTURE §2.5. */
   const MONEY_FIELD = /\b(decimal|float|real|double)\s+\w*(amount|price|balance|total|sum|cost)\w*/i;
-  for (const file of mdFiles) {
-    const lines = readFileSync(file, 'utf8').split('\n');
-    lines.forEach((line, i) => {
+  for (const doc of parsedDocs) {
+    doc.lines = doc.text.split('\n');
+    doc.lines.forEach((line, i) => {
       if (MONEY_FIELD.test(line)) {
-        fail(rel(file), `строка ${i + 1}: дробный тип для денежного поля — ${line.trim()}`);
+        fail(doc.relPath, `строка ${i + 1}: дробный тип для денежного поля — ${line.trim()}`);
       }
     });
   }
 
   /* 4. Mermaid: литерал \n в подписи выводится как текст. */
-  for (const file of mdFiles) {
-    const lines = readFileSync(file, 'utf8').split('\n');
+  for (const { relPath, lines } of parsedDocs) {
     let inMermaid = false;
     lines.forEach((line, i) => {
       if (/^\s*```mermaid/.test(line)) inMermaid = true;
       else if (/^\s*```/.test(line)) inMermaid = false;
       else if (inMermaid && line.includes('\\n')) {
-        fail(rel(file), `строка ${i + 1}: литерал \\n в mermaid — используйте <br/>`);
+        fail(relPath, `строка ${i + 1}: литерал \\n в mermaid — используйте <br/>`);
       }
     });
   }
@@ -402,10 +434,7 @@ export function checkDocs(options = {}) {
     }
   }
 
-  for (const file of mdFiles) {
-    const relPath = rel(file);
-    const text = readFileSync(file, 'utf8');
-    const lines = text.split('\n');
+  for (const { relPath, lines } of parsedDocs) {
     if (RULE_DOCUMENTATION.includes(relPath)) continue;
     for (const rule of SEMANTIC_RULES) {
       if (rule.allow.includes(relPath)) continue;
@@ -474,11 +503,10 @@ export function checkDocs(options = {}) {
   }
 
   /* 8. Каждый H1 на месте: документ без заголовка плохо индексируется. */
-  for (const file of mdFiles) {
-    const text = readFileSync(file, 'utf8');
+  for (const { relPath, text } of parsedDocs) {
     const withoutFences = text.replace(/```[\s\S]*?```/g, '');
     if (!/^#\s+\S/m.test(withoutFences)) {
-      fail(rel(file), 'нет заголовка H1');
+      fail(relPath, 'нет заголовка H1');
     }
   }
 
