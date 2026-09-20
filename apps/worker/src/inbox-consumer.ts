@@ -14,7 +14,7 @@ export interface InboxDbClient {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
     sql: string,
     params?: readonly unknown[],
-  ): Promise<{ readonly rows: readonly Row[]; readonly rowCount?: number | null } | readonly Row[]>;
+  ): Promise<{ readonly rows: readonly Row[]; readonly rowCount?: number | null }>;
 }
 
 export interface InboxIncomingEvent<TPayload = unknown> {

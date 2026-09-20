@@ -34,7 +34,7 @@ export interface OutboxDbClient {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
     sql: string,
     params?: readonly unknown[],
-  ): Promise<{ readonly rows: readonly Row[]; readonly rowCount?: number | null } | readonly Row[]>;
+  ): Promise<{ readonly rows: readonly Row[]; readonly rowCount?: number | null }>;
 }
 
 export type OutboxDeliveryResult =

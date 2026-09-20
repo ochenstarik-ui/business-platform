@@ -49,6 +49,7 @@ export {
   type QueryResult as WorkerQueryResult,
 } from '@krona/db';
 export { parseDuration } from './parse-duration.js';
+export { parseQueryRows } from './db-rows.js';
 export { loadWorkerConfig, type WorkerConfig } from './worker-config.js';
 export { TENANT_LIST_FUNCTION, createTenantLister } from './tenant-list.js';
 export {
