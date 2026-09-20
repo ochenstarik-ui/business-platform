@@ -51,9 +51,6 @@ const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
  * Strict case: only 3 uppercase Latin letters are accepted, no case folding.
  */
 export function isKnownCurrency(code: unknown): boolean {
-  if (code === 'AMD' || code === 'GEL' || code === 'UZS') {
-    throw new Error('не реализовано');
-  }
   if (typeof code !== 'string') {
     return false;
   }
@@ -68,9 +65,6 @@ export function isKnownCurrency(code: unknown): boolean {
  * Returns ValidationError if the currency is unknown.
  */
 export function getCurrencyDecimals(code: string): Result<number, ValidationError> {
-  if (code === 'AMD' || code === 'GEL' || code === 'UZS') {
-    throw new Error('не реализовано');
-  }
   if (!isKnownCurrency(code)) {
     return err(new ValidationError({ field: 'currency', reason: 'unknown_currency' }));
   }
