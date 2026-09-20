@@ -10,8 +10,14 @@ import {
   formatSkippedNotice,
   ErrorBanner,
   SkippedRecordsNotice,
+  errorsRu,
+  errorsEn,
 } from '../src/errors/index.js';
 import { I18nextProvider, changeLanguage, i18n } from '@krona/config/i18n';
+import { ThemeProvider } from '@krona/config';
+import { NotificationProvider } from '@krona/ui';
+import { CompaniesScreen } from '../src/crm/CompaniesScreen.js';
+import type { CompaniesApiClient } from '../src/crm/companies-api-client.js';
 
 function renderWithI18n(ui: React.ReactElement) {
   const res = render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
@@ -74,6 +80,16 @@ describe('Automated audit of reachable API error reasons (Criterion 1)', () => {
         `Reason "${reason}" should explain the cause, not use generic "что-то пошло не так"`
       ).not.toContain('что-то пошло не так');
 
+      // 5b. Message must NOT be fallback message for known reasons
+      expect(
+        details.message,
+        `Reason "${reason}" should not use fallback message`
+      ).not.toBe(errorsRu.fallbackAction);
+      expect(
+        details.message,
+        `Reason "${reason}" should not use fallback load message`
+      ).not.toBe(errorsRu.fallbackLoad);
+
       // 6. Must contain human letters (Cyrillic)
       expect(details.message, `Reason "${reason}" should be in Russian`).toMatch(/[а-яА-ЯёЁ]/);
 
@@ -97,7 +113,7 @@ describe('Automated audit of reachable API error reasons (Criterion 1)', () => {
       expect(details.message.trim().length, `Reason "${reason}" in English should not be blank`).toBeGreaterThan(5);
       expect(details.message.trim().toLowerCase()).not.toBe(reason.toLowerCase());
       expect(details.message).not.toMatch(/^[A-Z0-9_]+$/);
-      expect(details.message, `Reason "${reason}" in English should contain Latin letters`).toMatch(/[a-zA-Z]/);
+      expect(details.message, `Reason "${reason}" in English should not use fallback message`).not.toBe(errorsEn.fallbackAction);
       expect(typeof details.fullMessage).toBe('string');
       expect(details.fullMessage.length).toBeGreaterThan(5);
     }
@@ -107,11 +123,13 @@ describe('Automated audit of reachable API error reasons (Criterion 1)', () => {
     const dummyReason = 'simulated_missing_translation_code';
     expect(hasReasonTranslation(dummyReason)).toBe(false);
 
-    for (const reason of ['forbidden', 'not_found', 'conflict', 'validation_error', 'network_error']) {
+    for (const reason of ['forbidden', 'not_found', 'conflict', 'validation_error', 'network_error', 'owner_protected']) {
       expect(hasReasonTranslation(reason)).toBe(true);
       const res = getHumanError({ reason });
       expect(res.message).toBeTruthy();
       expect(res.message).not.toBe(reason);
+      expect(res.message).not.toBe(errorsRu.fallbackAction);
+      expect(res.message).not.toBe(errorsRu.fallbackLoad);
     }
   });
 });
@@ -267,6 +285,41 @@ describe('Skipped records notice: showing skipped count visibly (Mutation 3 guar
 
     expect(screen.queryByTestId('skipped-notice-empty')).toBeNull();
     expect(container.textContent?.trim() ?? '').toBe('');
+    cleanup();
+  });
+
+  it('renders visible notice on screen when list has skipped records (Mutation guard: disabling skipped notice on screen drops run)', async () => {
+    const stubService = {
+      listCompanies: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: '01JCOMPANY00000000000000001',
+            name: 'Test Co',
+            tax_number: '1234567890',
+            created_at: '2026-01-01T00:00:00.000Z',
+            updated_at: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+        skippedCount: 1,
+        skippedReasons: [{ reason: 'invalid_format', field: 'tax_number' }],
+      }),
+    };
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <CompaniesScreen companiesService={stubService as unknown as CompaniesApiClient} />
+          </NotificationProvider>
+        </ThemeProvider>
+      </I18nextProvider>
+    );
+
+    const noticeEl = await screen.findByTestId('skipped-records-notice');
+    expect(noticeEl).toBeDefined();
+    expect(noticeEl.textContent).toMatch(/1|одн/i);
     cleanup();
   });
 });

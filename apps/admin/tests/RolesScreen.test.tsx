@@ -453,4 +453,26 @@ describe('ADM-ROLES Roles screen', () => {
     const testIds = Array.from(html.matchAll(/data-testid="nav-item-([^"]+)"/g)).map((m) => m[1]);
     expect(testIds.indexOf('roles')).toBe(testIds.indexOf('team') + 1);
   });
+
+  it('13. renders visible notice on screen when roles response contains skipped records (Mutation guard)', async () => {
+    const { fetchFn } = createStubFetch({
+      'GET /roles': () =>
+        jsonResponse(200, {
+          data: mockRoles,
+          meta: {
+            request_id: 'req-1',
+            next_cursor: null,
+            has_more: false,
+            skipped_count: 2,
+            skipped_reasons: [{ reason: 'corrupted', field: 'name' }],
+          },
+        }),
+    });
+    renderScreen(createClient(fetchFn));
+
+    const notice = await screen.findByTestId('roles-skipped-notice');
+    expect(notice).toBeDefined();
+    expect(screen.getByTestId('skipped-records-notice').textContent).toMatch(/2|две/i);
+  });
 });
+
