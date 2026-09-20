@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ValidationError } from '@krona/core';
+import { isEntryModule as coreIsEntryModule, ValidationError } from '@krona/core';
 import * as workerSurface from '../src/index.js';
 import {
   TENANT_LIST_FUNCTION,
@@ -345,6 +345,18 @@ describe('FND-WRK-11 — работник поднимается на живой
       expect(index).toMatch(/isEntryModule\(import\.meta\.url,\s*process\.argv\)/);
       expect(index).toMatch(/runWorker\(\{\s*env:\s*process\.env,\s*signalSource:\s*process,\s*logger:\s*console\s*\}\)/);
     });
+
+    it('работник не держит своей копии entry.ts и ввозит каноническое средство из @krona/core', () => {
+      expect(existsSync(resolve(srcDirectory, 'entry.ts')), 'apps/worker/src/entry.ts не должен существовать').toBe(false);
+      expect(workerSurface.isEntryModule, 'работник вывозит каноническую функцию из ядра').toBe(coreIsEntryModule);
+    });
+
+    it('в src работника нет собственного объявления функции isEntryModule', () => {
+      const sources = readSources();
+      for (const [name, text] of sources) {
+        expect(text, `${name} содержит собственное объявление функции isEntryModule`).not.toMatch(/\bfunction\s+isEntryModule\b/);
+      }
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -383,6 +395,14 @@ describe('FND-WRK-11 — работник поднимается на живой
         'dispatchOutboxBatch',
       ]) {
         expect(names, `поверхность вывозит ${alias}`).not.toContain(alias);
+      }
+    });
+
+    it('у опознания запуска ровно одно имя и одна реализация', () => {
+      const names = Object.keys(workerSurface);
+      expect(names).toContain('isEntryModule');
+      for (const alias of ['isMainModule', 'isEntry', 'isDirectRun', 'checkEntryModule', 'isCurrentModule']) {
+        expect(names, `поверхность вывозит псевдоним ${alias}`).not.toContain(alias);
       }
     });
   });
