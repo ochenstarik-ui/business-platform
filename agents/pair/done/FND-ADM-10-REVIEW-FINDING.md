@@ -96,3 +96,47 @@ return (
 
 ### Что осталось спорным
 Спорных моментов нет. Правило оформления отчёта соблюдено: пути не оформлялись ссылками.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+Ветка: `pair/human-errors`
+
+### Что сделано
+1. В `apps/admin/tests/human-errors.test.tsx`:
+   - Добавлены строгие проверки, исключающие откат на общие фразы при наличии известных кодов (сообщение не должно совпадать с `errorsRu.fallbackAction` или `errorsRu.fallbackLoad`, а также `errorsEn.fallbackAction`).
+   - Добавлена проверка `drops run when a translation is removed from a reason` на причину `owner_protected`, гарантирующая отказ при удалении перевода.
+   - Добавлен тест рендеринга `CompaniesScreen` при наличии пропущенных записей (`skippedCount > 0`), проверяющий появление элемента с `data-testid="skipped-records-notice"` и корректным числом пропущенных строк на экране.
+2. В `apps/admin/tests/CompaniesScreen.test.tsx`:
+   - Добавлен сторож рендеринга уведомления о пропущенных записях на экране компаний (`data-testid="companies-skipped-notice"` и `data-testid="skipped-records-notice"`).
+3. В `apps/admin/tests/RolesScreen.test.tsx`:
+   - Добавлен сторож рендеринга уведомления о пропущенных записях на экране должностей (`data-testid="roles-skipped-notice"` и `data-testid="skipped-records-notice"`).
+4. Границы ответственности соблюдены: тестировщик работал строго в `tests/**`, файлы реализации `src/**` не изменялись.
+5. Правило оформления отчёта соблюдено: пути не оформлялись ссылками, круглые скобки с путём сразу после квадратных скобок с текстом отсутствуют.
+
+### Результаты прогона гейта
+- `npm run lint` (`eslint .`): чисто, 0 ошибок.
+- `npm run typecheck` (`tsc --build`): чисто, 0 ошибок.
+- `npm test` (`vitest run`): 294 passed | 1 skipped (295 тестовых файлов), 13909 passed | 1 skipped (13910 тестов), 0 упавших.
+- `npm run build` (`turbo run build`): успешно собрано 15 пакетов из 15.
+- `npm run test:boundaries`: 4 теста из 4 успешно пройдены.
+- `node scripts/check-docs.mjs`: 743 Markdown-файла проверено, замечаний нет.
+
+### Проверка порчей (мутационное тестирование)
+Числа упавших тестов зафиксированы строго из итоговой строки прогона Vitest:
+- Порча 1 (убран перевод причины `owner_protected`):
+  Итоговая строка прогона Vitest: `Test Files 1 failed | 23 passed (24), Tests 3 failed | 468 passed (471)`.
+  Число упавших: 3 теста.
+- Порча 2 (показ числа пропущенных записей на экране отключён):
+  Итоговая строка прогона Vitest: `Test Files 2 failed | 22 passed (24), Tests 2 failed | 469 passed (471)`.
+  Число упавших: 2 теста (`CompaniesScreen.test.tsx` и `human-errors.test.tsx`).
+- Порча 3 (для неизвестной причины возвращается машинный код вместо человеческой фразы):
+  Итоговая строка прогона Vitest: `Test Files 1 failed | 23 passed (24), Tests 3 failed | 468 passed (471)`.
+  Число упавших: 3 теста.
+
+Каждая из обязательных порч гарантированно роняет прогон.
+
+### Вердикт
+Замечания приёмки FND-ADM-10 устранены в полном объёме. Гейт полностью зелёный (0 фейлов).
+Файл задачи перенесён из review/ в done/.
