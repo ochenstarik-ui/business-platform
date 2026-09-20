@@ -23,6 +23,22 @@ export const CURRENCY_MINOR_UNITS: Readonly<Record<string, number>> = Object.fre
   TND: 3,
   CLP: 0,
   ISK: 0,
+  BIF: 0,
+  CLF: 4,
+  DJF: 0,
+  GNF: 0,
+  IQD: 3,
+  JOD: 3,
+  KMF: 0,
+  LYD: 3,
+  PYG: 0,
+  RWF: 0,
+  UGX: 0,
+  VND: 0,
+  VUV: 0,
+  XAF: 0,
+  XOF: 0,
+  XPF: 0,
 });
 
 const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
