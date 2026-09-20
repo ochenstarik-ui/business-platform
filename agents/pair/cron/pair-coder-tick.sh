@@ -40,9 +40,16 @@ NM="$(node -v 2>/dev/null)"; NM="${NM#v}"; NM="${NM%%.*}"
 cd "$WT" || { echo "$(date -Is) нет worktree $WT" >&2; exit 1; }
 git fetch -q origin || exit 0
 
-# наличие работы смотрим по origin/main (не по текущей ветке worktree)
-has_md() { git ls-tree -r --name-only origin/main -- "$1" 2>/dev/null | grep -q '\.md$'; }
-if has_md "agents/$LANE/rework" || has_md "agents/$LANE/coder-inbox"; then
+# Работа приходит двумя путями и лежит в РАЗНЫХ местах. Новая задача — в
+# agents/<полоса>/coder-inbox на origin/main: её кладёт туда ревьюер слиянием.
+# Возврат от тестировщика — в agents/<полоса>/rework НА ВЕТКЕ полосы; на main
+# он не попадает никогда, потому что ветку с непройденным гейтом не вливают.
+# Пока оба условия читались с main, полоса с полной папкой возврата тихо спала:
+# тик отрабатывал, выходил с нулём и выглядел живым, а ветка не двигалась.
+has_md_at() { git ls-tree -r --name-only "$1" -- "$2" 2>/dev/null | grep -q '\.md$'; }
+BR="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$LANE/*" 2>/dev/null | head -1)"
+if has_md_at origin/main "agents/$LANE/coder-inbox" \
+  || { [ -n "$BR" ] && has_md_at "$BR" "agents/$LANE/rework"; }; then
   P="$(git show "origin/main:agents/pair/cron/coder-prompt.txt")"; P="${P//\$KRONA_PAIR_LANE/$LANE}"
   echo "$(date -Is) [$LANE] кодер ($ID): есть работа"
   "$AGY" -p "$P" --print-timeout "${KRONA_AGY_TIMEOUT:-45m}" --dangerously-skip-permissions
