@@ -83,11 +83,7 @@ export {
 } from './worker-loop.js';
 export {
   deliverHttpEvent,
-  deliverEventToModule,
-  deliverToModule,
-  httpDeliveryHandler,
   createHttpDeliveryHandler,
-  createModuleDeliveryHandler,
   type ModuleAddressResolver,
   type ModuleAddress,
   type HttpDeliveryOptions,
