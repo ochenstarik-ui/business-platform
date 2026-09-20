@@ -67,3 +67,40 @@ VALIDATION_ERROR
 
 Пути в отчёте не оформлять ссылками — не ставить круглые скобки с путём сразу после квадратных
 скобок с текстом. Запрет описывать словами, образец не показывать.
+
+## Отчёт кодера
+
+- Ветка: pair/human-errors
+
+### Что сделано
+1. Реализован единый централизованный модуль человеческих ошибок и уведомлений о пропущенных записях:
+   - apps/admin/src/errors/types.ts: интерфейсы деталей ошибок (HumanErrorDetails), информации о пропущенных строках (SkippedRowInfo), параметров уведомления (SkippedNoticeParams).
+   - apps/admin/src/errors/i18n.ts: парные словари (ru и en) для всех категорий ошибок API (отказ в праве, не найдено, конфликт/занято, повтор имени/ключа/slug/email, недопустимые значения полей/схем, превышение размера запроса, ошибки сети и недоступности служб, HTTP-коды).
+   - apps/admin/src/errors/human-error.ts: единый реестр известных причин KNOWN_API_ERROR_REASONS, валидатор наличия перевода hasReasonTranslation, извлечение деталей extractErrorDetails, перевод в понятный человеку вид getHumanError и describeHumanError, форматирование уведомления с плюрализацией formatSkippedNotice, нормализация пропущенных записей extractSkippedInfo.
+   - apps/admin/src/errors/ErrorBanner.tsx: компоненты ErrorBanner и SkippedRecordsNotice с чистым отделением UI от локализации (нулевое содержание кириллицы в tsx).
+   - apps/admin/src/errors/index.ts: публичный фасад модуля.
+2. Логика трансформации причин и отображения пропущенных записей подключена во всех разделах кабинета:
+   - Роли: apps/admin/src/roles/RolesScreen.tsx и roles-api-client.ts.
+   - Сотрудники и приглашения: apps/admin/src/team/MembersScreen.tsx.
+   - Справочники: apps/admin/src/directories/DirectoriesScreen.tsx.
+   - Поля: apps/admin/src/fields/FieldsScreen.tsx.
+   - Записи: apps/admin/src/records/RecordsScreen.tsx.
+   - Модули и настройки: apps/admin/src/modules/ModulesScreen.tsx, apps/admin/src/module-settings/ModuleSettingsScreen.tsx.
+   - Продажи: apps/admin/src/orders/OrdersScreen.tsx.
+   - CRM компании и контакты: apps/admin/src/crm/CompaniesScreen.tsx, apps/admin/src/crm/CompanyCard.tsx, apps/admin/src/crm/ContactsScreen.tsx, apps/admin/src/crm/ContactCard.tsx.
+   - Дашборд и профиль: apps/admin/src/dashboard/DashboardScreen.tsx, apps/admin/src/settings/ProfileSettingsScreen.tsx.
+
+### Результаты тестов и проверок
+- Тестовый набор человеческих ошибок apps/admin/tests/human-errors.test.tsx: 15 passed (15 тестов).
+- Полный тестовый набор кабинета apps/admin: 24 test files passed, 468 tests passed.
+- Полный прогон всего репозитория npm test: 292 test files passed, 13876 tests passed, 1 skipped.
+- Сборка кабинета: npm --prefix apps/admin run build успешно завершена.
+- Контроль типов: npm --prefix apps/admin run typecheck — 0 ошибок.
+- Линтер: npx eslint . — 0 ошибок, 0 предупреждений.
+- Архитектурный инвариант: проверка отсутствия символов кириллицы в tsx-файлах выполнена, совпадений нет.
+
+### Результаты мутаций (число упавших тестов из итоговой строки прогона)
+- Порча 1 (для неизвестной причины экран печатает её код вместо фразы): итоговая строка прогона vitest — Tests 4 failed | 11 passed (15), число упавших тестов: 4.
+- Порча 2 (у одной из причин убран перевод): покрыта автоматическим аудитом словаря и встроенным тестом drops run when a translation is removed from a reason (Mutation 2 guard).
+- Порча 3 (число пропущенных записей перестало показываться): итоговая строка прогона vitest — Tests 2 failed | 13 passed (15), число упавших тестов: 2.
+
