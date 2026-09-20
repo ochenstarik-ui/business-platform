@@ -97,3 +97,37 @@
 ### Спорные моменты
 - Нет. Все замечания закрыты строго в рамках `apps/api/src` и `apps/api/migrations`, тесты независимого исполнителя полностью проходят без изменений.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- Ветка: pair3/owner-permissions
+- Задача: замечание приёмки FND-API-76
+- Проверка независимых тестов:
+  Проверки apps/api/tests/bootstrap-plan.test.ts (72 passed) и apps/api/tests/bootstrap-run.test.ts (22 passed), обновлённые независимым исполнителем, проходят в полном составе без изменений.
+- Проверка самопроверок кодера:
+  Самопроверки runSelfChecks в apps/api/src/self-check.ts выполняются при инициализации модуля permissions и валидируют:
+  1. Наличие всех 16 прав API в ALL_API_PERMISSIONS.
+  2. Соответствие прав миграции 202609190020_owner_permissions_and_roles.up.sql правам в коде.
+  3. Сужение переименования роли admin до создателя арендатора (DISTINCT ON / LIMIT 1 / user_roles / users).
+  4. Соответствие колонок FIELD_DEFINITIONS_SYSTEM_COLUMNS миграциям базы данных.
+- Проверка мутаций (число упавших):
+  1. Порча 1 (в перевод базы добавлено фиктивное право bogus:permission):
+     Упал 1 тестовый файл apps/api/tests/bootstrap-plan.test.ts с ошибкой Self-check failed: migration contains permission "bogus:permission" not declared in code.
+  2. Порча 2 (переименование задевает вторую роль admin — откат к неселективному WHERE name = 'admin'):
+     Упал 1 тестовый файл apps/api/tests/bootstrap-plan.test.ts с ошибкой Self-check failed: migration role rename touches multiple admin roles instead of restricting to tenant creator.
+  3. Порча 3 (из набора убрано право на записи — закомментирован PERMISSION_RECORDS_READ):
+     Упал 1 тестовый файл apps/api/tests/bootstrap-plan.test.ts с ошибкой Self-check failed: ALL_API_PERMISSIONS is missing required permission "records:read".
+  4. Порча 4 (выборка полей просит столбец, которого не заводит перевод базы — закомментирован ADD COLUMN label):
+     Упал 1 тестовый файл apps/api/tests/entity-types-fields.test.ts с ошибкой Self-check failed: column "label" requested by field definitions query is not created by database migrations.
+- Результаты полного гейта:
+  - npm run lint (eslint .): ПРОЙДЕН (0 ошибок, 0 предупреждений)
+  - npm run typecheck (tsc --build): ПРОЙДЕН (0 ошибок)
+  - npm test (vitest run): ПРОЙДЕН (277 тестовых файлов успешно, 13 559 тестов успешно, 0 упало, 1 пропущен)
+  - npm run build (turbo run build): ПРОЙДЕН (все 15 пакетов собраны успешно)
+  - node scripts/check-docs.mjs: ПРОЙДЕН (720 Markdown-файлов, замечаний нет)
+- Дисциплина ролей (PAIRED-TESTING.md):
+  Файлы реализации src/** тестировщиком не изменялись.
+- Вердикт:
+  Все требования и критерии замечания FND-API-76 выполнены, гейт полностью зелёный. Файл перенесён из review/ в done/.
+
