@@ -9,6 +9,7 @@ import {
   buildInboxClaim,
   buildInboxLookup,
 } from '@krona/db';
+import { parseQueryRows } from './db-rows.js';
 
 export interface InboxDbClient {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
@@ -209,19 +210,11 @@ export async function consumeInboxEvent<TPayload = unknown>(
     }
 
     const claimQueryRes = await db.query(claimRes.value.sql, claimRes.value.values);
-    let claimRows: readonly Record<string, unknown>[];
-    if (Array.isArray(claimQueryRes)) {
-      claimRows = claimQueryRes;
-    } else if (
-      claimQueryRes &&
-      typeof claimQueryRes === 'object' &&
-      'rows' in claimQueryRes &&
-      Array.isArray(claimQueryRes.rows)
-    ) {
-      claimRows = claimQueryRes.rows;
-    } else {
-      claimRows = [];
+    const claimRowsRes = parseQueryRows(claimQueryRes);
+    if (!claimRowsRes.ok) {
+      throw claimRowsRes.error;
     }
+    const claimRows = claimRowsRes.value;
 
     if (claimRows.length > 0) {
       // 5. First time: invoke handler in same transaction
@@ -293,25 +286,17 @@ export async function consumeInboxEvent<TPayload = unknown>(
     }
 
     const lookupQueryRes = await db.query(lookupRes.value.sql, lookupRes.value.values);
-    let lookupRows: readonly Record<string, unknown>[];
-    if (Array.isArray(lookupQueryRes)) {
-      lookupRows = lookupQueryRes;
-    } else if (
-      lookupQueryRes &&
-      typeof lookupQueryRes === 'object' &&
-      'rows' in lookupQueryRes &&
-      Array.isArray(lookupQueryRes.rows)
-    ) {
-      lookupRows = lookupQueryRes.rows;
-    } else {
-      lookupRows = [];
+    const lookupRowsRes = parseQueryRows(lookupQueryRes);
+    if (!lookupRowsRes.ok) {
+      throw lookupRowsRes.error;
     }
+    const lookupRows = lookupRowsRes.value;
 
     const existingRow = lookupRows[0];
     const existingRecord: IdempotencyRecord | null = existingRow
       ? {
-          key: (existingRow['idempotency_key'] ?? existingRow['idempotencyKey'] ?? idempotencyKey) as IdempotencyKey,
-          contentFingerprint: String(existingRow['content_fingerprint'] ?? existingRow['contentFingerprint'] ?? ''),
+          key: (existingRow['idempotency_key'] ?? idempotencyKey) as IdempotencyKey,
+          contentFingerprint: String(existingRow['content_fingerprint'] ?? ''),
         }
       : null;
 
