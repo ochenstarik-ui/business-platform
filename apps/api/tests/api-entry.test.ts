@@ -13,7 +13,29 @@ const repoRoot = resolve(apiDir, '../..');
 const apiSrcDir = resolve(apiDir, 'src');
 const apiIndexFile = resolve(apiSrcDir, 'index.ts');
 
-async function getProductionSourceFiles(dir: string): Promise<string[]> {
+interface SourceFile {
+  readonly fullPath: string;
+  readonly repoRelativePath: string;
+}
+
+/**
+ * Приводит любой путь к файлу (Windows или POSIX) к относительному POSIX-пути
+ * от корня хранилища, начинающемуся со слэша (например, '/packages/core/src/entry.ts').
+ * Заменяет обратные косые черты на прямые и отрезает корень хранилища.
+ */
+function toRepoRelativePath(filePath: string): string {
+  const normFile = filePath.replaceAll('\\', '/');
+  const normRoot = repoRoot.replaceAll('\\', '/');
+  let rel = normFile;
+  if (rel.toLowerCase().startsWith(normRoot.toLowerCase())) {
+    rel = rel.slice(normRoot.length);
+  } else {
+    rel = normFile.replace(normRoot, '');
+  }
+  return rel.startsWith('/') ? rel : `/${rel}`;
+}
+
+async function getProductionSourceFiles(dir: string): Promise<SourceFile[]> {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
   return entries
     .filter(
@@ -24,7 +46,13 @@ async function getProductionSourceFiles(dir: string): Promise<string[]> {
         !entry.name.endsWith('.test.ts') &&
         !entry.name.endsWith('.spec.ts'),
     )
-    .map((entry) => resolve(entry.parentPath || dir, entry.name));
+    .map((entry) => {
+      const fullPath = resolve(entry.parentPath || dir, entry.name);
+      return {
+        fullPath,
+        repoRelativePath: toRepoRelativePath(fullPath),
+      };
+    });
 }
 
 describe('FND-API-80: боевой код апи не узнаёт испытательное окружение', () => {
@@ -34,10 +62,10 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
       expect(apiFiles.length).toBeGreaterThan(0);
 
       const violations: string[] = [];
-      for (const filePath of apiFiles) {
-        const text = await readFile(filePath, 'utf-8');
+      for (const file of apiFiles) {
+        const text = await readFile(file.fullPath, 'utf-8');
         if (text.includes('NODE_ENV')) {
-          violations.push(filePath.replace(repoRoot, ''));
+          violations.push(file.repoRelativePath);
         }
       }
 
@@ -54,7 +82,7 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
         .filter((e) => e.isDirectory())
         .map((e) => resolve(packagesDir, e.name, 'src'));
 
-      const allFiles: string[] = [];
+      const allFiles: SourceFile[] = [];
       for (const srcDir of pkgSrcDirs) {
         try {
           const files = await getProductionSourceFiles(srcDir);
@@ -67,10 +95,10 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
       expect(allFiles.length).toBeGreaterThan(0);
 
       const violations: string[] = [];
-      for (const filePath of allFiles) {
-        const text = await readFile(filePath, 'utf-8');
+      for (const file of allFiles) {
+        const text = await readFile(file.fullPath, 'utf-8');
         if (text.includes('NODE_ENV')) {
-          violations.push(filePath.replace(repoRoot, ''));
+          violations.push(file.repoRelativePath);
         }
       }
 
@@ -170,6 +198,16 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
   });
 
   describe('Критерий замечания приёмки: единственная реализация в репозитории', () => {
+    it('нормализует пути к posix-виду при разделителях Windows и Linux', () => {
+      expect(toRepoRelativePath(`${repoRoot}/packages/core/src/entry.ts`)).toBe(
+        '/packages/core/src/entry.ts',
+      );
+      // Стиль обратных косых черт Windows:
+      const winRepoRoot = repoRoot.replaceAll('/', '\\');
+      const winFilePath = `${winRepoRoot}\\packages\\core\\src\\entry.ts`;
+      expect(toRepoRelativePath(winFilePath)).toBe('/packages/core/src/entry.ts');
+    });
+
     it('поиск по хранилищу находит ровно одну реализацию опознания запуска (в packages/core)', async () => {
       const appsDir = resolve(repoRoot, 'apps');
       const packagesDir = resolve(repoRoot, 'packages');
@@ -179,7 +217,7 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
         ...appsEntries.filter((e) => e.isDirectory()).map((e) => resolve(appsDir, e.name, 'src')),
         ...pkgEntries.filter((e) => e.isDirectory()).map((e) => resolve(packagesDir, e.name, 'src')),
       ];
-      const allFiles: string[] = [];
+      const allFiles: SourceFile[] = [];
       for (const d of allSrcDirs) {
         try {
           const files = await getProductionSourceFiles(d);
@@ -190,10 +228,10 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
       }
 
       const entryImplFiles: string[] = [];
-      for (const filePath of allFiles) {
-        const text = await readFile(filePath, 'utf-8');
+      for (const file of allFiles) {
+        const text = await readFile(file.fullPath, 'utf-8');
         if (/\bfunction\s+isEntryModule\b/.test(text)) {
-          entryImplFiles.push(filePath.replace(repoRoot, ''));
+          entryImplFiles.push(file.repoRelativePath);
         }
       }
 
