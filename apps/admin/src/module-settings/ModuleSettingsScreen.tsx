@@ -4,6 +4,7 @@ import { Button, Card, ConfirmDialog, Input, Switch, Textarea, useNotifications 
 import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
+import { describeHumanError } from '../errors/index.js';
 import { ModulesApiClient, type ModuleDto } from '../modules/modules-api-client.js';
 import {
   ModuleSettingsApiClient,
@@ -343,8 +344,7 @@ export function ModuleSettingsScreen({
   const describeModulesError = useCallback(
     (err: unknown): string => {
       if (isUnavailable(err)) return t('modulesUnavailable');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -353,8 +353,7 @@ export function ModuleSettingsScreen({
     (err: unknown): string => {
       if (isUnavailable(err)) return t('settingsUnavailable');
       if (err instanceof ApiError && err.code === SCHEMA_INVALID) return t('schemaInvalid');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );

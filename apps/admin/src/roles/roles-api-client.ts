@@ -31,6 +31,8 @@ interface ListEnvelope<T> {
     request_id?: string;
     next_cursor?: string | null;
     has_more?: boolean;
+    skipped_count?: number;
+    skipped_reasons?: Array<{ field: string; reason: string; message?: string }>;
   };
 }
 
@@ -109,13 +111,30 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
 function pageFromEnvelope<TRaw, TDto>(
   json: ListEnvelope<TRaw>,
   convert: (raw: TRaw) => TDto,
-): Page<TDto> {
+): Page<TDto> & { skippedCount?: number | undefined; skippedReasons?: readonly unknown[] | undefined } {
   const items = Array.isArray(json.data) ? json.data.map(convert) : [];
   const rawNextCursor = json.meta?.next_cursor;
+  const rawDataRecord =
+    json.data && typeof json.data === 'object' && !Array.isArray(json.data)
+      ? (json.data as Record<string, unknown>)
+      : undefined;
+  const skippedCount =
+    typeof json.meta?.skipped_count === 'number'
+      ? json.meta.skipped_count
+      : typeof rawDataRecord?.['skippedCount'] === 'number'
+        ? (rawDataRecord['skippedCount'] as number)
+        : undefined;
+  const skippedReasons =
+    json.meta?.skipped_reasons ??
+    (Array.isArray(rawDataRecord?.['skippedReasons'])
+      ? (rawDataRecord['skippedReasons'] as readonly unknown[])
+      : undefined);
   return {
     items,
     nextCursor: rawNextCursor ? (rawNextCursor as Cursor) : null,
     hasMore: Boolean(json.meta?.has_more),
+    ...(skippedCount !== undefined ? { skippedCount } : {}),
+    ...(skippedReasons !== undefined ? { skippedReasons } : {}),
   };
 }
 

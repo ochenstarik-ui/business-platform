@@ -15,6 +15,12 @@ import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
+import {
   checksFromPermissions,
   PERMISSION_SECTIONS,
   permissionsFromChecks,
@@ -33,10 +39,6 @@ function useSafeNotifications() {
   }
 }
 
-function isUnavailable(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
-}
-
 interface ListState<T> {
   items: readonly T[];
   nextCursor: Cursor | null;
@@ -44,6 +46,8 @@ interface ListState<T> {
   isLoading: boolean;
   isFetchingNextPage: boolean;
   error: string | null;
+  skippedCount: number;
+  skippedReasons: readonly SkippedRowInfo[];
 }
 
 function emptyListState<T>(): ListState<T> {
@@ -54,6 +58,8 @@ function emptyListState<T>(): ListState<T> {
     isLoading: true,
     isFetchingNextPage: false,
     error: null,
+    skippedCount: 0,
+    skippedReasons: [],
   };
 }
 
@@ -100,16 +106,13 @@ export function RolesScreen({ rolesService, className = '' }: RolesScreenProps):
   // The text shown for a refusal is the reason the api returned, never a blanket "failed".
   const describeError = useCallback(
     (err: unknown): string => {
-      if (isUnavailable(err)) return t('unavailable');
       if (err instanceof ApiError) {
         const details =
           err.details && typeof err.details === 'object' ? (err.details as Record<string, unknown>) : {};
         const known = t(`errors.${err.code}`, { ...details, defaultValue: '' });
         if (known) return known;
-        return err.message || err.code;
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -118,6 +121,8 @@ export function RolesScreen({ rolesService, className = '' }: RolesScreenProps):
     setRoles((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const page = await service.listRoles();
+      const { skippedCount, skippedReasons } = extractSkippedInfo(page);
+
       setRoles({
         items: page.items,
         nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
@@ -125,9 +130,18 @@ export function RolesScreen({ rolesService, className = '' }: RolesScreenProps):
         isLoading: false,
         isFetchingNextPage: false,
         error: null,
+        skippedCount,
+        skippedReasons,
       });
     } catch (err) {
-      setRoles((prev) => ({ ...prev, items: [], isLoading: false, error: describeError(err) }));
+      setRoles((prev) => ({
+        ...prev,
+        items: [],
+        isLoading: false,
+        error: describeError(err),
+        skippedCount: 0,
+        skippedReasons: [],
+      }));
     }
   }, [service, describeError]);
 
@@ -141,12 +155,17 @@ export function RolesScreen({ rolesService, className = '' }: RolesScreenProps):
       setRoles((prev) => ({ ...prev, isFetchingNextPage: true }));
       try {
         const page = await service.listRoles({ cursor });
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(page);
+
         setRoles((prev) => ({
           ...prev,
           items: [...prev.items, ...page.items],
           nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
           hasMore: Boolean(page.hasMore),
           isFetchingNextPage: false,
+          skippedCount: prev.skippedCount + pageSkippedCount,
+          skippedReasons: [...prev.skippedReasons, ...pageSkippedReasons],
         }));
       } catch (err) {
         setRoles((prev) => ({ ...prev, isFetchingNextPage: false }));
@@ -440,6 +459,28 @@ export function RolesScreen({ rolesService, className = '' }: RolesScreenProps):
           renderErrorBanner('roles-error-banner', roles.error, () => void loadRoles())
         ) : (
           <Card>
+            {roles.skippedCount > 0 && (
+              <div
+                data-testid="roles-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: roles.items.length,
+                    total: roles.items.length + roles.skippedCount,
+                    skippedCount: roles.skippedCount,
+                    skippedReasons: roles.skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             <DataTable<RoleDto>
               columns={columns}
               data={roles.items}

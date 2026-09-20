@@ -24,6 +24,7 @@ import { formatDate } from '@krona/config/i18n';
 import { ContactsApiClient, type ContactDto as ApiContactDto } from './contacts-api-client.js';
 import { CompaniesApiClient, type CompanyDto } from './companies-api-client.js';
 import { useAuthSafe } from '../auth/index.js';
+import { describeHumanError } from '../errors/index.js';
 
 export interface ContactDetails {
   id: string;
@@ -206,8 +207,7 @@ export function ContactCard({
       notifications?.notify.success(t('contacts.company.unlinkSuccess'));
       setIsUnlinkCompanyDialogOpen(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      notifications?.notify.error(msg);
+      notifications?.notify.error(describeHumanError(err));
     } finally {
       setIsUnlinkingCompany(false);
     }
@@ -248,8 +248,7 @@ export function ContactCard({
       notifications?.notify.success(t('contacts.company.linkSuccess'));
       setIsSelectCompanyModalOpen(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      notifications?.notify.error(msg);
+      notifications?.notify.error(describeHumanError(err));
     } finally {
       setIsLinkingCompany(false);
     }
@@ -416,12 +415,12 @@ export function ContactCard({
       if (isForbiddenOrNotFound) {
         setIsNotFound(true);
       } else {
-        setError(errMsg || t('contacts.card.errorDescription'));
+        setError(describeHumanError(err));
       }
     } finally {
       setIsLoading(false);
     }
-  }, [crmService, contactId, initialContact, t]);
+  }, [crmService, contactId, initialContact]);
 
   useEffect(() => {
     void loadContact();
@@ -457,12 +456,11 @@ export function ContactCard({
       setHistoryHasMore(page.hasMore);
       setHasLoadedHistory(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setHistoryError(msg || t('contacts.card.errorDescription'));
+      setHistoryError(describeHumanError(err));
     } finally {
       setIsHistoryLoading(false);
     }
-  }, [contactsApi, contactId, t]);
+  }, [contactsApi, contactId]);
 
   const loadMoreHistory = useCallback(async () => {
     if (!historyHasMore || isHistoryLoadingMore || !historyNextCursor) return;
@@ -476,12 +474,11 @@ export function ContactCard({
       setHistoryNextCursor(page.nextCursor ?? null);
       setHistoryHasMore(page.hasMore);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setHistoryError(msg || t('contacts.card.errorDescription'));
+      setHistoryError(describeHumanError(err));
     } finally {
       setIsHistoryLoadingMore(false);
     }
-  }, [contactsApi, contactId, historyHasMore, isHistoryLoadingMore, historyNextCursor, t]);
+  }, [contactsApi, contactId, historyHasMore, isHistoryLoadingMore, historyNextCursor]);
 
   useEffect(() => {
     if (activeTab === 'history' && !hasLoadedHistory && !isHistoryLoading) {

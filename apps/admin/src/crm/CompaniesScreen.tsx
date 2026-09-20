@@ -40,6 +40,12 @@ import {
 } from './companies-api-client.js';
 import { CompanyCard } from './CompanyCard.js';
 import { useAuthSafe } from '../auth/index.js';
+import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
 
 export { CompanyCard };
 
@@ -205,6 +211,8 @@ export function CompaniesScreen({
   );
   const [isFetchingNextPage, setIsFetchingNextPage] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(() => initialError ?? null);
+  const [skippedCount, setSkippedCount] = useState<number>(0);
+  const [skippedReasons, setSkippedReasons] = useState<readonly SkippedRowInfo[]>([]);
 
   // Delete company states
   const [companyToDelete, setCompanyToDelete] = useState<CompanyDto | null>(null);
@@ -249,7 +257,9 @@ export function CompaniesScreen({
           break;
         }
 
-        const id = context.selectedIds[i]!;
+        const id = context.selectedIds[i];
+        if (!id) continue;
+
         try {
           await service.deleteCompany(id);
           succeeded++;
@@ -265,8 +275,7 @@ export function CompaniesScreen({
           ) {
             errorMessage = t('companies.card.deleteBlockedMessage');
           } else {
-            const msg = err instanceof Error ? err.message : String(err);
-            errorMessage = msg || t('companies.card.errorDescription');
+            errorMessage = describeHumanError(err);
           }
           errors.push({
             id,
@@ -380,14 +389,19 @@ export function CompaniesScreen({
 
         const page = await service.listCompanies(params);
         if (!isCancelled) {
+          const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+            extractSkippedInfo(page);
           setCompanies(page.items);
           setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
           setHasMore(Boolean(page.hasMore));
+          setSkippedCount(pageSkippedCount);
+          setSkippedReasons(pageSkippedReasons);
         }
       } catch (err) {
         if (!isCancelled) {
-          const msg = err instanceof Error ? err.message : String(err);
-          setError(msg || t('companies.errorDescription'));
+          setError(describeHumanError(err));
+          setSkippedCount(0);
+          setSkippedReasons([]);
         }
       } finally {
         if (!isCancelled) {
@@ -415,13 +429,18 @@ export function CompaniesScreen({
     service
       .listCompanies(params)
       .then((page) => {
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(page);
         setCompanies(page.items);
         setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
         setHasMore(Boolean(page.hasMore));
+        setSkippedCount(pageSkippedCount);
+        setSkippedReasons(pageSkippedReasons);
       })
       .catch((err) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        setError(msg || t('companies.errorDescription'));
+        setError(describeHumanError(err));
+        setSkippedCount(0);
+        setSkippedReasons([]);
       })
       .finally(() => setIsLoading(false));
   }, [service, searchQuery, sort, t]);
@@ -457,9 +476,13 @@ export function CompaniesScreen({
         params.direction = sort.direction;
       }
       const page = await service.listCompanies(params);
+      const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+        extractSkippedInfo(page);
       setCompanies((prev) => [...prev, ...page.items]);
       setNextCursor((page.nextCursor ? (page.nextCursor as Cursor) : null));
       setHasMore(Boolean(page.hasMore));
+      setSkippedCount((prev) => prev + pageSkippedCount);
+      setSkippedReasons((prev) => [...prev, ...pageSkippedReasons]);
     } catch {
       // Pagination error non-fatal
     } finally {
@@ -508,8 +531,7 @@ export function CompaniesScreen({
       ) {
         setDeleteBlockedCompany(targetCompany);
       } else {
-        const msg = err instanceof Error ? err.message : String(err);
-        notifications?.notify.error(msg || t('companies.card.errorDescription'));
+        notifications?.notify.error(describeHumanError(err));
       }
     } finally {
       setIsDeleting(false);
@@ -537,8 +559,7 @@ export function CompaniesScreen({
         createForm.reset();
         notifications?.notify.success(t('companies.createCompany'));
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        notifications?.notify.error(msg || t('companies.card.saveErrorDescription'));
+        notifications?.notify.error(describeHumanError(err));
         throw err;
       }
     },
@@ -827,6 +848,28 @@ export function CompaniesScreen({
           </div>
         ) : (
           <div data-testid="companies-table-wrapper">
+            {skippedCount > 0 && (
+              <div
+                data-testid="companies-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: companies.length,
+                    total: companies.length + skippedCount,
+                    skippedCount,
+                    skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             <DataTable<CompanyDto, CompanySortField>
               columns={columns}
               data={companies}
