@@ -41,8 +41,6 @@ export interface BootstrapPlan {
   readonly normalizedEmail: string;
 }
 
-export const BOOTSTRAP_ADMIN_PERMISSIONS: readonly string[] = ALL_API_PERMISSIONS;
-
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
