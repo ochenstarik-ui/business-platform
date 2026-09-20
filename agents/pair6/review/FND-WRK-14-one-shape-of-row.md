@@ -76,3 +76,44 @@
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком, а не только
 по своему пакету.
+
+---
+
+## Отчёт кодера (agy6-codex)
+
+- Ветка: `pair6/one-shape-of-row`
+- Задача: FND-WRK-14 — у строки из базы четыре допустимых вида, и любой неверный означает «работы нет»
+- Пакет: `apps/worker`
+
+### Что сделано
+
+1. **Единый разбор ответа базы (`apps/worker/src/db-rows.ts`):**
+   - Создана функция `parseQueryRows`, экспортированная из `apps/worker/src/index.ts`.
+   - Ожидает строго объект со свойством `rows`, содержащим массив строк.
+   - Любая иная форма (голый массив, `null`, отсутствие свойства `rows`, `rows` не является массивом) возвращает отказ `err(new ValidationError({ field: 'rows', reason: 'invalid_query_result' }))`.
+
+2. **Перевод всего пакета на единый разбор:**
+   - В `apps/worker/src/outbox-dispatcher.ts` разбор ответа `db.query` переведён на `parseQueryRows`. При неверном виде результата пишется запись в журнал (если передан `logger`) и возвращается отказ.
+   - В `apps/worker/src/inbox-consumer.ts` разбор ответа `db.query` для захвата события и для поиска идемпотентности переведён на `parseQueryRows`. При неверном виде выбрасывается `ValidationError`.
+   - В `apps/worker/src/tenant-list.ts` локальная функция `rowsOf` заменена на `parseQueryRows`.
+
+3. **Одно написание имён и отказ при испорченных данных:**
+   - В `apps/worker/src/outbox-dispatcher.ts` полностью убраны вторичные чтения в camelCase (`partitionKey`, `nextAttemptAt`, `lastErrorKind`, `eventType`, `idempotencyKey`, `createdAt`).
+   - Убраны значения по умолчанию при чтении строки:
+     - Отсутствие `state` или неверное значение больше не подменяется на `'pending'`: считается испорченной строкой, пишется в журнал через `writeWorkerLog` и возвращает отказ.
+     - Отсутствие `partition_key`, пустое значение или пробельная строка больше не подменяется на `tenantId`: считается испорченной строкой, пишется в журнал и возвращает отказ.
+     - Отсутствие `id`, нестроковое или пустое значение больше не подменяется на пустую строку: возвращает отказ.
+     - Отсутствие `attempt_count` или отрицательное/нецелое число: возвращает отказ.
+     - `next_attempt_at` читается строго из `next_attempt_at` (Date, number, ISO string); при невалидной дате фиксируется отказ.
+   - В `apps/worker/src/inbox-consumer.ts` из существующей записи `existingRow` удалены вторичные чтения `idempotencyKey` и `contentFingerprint`.
+   - В интерфейсах `OutboxDbClient` и `InboxDbClient` из возвращаемого типа `db.query` убран вариант `| readonly Row[]`, оставлен только канонический вид `{ readonly rows: readonly Row[]; readonly rowCount?: number | null }`.
+
+4. **Проверки гейта:**
+   - `npm run lint`: 0 ошибок.
+   - `npm run typecheck`: 0 ошибок компиляции.
+   - `npm test`: зелёный (297 тестовых файлов пройдено, 13942 теста успешно, 0 упавших).
+   - `npm run build`: 15 пакетов собрано успешно.
+
+### Что спорно
+
+- Спорных моментов нет: требования задания выполнены строго по контрактам ядра и пакета `apps/worker`. Файлы тестов `tests/**` не читались и не модифицировались в соответствии с дисциплиной совместной работы.
