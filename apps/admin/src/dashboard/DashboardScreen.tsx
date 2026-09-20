@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorState, LoadingState } from '@krona/ui';
+import { describeHumanError } from '../errors/index.js';
 import type { RouteId } from '../types/navigation.js';
 import { defaultDashboardService, type DashboardServiceInterface } from './dashboard-service.js';
 import type { BranchOption, DashboardData, PeriodOption } from './types.js';
@@ -46,8 +47,7 @@ export function DashboardScreen({
         });
         setData(result);
       } catch (err) {
-        const message = err instanceof Error ? err.message : t('dashboard.states.error');
-        setError(message);
+        setError(describeHumanError(err));
       } finally {
         setIsLoading(false);
       }

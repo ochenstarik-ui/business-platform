@@ -4,6 +4,12 @@ import { slugifyIdentifier, uniqueIdentifier } from '@krona/core';
 import { Button, Card, Input, useNotifications } from '@krona/ui';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
+import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
 import { FieldsScreen } from '../fields/FieldsScreen.js';
 import type { FieldsApiClient } from '../fields/fields-api-client.js';
 import { RecordsScreen } from '../records/RecordsScreen.js';
@@ -24,10 +30,6 @@ function useSafeNotifications() {
   } catch {
     return null;
   }
-}
-
-function isUnavailable(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
 }
 
 // The identifier the directory will be stored under: the name turned into latin letters,
@@ -57,9 +59,18 @@ interface DirectoriesState {
   counts: Readonly<Record<string, number | null>>;
   isLoading: boolean;
   error: string | null;
+  skippedCount: number;
+  skippedReasons: readonly SkippedRowInfo[];
 }
 
-const EMPTY_DIRECTORIES: DirectoriesState = { items: [], counts: {}, isLoading: true, error: null };
+const EMPTY_DIRECTORIES: DirectoriesState = {
+  items: [],
+  counts: {},
+  isLoading: true,
+  error: null,
+  skippedCount: 0,
+  skippedReasons: [],
+};
 
 function readDirectoryHash(): ParsedDirectoryHash {
   return typeof window === 'undefined' ? DIRECTORY_LIST : parseDirectoryHash(window.location.hash);
@@ -384,24 +395,18 @@ export function DirectoriesScreen({
   const [addError, setAddError] = useState<string | null>(null);
 
   const describeListError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('directoriesUnavailable');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
-    },
-    [t],
+    (err: unknown): string => describeHumanError(err),
+    [],
   );
 
   // A refusal names its reason: a known one in the user's words, any other as the API put it.
   const describeAddError = useCallback(
     (err: unknown): string => {
-      if (isUnavailable(err)) return t('directoriesUnavailable');
       if (err instanceof ApiError) {
         const known = t(`add.reasons.${err.code}`, { defaultValue: '' });
-        return known !== '' ? known : `${t('add.error')}: ${err.message || err.code}`;
+        if (known !== '') return known;
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg ? `${t('add.error')}: ${msg}` : t('add.error');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -412,6 +417,8 @@ export function DirectoriesScreen({
     setDirectories((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const result = await service.listDirectories();
+      const { skippedCount, skippedReasons } = extractSkippedInfo(result);
+
       const counted = await Promise.all(
         result.items.map(async (item): Promise<[string, number | null]> => {
           try {
@@ -426,9 +433,18 @@ export function DirectoriesScreen({
         counts: Object.fromEntries(counted),
         isLoading: false,
         error: null,
+        skippedCount,
+        skippedReasons,
       });
     } catch (err) {
-      setDirectories({ items: [], counts: {}, isLoading: false, error: describeListError(err) });
+      setDirectories({
+        items: [],
+        counts: {},
+        isLoading: false,
+        error: describeListError(err),
+        skippedCount: 0,
+        skippedReasons: [],
+      });
     }
   }, [service, describeListError]);
 
@@ -570,6 +586,28 @@ export function DirectoriesScreen({
           />
         ) : (
           <Card>
+            {directories.skippedCount > 0 && (
+              <div
+                data-testid="directories-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: directories.items.length,
+                    total: directories.items.length + directories.skippedCount,
+                    skippedCount: directories.skippedCount,
+                    skippedReasons: directories.skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             {directories.isLoading ? (
               <div data-testid="directories-loading" style={HINT_STYLE}>
                 {t('loading')}

@@ -16,6 +16,12 @@ import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
+import {
   ModulesApiClient,
   installConflictsOf,
   type InstallConflict,
@@ -61,6 +67,8 @@ interface ListState {
   isLoading: boolean;
   isFetchingNextPage: boolean;
   error: string | null;
+  skippedCount: number;
+  skippedReasons: readonly SkippedRowInfo[];
 }
 
 const EMPTY_LIST_STATE: ListState = {
@@ -70,6 +78,8 @@ const EMPTY_LIST_STATE: ListState = {
   isLoading: true,
   isFetchingNextPage: false,
   error: null,
+  skippedCount: 0,
+  skippedReasons: [],
 };
 
 export interface ModulesScreenProps {
@@ -111,8 +121,7 @@ export function ModulesScreen({
   const describeError = useCallback(
     (err: unknown): string => {
       if (isUnavailable(err)) return t('unavailable');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -121,6 +130,8 @@ export function ModulesScreen({
     setList((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const page = await service.listModules();
+      const { skippedCount, skippedReasons } = extractSkippedInfo(page);
+
       setList({
         items: page.items,
         nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
@@ -128,9 +139,18 @@ export function ModulesScreen({
         isLoading: false,
         isFetchingNextPage: false,
         error: null,
+        skippedCount,
+        skippedReasons,
       });
     } catch (err) {
-      setList((prev) => ({ ...prev, items: [], isLoading: false, error: describeError(err) }));
+      setList((prev) => ({
+        ...prev,
+        items: [],
+        isLoading: false,
+        error: describeError(err),
+        skippedCount: 0,
+        skippedReasons: [],
+      }));
     }
   }, [service, describeError]);
 
@@ -144,12 +164,17 @@ export function ModulesScreen({
       setList((prev) => ({ ...prev, isFetchingNextPage: true }));
       try {
         const page = await service.listModules({ cursor });
+        const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
+          extractSkippedInfo(page);
+
         setList((prev) => ({
           ...prev,
           items: [...prev.items, ...page.items],
           nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
           hasMore: Boolean(page.hasMore),
           isFetchingNextPage: false,
+          skippedCount: prev.skippedCount + pageSkippedCount,
+          skippedReasons: [...prev.skippedReasons, ...pageSkippedReasons],
         }));
       } catch (err) {
         setList((prev) => ({ ...prev, isFetchingNextPage: false }));
@@ -179,9 +204,7 @@ export function ModulesScreen({
         const text =
           err instanceof ApiError && err.status === 404
             ? t('list.notInstalled')
-            : isUnavailable(err)
-              ? t('unavailable')
-              : t('list.stateError');
+            : describeHumanError(err);
         notifications?.notify.error(text);
       } finally {
         setPendingStateId(null);
@@ -205,9 +228,7 @@ export function ModulesScreen({
       const text =
         err instanceof ApiError && err.status === 404
           ? t('list.notInstalled')
-          : isUnavailable(err)
-            ? t('unavailable')
-            : t('list.removeError');
+          : describeHumanError(err);
       notifications?.notify.error(text);
     } finally {
       setIsRemoving(false);
@@ -247,11 +268,7 @@ export function ModulesScreen({
           setInstallConflicts(conflicts);
           notifications?.notify.error(t('install.conflictsTitle'));
         } else {
-          const text = isUnavailable(err)
-            ? t('unavailable')
-            : err instanceof ApiError && err.status === 400
-              ? t('install.invalid')
-              : t('install.error');
+          const text = describeHumanError(err);
           setInstallError(text);
           notifications?.notify.error(text);
         }
@@ -494,6 +511,28 @@ export function ModulesScreen({
           </div>
         ) : (
           <Card>
+            {list.skippedCount > 0 && (
+              <div
+                data-testid="modules-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: list.items.length,
+                    total: list.items.length + list.skippedCount,
+                    skippedCount: list.skippedCount,
+                    skippedReasons: list.skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             <DataTable<ModuleDto>
               columns={columns}
               data={list.items}

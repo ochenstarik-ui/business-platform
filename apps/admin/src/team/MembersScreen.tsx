@@ -17,6 +17,12 @@ import { formatDate } from '@krona/config/i18n';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
+import {
   MEMBER_ROLES,
   MembersApiClient,
   isMemberRole,
@@ -50,6 +56,8 @@ interface ListState<T> {
   isLoading: boolean;
   isFetchingNextPage: boolean;
   error: string | null;
+  skippedCount: number;
+  skippedReasons: readonly SkippedRowInfo[];
 }
 
 function emptyListState<T>(): ListState<T> {
@@ -60,6 +68,8 @@ function emptyListState<T>(): ListState<T> {
     isLoading: true,
     isFetchingNextPage: false,
     error: null,
+    skippedCount: 0,
+    skippedReasons: [],
   };
 }
 
@@ -100,9 +110,13 @@ export function MembersScreen({
 
   const describeError = useCallback(
     (err: unknown): string => {
-      if (isUnavailable(err)) return t('unavailable');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      if (err instanceof ApiError) {
+        const details =
+          err.details && typeof err.details === 'object' ? (err.details as Record<string, unknown>) : {};
+        const known = t(`errors.${err.code}`, { ...details, defaultValue: '' });
+        if (known) return known;
+      }
+      return describeHumanError(err);
     },
     [t],
   );
@@ -111,6 +125,8 @@ export function MembersScreen({
     setMembers((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const page = await service.listMembers();
+      const { skippedCount, skippedReasons } = extractSkippedInfo(page);
+
       setMembers({
         items: page.items,
         nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
@@ -118,9 +134,18 @@ export function MembersScreen({
         isLoading: false,
         isFetchingNextPage: false,
         error: null,
+        skippedCount,
+        skippedReasons,
       });
     } catch (err) {
-      setMembers((prev) => ({ ...prev, items: [], isLoading: false, error: describeError(err) }));
+      setMembers((prev) => ({
+        ...prev,
+        items: [],
+        isLoading: false,
+        error: describeError(err),
+        skippedCount: 0,
+        skippedReasons: [],
+      }));
     }
   }, [service, describeError]);
 
@@ -128,6 +153,8 @@ export function MembersScreen({
     setInvites((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const page = await service.listInvites();
+      const { skippedCount, skippedReasons } = extractSkippedInfo(page);
+
       setInvites({
         items: page.items,
         nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
@@ -135,9 +162,18 @@ export function MembersScreen({
         isLoading: false,
         isFetchingNextPage: false,
         error: null,
+        skippedCount,
+        skippedReasons,
       });
     } catch (err) {
-      setInvites((prev) => ({ ...prev, items: [], isLoading: false, error: describeError(err) }));
+      setInvites((prev) => ({
+        ...prev,
+        items: [],
+        isLoading: false,
+        error: describeError(err),
+        skippedCount: 0,
+        skippedReasons: [],
+      }));
     }
   }, [service, describeError]);
 
@@ -152,12 +188,17 @@ export function MembersScreen({
       setMembers((prev) => ({ ...prev, isFetchingNextPage: true }));
       try {
         const page = await service.listMembers({ cursor });
+        const { skippedCount: pageSkipped, skippedReasons: pageReasons } =
+          extractSkippedInfo(page);
+
         setMembers((prev) => ({
           ...prev,
           items: [...prev.items, ...page.items],
           nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
           hasMore: Boolean(page.hasMore),
           isFetchingNextPage: false,
+          skippedCount: prev.skippedCount + pageSkipped,
+          skippedReasons: [...prev.skippedReasons, ...pageReasons],
         }));
       } catch (err) {
         setMembers((prev) => ({ ...prev, isFetchingNextPage: false }));
@@ -173,12 +214,17 @@ export function MembersScreen({
       setInvites((prev) => ({ ...prev, isFetchingNextPage: true }));
       try {
         const page = await service.listInvites({ cursor });
+        const { skippedCount: pageSkipped, skippedReasons: pageReasons } =
+          extractSkippedInfo(page);
+
         setInvites((prev) => ({
           ...prev,
           items: [...prev.items, ...page.items],
           nextCursor: page.nextCursor ? (page.nextCursor as Cursor) : null,
           hasMore: Boolean(page.hasMore),
           isFetchingNextPage: false,
+          skippedCount: prev.skippedCount + pageSkipped,
+          skippedReasons: [...prev.skippedReasons, ...pageReasons],
         }));
       } catch (err) {
         setInvites((prev) => ({ ...prev, isFetchingNextPage: false }));
@@ -521,6 +567,28 @@ export function MembersScreen({
           renderErrorBanner('members-error-banner', members.error, () => void loadMembers())
         ) : (
           <Card>
+            {members.skippedCount > 0 && (
+              <div
+                data-testid="members-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: members.items.length,
+                    total: members.items.length + members.skippedCount,
+                    skippedCount: members.skippedCount,
+                    skippedReasons: members.skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             <DataTable<MemberDto>
               columns={memberColumns}
               data={members.items}
@@ -543,6 +611,28 @@ export function MembersScreen({
           renderErrorBanner('invites-error-banner', invites.error, () => void loadInvites())
         ) : (
           <Card>
+            {invites.skippedCount > 0 && (
+              <div
+                data-testid="invites-skipped-notice"
+                role="status"
+                style={{
+                  padding: '10px 16px',
+                  borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                  backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                  color: 'var(--krona-text-warning, #92400E)',
+                  fontSize: '13px',
+                }}
+              >
+                <span data-testid="skipped-records-notice">
+                  {formatSkippedNotice({
+                    shown: invites.items.length,
+                    total: invites.items.length + invites.skippedCount,
+                    skippedCount: invites.skippedCount,
+                    skippedReasons: invites.skippedReasons,
+                  })}
+                </span>
+              </div>
+            )}
             <DataTable<InviteDto>
               columns={inviteColumns}
               data={invites.items}

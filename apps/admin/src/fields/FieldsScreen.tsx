@@ -5,6 +5,12 @@ import { Badge, Button, Card, Checkbox, Input, Select, useNotifications } from '
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  describeHumanError,
+  extractSkippedInfo,
+  formatSkippedNotice,
+  type SkippedRowInfo,
+} from '../errors/index.js';
+import {
   FIELD_TYPES,
   FieldsApiClient,
   isFieldType,
@@ -56,10 +62,19 @@ interface FieldsState {
   items: readonly FieldDefinitionDto[];
   isLoading: boolean;
   error: string | null;
+  skippedCount: number;
+  skippedReasons: readonly SkippedRowInfo[];
 }
 
 const EMPTY_ENTITY_TYPES: EntityTypesState = { items: [], isLoading: true, error: null };
-const EMPTY_FIELDS: FieldsState = { entityTypeId: null, items: [], isLoading: false, error: null };
+const EMPTY_FIELDS: FieldsState = {
+  entityTypeId: null,
+  items: [],
+  isLoading: false,
+  error: null,
+  skippedCount: 0,
+  skippedReasons: [],
+};
 
 const ERROR_BANNER_STYLE: React.CSSProperties = {
   padding: '12px 16px',
@@ -248,34 +263,25 @@ export function FieldsScreen({
   // A refusal names its reason: a known one in the user's words, any other as the API put it.
   const describeAddError = useCallback(
     (err: unknown): string => {
-      if (isUnavailable(err)) return t('fieldsUnavailable');
       if (err instanceof ApiError) {
         const known = t(`add.reasons.${err.code}`, { defaultValue: '' });
         if (known !== '') return known;
         if (err.status === 404) return t('entityTypes.notFound');
-        return `${t('add.error')}: ${err.message || err.code}`;
       }
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg ? `${t('add.error')}: ${msg}` : t('add.error');
+      return describeHumanError(err);
     },
     [t],
   );
 
   const describeEntityTypesError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('entityTypesUnavailable');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
-    },
-    [t],
+    (err: unknown): string => describeHumanError(err),
+    [],
   );
 
   const describeFieldsError = useCallback(
     (err: unknown): string => {
-      if (isUnavailable(err)) return t('fieldsUnavailable');
       if (err instanceof ApiError && err.status === 404) return t('entityTypes.notFound');
-      const msg = err instanceof Error ? err.message : String(err);
-      return msg || t('errorTitle');
+      return describeHumanError(err);
     },
     [t],
   );
@@ -297,19 +303,42 @@ export function FieldsScreen({
 
   const loadFields = useCallback(
     async (entityTypeId: string) => {
-      setFields({ entityTypeId, items: [], isLoading: true, error: null });
+      setFields({
+        entityTypeId,
+        items: [],
+        isLoading: true,
+        error: null,
+        skippedCount: 0,
+        skippedReasons: [],
+      });
       try {
         const result = await service.listFieldDefinitions({ entity_type_id: entityTypeId });
+        const { skippedCount, skippedReasons } = extractSkippedInfo(result);
+
         setFields((prev) =>
           prev.entityTypeId === entityTypeId
-            ? { entityTypeId, items: result.items, isLoading: false, error: null }
+            ? {
+                entityTypeId,
+                items: result.items,
+                isLoading: false,
+                error: null,
+                skippedCount,
+                skippedReasons,
+              }
             : prev,
         );
       } catch (err) {
         const text = describeFieldsError(err);
         setFields((prev) =>
           prev.entityTypeId === entityTypeId
-            ? { entityTypeId, items: [], isLoading: false, error: text }
+            ? {
+                entityTypeId,
+                items: [],
+                isLoading: false,
+                error: text,
+                skippedCount: 0,
+                skippedReasons: [],
+              }
             : prev,
         );
       }
@@ -585,6 +614,28 @@ export function FieldsScreen({
           ) : (
             <>
               <Card>
+                {fields.skippedCount > 0 && (
+                  <div
+                    data-testid="fields-skipped-notice"
+                    role="status"
+                    style={{
+                      padding: '10px 16px',
+                      borderBottom: '1px solid var(--krona-border, #D8D5CB)',
+                      backgroundColor: 'var(--krona-bg-warning, #FFFBEB)',
+                      color: 'var(--krona-text-warning, #92400E)',
+                      fontSize: '13px',
+                    }}
+                  >
+                    <span data-testid="skipped-records-notice">
+                      {formatSkippedNotice({
+                        shown: fields.items.length,
+                        total: fields.items.length + fields.skippedCount,
+                        skippedCount: fields.skippedCount,
+                        skippedReasons: fields.skippedReasons,
+                      })}
+                    </span>
+                  </div>
+                )}
                 {fields.isLoading ? (
                   <div data-testid="fields-loading" style={HINT_STYLE}>
                     {t('loading')}
