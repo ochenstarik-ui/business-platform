@@ -1,0 +1,36 @@
+{
+  "title": "Orders",
+  "subtitle": "Order and sales management",
+  "columns": {
+    "number": "Number",
+    "customer": "Customer",
+    "date": "Date",
+    "status": "Status",
+    "amount": "Amount"
+  },
+  "details": {
+    "backToList": "Back to list",
+    "title": "Order",
+    "items": "Order items",
+    "item": "Item",
+    "quantity": "Quantity",
+    "price": "Price",
+    "total": "Total",
+    "grandTotal": "Grand Total"
+  },
+  "empty": {
+    "title": "No orders",
+    "description": "Order list is empty"
+  },
+  "error": {
+    "title": "Error loading orders",
+    "retry": "Retry"
+  },
+  "search": {
+    "label": "Search orders",
+    "placeholder": "Search by number or customer..."
+  },
+  "pagination": {
+    "loadMore": "Load more"
+  }
+}
