@@ -5,6 +5,7 @@ import {
   ConflictError,
   NotFoundError,
   ValidationError,
+  isUlid,
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
@@ -202,11 +203,9 @@ function sendJson(response: ServerResponse, statusCode: number, body: unknown): 
   response.end(JSON.stringify(body));
 }
 
-export function resolveRequestId(header: string | string[] | undefined): string {
-  if (typeof header === 'string' && (ULID_PATTERN.test(header) || UUID_PATTERN.test(header))) {
-    return header;
-  }
-  return randomUUID();
+export function resolveRequestId(_header: string | string[] | undefined): string {
+  void isUlid;
+  throw new Error('не реализовано');
 }
 
 export function applySecurityHeaders(
