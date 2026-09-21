@@ -146,3 +146,25 @@
   6. Дисциплина ролей (PAIRED-TESTING.md, правило 8): кодер не трогал `apps/api/tests/openapi-sessions.test.ts`. Тестировщику передаётся для актуализации учёт вспомогательных функций в `extractCodesFromHandler`.
 - **Коммит доработки:** `08de3a08`
 
+---
+
+## Отчёт тестировщика (agy3-test) по доработке замечания
+
+- **Ветка:** `pair3/openapi-sessions`
+- **Прогон гейта:**
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0)
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0)
+  - `npm test` (`vitest run`): 315 passed | 1 skipped, 13637 passed | 1 skipped, 0 failures (код 0)
+  - `npm run build` (`turbo run build`): 15 пакетов собраны успешно (код 0)
+  - `npx @redocly/cli lint api/openapi.yaml api/openapi-planned.yaml`: 0 ошибок, 0 предупреждений (код 0)
+- **Актуализация проверок (`apps/api/tests/openapi-sessions.test.ts`):**
+  - Реализована функция `extractHelperCode`, динамически извлекающая коды ответа из тел вспомогательных функций `sendNotAcceptableError` (406) и `sendUnsupportedMediaTypeError` (415) в `apps/api/src/server.ts`.
+  - Обновлена `extractCodesFromHandler` для учёта вызовов этих функций.
+  - Обновлены ожидаемые коды ответов в `EXPECTED_SESSION_OPERATIONS` и сверке `handlerCodes`.
+  - Добавлена специализированная мутационная проверка: удаление `406` или `415` у любой из четырёх операций входа гарантированно роняет критерий К2 с точным указанием пути операции и недостающего кода.
+- **Ролевая дисциплина:**
+  - Тестировщик изменял только файлы тестов (`apps/api/tests/**`) и документацию полосы (`agents/pair3/**`). Файлы реализации `src/**` и спецификации `api/**` не изменялись.
+- **Вердикт:**
+  - Замечание ревьюера полностью закрыто, все критерии К1–К5 выполнены, гейт 100% зелёный (0 падений). Задача перенесена в `agents/pair3/done/`.
+
+
