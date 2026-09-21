@@ -64,3 +64,66 @@
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком. Проверки
 ограничения размера тела иногда падают под нагрузкой с `ECONNRESET`: если упали именно они,
 прогоните эти файлы отдельно и напишите в отчёте оба результата.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/one-copy-of-helpers`
+- **Коммиты:**
+  - `0c34fa51` — `feat(api): surface for positiveLimit and isUniqueViolation (FND-API-80)` (поверхность/сигнатуры)
+  - `bbf287ce` — `feat(api): consolidate positiveLimit and isUniqueViolation across all routes (FND-API-80)` (полная реализация и переход всех маршрутов)
+
+### Что сделано
+
+1. **Единое ограничение размера страницы (`positiveLimit`):**
+   - Реализовано в [`apps/api/src/pagination.ts`](file:///home/five/business-platform/apps/api/src/pagination.ts).
+   - Сигнатура:
+     ```ts
+     export function positiveLimit(
+       raw: unknown,
+       field: string = 'limit',
+       options?: PositiveLimitOptions,
+     ): number
+     ```
+   - Экспортированы константы `DEFAULT_LIMIT = 50`, `MAX_LIMIT = 200` и интерфейс `PositiveLimitOptions`.
+   - Существующая функция `parsePagination` сохранена в файле без изменений, её назначение сохранено. Файл больше не является сиротой (К3).
+   - Все 9 маршрутов переведены на импорт из `./pagination.js`:
+     `companies.ts`, `contacts.ts`, `dashboard.ts`, `entity-records.ts`, `history.ts`, `invites.ts`, `members.ts`, `orders.ts`, `roles.ts`.
+   - Удалены все 9 локальных копий `positiveLimit` и дублирующиеся константы `DEFAULT_LIMIT`/`MAX_LIMIT`.
+
+2. **Единое опознание ошибки уникальности (`isUniqueViolation`):**
+   - Вынесено в новый модуль [`apps/api/src/db-errors.ts`](file:///home/five/business-platform/apps/api/src/db-errors.ts).
+   - Сигнатура:
+     ```ts
+     export function isUniqueViolation(error: unknown): boolean
+     ```
+     Проверяет код ошибки PostgreSQL `'23505'`.
+   - Все вызовы переведены на импорт из `./db-errors.js`:
+     `companies.ts`, `contacts.ts`, `entity-types.ts`, `invites.ts`, `orders.ts`, `roles.ts`, `server.ts`.
+   - Удалены все локальные копии `isUniqueViolation`.
+
+3. **Публичный экспорт пакета:**
+   - В [`apps/api/src/index.ts`](file:///home/five/business-platform/apps/api/src/index.ts) добавлены экспорты `positiveLimit`, `DEFAULT_LIMIT`, `MAX_LIMIT`, `PositiveLimitOptions`, `parsePagination`, `isUniqueViolation`.
+
+### Поведение на спорных значениях (`positiveLimit`)
+
+Выбрано единое строгое поведение согласно критерию К2:
+- **Пустое значение** (`undefined`, `null`, `""`): возвращает `defaultLimit` (по умолчанию 50, либо из `options.defaultLimit`).
+- **Ноль (`0`, `"0"`):** выбрасывает `ValidationError(field, 'invalid_limit')`.
+- **Отрицательные числа (`-1`, `"-5"`):** выбрасывает `ValidationError(field, 'invalid_limit')`.
+- **Дробные числа (`1.5`, `"10.5"`):** выбрасывает `ValidationError(field, 'invalid_limit')`.
+- **Значение больше предела (`> MAX_LIMIT`, например `201`, `"999999"`):** выбрасывает `ValidationError(field, 'invalid_limit')`.
+- **Не число (`"abc"`, `true`, `{}`):** выбрасывает `ValidationError(field, 'invalid_limit')`.
+- **Корректное положительное целое (`1..200`):** возвращает разобранное число.
+
+### Спорные моменты и нестыковки со старыми тестами
+
+- В старом коммите `f72d9609` (FND-API-59) в `entity-records.ts` использовалось отсечение (clamping) через `Math.min(100, Math.max(1, Math.floor(raw)))` вместо валидации, и в тесте `apps/api/tests/entity-records.test.ts` проверялось, что `limit: '200'` обрезается до `<= 100`.
+- В рамках FND-API-80 (критерий К2: «Поведение одинаково во всех маршрутах») для `entity-records` унифицировано общее поведение `positiveLimit(raw, 'limit', { maxLimit: MAX_LIMIT })` с выбросом `ValidationError('limit', 'invalid_limit')`.
+- По правилу PAIRED-TESTING / PAIR-LOOP: кодер не трогает тесты (`tests/**`). Тестировщику следует обновить устаревшее ожидание в `entity-records.test.ts` под единое поведение FND-API-80.
+
+### Гейт
+
+- `npm run lint` — зелёный (0 ошибок).
+- `npm run typecheck` — зелёный (0 ошибок).
+- `npm run build` — зелёный (все 15 воркспейсов собраны).
+
