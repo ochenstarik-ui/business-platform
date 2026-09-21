@@ -1,4 +1,3 @@
-/* eslint-disable boundaries/dependencies */
 import {
   DEFAULT_PASSWORD_POLICY,
   type PasswordPolicy,

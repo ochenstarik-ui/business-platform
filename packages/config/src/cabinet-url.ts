@@ -1,4 +1,3 @@
-/* eslint-disable boundaries/dependencies */
 import {
   type Result,
   ValidationError,
