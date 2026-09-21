@@ -93,7 +93,6 @@ import {
   trustedProxiesFromEnvironment,
 } from './trusted-proxy.js';
 
-const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const MAX_BODY_BYTES = 1_048_576;
 
@@ -203,9 +202,11 @@ function sendJson(response: ServerResponse, statusCode: number, body: unknown): 
   response.end(JSON.stringify(body));
 }
 
-export function resolveRequestId(_header: string | string[] | undefined): string {
-  void isUlid;
-  throw new Error('не реализовано');
+export function resolveRequestId(header: string | string[] | undefined): string {
+  if (typeof header === 'string' && (isUlid(header) || UUID_PATTERN.test(header))) {
+    return header;
+  }
+  return randomUUID();
 }
 
 export function applySecurityHeaders(

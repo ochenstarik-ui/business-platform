@@ -7,14 +7,13 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 
-import { assertUlid, generateUlid, permission } from '@krona/core';
+import { assertUlid, generateUlid, isUlid, permission } from '@krona/core';
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { PERMISSION_SESSION_REVOKE } from './permissions.js';
 import { runWithRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
-const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
@@ -73,11 +72,11 @@ function isTokenClaims(value: unknown): value is TokenClaims {
   return (
     claims.iss === 'krona-api' &&
     typeof claims.sid === 'string' &&
-    ULID_PATTERN.test(claims.sid) &&
+    isUlid(claims.sid) &&
     typeof claims.sub === 'string' &&
-    ULID_PATTERN.test(claims.sub) &&
+    isUlid(claims.sub) &&
     typeof claims.tid === 'string' &&
-    ULID_PATTERN.test(claims.tid) &&
+    isUlid(claims.tid) &&
     typeof claims.iat === 'number' &&
     typeof claims.exp === 'number'
   );
@@ -88,11 +87,11 @@ function isRefreshHandle(value: unknown): value is RefreshHandle {
   const handle = value as Partial<RefreshHandle>;
   return (
     typeof handle.sid === 'string' &&
-    ULID_PATTERN.test(handle.sid) &&
+    isUlid(handle.sid) &&
     typeof handle.tid === 'string' &&
-    ULID_PATTERN.test(handle.tid) &&
+    isUlid(handle.tid) &&
     typeof handle.uid === 'string' &&
-    ULID_PATTERN.test(handle.uid) &&
+    isUlid(handle.uid) &&
     typeof handle.secret === 'string' &&
     handle.secret.length >= 43
   );
@@ -410,7 +409,7 @@ export class SessionService {
   }
 
   private assertSubject(subject: SessionSubject): void {
-    if (!ULID_PATTERN.test(subject.tenantId) || !ULID_PATTERN.test(subject.userId)) {
+    if (!isUlid(subject.tenantId) || !isUlid(subject.userId)) {
       throw new Error('Session subject identifiers must be canonical ULIDs');
     }
     if (subject.locale === '') throw new Error('Session locale is required');
