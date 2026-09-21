@@ -61,7 +61,7 @@ entries. `AUTH_RATE_LIMIT_SECRET` keys persistent, HMAC-pseudonymized attempt
 counters by normalized account and source address. The default fifth failure
 starts an exponential 250 ms to 8 s delay, with a 15-minute counter window.
 
-Both `POST /sessions` and the Admin SPA-compatible `POST /sessions/login` accept
+`POST /sessions` accepts
 email and password. Unknown accounts and wrong passwords perform the same scrypt
 work, return the same `401 {"status":"invalid_credentials"}` body, and are padded
 to the same configurable minimum response time. Passwords are never passed to a
