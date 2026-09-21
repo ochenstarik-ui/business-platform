@@ -101,9 +101,17 @@ for user in $POOL; do
 
   # «Individual quota reached … Resets in 85h29m30s» — аккаунт выгорел до названного срока.
   if printf '%s' "$out" | grep -q 'Individual quota reached'; then
-    reset="$(printf '%s' "$out" | grep -o 'Resets in [0-9hms]*' | tail -1 | sed 's/Resets in //')"
-    h="$(printf '%s' "$reset" | grep -o '[0-9]*h' | tr -d h)"; h="${h:-0}"
-    m="$(printf '%s' "$reset" | grep -o '[0-9]*m' | tr -d m)"; m="${m:-0}"
+    # grep без совпадения возвращает единицу, а под set -e это убивает весь скрипт.
+    # Срок вида «20m11s» не содержит часов — и на нём обёртка молча умирала, не пометив
+    # аккаунт и не перейдя к следующему. Поэтому каждый разбор прикрыт своим || true.
+    reset="$(printf '%s' "$out" | grep -o 'Resets in [0-9hms]*' | tail -1 | sed 's/Resets in //' || true)"
+    h="$(printf '%s' "$reset" | grep -o '[0-9]*h' | tr -d h || true)"; h="${h:-0}"
+    m="$(printf '%s' "$reset" | grep -o '[0-9]*m' | tr -d m || true)"; m="${m:-0}"
+    if [ "$h" = 0 ] && [ "$m" = 0 ]; then
+      # Срока не разобрали — откладываем на час и говорим об этом вслух, а не молчим.
+      echo "$(date -Is) [$LANE/$ROLE] срок сброса не разобран из «$reset», откладываю $user на час" >&2
+      m=60
+    fi
     until_ts=$(( now + h * 3600 + m * 60 ))
     mark_spent "$user" "$until_ts"
     echo "$(date -Is) [$LANE/$ROLE] аккаунт $user выгорел до $(date -d "@$until_ts" -Is 2>/dev/null || echo "$until_ts"), беру следующий"
