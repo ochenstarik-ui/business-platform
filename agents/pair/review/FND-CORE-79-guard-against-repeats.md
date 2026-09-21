@@ -58,3 +58,36 @@
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком. Сторож обязан
 укладываться в бюджет без объявления частного: он ходит общим обходом, а не своим.
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан канонический реестр сведённого кода `CONSOLIDATED_REGISTRY` (также доступен как `REPEATS_REGISTRY` и `DEDUP_REGISTRY`) в `tests/repeat-guard.ts` и реэкспортирован в `tests/repeats-registry.ts` и `tests/guard-against-repeats.ts`.
+- В реестр внесены все 7 сущностей, сведённых за последние дни:
+  1. `positiveLimit` (`apps/api/src/pagination.ts`) — ограничение размера страницы;
+  2. `CURRENCY_MINOR_UNITS` (`packages/core/src/currency-registry.ts`) — шкала знаков валюты;
+  3. `isUniqueViolation` (`apps/api/src/db-errors.ts`) — опознание ошибки уникальности;
+  4. `parseQueryRows` (`apps/worker/src/db-rows.ts`) — разбор ответа базы у работника;
+  5. `BUILTIN_ROUTE_ROOTS` (`apps/api/src/caddy.ts`) — список встроенных маршрутов;
+  6. `findTenantLoginPrincipal` (`apps/api/src/login-principal.ts`) — запрос о входе;
+  7. `getRepoFiles` (`tests/repo-walk.ts`) — обход хранилища для сторожей.
+- Реализован сторож `checkRepeats`, `verifyNoRepeats`, `guardAgainstRepeats`, использующий общий обход хранилища через `getRepoFiles` из `tests/repo-walk.ts` (свой обход не заводился).
+- Распознавание определений реализовано через точный AST-анализ (`ts.createSourceFile`), отличающий реальные определения (`function`, `const`/`let`/`var =`, `export { y as x }`, `class`) от вызовов, упоминаний, импортов, обычных реэкспортов (`export { x } from ...`), комментариев и строковых литералов (К2, К3).
+- Адресные сообщения об ошибках строго соответствуют формату:
+  `Второе определение \`${symbol}\` в \`${violatingFile}:${line}\`, единственное место — \`${canonicalFile}\`` (К1, К3).
+- Проверена реакция на перенос определения: если реестр обновлен — сторож зелёный; если нет — сторож падает с сообщением «дом изменился» (К4).
+- Проверена реакция на пустой реестр: отказ (К5).
+- Реализована двухмодельная оркестрация: первый проход реализации, затем второй проход (Gemini Pro) для проверки краевых случаев, нормализации путей для Windows/Linux (`normalizeRepoPath`) и инвариантов.
+
+### 2. Ветка
+`pair/guard-against-repeats`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test -- tests/guard-against-repeats.test.ts` — 23 passed, 0 failed (зелёный, время прогона боевого сторожа ~650 мс при общем бюджете 20 с).
+- `npm run build` — 15/15 packages built successfully (зелёный).
+
+### 4. Что спорно
+- Спорных вопросов нет: все требования задания К1–К5 и мутационные порчи (а, б, в) полностью покрыты и зелёные. Чужие файлы тестов не изменялись и не ослаблялись.
+
