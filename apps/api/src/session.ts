@@ -7,14 +7,13 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 
-import { assertUlid, permission } from '@krona/core';
+import { assertUlid, generateUlid, permission } from '@krona/core';
 
 import { AuthorizedActionExecutor } from './audit.js';
 import { PERMISSION_SESSION_REVOKE } from './permissions.js';
 import { runWithRequestContext, type RequestContext } from './request-context.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 
-const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -55,21 +54,6 @@ type TokenClaims = Readonly<{
 }>;
 
 type RefreshHandle = Readonly<{ sid: string; tid: string; uid: string; secret: string }>;
-
-function encodeBase32(value: bigint, length: number): string {
-  let encoded = '';
-  for (let index = 0; index < length; index += 1) {
-    encoded = ULID_ALPHABET[Number(value & 31n)] + encoded;
-    value >>= 5n;
-  }
-  return encoded;
-}
-
-function createUlid(now: number): string {
-  const time = encodeBase32(BigInt(now), 10);
-  const random = BigInt(`0x${randomBytes(10).toString('hex')}`);
-  return `${time}${encodeBase32(random, 16)}`;
-}
 
 function encodeJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -134,7 +118,7 @@ export class SessionService {
   public async issue(subject: SessionSubject, requestId: string): Promise<SessionTokens> {
     this.assertSubject(subject);
     const now = this.now();
-    const sessionId = createUlid(now);
+    const sessionId = generateUlid(now);
     const refreshToken = this.createRefreshToken(sessionId, subject);
     const refreshExpiresAt = new Date(now + REFRESH_TOKEN_TTL_SECONDS * 1_000);
     const context = this.contextFor(subject, requestId);
