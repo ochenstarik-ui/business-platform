@@ -41,3 +41,20 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/session-ulid-from-core`
+- **Что сделано:**
+  1. В `apps/api/src/session.ts` подключён `generateUlid` из `@krona/core`.
+  2. Генерация `sessionId` в `SessionService.issue` переведена на `generateUlid(now)`.
+  3. Удалены рукописные `ULID_ALPHABET`, `encodeBase32` и `createUlid`.
+  4. Сохранены `randomBytes` (для секрета и nonce) и `ULID_PATTERN`.
+  5. Не затронуты `deterministicUlid` в `bootstrap-plan.ts` и `generate_ulid()` в миграциях.
+- **Что спорно:**
+  - Ничего спорного нет. Генерация идентификатора сессии теперь использует каноническую реализацию ядра `@krona/core`, обеспечивающую валидность по `isUlid` и монотонность внутри миллисекунды.
+- **Локальные проверки:**
+  - `npm run typecheck` (`tsc --build`): 0 ошибок
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений
+  - `npm test`: 311 test files passed, 1 skipped, 13571 passed, 0 failures
+  - `npm run build` (`turbo run build`): все 15 пакетов собраны успешно
