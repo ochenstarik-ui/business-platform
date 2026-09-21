@@ -115,9 +115,36 @@ export class SessionService {
     this.authorizedActions = new AuthorizedActionExecutor(transaction);
   }
 
-  public async issue(_subject: SessionSubject, _requestId: string): Promise<SessionTokens> {
-    void generateUlid;
-    throw new Error('не реализовано');
+  public async issue(subject: SessionSubject, requestId: string): Promise<SessionTokens> {
+    this.assertSubject(subject);
+    const now = this.now();
+    const sessionId = generateUlid(now);
+    const refreshToken = this.createRefreshToken(sessionId, subject);
+    const refreshExpiresAt = new Date(now + REFRESH_TOKEN_TTL_SECONDS * 1_000);
+    const context = this.contextFor(subject, requestId);
+
+    await runWithRequestContext(context, () =>
+      this.transaction.execute(async (client) => {
+        await client.query(
+          `INSERT INTO sessions
+             (id, tenant_id, user_id, refresh_token_hash, roles, permissions,
+              denied_permissions, locale, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            sessionId,
+            subject.tenantId,
+            subject.userId,
+            hashRefreshToken(refreshToken),
+            subject.roles,
+            subject.permissions,
+            subject.deniedPermissions ?? [],
+            subject.locale,
+            refreshExpiresAt,
+          ],
+        );
+      }),
+    );
+    return this.tokensFor(sessionId, subject, refreshToken, refreshExpiresAt, now);
   }
 
   public async authenticate(accessToken: string, requestId: string): Promise<AuthenticatedSession> {
