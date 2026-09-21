@@ -45,25 +45,25 @@ const EXPECTED_SESSION_OPERATIONS: readonly ExpectedOperation[] = [
   {
     path: '/sessions/domain',
     method: 'post',
-    expectedCodes: ['200', '404', '413', '500', '503'],
+    expectedCodes: ['200', '404', '406', '413', '415', '500', '503'],
     requiresAuth: false,
   },
   {
     path: '/sessions',
     method: 'post',
-    expectedCodes: ['200', '400', '401', '413', '500', '503'],
+    expectedCodes: ['200', '400', '401', '406', '413', '415', '500', '503'],
     requiresAuth: false,
   },
   {
     path: '/sessions/mfa',
     method: 'post',
-    expectedCodes: ['200', '401', '405', '413', '503'],
+    expectedCodes: ['200', '401', '405', '406', '413', '415', '503'],
     requiresAuth: false,
   },
   {
     path: '/sessions/refresh',
     method: 'post',
-    expectedCodes: ['200', '401', '413', '503'],
+    expectedCodes: ['200', '401', '406', '413', '415', '503'],
     requiresAuth: false,
   },
   {
@@ -77,6 +77,20 @@ const EXPECTED_SESSION_OPERATIONS: readonly ExpectedOperation[] = [
 function loadOpenApiDoc(): OpenApiDoc {
   const content = readFileSync(OPENAPI_PATH, 'utf8');
   return YAML.parse(content) as OpenApiDoc;
+}
+
+/**
+ * Динамически извлекает код ответа из тела вспомогательной функции в server.ts
+ * (например, sendNotAcceptableError -> 406, sendUnsupportedMediaTypeError -> 415).
+ */
+function extractHelperCode(serverSrc: string, helperName: string): string | null {
+  const fnRegex = new RegExp(`(?:export\\s+)?function\\s+${helperName}\\s*\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\}`);
+  const fnMatch = fnRegex.exec(serverSrc);
+  if (!fnMatch || !fnMatch[1]) return null;
+
+  const body = fnMatch[1];
+  const codeMatch = /sendJson\(\s*\w+,\s*(\d+)/.exec(body) ?? /writeHead\((\d+)\)/.exec(body);
+  return codeMatch ? codeMatch[1] : null;
 }
 
 function extractCodesFromHandler(serverSrc: string, startPattern: string, endPattern: string): string[] {
@@ -100,6 +114,17 @@ function extractCodesFromHandler(serverSrc: string, startPattern: string, endPat
   const writeHeadRegex = /writeHead\((\d+)\)/g;
   while ((m = writeHeadRegex.exec(chunk)) !== null) {
     if (m[1]) codes.add(m[1]);
+  }
+
+  // Учитываем вспомогательные функции, выводя их код из их собственного тела в server.ts
+  const helperFunctions = ['sendNotAcceptableError', 'sendUnsupportedMediaTypeError'];
+  for (const fnName of helperFunctions) {
+    if (chunk.includes(`${fnName}(`)) {
+      const code = extractHelperCode(serverSrc, fnName);
+      if (code) {
+        codes.add(code);
+      }
+    }
   }
 
   return [...codes].sort();
@@ -186,10 +211,10 @@ describe('FND-API-88: описать в API маршруты сессий (У-11
         ].sort(),
       };
 
-      expect(handlerCodes.domain).toEqual(['200', '404', '413', '500', '503']);
-      expect(handlerCodes.sessions).toEqual(['200', '400', '401', '413', '500', '503']);
-      expect(handlerCodes.mfa).toEqual(['200', '401', '405', '413', '503']);
-      expect(handlerCodes.refresh).toEqual(['200', '401', '413', '503']);
+      expect(handlerCodes.domain).toEqual(['200', '404', '406', '413', '415', '500', '503']);
+      expect(handlerCodes.sessions).toEqual(['200', '400', '401', '406', '413', '415', '500', '503']);
+      expect(handlerCodes.mfa).toEqual(['200', '401', '405', '406', '413', '415', '503']);
+      expect(handlerCodes.refresh).toEqual(['200', '401', '406', '413', '415', '503']);
       expect(handlerCodes.current).toEqual(['204', '401', '503']);
 
       for (const op of EXPECTED_SESSION_OPERATIONS) {
@@ -227,6 +252,30 @@ describe('FND-API-88: описать в API маршруты сессий (У-11
 
       expect(missing).toEqual(['401', '500']);
       expect(extra).toEqual(['418']);
+    });
+
+    it('мутационная проверка К2: удаление ответа 406 или 415 у любой из четырёх операций входа роняет К2 с названием операции и кода', () => {
+      const loginPaths = ['/sessions/domain', '/sessions', '/sessions/mfa', '/sessions/refresh'];
+      const doc = loadOpenApiDoc();
+
+      for (const opPath of loginPaths) {
+        for (const codeToRemove of ['406', '415']) {
+          const operationObj = doc.paths?.[opPath]?.post;
+          const responses = operationObj?.responses ?? {};
+          const actualCodes = Object.keys(responses);
+          expect(actualCodes, `Исходное описание POST ${opPath} должно содержать код ${codeToRemove}`).toContain(codeToRemove);
+
+          // Имитируем удаление ответа из описания
+          const mutatedCodes = actualCodes.filter((c) => c !== codeToRemove);
+          const expected = EXPECTED_SESSION_OPERATIONS.find((o) => o.path === opPath)!.expectedCodes;
+          const missing = expected.filter((c) => !mutatedCodes.includes(c));
+
+          expect(
+            missing,
+            `Удаление ответа ${codeToRemove} у POST ${opPath} должно приводить к ошибке с указанием недостающего кода ${codeToRemove}`,
+          ).toEqual([codeToRemove]);
+        }
+      }
     });
   });
 
