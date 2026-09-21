@@ -110,6 +110,13 @@ type PartitionSortItem = {
   readonly row: Record<string, unknown>;
 };
 
+type PreparedClaimItem = PartitionSortItem & {
+  readonly currentState: DeliveryState;
+  readonly deliveryRecord: DeliveryRecord;
+  readonly sendingRecord: DeliveryRecord | null;
+  readonly skipSending: boolean;
+};
+
 function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
@@ -252,6 +259,9 @@ export async function dispatchOutboxPass(
     : ['pending', 'delayed'];
 
   const rows: Record<string, unknown>[] = [];
+  const eligibleRows: Record<string, unknown>[] = [];
+  const preparedItems: PreparedClaimItem[] = [];
+
   for (const stateToClaim of statesToClaim) {
     if (rows.length >= effectiveLimit) break;
     const remainingLimit = effectiveLimit - rows.length;
@@ -260,12 +270,15 @@ export async function dispatchOutboxPass(
       limit: remainingLimit,
       now: nowIso,
       state: stateToClaim,
+      forUpdate: true,
+      skipLocked: true,
     });
     if (!claimRes.ok) {
       return claimRes;
     }
 
     const queryRes = await db.query(claimRes.value.sql, claimRes.value.values);
+
     const parsedRowsRes = parseQueryRows(queryRes);
     if (!parsedRowsRes.ok) {
       if (logger) {
@@ -292,7 +305,6 @@ export async function dispatchOutboxPass(
     }
   }
 
-  const eligibleRows: Record<string, unknown>[] = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     if (!hasOwn(row, 'state')) {
@@ -325,7 +337,6 @@ export async function dispatchOutboxPass(
     eligibleRows.push(row);
   }
 
-  const itemsToSort: PartitionSortItem[] = [];
   for (const row of eligibleRows) {
     if (
       !hasOwn(row, 'partition_key') ||
@@ -343,6 +354,7 @@ export async function dispatchOutboxPass(
       return err(new ValidationError({ field: 'partition_key', reason: 'required' }));
     }
     const pKey = row['partition_key'].trim();
+
     if (!hasOwn(row, 'id') || typeof row['id'] !== 'string') {
       if (logger) {
         writeWorkerLog(logger, 'error', {
@@ -366,10 +378,171 @@ export async function dispatchOutboxPass(
       }
       return err(new ValidationError({ field: 'id', reason: 'invalid_value' }));
     }
-    itemsToSort.push({
+
+    const currentState = row['state'] as DeliveryState;
+    const typedPartitionKey = partitionKey(pKey);
+
+    // Защита: отравленные и завершённые события пропускаются немедленно без чтения attempt_count
+    if (currentState === 'poisoned' || currentState === 'delivered') {
+      preparedItems.push({
+        partitionKey: pKey,
+        eventId: idStr,
+        row,
+        currentState,
+        deliveryRecord: {
+          id: idStr as Ulid,
+          eventId: idStr as Ulid,
+          partitionKey: typedPartitionKey,
+          state: currentState,
+          attemptCount: 0,
+          nextAttemptAtMs: null,
+          lastErrorKind: null,
+        },
+        sendingRecord: null,
+        skipSending: true,
+      });
+      continue;
+    }
+
+    if (!canTransition(currentState, 'sending')) {
+      preparedItems.push({
+        partitionKey: pKey,
+        eventId: idStr,
+        row,
+        currentState,
+        deliveryRecord: {
+          id: idStr as Ulid,
+          eventId: idStr as Ulid,
+          partitionKey: typedPartitionKey,
+          state: currentState,
+          attemptCount: 0,
+          nextAttemptAtMs: null,
+          lastErrorKind: null,
+        },
+        sendingRecord: null,
+        skipSending: true,
+      });
+      continue;
+    }
+
+    if (!hasOwn(row, 'attempt_count')) {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row missing or invalid attempt_count column',
+        });
+      }
+      return err(new ValidationError({ field: 'attempt_count', reason: 'required' }));
+    }
+    const rawAttempt = row['attempt_count'];
+    if (typeof rawAttempt !== 'number' || !Number.isInteger(rawAttempt) || rawAttempt < 0) {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row missing or invalid attempt_count column',
+        });
+      }
+      return err(new ValidationError({ field: 'attempt_count', reason: 'required' }));
+    }
+    const attemptCount = rawAttempt;
+
+    const rawNextAttempt = hasOwn(row, 'next_attempt_at') ? row['next_attempt_at'] : null;
+    let nextAttemptAtMs: number | null = null;
+    if (rawNextAttempt !== null && rawNextAttempt !== undefined) {
+      if (rawNextAttempt instanceof Date) {
+        if (isNaN(rawNextAttempt.getTime())) {
+          if (logger) {
+            writeWorkerLog(logger, 'error', {
+              level: 'error',
+              message: 'corrupted_outbox_row',
+              tenantId,
+              error: 'Row next_attempt_at is invalid Date',
+            });
+          }
+          return err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
+        }
+        nextAttemptAtMs = rawNextAttempt.getTime();
+      } else if (typeof rawNextAttempt === 'number' && isFinite(rawNextAttempt)) {
+        nextAttemptAtMs = Math.floor(rawNextAttempt);
+      } else if (typeof rawNextAttempt === 'string' && rawNextAttempt.trim().length > 0) {
+        const parsed = Date.parse(rawNextAttempt);
+        if (isNaN(parsed)) {
+          if (logger) {
+            writeWorkerLog(logger, 'error', {
+              level: 'error',
+              message: 'corrupted_outbox_row',
+              tenantId,
+              error: 'Row next_attempt_at is invalid date string',
+            });
+          }
+          return err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
+        }
+        nextAttemptAtMs = parsed;
+      } else {
+        if (logger) {
+          writeWorkerLog(logger, 'error', {
+            level: 'error',
+            message: 'corrupted_outbox_row',
+            tenantId,
+            error: 'Row next_attempt_at has invalid type',
+          });
+        }
+        return err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
+      }
+    }
+
+    const lastErrorKind = (hasOwn(row, 'last_error_kind') ? row['last_error_kind'] : null) as DeliveryErrorKind | null;
+
+    const deliveryRecord: DeliveryRecord = {
+      id: idStr as Ulid,
+      eventId: idStr as Ulid,
+      partitionKey: typedPartitionKey,
+      state: currentState,
+      attemptCount,
+      nextAttemptAtMs,
+      lastErrorKind,
+    };
+
+    const sendingNowMs = nextAttemptAtMs !== null ? Math.max(effectiveNowMs, nextAttemptAtMs) : effectiveNowMs;
+    const sendingRes = beginSending(deliveryRecord, sendingNowMs);
+    if (!sendingRes.ok) {
+      preparedItems.push({
+        partitionKey: pKey,
+        eventId: idStr,
+        row,
+        currentState,
+        deliveryRecord,
+        sendingRecord: null,
+        skipSending: true,
+      });
+      continue;
+    }
+
+    const updateSendingRes = buildOutboxUpdate({
+      tenantId,
+      id: idStr,
+      state: sendingRes.value.state,
+      attemptCount: sendingRes.value.attemptCount,
+      updatedAt: new Date(effectiveNowMs).toISOString(),
+    });
+    if (!updateSendingRes.ok) {
+      return updateSendingRes;
+    }
+
+    await db.query(updateSendingRes.value.sql, updateSendingRes.value.values);
+
+    preparedItems.push({
       partitionKey: pKey,
       eventId: idStr,
       row,
+      currentState,
+      deliveryRecord,
+      sendingRecord: sendingRes.value,
+      skipSending: false,
     });
   }
 
@@ -377,7 +550,7 @@ export async function dispatchOutboxPass(
 
   type PartitionGroup = {
     readonly partitionKey: string;
-    items: PartitionSortItem[];
+    items: PreparedClaimItem[];
     readonly processedRecords: ProcessedOutboxRecord[];
     deliveredCount: number;
     delayedCount: number;
@@ -388,7 +561,7 @@ export async function dispatchOutboxPass(
   const partitionGroups: PartitionGroup[] = [];
   const partitionMap = new Map<string, PartitionGroup>();
 
-  for (const item of itemsToSort) {
+  for (const item of preparedItems) {
     let group = partitionMap.get(item.partitionKey);
     if (!group) {
       group = {
@@ -418,120 +591,16 @@ export async function dispatchOutboxPass(
         break;
       }
       const item = group.items[i]!;
+      if (item.skipSending || !item.sendingRecord) {
+        group.skippedCount++;
+        continue;
+      }
+
       const row = item.row;
-      const id = row['id'] as string;
-      const currentState = row['state'] as DeliveryState;
+      const id = item.eventId;
+      const currentState = item.currentState;
+      const sendingRecord = item.sendingRecord;
 
-      if (currentState === 'poisoned' || currentState === 'delivered') {
-        group.skippedCount++;
-        continue;
-      }
-
-      if (!canTransition(currentState, 'sending')) {
-        group.skippedCount++;
-        continue;
-      }
-
-      if (!hasOwn(row, 'attempt_count') || typeof row['attempt_count'] !== 'number' || !Number.isInteger(row['attempt_count']) || row['attempt_count'] < 0) {
-        if (logger) {
-          writeWorkerLog(logger, 'error', {
-            level: 'error',
-            message: 'corrupted_outbox_row',
-            tenantId,
-            error: 'Row missing or invalid attempt_count column',
-          });
-        }
-        fatalError = err(new ValidationError({ field: 'attempt_count', reason: 'required' }));
-        break;
-      }
-      const attemptCount = row['attempt_count'] as number;
-
-      const rawNextAttempt = hasOwn(row, 'next_attempt_at') ? row['next_attempt_at'] : null;
-      let nextAttemptAtMs: number | null = null;
-      if (rawNextAttempt !== null && rawNextAttempt !== undefined) {
-        if (rawNextAttempt instanceof Date) {
-          if (isNaN(rawNextAttempt.getTime())) {
-            if (logger) {
-              writeWorkerLog(logger, 'error', {
-                level: 'error',
-                message: 'corrupted_outbox_row',
-                tenantId,
-                error: 'Row next_attempt_at is invalid Date',
-              });
-            }
-            fatalError = err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
-            break;
-          }
-          nextAttemptAtMs = rawNextAttempt.getTime();
-        } else if (typeof rawNextAttempt === 'number' && isFinite(rawNextAttempt)) {
-          nextAttemptAtMs = Math.floor(rawNextAttempt);
-        } else if (typeof rawNextAttempt === 'string' && rawNextAttempt.trim().length > 0) {
-          const parsed = Date.parse(rawNextAttempt);
-          if (isNaN(parsed)) {
-            if (logger) {
-              writeWorkerLog(logger, 'error', {
-                level: 'error',
-                message: 'corrupted_outbox_row',
-                tenantId,
-                error: 'Row next_attempt_at is invalid date string',
-              });
-            }
-            fatalError = err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
-            break;
-          }
-          nextAttemptAtMs = parsed;
-        } else {
-          if (logger) {
-            writeWorkerLog(logger, 'error', {
-              level: 'error',
-              message: 'corrupted_outbox_row',
-              tenantId,
-              error: 'Row next_attempt_at has invalid type',
-            });
-          }
-          fatalError = err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
-          break;
-        }
-      }
-
-      const lastErrorKind = (hasOwn(row, 'last_error_kind') ? row['last_error_kind'] : null) as DeliveryErrorKind | null;
-
-      const pKey = partitionKey(item.partitionKey);
-
-      const deliveryRecord: DeliveryRecord = {
-        id: id as Ulid,
-        eventId: id as Ulid,
-        partitionKey: pKey,
-        state: currentState,
-        attemptCount,
-        nextAttemptAtMs,
-        lastErrorKind,
-      };
-
-      const sendingNowMs = nextAttemptAtMs !== null ? Math.max(effectiveNowMs, nextAttemptAtMs) : effectiveNowMs;
-      const sendingRes = beginSending(deliveryRecord, sendingNowMs);
-      if (!sendingRes.ok) {
-        group.skippedCount++;
-        continue;
-      }
-
-      const updateSendingRes = buildOutboxUpdate({
-        tenantId,
-        id,
-        state: sendingRes.value.state,
-        attemptCount: sendingRes.value.attemptCount,
-        updatedAt: new Date(effectiveNowMs).toISOString(),
-      });
-      if (!updateSendingRes.ok) {
-        fatalError = updateSendingRes;
-        break;
-      }
-      try {
-        await db.query(updateSendingRes.value.sql, updateSendingRes.value.values);
-      } catch (errQuery) {
-        fatalError = errQuery;
-        break;
-      }
 
       const rawEventType = hasOwn(row, 'event_type') ? row['event_type'] : '';
       const eventTypeStr = typeof rawEventType === 'string' ? rawEventType : '';
@@ -552,7 +621,7 @@ export async function dispatchOutboxPass(
         idempotency_key: idempotencyKeyStr,
         partition_key: item.partitionKey,
         state: 'sending',
-        attempt_count: sendingRes.value.attemptCount,
+        attempt_count: sendingRecord.attemptCount,
         next_attempt_at: null,
         last_error_kind: null,
         created_at: createdAtVal,
@@ -585,7 +654,7 @@ export async function dispatchOutboxPass(
         (deliveryResult.success === true || (deliveryResult as { ok?: boolean }).ok === true);
 
       if (isSuccess) {
-        const deliveredRes = markDelivered(sendingRes.value);
+        const deliveredRes = markDelivered(sendingRecord);
         if (!deliveredRes.ok) {
           fatalError = err(
             new ValidationError({
@@ -619,7 +688,7 @@ export async function dispatchOutboxPass(
             partitionKey: item.partitionKey,
             previousState: currentState,
             newState: 'delivered',
-            attemptCount: sendingRes.value.attemptCount,
+            attemptCount: sendingRecord.attemptCount,
             nextAttemptAtMs: null,
             lastErrorKind: null,
           }),
@@ -632,7 +701,7 @@ export async function dispatchOutboxPass(
 
         const effectivePolicy = retryPolicy ?? DEFAULT_RETRY_POLICY;
         const failRes = failDelivery({
-          record: sendingRes.value,
+          record: sendingRecord,
           errorKind,
           policy: effectivePolicy,
           nowMs: effectiveNowMs,
