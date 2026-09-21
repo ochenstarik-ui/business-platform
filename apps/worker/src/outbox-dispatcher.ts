@@ -255,6 +255,10 @@ export async function dispatchOutboxPass(
   for (const stateToClaim of statesToClaim) {
     if (rows.length >= effectiveLimit) break;
     const remainingLimit = effectiveLimit - rows.length;
+    // FND-WRK-15: забирать задания внутри сделки с блокировкой строки и помечать взятыми
+    if (tenantId) {
+      throw new Error('не реализовано');
+    }
     const claimRes = buildOutboxClaim({
       tenantId,
       limit: remainingLimit,
