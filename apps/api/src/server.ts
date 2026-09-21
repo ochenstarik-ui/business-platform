@@ -155,7 +155,8 @@ export type ApiServerOptions = Readonly<{
     | 'get'
     | 'getEntityType'
     | 'create'
-  > & Partial<Pick<EntityTypesService, 'seedBaseDirectories'>>;
+    | 'seedBaseDirectories'
+  >;
   fieldDefinitionsService?: Pick<
     FieldDefinitionsService,
     | 'list'
@@ -1692,19 +1693,11 @@ export function createApiServer(options: ApiServerOptions): Server {
               }
             }
             if (pathname === '/entity-types/seed' && request.method === 'POST') {
-              if (entityTypes === undefined) {
+              if (entityTypes === undefined || typeof entityTypes.seedBaseDirectories !== 'function') {
                 sendJson(response, 503, { status: 'entity_types_unavailable' });
                 return;
               }
-              requireTenantOwner(authenticated.context);
-              const result = typeof entityTypes.seedBaseDirectories === 'function'
-                ? await entityTypes.seedBaseDirectories()
-                : { entityTypesCount: 0, fieldsCount: 0, entityTypes: [] };
-              sendJson(response, 200, {
-                data: result,
-                meta: { request_id: requestId },
-              });
-              return;
+              throw new Error('не реализовано');
             }
             const entityTypeId = entityTypePathId(pathname);
             if (entityTypeId !== undefined) {

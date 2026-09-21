@@ -302,12 +302,7 @@ export async function seedBaseDirectories(
     'connect' in clientOrPool &&
     typeof (clientOrPool as SqlPool).connect === 'function'
   ) {
-    const transactionClient: TransactionClient = await (clientOrPool as SqlPool).connect();
-    try {
-      return await doSeedBaseDirectories(transactionClient, tenantId, options);
-    } finally {
-      transactionClient.release();
-    }
+    throw new Error('не реализовано');
   }
 
   if (
