@@ -226,6 +226,11 @@ export {
   type TenantLoginSessionResult,
 } from './password-auth.js';
 export {
+  findTenantLoginPrincipal,
+  type LoginPrincipalRow,
+  type TenantLoginPrincipalCriteria,
+} from './login-principal.js';
+export {
   LOGIN_CHALLENGE_MAX_FAILURES,
   LoginChallengeService,
   type LoginChallengeServiceDeps,

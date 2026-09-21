@@ -94,8 +94,8 @@ function authenticationHarness(
       ].filter((attempt): attempt is Attempt => attempt !== undefined);
       return { rows: selected, rowCount: selected.length };
     }
-    if (sql.includes('find_login_principals')) {
-      const email = parameters[0] as string;
+    if (sql.includes('find_tenant_login_principal') || sql.includes('find_login_principals')) {
+      const email = ((parameters[1] ?? parameters[0]) as string | null)?.toLowerCase();
       const selected = principals.filter((principal) => principal.email.toLowerCase() === email);
       return { rows: selected, rowCount: selected.length };
     }

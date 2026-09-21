@@ -13,6 +13,7 @@ import { createDatabasePool, type QueryResult } from '../database-pool.js';
 import { HistoryService } from '../history.js';
 import { runWithRequestContext, type RequestContext } from '../request-context.js';
 import { ApplicationTransaction } from '../transaction.js';
+import { findTenantLoginPrincipal } from '../login-principal.js';
 
 const migrationUrl = process.env.MIGRATION_DATABASE_URL;
 const applicationUrl = process.env.DATABASE_URL;
@@ -263,27 +264,27 @@ try {
     throw new Error('resolve_tenant_by_domain returned rows for a non-existent domain');
   }
 
-  const loginPrincipalA = await pool.query(
-    'SELECT * FROM find_tenant_login_principal($1, $2)',
-    [domainA, 'a@example.test'],
-  );
-  if (loginPrincipalA.rows.length !== 1) {
+  const loginPrincipalA = await findTenantLoginPrincipal(pool, {
+    domain: domainA,
+    email: 'a@example.test',
+  });
+  if (loginPrincipalA.length !== 1) {
     throw new Error('find_tenant_login_principal for domain A and user A failed');
   }
 
-  const loginPrincipalCross = await pool.query(
-    'SELECT * FROM find_tenant_login_principal($1, $2)',
-    [domainB, 'a@example.test'],
-  );
-  if (loginPrincipalCross.rows.length !== 0) {
+  const loginPrincipalCross = await findTenantLoginPrincipal(pool, {
+    domain: domainB,
+    email: 'a@example.test',
+  });
+  if (loginPrincipalCross.length !== 0) {
     throw new Error('find_tenant_login_principal exposed user across domains');
   }
 
-  const loginPrincipalNonExistent = await pool.query(
-    'SELECT * FROM find_tenant_login_principal($1, $2)',
-    ['non-existent-domain', 'a@example.test'],
-  );
-  if (loginPrincipalNonExistent.rows.length !== 0) {
+  const loginPrincipalNonExistent = await findTenantLoginPrincipal(pool, {
+    domain: 'non-existent-domain',
+    email: 'a@example.test',
+  });
+  if (loginPrincipalNonExistent.length !== 0) {
     throw new Error('find_tenant_login_principal returned rows for non-existent domain');
   }
 
