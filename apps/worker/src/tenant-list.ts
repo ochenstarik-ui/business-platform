@@ -1,14 +1,9 @@
 import { isUlid } from '@krona/core';
-import type { DatabasePool, QueryResult } from '@krona/db';
+import type { DatabasePool } from '@krona/db';
+import { parseQueryRows } from './db-rows.js';
 
 /** Имя средства базы, которое отвечает, какие арендаторы есть у установки. */
 export const TENANT_LIST_FUNCTION = 'worker_tenant_ids';
-
-function rowsOf<Row extends Record<string, unknown>>(
-  result: QueryResult<Row> | readonly Row[],
-): readonly Row[] {
-  return Array.isArray(result) ? result : (result as { readonly rows: readonly Row[] }).rows;
-}
 
 /**
  * Кого обслуживает работник — спрашивается у базы, а не задаётся списком снаружи.
@@ -25,8 +20,12 @@ export function createTenantLister(pool: DatabasePool): () => Promise<readonly s
       const result = await db.query<{ tenant_id: string }>(
         `SELECT tenant_id FROM ${TENANT_LIST_FUNCTION}()`,
       );
+      const rowsRes = parseQueryRows<{ tenant_id: string }>(result);
+      if (!rowsRes.ok) {
+        throw rowsRes.error;
+      }
       return Object.freeze(
-        rowsOf(result)
+        rowsRes.value
           .map((row) => row.tenant_id)
           .filter((id): id is string => typeof id === 'string' && isUlid(id)),
       );

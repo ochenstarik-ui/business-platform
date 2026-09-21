@@ -1,3 +1,5 @@
+import { writeWorkerLog } from './start-worker.js';
+import { parseQueryRows } from './db-rows.js';
 import {
   type DeliveryErrorKind,
   type DeliveryRecord,
@@ -34,7 +36,7 @@ export interface OutboxDbClient {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
     sql: string,
     params?: readonly unknown[],
-  ): Promise<{ readonly rows: readonly Row[]; readonly rowCount?: number | null } | readonly Row[]>;
+  ): Promise<{ readonly rows: readonly Row[]; readonly rowCount?: number | null }>;
 }
 
 export type OutboxDeliveryResult =
@@ -264,23 +266,24 @@ export async function dispatchOutboxPass(
     }
 
     const queryRes = await db.query(claimRes.value.sql, claimRes.value.values);
-    let stateRows: readonly Record<string, unknown>[];
-    if (Array.isArray(queryRes)) {
-      stateRows = queryRes;
-    } else if (
-      queryRes &&
-      typeof queryRes === 'object' &&
-      'rows' in queryRes &&
-      Array.isArray(queryRes.rows)
-    ) {
-      stateRows = queryRes.rows;
-    } else {
-      stateRows = [];
+    const parsedRowsRes = parseQueryRows(queryRes);
+    if (!parsedRowsRes.ok) {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'invalid_query_result',
+          tenantId,
+          error: 'Query result is not an object with rows array',
+        });
+      }
+      return parsedRowsRes;
     }
 
-    for (const r of stateRows) {
+    for (const r of parsedRowsRes.value) {
       if (r && typeof r === 'object') {
         rows.push(r as Record<string, unknown>);
+      } else {
+        return err(new ValidationError({ field: 'row', reason: 'invalid_type' }));
       }
     }
 
@@ -292,28 +295,83 @@ export async function dispatchOutboxPass(
   const eligibleRows: Record<string, unknown>[] = [];
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    const rowState = (hasOwn(row, 'state') ? row['state'] : 'pending') as DeliveryState;
+    if (!hasOwn(row, 'state')) {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row missing required state column',
+        });
+      }
+      return err(new ValidationError({ field: 'state', reason: 'required' }));
+    }
+    const rowStateRaw = row['state'];
+    if (typeof rowStateRaw !== 'string') {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row state is not a string',
+        });
+      }
+      return err(new ValidationError({ field: 'state', reason: 'required' }));
+    }
+    const rowState = rowStateRaw as DeliveryState;
     if (rowState === 'poisoned' || rowState === 'delivered') {
       continue;
     }
     eligibleRows.push(row);
   }
 
-  const itemsToSort: PartitionSortItem[] = eligibleRows.map((row) => {
-    const rawPKey = hasOwn(row, 'partition_key')
-      ? row['partition_key']
-      : (hasOwn(row, 'partitionKey') ? row['partitionKey'] : undefined);
-    const pKey = typeof rawPKey === 'string' && rawPKey.trim().length > 0
-      ? rawPKey.trim()
-      : tenantId;
-    const rawId = hasOwn(row, 'id') ? row['id'] : '';
-    const idStr = String(rawId ?? '');
-    return {
+  const itemsToSort: PartitionSortItem[] = [];
+  for (const row of eligibleRows) {
+    if (
+      !hasOwn(row, 'partition_key') ||
+      typeof row['partition_key'] !== 'string' ||
+      row['partition_key'].trim().length === 0
+    ) {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row missing or invalid partition_key column',
+        });
+      }
+      return err(new ValidationError({ field: 'partition_key', reason: 'required' }));
+    }
+    const pKey = row['partition_key'].trim();
+    if (!hasOwn(row, 'id') || typeof row['id'] !== 'string') {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row missing required id column',
+        });
+      }
+      return err(new ValidationError({ field: 'id', reason: 'required' }));
+    }
+    const idStr = row['id'].trim();
+    if (idStr.length === 0) {
+      if (logger) {
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'corrupted_outbox_row',
+          tenantId,
+          error: 'Row id column is empty',
+        });
+      }
+      return err(new ValidationError({ field: 'id', reason: 'invalid_value' }));
+    }
+    itemsToSort.push({
       partitionKey: pKey,
       eventId: idStr,
       row,
-    };
-  });
+    });
+  }
 
   const effectiveConcurrency = concurrency !== undefined ? concurrency : 1;
 
@@ -361,9 +419,8 @@ export async function dispatchOutboxPass(
       }
       const item = group.items[i]!;
       const row = item.row;
-      const rawId = hasOwn(row, 'id') ? row['id'] : '';
-      const id = String(rawId ?? '');
-      const currentState = (hasOwn(row, 'state') ? row['state'] : 'pending') as DeliveryState;
+      const id = row['id'] as string;
+      const currentState = row['state'] as DeliveryState;
 
       if (currentState === 'poisoned' || currentState === 'delivered') {
         group.skippedCount++;
@@ -375,30 +432,69 @@ export async function dispatchOutboxPass(
         continue;
       }
 
-      const rawAttempts = hasOwn(row, 'attempt_count') ? row['attempt_count'] : 0;
-      const attemptCount = typeof rawAttempts === 'number' && isFinite(rawAttempts)
-        ? Math.floor(rawAttempts)
-        : 0;
+      if (!hasOwn(row, 'attempt_count') || typeof row['attempt_count'] !== 'number' || !Number.isInteger(row['attempt_count']) || row['attempt_count'] < 0) {
+        if (logger) {
+          writeWorkerLog(logger, 'error', {
+            level: 'error',
+            message: 'corrupted_outbox_row',
+            tenantId,
+            error: 'Row missing or invalid attempt_count column',
+          });
+        }
+        fatalError = err(new ValidationError({ field: 'attempt_count', reason: 'required' }));
+        break;
+      }
+      const attemptCount = row['attempt_count'] as number;
 
-      const rawNextAttempt = hasOwn(row, 'next_attempt_at')
-        ? row['next_attempt_at']
-        : (hasOwn(row, 'nextAttemptAt') ? row['nextAttemptAt'] : null);
+      const rawNextAttempt = hasOwn(row, 'next_attempt_at') ? row['next_attempt_at'] : null;
       let nextAttemptAtMs: number | null = null;
-      if (rawNextAttempt instanceof Date) {
-        nextAttemptAtMs = rawNextAttempt.getTime();
-      } else if (typeof rawNextAttempt === 'number' && isFinite(rawNextAttempt)) {
-        nextAttemptAtMs = rawNextAttempt;
-      } else if (typeof rawNextAttempt === 'string' && rawNextAttempt.trim().length > 0) {
-        const parsed = Date.parse(rawNextAttempt);
-        if (!isNaN(parsed)) {
+      if (rawNextAttempt !== null && rawNextAttempt !== undefined) {
+        if (rawNextAttempt instanceof Date) {
+          if (isNaN(rawNextAttempt.getTime())) {
+            if (logger) {
+              writeWorkerLog(logger, 'error', {
+                level: 'error',
+                message: 'corrupted_outbox_row',
+                tenantId,
+                error: 'Row next_attempt_at is invalid Date',
+              });
+            }
+            fatalError = err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
+            break;
+          }
+          nextAttemptAtMs = rawNextAttempt.getTime();
+        } else if (typeof rawNextAttempt === 'number' && isFinite(rawNextAttempt)) {
+          nextAttemptAtMs = Math.floor(rawNextAttempt);
+        } else if (typeof rawNextAttempt === 'string' && rawNextAttempt.trim().length > 0) {
+          const parsed = Date.parse(rawNextAttempt);
+          if (isNaN(parsed)) {
+            if (logger) {
+              writeWorkerLog(logger, 'error', {
+                level: 'error',
+                message: 'corrupted_outbox_row',
+                tenantId,
+                error: 'Row next_attempt_at is invalid date string',
+              });
+            }
+            fatalError = err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
+            break;
+          }
           nextAttemptAtMs = parsed;
+        } else {
+          if (logger) {
+            writeWorkerLog(logger, 'error', {
+              level: 'error',
+              message: 'corrupted_outbox_row',
+              tenantId,
+              error: 'Row next_attempt_at has invalid type',
+            });
+          }
+          fatalError = err(new ValidationError({ field: 'next_attempt_at', reason: 'invalid_value' }));
+          break;
         }
       }
 
-      const rawLastErrorKind = hasOwn(row, 'last_error_kind')
-        ? row['last_error_kind']
-        : (hasOwn(row, 'lastErrorKind') ? row['lastErrorKind'] : null);
-      const lastErrorKind = (rawLastErrorKind ?? null) as DeliveryErrorKind | null;
+      const lastErrorKind = (hasOwn(row, 'last_error_kind') ? row['last_error_kind'] : null) as DeliveryErrorKind | null;
 
       const pKey = partitionKey(item.partitionKey);
 
@@ -437,21 +533,15 @@ export async function dispatchOutboxPass(
         break;
       }
 
-      const rawEventType = hasOwn(row, 'event_type')
-        ? row['event_type']
-        : (hasOwn(row, 'eventType') ? row['eventType'] : '');
+      const rawEventType = hasOwn(row, 'event_type') ? row['event_type'] : '';
       const eventTypeStr = typeof rawEventType === 'string' ? rawEventType : '';
 
-      const rawIdempotencyKey = hasOwn(row, 'idempotency_key')
-        ? row['idempotency_key']
-        : (hasOwn(row, 'idempotencyKey') ? row['idempotencyKey'] : '');
+      const rawIdempotencyKey = hasOwn(row, 'idempotency_key') ? row['idempotency_key'] : '';
       const idempotencyKeyStr = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey : '';
 
       const payload = hasOwn(row, 'payload') ? row['payload'] : undefined;
 
-      const rawCreatedAt = hasOwn(row, 'created_at')
-        ? row['created_at']
-        : (hasOwn(row, 'createdAt') ? row['createdAt'] : new Date(effectiveNowMs).toISOString());
+      const rawCreatedAt = hasOwn(row, 'created_at') ? row['created_at'] : new Date(effectiveNowMs).toISOString();
       const createdAtVal = (rawCreatedAt ?? new Date(effectiveNowMs).toISOString()) as string | Date;
 
       const dispatchedEvent: OutboxDispatchedEvent = Object.freeze({
