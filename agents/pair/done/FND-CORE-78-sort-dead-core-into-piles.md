@@ -102,3 +102,54 @@
 
 - **Что осталось спорным / примечания для тестировщика:**
   - В `packages/core/tests/` находится старый тестовый файл `money-split.test.ts`, проверявший удалённый модуль `money-split.ts`. Кодер согласно правилам совместной работы (`agents/PAIRED-TESTING.md`) не имеет права трогать файлы тестов (`tests/**`). Тестировщик (`agy-test`) удалит/заменит его на тестовый набор проверки требований К1-К4 (включая проверку живого двойника `allocateMoney`/`allocateByWeights` по спецификации задачи, аналогично FND-CFG-40).
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/sort-dead-core`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+
+### Результаты проверочного гейта
+- `npm run lint` (`eslint .`): чисто (0 ошибок, 0 предупреждений, код 0).
+- `npm run typecheck` (`tsc --build`): чисто (0 ошибок, код 0).
+- `npm test` (`vitest run`): 308 тестовых файлов пройдено, 1 пропущен, 13 505 тестов пройдено, 0 упавших.
+- `npm run build` (`turbo run build`): все 15 пакетов монорепозитория успешно собраны без ошибок (код 0).
+- `node scripts/check-docs.mjs`: 770 файлов, замечаний нет (код 0).
+- `node scripts/tasks.mjs validate`: доска согласована (код 0).
+- `npm run test:boundaries` (`vitest run tests/boundaries.test.ts`): 11 из 11 тестов пройдено (код 0).
+- `npx vitest run packages/core/tests/sort-dead-core.test.ts`: 15 из 15 тестов пройдено за 165 мс (код 0).
+
+### Проверка критериев приёмки (К1-К4)
+1. **К1. Ничего живого не удалено:**
+   - Все 22 ключевых живых модуля ядра (`money.ts`, `currency-registry.ts`, `errors.ts`, `result.ts`, `datetime.ts`, `actor.ts`, `ulid.ts`, `money-ops.ts`, `pricing.ts`, `identity.ts` и др.) присутствуют на диске, не пусты и сохранили свою функциональность.
+   - Физически удален только 1 неиспользуемый дубликат кучи Б (`packages/core/src/money-split.ts`).
+2. **К2. Удалённое действительно было вторым экземпляром:**
+   - Для удалённого модуля проверен живой двойник:
+     - `money-split.ts` -> `packages/core/src/money-ops.ts` (`allocateMoney`, `allocateByWeights`): проверено распределение суммы по методу Гамильтона на 7 показательных входах:
+       1) Деление 100.00 на 3 части: `3334n + 3333n + 3333n = 10000n` (точное совпадение).
+       2) Остаток больше единицы: 1004 на 5 частей -> `[201n, 201n, 201n, 201n, 200n]` (сумма 1004n).
+       3) Граничный случай — ноль: `[0n, 0n, 0n]` (сумма 0n).
+       4) Граничный случай — отрицательная сумма: `[-3334n, -3333n, -3333n]` (сумма -10000n).
+       5) Граничный случай — суммы больше `Number.MAX_SAFE_INTEGER` (> 2^53 - 1) и 30-значные числа: точность `bigint` полностью сохранена.
+       6) Пропорциональное распределение по весам `allocateByWeights` сохраняет точную сумму.
+       7) Валидация недопустимых параметров (<= 0, дробные, нулевые суммарные веса) возвращает отказ `Err<ValidationError>`.
+3. **К3. Заготовки на месте (Куча А сохранена целиком):**
+   - Все 16 модулей кучи А (`attachment-retention.ts`, `delivery-batch.ts`, `entity-record-migrate.ts`, `login-email-change.ts`, `membership-events.ts`, `module-install-summary.ts`, `money-compare.ts`, `money-sum.ts`, `password-history.ts`, `plan-change.ts`, `recovery-codes.ts`, `result-collect.ts`, `session-descriptor.ts`, `session-revocation.ts`, `tenant-inactivity.ts`, `trusted-device.ts`) сохранены в `packages/core/src/` и не пусты.
+   - Ключевые заготовки экспортируют свои основные интерфейсы и функции: `generateRecoveryCodes` / `verifyRecoveryCode`, `planSessionRevocation`, `hashDeviceFingerprint` / `decideSecondFactor`, `checkPasswordHistory`, `decideAttachmentDisposition`, `minMoney` / `maxMoney` / `clampMoney`, `sumMoney`, `collectResults` / `partitionResults`.
+4. **К4. Вывоз наружу не сломан:**
+   - Динамический сбор внешних импортов (`collectExternalImportsFromCore`) через общее средство обхода хранилища `getRepoFiles()` показал 128 используемых символов из `@krona/core` и `@krona/core/browser`.
+   - Все до единого используемые символы экспортируются точками входа `packages/core/src/index.ts` и `packages/core/src/index.browser.ts`.
+
+### Чувствительность к порчам (мутационные инварианты)
+- **Порча (а) — удаление модуля из кучи А:** роняет проверку заготовок К3 (`recovery-codes.ts`).
+- **Порча (б) — удаление из вывоза наружу того, что зовут снаружи:** роняет проверку К4.
+- **Порча (в) — удаление одного из оставшихся живых модулей:** роняет проверку К1 (`currency-registry.ts`).
+
+### Ролевая дисциплина и пути
+- Тестировщик изменял только файлы тестов (`packages/core/tests/**`) и документацию в `agents/pair/`. Файлы реализации `src/**` не изменялись и не открывались.
+- В проверках используется функция нормализации путей `toPosix` (`replace(/\\/g, '/')`) в одном месте на файл для гарантии идентичности прогона на Linux и Windows (правило 5).
+- Время выполнения тестового набора `sort-dead-core.test.ts` (165 мс) минимально и укладывается в 20-секундный бюджет с огромным запасом (правило 6).
+
+### Вердикт
+Все требования спецификации FND-CORE-78 выполнены. Полный проверочный гейт зелёный (0 падений). Задача перенесена в `agents/pair/done/`.
