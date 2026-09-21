@@ -3,13 +3,14 @@
  * Доменная область: Contacts, Companies, Deals, Pipelines.
  * Задача плана: С-9 (Контакты и компании: вынос доменного контекста в модуль по PILOT-1-CODEBASE-LAYOUT §2-§3), Раздел 5 (Доменные модули).
  * Чего не хватает:
- * - Описания модуля (module.json / BlockManifest: id, permissions, dependencies, entities);
- * - Точек расширения UI (UI extension slots для карточек контактов, компаний, сделок);
- * - Доменного слоя: агрегаты сделок (deals), этапов воронок (pipelines), правила валидации;
- * - Слоя приложения: транзакционные сценарии с Unit of Work;
- * - Инфраструктуры: таблицы базы данных с префиксом crm_ и политиками RLS;
- * - HTTP/RPC эндпоинтов и контроллеров для монтирования в платформу;
- * - Доменных событий (crm.deal.created.v1, crm.deal.won.v1).
+ * - манифест (module.json / BlockManifest: id, permissions, dependencies, entities);
+ * - точки расширения UI (UI extension slots);
+ * - доменный слой;
+ * - машина состояний;
+ * - регистры;
+ * - миграции/RLS (таблицы и политики);
+ * - события;
+ * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const CRM_MODULE_NAME = 'crm';
 
@@ -22,6 +23,24 @@ export interface ModuleStubDescriptor {
   readonly status: 'stub';
 }
 
+export const CRM_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
+  id: CRM_MODULE_NAME,
+  name: 'CRM',
+  domain: 'Contacts, Companies, Deals, Pipelines',
+  planTask: 'С-9, Раздел 5',
+  missing: Object.freeze([
+    'manifest (module.json / BlockManifest)',
+    'UI extension slots',
+    'Domain layer',
+    'State machine',
+    'Registers',
+    'Migrations / RLS',
+    'Events',
+    'Endpoints (HTTP/RPC controllers)',
+  ]),
+  status: 'stub' as const,
+});
+
 export function getModuleDescriptor(): ModuleStubDescriptor {
-  throw new Error('Not implemented: FND-WRK-17 stub');
+  return CRM_MODULE_DESCRIPTOR;
 }

@@ -3,13 +3,14 @@
  * Доменная область: Order, OrderItem, order state machine.
  * Задача плана: С-11 (Заказы на стороне сервера: вынос из монолитного apps/api в packages/modules/orders по PILOT-1-CODEBASE-LAYOUT §3), К-1 (Сведение договора заказов).
  * Чего не хватает:
- * - Описания модуля (module.json / BlockManifest: id, permissions, dependencies, entities);
- * - Точек расширения UI (список заказов, карточка заказа, действия над заказом);
- * - Доменного слоя: агрегат Order, строки заказа OrderItem, машина состояний OrderStatusStateMachine;
- * - Публикации транзакционных outbox-событий (commerce.order.created.v1, commerce.order.status_changed.v1);
- * - Инфраструктуры: таблицы базы данных с префиксом orders_ и политиками RLS;
- * - HTTP/RPC контроллеров для API композиции;
- * - Подписки на события оплаты и резервирования склада.
+ * - манифест (module.json / BlockManifest: id, permissions, dependencies, entities);
+ * - точки расширения UI (UI extension slots);
+ * - доменный слой;
+ * - машина состояний;
+ * - регистры;
+ * - миграции/RLS (таблицы и политики);
+ * - события;
+ * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const ORDERS_MODULE_NAME = 'orders';
 
@@ -22,6 +23,24 @@ export interface ModuleStubDescriptor {
   readonly status: 'stub';
 }
 
+export const ORDERS_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
+  id: ORDERS_MODULE_NAME,
+  name: 'Orders',
+  domain: 'Order, OrderItem, order state machine',
+  planTask: 'С-11, К-1',
+  missing: Object.freeze([
+    'manifest (module.json / BlockManifest)',
+    'UI extension slots',
+    'Domain layer',
+    'State machine',
+    'Registers',
+    'Migrations / RLS',
+    'Events',
+    'Endpoints (HTTP/RPC controllers)',
+  ]),
+  status: 'stub' as const,
+});
+
 export function getModuleDescriptor(): ModuleStubDescriptor {
-  throw new Error('Not implemented: FND-WRK-17 stub');
+  return ORDERS_MODULE_DESCRIPTOR;
 }

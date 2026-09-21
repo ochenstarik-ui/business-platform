@@ -3,12 +3,14 @@
  * Доменная область: Task management, assignment, priorities, deadlines.
  * Задача плана: Раздел 5 (Модуль поручений и задач сотрудников), С-6 (Достижимость модульных маршрутов и прав на задачи).
  * Чего не хватает:
- * - Описания модуля (module.json / BlockManifest: id, permissions, dependencies, entities);
- * - Точек расширения UI (канбан-доска задач, виджет поручений в карточке контакта/заказа);
- * - Доменного слоя: сущность задачи (Task), приоритеты, дедлайны, модель назначения исполнителей;
- * - Машины состояний жизненного цикла задачи (open, in_progress, completed, cancelled);
- * - Инфраструктуры: таблицы базы данных с префиксом tasks_ и политиками RLS;
- * - HTTP/RPC контроллеров и подписок на события.
+ * - манифест (module.json / BlockManifest: id, permissions, dependencies, entities);
+ * - точки расширения UI (UI extension slots);
+ * - доменный слой;
+ * - машина состояний;
+ * - регистры;
+ * - миграции/RLS (таблицы и политики);
+ * - события;
+ * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const TASKS_MODULE_NAME = 'tasks';
 
@@ -21,6 +23,24 @@ export interface ModuleStubDescriptor {
   readonly status: 'stub';
 }
 
+export const TASKS_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
+  id: TASKS_MODULE_NAME,
+  name: 'Tasks',
+  domain: 'Task management, assignment, priorities, deadlines',
+  planTask: 'Раздел 5, С-6',
+  missing: Object.freeze([
+    'manifest (module.json / BlockManifest)',
+    'UI extension slots',
+    'Domain layer',
+    'State machine',
+    'Registers',
+    'Migrations / RLS',
+    'Events',
+    'Endpoints (HTTP/RPC controllers)',
+  ]),
+  status: 'stub' as const,
+});
+
 export function getModuleDescriptor(): ModuleStubDescriptor {
-  throw new Error('Not implemented: FND-WRK-17 stub');
+  return TASKS_MODULE_DESCRIPTOR;
 }
