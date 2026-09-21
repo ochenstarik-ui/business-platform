@@ -614,7 +614,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
     });
   });
 
-  describe('HTTP Server Integration (POST /sessions/login with domain)', () => {
+  describe('HTTP Server Integration (POST /sessions with domain)', () => {
     const servers: ReturnType<typeof createApiServer>[] = [];
 
     afterEach(async () => {
@@ -671,7 +671,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
         tokens,
       });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -699,7 +699,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
     it('rejects requests without domain with 400 domain_required without querying login services', async () => {
       const { url, mockLoginToTenant, mockOldLogin } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -718,7 +718,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
     it('returns 503 authentication_unavailable when domain is provided but tenantLoginService is missing', async () => {
       const { url } = await startServer({ tenantLoginService: undefined });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -736,7 +736,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
     it('returns 415 when Content-Type is not application/json', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: 'domain=sushi-gedza',
@@ -757,7 +757,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
       ];
 
       for (const payload of invalidPayloads) {
-        const response = await fetch(`${url}/sessions/login`, {
+        const response = await fetch(`${url}/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -811,7 +811,7 @@ describe('FND-API-44: Tenant-scoped Login (loginToTenant)', () => {
       const responses: { label: string; rawText: string; status: number }[] = [];
 
       for (const tc of testCases) {
-        const res = await fetch(`${url}/sessions/login`, {
+        const res = await fetch(`${url}/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(tc.body),

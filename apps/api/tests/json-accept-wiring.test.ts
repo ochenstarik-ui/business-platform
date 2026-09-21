@@ -292,7 +292,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 1: returns HTTP 406 { status: "not_acceptable" } when request has Accept: text/html', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -310,7 +310,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 2: Accept: application/json is handled normally (200 OK, not 406)', async () => {
       const { url, loginService } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -336,7 +336,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 2: missing Accept header is handled normally (200 OK, not 406)', async () => {
       const { url, loginService } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -351,7 +351,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 3: Accept: */* is handled normally (200 OK, not 406)', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -366,7 +366,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 3: Accept: application/* is handled normally (200 OK, not 406)', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -381,7 +381,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 3: browser Accept header with */*;q=0.8 is accepted (not 406)', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -397,7 +397,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 4: Accept: application/json;q=0 returns 406', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -413,7 +413,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 4: Accept: application/json;q=0.0 returns 406', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -461,7 +461,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
       const endpoints = [
         { path: '/sessions/refresh', method: 'POST', body: validRefreshPayload },
         { path: '/sessions', method: 'POST', body: validLoginPayload },
-        { path: '/api/v1/sessions/login', method: 'POST', body: validLoginPayload },
+        { path: '/api/v1/sessions', method: 'POST', body: validLoginPayload },
         { path: '/api/v1/sessions/refresh', method: 'POST', body: validRefreshPayload },
         { path: '/api/v1/companies', method: 'GET' },
         { path: '/api/v1/dashboard', method: 'GET' },
@@ -490,7 +490,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
 
       const res = await rawRequest(
         port,
-        '/sessions/login',
+        '/sessions',
         {
           method: 'POST',
           headers: {
@@ -518,7 +518,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
 
       const res = await rawRequest(
         port,
-        '/sessions/login',
+        '/sessions',
         {
           method: 'POST',
           headers: {
@@ -537,7 +537,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
     it('Requirement 5 (no regression): Content-Type 415 error is preserved when body is not JSON', async () => {
       const { url } = await startServer();
 
-      const res = await fetch(`${url}/sessions/login`, {
+      const res = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'text/plain',
@@ -554,7 +554,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
       const { url } = await startServer();
 
       // Trigger 406
-      const badRes = await fetch(`${url}/sessions/login`, {
+      const badRes = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -565,7 +565,7 @@ describe('API-12: Wire requireJsonAccept to JSON endpoints (406 Not Acceptable)'
       expect(badRes.status).toBe(406);
 
       // Subsequent valid login works
-      const goodRes = await fetch(`${url}/sessions/login`, {
+      const goodRes = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

@@ -261,7 +261,7 @@ describe('health endpoints', () => {
     };
 
     const accepted = await request(
-      '/sessions/login',
+      '/sessions',
       true,
       init,
       undefined,
@@ -305,7 +305,7 @@ describe('health endpoints', () => {
       body: JSON.stringify({ email: 'owner@example.test', password: 'secret' }),
     };
     const missingDomain = await request(
-      '/sessions/login',
+      '/sessions',
       true,
       withoutDomainInit,
       undefined,

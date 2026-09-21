@@ -677,7 +677,7 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
     });
   });
 
-  describe('4. HTTP Endpoints (/sessions/login and /sessions/mfa)', () => {
+  describe('4. HTTP Endpoints (/sessions and /sessions/mfa)', () => {
     let server: Server | null = null;
     let baseUrl = '';
 
@@ -730,10 +730,10 @@ describe('FND-API-48: Login with second factor (challenges, service, routes)', (
       }
     }
 
-    it('POST /sessions/login when mfa_required returns 200 {"status":"mfa_required","challenge":"..."}', async () => {
+    it('POST /sessions when mfa_required returns 200 {"status":"mfa_required","challenge":"..."}', async () => {
       await startServer();
 
-      const resp = await fetch(`${baseUrl}/sessions/login`, {
+      const resp = await fetch(`${baseUrl}/sessions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

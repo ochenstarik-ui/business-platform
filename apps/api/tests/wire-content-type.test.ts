@@ -206,10 +206,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       refresh_token: 'valid-refresh-token',
     });
 
-    it('returns HTTP 415 when POST /sessions/login has body but lacks Content-Type header', async () => {
+    it('returns HTTP 415 when POST /sessions has body but lacks Content-Type header', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         body: validLoginPayload,
       });
@@ -220,10 +220,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       expect(body).toEqual({ status: 'unsupported_media_type' });
     });
 
-    it('returns HTTP 415 when POST /sessions/login has text/plain Content-Type', async () => {
+    it('returns HTTP 415 when POST /sessions has text/plain Content-Type', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'text/plain' },
         body: validLoginPayload,
@@ -235,10 +235,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       expect(body).toEqual({ status: 'unsupported_media_type' });
     });
 
-    it('returns HTTP 415 when POST /sessions/login has application/xml Content-Type', async () => {
+    it('returns HTTP 415 when POST /sessions has application/xml Content-Type', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/xml' },
         body: validLoginPayload,
@@ -249,10 +249,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       expect(body).toEqual({ status: 'unsupported_media_type' });
     });
 
-    it('returns HTTP 415 when POST /sessions/login has multipart/form-data Content-Type', async () => {
+    it('returns HTTP 415 when POST /sessions has multipart/form-data Content-Type', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'multipart/form-data; boundary=xyz' },
         body: validLoginPayload,
@@ -263,10 +263,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       expect(body).toEqual({ status: 'unsupported_media_type' });
     });
 
-    it('serves POST /sessions/login with 200 when Content-Type is application/json', async () => {
+    it('serves POST /sessions with 200 when Content-Type is application/json', async () => {
       const { url, loginService } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: validLoginPayload,
@@ -287,10 +287,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       });
     });
 
-    it('serves POST /sessions/login with 200 when Content-Type includes charset parameter', async () => {
+    it('serves POST /sessions with 200 when Content-Type includes charset parameter', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json; charset=utf-8' },
         body: validLoginPayload,
@@ -299,10 +299,10 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       expect(response.status).toBe(200);
     });
 
-    it('serves POST /sessions/login with 200 when Content-Type is uppercase APPLICATION/JSON', async () => {
+    it('serves POST /sessions with 200 when Content-Type is uppercase APPLICATION/JSON', async () => {
       const { url } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'APPLICATION/JSON' },
         body: validLoginPayload,
@@ -392,21 +392,21 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
     it('enforces 415 on /api/v1 prefixed write endpoints', async () => {
       const { url } = await startServer();
 
-      const noHeaderRes = await fetch(`${url}/api/v1/sessions/login`, {
+      const noHeaderRes = await fetch(`${url}/api/v1/sessions`, {
         method: 'POST',
         body: validLoginPayload,
       });
       expect(noHeaderRes.status).toBe(415);
       expect(await noHeaderRes.json()).toEqual({ status: 'unsupported_media_type' });
 
-      const textPlainRes = await fetch(`${url}/api/v1/sessions/login`, {
+      const textPlainRes = await fetch(`${url}/api/v1/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'text/plain' },
         body: validLoginPayload,
       });
       expect(textPlainRes.status).toBe(415);
 
-      const jsonRes = await fetch(`${url}/api/v1/sessions/login`, {
+      const jsonRes = await fetch(`${url}/api/v1/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: validLoginPayload,
@@ -444,7 +444,7 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       const { url } = await startServer();
 
       // Trigger 415
-      const badRes = await fetch(`${url}/sessions/login`, {
+      const badRes = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'text/html' },
         body: validLoginPayload,
@@ -457,7 +457,7 @@ describe('API-8: Wire requireJsonContentType to write endpoints (415)', () => {
       expect(await healthRes.json()).toEqual({ status: 'ok' });
 
       // Subsequent valid login succeeds
-      const validRes = await fetch(`${url}/sessions/login`, {
+      const validRes = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: validLoginPayload,
