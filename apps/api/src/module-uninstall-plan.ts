@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Построение плана безопасного удаления модуля с анализом зависимостей и последствий.
+ * Задача плана: С-6 / С-7 / Раздел 5 (Удаление модулей и целостность графа зависимостей).
+ */
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type BlockManifest, validateBlockManifest } from '@krona/contracts';
 import { type ModuleMountTable } from './module-mount.js';

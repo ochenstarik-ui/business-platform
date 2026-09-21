@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Разрешение вкладов модулей в слоты UI расширений с фильтрацией по доступным правам.
+ * Задача плана: С-6 / Раздел 5 (Интеграция UI расширений модулей с правами арендатора).
+ */
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type UiExtensionIndex, type SlotContribution } from './ui-extensions.js';
 

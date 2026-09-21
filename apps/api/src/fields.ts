@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Разбор sparse fieldset (?fields=id,name) с валидацией по allowlist.
+ * Задача плана: С-9 / С-10 / С-11 (Проекции полей в ответах списков сущностей).
+ */
 import { err, ok, type Result, ValidationError } from '@krona/core';
 
 export function parseFields(
