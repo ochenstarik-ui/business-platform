@@ -142,20 +142,7 @@ describe('FND-API-27: Serve Admin SPA & API reverse proxy configuration', () => 
       expect(apiPaths).not.toContain('/*');
       expect(caddyContent).not.toMatch(/@api\s+path_regexp/);
 
-      const requiredPrefixes = [
-        '/sessions',
-        '/contacts',
-        '/companies',
-        '/orders',
-        '/dashboard',
-        '/history',
-        '/context',
-        '/health',
-        '/ready',
-        '/api/v1',
-      ];
-
-      for (const prefix of requiredPrefixes) {
+      for (const prefix of BUILTIN_ROUTE_ROOTS) {
         const hasExact = apiPaths.includes(prefix);
         const hasSubpath = apiPaths.includes(`${prefix}/*`);
         expect(
