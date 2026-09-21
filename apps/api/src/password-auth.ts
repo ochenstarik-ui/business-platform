@@ -14,6 +14,7 @@ import { MfaSecretStore } from './mfa-secret-store.js';
 import type { SessionService, SessionTokens } from './session.js';
 import type { SqlClient, SqlPool } from './transaction.js';
 import { rowsFrom } from './row-mapper.js';
+import { findTenantLoginPrincipal, type LoginPrincipalRow } from './login-principal.js';
 
 const PASSWORD_HASH_PATTERN =
   /^\$scrypt\$N=(\d+),r=(\d+),p=(\d+),l=(\d+)\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/;
@@ -69,16 +70,6 @@ export type PasswordAuthDependencies = Readonly<{
   now?: () => number;
   elapsedNow?: () => number;
   delay?: (milliseconds: number) => Promise<void>;
-}>;
-
-type LoginPrincipalRow = Readonly<{
-  user_id: string;
-  tenant_id: string;
-  email: string;
-  password_hash: string | null;
-  locale: string;
-  roles: string[];
-  permissions: string[];
 }>;
 
 type AttemptRow = Readonly<{
@@ -578,60 +569,7 @@ export class PasswordAuthenticationService {
         await client.query('COMMIT');
 
         const { tenantId, userId } = completeResult.value;
-        const queryClient = await this.pool.connect();
-        let principals: readonly LoginPrincipalRow[];
-        try {
-          await queryClient.query('BEGIN');
-          await queryClient.query(
-            "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
-            [tenantId, userId],
-          );
-          principals = rowsFrom<LoginPrincipalRow>(
-            await queryClient.query(
-              `SELECT
-                users.id AS user_id,
-                users.tenant_id,
-                users.email,
-                users.password_hash,
-                tenants.default_locale AS locale,
-                COALESCE(
-                  (
-                    SELECT array_agg(roles.name ORDER BY roles.name)
-                    FROM public.user_roles
-                    JOIN public.roles
-                      ON roles.tenant_id = user_roles.tenant_id
-                     AND roles.id = user_roles.role_id
-                    WHERE user_roles.tenant_id = users.tenant_id
-                      AND user_roles.user_id = users.id
-                  ),
-                  ARRAY[]::TEXT[]
-                ) AS roles,
-                COALESCE(
-                  (
-                    SELECT array_agg(DISTINCT role_permission.value ORDER BY role_permission.value)
-                    FROM public.user_roles
-                    JOIN public.roles
-                      ON roles.tenant_id = user_roles.tenant_id
-                     AND roles.id = user_roles.role_id
-                    CROSS JOIN LATERAL unnest(roles.permissions) AS role_permission(value)
-                    WHERE user_roles.tenant_id = users.tenant_id
-                      AND user_roles.user_id = users.id
-                  ),
-                  ARRAY[]::TEXT[]
-                ) AS permissions
-              FROM public.users
-              JOIN public.tenants ON tenants.id = users.tenant_id
-              WHERE users.tenant_id = $1 AND users.id = $2 AND users.deleted_at IS NULL`,
-              [tenantId, userId],
-            ),
-          );
-          await queryClient.query('COMMIT');
-        } catch (error) {
-          await queryClient.query('ROLLBACK').catch(() => {});
-          throw error;
-        } finally {
-          queryClient.release();
-        }
+        const principals = await findTenantLoginPrincipal(client, { tenantId, userId });
 
         if (principals.length === 0 || principals[0] === undefined) {
           throw new InvalidCredentialsError();
@@ -746,12 +684,7 @@ export class PasswordAuthenticationService {
     );
     if (blockedFor > 0) return { principal: undefined, retryAfterMs: blockedFor };
 
-    const principals = rowsFrom<LoginPrincipalRow>(
-      await client.query(
-        'SELECT * FROM find_tenant_login_principal($1, $2)',
-        [domain, email],
-      ),
-    );
+    const principals = await findTenantLoginPrincipal(client, { domain, email });
     const matches: LoginPrincipalRow[] = [];
     if (principals.length === 0) {
       await verifyPassword(password, null, this.options.passwordHash);
@@ -871,9 +804,7 @@ export class PasswordAuthenticationService {
     );
     if (blockedFor > 0) return { principal: undefined, retryAfterMs: blockedFor };
 
-    const principals = rowsFrom<LoginPrincipalRow>(
-      await client.query('SELECT * FROM find_login_principals($1)', [normalizedEmail]),
-    );
+    const principals = await findTenantLoginPrincipal(client, { email: normalizedEmail });
     const matches: LoginPrincipalRow[] = [];
     if (principals.length === 0) {
       await verifyPassword(password, null, this.options.passwordHash);
