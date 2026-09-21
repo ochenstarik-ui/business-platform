@@ -69,3 +69,26 @@ function hasOwn(obj: object, prop: string): boolean {
 
 ### Что спорно / замечания
 - Спорных мест нет: `Object.hasOwn` входит в стандарт ES2022 (целевой для tsconfig.base.json) и полностью совместим по семантике с `hasOwnProperty.call`. Другие пакеты (`apps/worker`, `packages/*`) не затрагивались согласно заданию.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/native-hasown`
+- **Прогон гейта:**
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0)
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0)
+  - `npm test` (`vitest run`): 317 passed | 1 skipped, 13680 passed | 1 skipped, 0 failures (код 0)
+  - `npm run build` (`turbo run build`): 15 пакетов собраны успешно (код 0)
+  - `node scripts/check-docs.mjs` и `node scripts/tasks.mjs validate`: OK
+- **Выполнение требований задания и критериев:**
+  - **К1:** Написан AST-анализатор и регулярные проверки всех файлов в `apps/api/src/**`: определений функции или переменной `hasOwn` во всём `apps/api/src` нет. Включена мутационная проверка детектора (проверяет распознавание определений функции и стрелочной функции).
+  - **К2:** Проверено отсутствие вызовов `Object.prototype.hasOwnProperty.call`, `hasOwnProperty.call`, `Object.prototype.hasOwnProperty` во всём `apps/api/src/**`. Включена мутационная проверка.
+  - **К3:** Поведение на граничных входах проверено через публичные функции модулей (`toModuleHttpResponse`, `buildModuleRegistryEvent`, `buildModuleEventRoutes`, `buildModuleInstallPlan`, `buildModuleUninstallPlan`, `buildUiExtensionIndex`, `buildModulePermissionRegistry`, `buildModuleMountTable`, `resolveModuleRequest`, `resolveSlotContributions`, `buildModuleSnapshot`):
+    - Свойства, пришедшие из прототипа (`Object.create({ key: ... })`), корректно не принимаются за собственные свойства.
+    - Входы и структуры без прототипа (`Object.create(null)`) корректно обрабатываются встроенным `Object.hasOwn` без ошибок отсутствия метода `hasOwnProperty`.
+  - Целевые 13 файлов (`module-events.ts`, `module-host-env.ts`, `module-host.ts`, `module-http.ts`, `module-install-plan.ts`, `module-mount.ts`, `module-permissions.ts`, `module-registry-event.ts`, `module-request.ts`, `module-snapshot.ts`, `module-uninstall-plan.ts`, `slot-contributions.ts`, `ui-extensions.ts`) используют встроенный `Object.hasOwn`.
+- **Дисциплина ролей (PAIRED-TESTING.md) и окружение:**
+  - Тестировщик изменял только файлы тестов (`apps/api/tests/**`) и документацию полосы (`agents/pair3/**`). Файлы реализации `src/**` не читались и не изменялись.
+  - Соблюдено правило 5: единая функция нормализации путей `normalizePath` с заменой разделителей на `/` на файл.
+  - Соблюдено правило 6: проверки быстрые (in-process AST и вызовы функций, бюджет времени прогона теста < 4 с при лимите 20 с).
