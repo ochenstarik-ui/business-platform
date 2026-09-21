@@ -46,9 +46,7 @@ export function getIntlLocale(locale?: string): string {
  * Returns the number of minor unit digits for the given ISO currency code.
  */
 export function getCurrencyMinorUnits(currency: string): number {
-  const upper = currency.toUpperCase();
-  const digits = CURRENCY_MINOR_UNITS[upper];
-  return typeof digits === 'number' ? digits : 2;
+  throw new Error('не реализовано');
 }
 
 /**
