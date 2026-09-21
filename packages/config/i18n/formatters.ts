@@ -1,5 +1,5 @@
+import { getCurrencyDecimals } from '@krona/core';
 import {
-  CURRENCY_MINOR_UNITS,
   DEFAULT_LOCALE,
   LOCALE_INTL_TAGS,
   SUPPORTED_LOCALES,
@@ -44,11 +44,15 @@ export function getIntlLocale(locale?: string): string {
 
 /**
  * Returns the number of minor unit digits for the given ISO currency code.
+ * Rejects with ValidationError if the currency is unknown.
  */
 export function getCurrencyMinorUnits(currency: string): number {
-  const upper = currency.toUpperCase();
-  const digits = CURRENCY_MINOR_UNITS[upper];
-  return typeof digits === 'number' ? digits : 2;
+  const upper = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  const result = getCurrencyDecimals(upper);
+  if (!result.ok) {
+    throw result.error;
+  }
+  return result.value;
 }
 
 /**
@@ -218,13 +222,13 @@ export function formatCurrency(
   locale?: string,
 ): string {
   const intlLocale = getIntlLocale(locale);
-  const upperCurrency = currency.toUpperCase();
-  const digits = getCurrencyMinorUnits(upperCurrency);
+  const cleanCurrency = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  const digits = getCurrencyMinorUnits(cleanCurrency);
   const decimalStr = minorToDecimalString(amountMinor, digits);
 
   const mergedOptions: Intl.NumberFormatOptions = {
     style: 'currency',
-    currency: upperCurrency,
+    currency: cleanCurrency,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
     ...options,
