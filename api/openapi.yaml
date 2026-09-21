@@ -52,7 +52,60 @@ tags:
     description: Contacts, companies, deals, tasks
   - name: Orders
     description: Заказы и их машина состояний
+  - name: Sessions
+    description: Аутентификация и управление сессиями
 paths:
+  /sessions/domain:
+    post:
+      tags:
+        - Sessions
+      operationId: lookupTenantDomain
+      summary: Шаг 1 входа — домен организации
+      security: []
+      responses:
+        "501":
+          description: Не реализовано
+  /sessions:
+    post:
+      tags:
+        - Sessions
+      operationId: createSession
+      summary: Шаг 2 входа — почта и пароль
+      security: []
+      responses:
+        "501":
+          description: Не реализовано
+  /sessions/mfa:
+    post:
+      tags:
+        - Sessions
+      operationId: completeMfaSession
+      summary: Шаг 3 входа — код второго фактора
+      security: []
+      responses:
+        "501":
+          description: Не реализовано
+  /sessions/refresh:
+    post:
+      tags:
+        - Sessions
+      operationId: refreshSession
+      summary: Обновление пары токенов
+      security: []
+      responses:
+        "501":
+          description: Не реализовано
+  /sessions/current:
+    delete:
+      tags:
+        - Sessions
+      operationId: revokeCurrentSession
+      summary: Выход из текущей сессии
+      security:
+        - bearerAuth: []
+      responses:
+        "501":
+          description: Не реализовано
   /contacts:
     get:
       tags:
