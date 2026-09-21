@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Безопасный разбор диапазона дат (?from=&to=) в UTC с ограничением maxSpanDays.
+ * Задача плана: Д-8 / К-2 / С-9 / С-10 / С-11 (Дашборд, аналитика и фильтры списков по датам).
+ */
 import { err, ok, type Result, ValidationError } from '@krona/core';
 
 export interface DateRange {

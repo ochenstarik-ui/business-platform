@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Формирование outbox-событий реестра модулей (module.state_changed.v1) с ключом идемпотентности.
+ * Задача плана: С-4 / С-7 / С-13 / Раздел 5 (Жизненный цикл и доставка событий модулей).
+ */
 import { createHash } from 'node:crypto';
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type ModuleState } from './module-lifecycle.js';

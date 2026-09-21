@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Построение диагностического снимка состояния модулей, маршрутов, разрешений и UI-слотов.
+ * Задача плана: С-6 / С-7 / Раздел 5 (Диагностика и администрирование модулей).
+ */
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type ModuleMountTable } from './module-mount.js';
 import { type ModulePermissionRegistry } from './module-permissions.js';

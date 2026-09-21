@@ -1,3 +1,8 @@
+/**
+ * FND-API-83: Куча А (заготовка вперёд задачи, удалять запрещено).
+ * Разбор булева query-параметра (?active=true, ?includeArchived=0) с валидацией.
+ * Задача плана: С-10 (Справочники и фильтрация по булевым полям), У-3/У-9 (Единый разбор параметров).
+ */
 import { err, ok, type Result, ValidationError } from '@krona/core';
 
 export interface ParseBooleanParamOptions {
