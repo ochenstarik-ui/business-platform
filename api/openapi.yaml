@@ -82,12 +82,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorTenantNotFound"
+        "406":
+          description: Клиент не принимает ответ в формате JSON (неподдерживаемый заголовок Accept)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorNotAcceptable"
         "413":
           description: Размер тела запроса превышает допустимый лимит
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "415":
+          description: Тело запроса должно иметь заголовок Content-Type application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorUnsupportedMediaType"
         "500":
           description: Внутренняя ошибка сервера
           content:
@@ -133,12 +145,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorInvalidCredentials"
+        "406":
+          description: Клиент не принимает ответ в формате JSON (неподдерживаемый заголовок Accept)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorNotAcceptable"
         "413":
           description: Размер тела запроса превышает допустимый лимит
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "415":
+          description: Тело запроса должно иметь заголовок Content-Type application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorUnsupportedMediaType"
         "500":
           description: Внутренняя ошибка сервера
           content:
@@ -184,12 +208,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorMethodNotAllowed"
+        "406":
+          description: Клиент не принимает ответ в формате JSON (неподдерживаемый заголовок Accept)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorNotAcceptable"
         "413":
           description: Размер тела запроса превышает допустимый лимит
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "415":
+          description: Тело запроса должно иметь заголовок Content-Type application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorUnsupportedMediaType"
         "503":
           description: Сервис аутентификации недоступен
           content:
@@ -223,12 +259,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorInvalidSession"
+        "406":
+          description: Клиент не принимает ответ в формате JSON (неподдерживаемый заголовок Accept)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorNotAcceptable"
         "413":
           description: Размер тела запроса превышает допустимый лимит
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "415":
+          description: Тело запроса должно иметь заголовок Content-Type application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorUnsupportedMediaType"
         "503":
           description: Сервис сессий недоступен
           content:
@@ -1330,3 +1378,22 @@ components:
           type: string
           enum:
             - internal_error
+    StatusErrorNotAcceptable:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - not_acceptable
+    StatusErrorUnsupportedMediaType:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - unsupported_media_type
+
