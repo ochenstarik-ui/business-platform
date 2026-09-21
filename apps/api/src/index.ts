@@ -3,14 +3,26 @@ import { isEntryModule } from '@krona/core';
 export {
   assertJsonAccept,
   assertJsonContentType,
+  BUILTIN_ROUTE_ROOTS,
   createApiServer,
   DomainRequiredError,
+  isBuiltinRoute,
   NotAcceptableError,
   sendNotAcceptableError,
   sourceAddress,
   startApi,
   UnsupportedMediaTypeError,
+  type BuiltinRouteRoot,
 } from './server.js';
+export {
+  buildCaddyApiPaths,
+  buildCaddyApiPathDirective,
+  renderCaddyfile,
+  syncCaddyfile,
+  verifyCaddyfileRoutes,
+  type CaddyfileSyncResult,
+  type CaddyfileVerificationResult,
+} from './caddy.js';
 export {
   resolveModuleHostFromEnvironment,
   ModuleHostStartupError,
