@@ -60,12 +60,12 @@ describe('i18n formatters (FND-CFG-32)', () => {
       expect(getCurrencyMinorUnits('Bhd')).toBe(3);
     });
 
-    it('defaults to 2 minor units for unlisted / unknown currencies', () => {
-      expect(getCurrencyMinorUnits('XYZ')).toBe(2);
-      expect(getCurrencyMinorUnits('UNKNOWN')).toBe(2);
-      expect(getCurrencyMinorUnits('ABC')).toBe(2);
-      expect(getCurrencyMinorUnits('FOO')).toBe(2);
-      expect(getCurrencyMinorUnits('bar')).toBe(2);
+    it('rejects unknown / unlisted currencies instead of defaulting to 2 (FND-CFG-39)', () => {
+      expect(() => getCurrencyMinorUnits('XYZ')).toThrow();
+      expect(() => getCurrencyMinorUnits('UNKNOWN')).toThrow();
+      expect(() => getCurrencyMinorUnits('ABC')).toThrow();
+      expect(() => getCurrencyMinorUnits('FOO')).toThrow();
+      expect(() => getCurrencyMinorUnits('bar')).toThrow();
     });
   });
 
