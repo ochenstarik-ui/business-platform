@@ -229,7 +229,7 @@ describe('FND-API-86: четыре образца формы ULID — сведе
           },
           () => transaction.execute(async () => 'success'),
         ),
-      ).rejects.toThrow();
+      ).rejects.toThrow('tenantId and userId must be canonical ULIDs');
 
       expect(connect).not.toHaveBeenCalled();
       expect(query).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ describe('FND-API-86: четыре образца формы ULID — сведе
           },
           () => transaction.execute(async () => 'success'),
         ),
-      ).rejects.toThrow();
+      ).rejects.toThrow('tenantId and userId must be canonical ULIDs');
 
       expect(connect).not.toHaveBeenCalled();
     });
