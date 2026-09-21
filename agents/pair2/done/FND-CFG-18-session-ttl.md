@@ -97,7 +97,7 @@ export function readSessionTtlConfig(
 ## Отчёт кодера (agy2-codex)
 
 - **Ветка:** `pair2/session-ttl`
-- **Что сделано в [`../../../packages/config/src/session-ttl.ts`](../../../packages/config/src/session-ttl.ts) и [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+- **Что сделано в `../../../packages/config/src/session-ttl.ts` и `../../../packages/config/src/index.ts`:**
   1. Экспортирована именованная константа `SESSION_TTL_ENV`:
      - `accessSeconds: 'SESSION_ACCESS_TTL_SECONDS'`
      - `refreshSeconds: 'SESSION_REFRESH_TTL_SECONDS'`
@@ -115,7 +115,7 @@ export function readSessionTtlConfig(
      - Порядок проверок: сначала проверяется `accessSeconds`, затем `refreshSeconds`. При невалидности обоих полей возвращается отказ по первому полю `SESSION_ACCESS_TTL_SECONDS`.
      - Инвариант времени жизни токенов: рабочий токен не может жить дольше токена продления (`accessSeconds > refreshSeconds`), при нарушении возвращается `{ field: 'SESSION_REFRESH_TTL_SECONDS', reason: 'invalid_value' }`. Равенство (`accessSeconds === refreshSeconds`, например 3600 и 3600) допустимо.
      - Результат переводится в миллисекунды (`accessTtlMs = accessSeconds * 1000`, `refreshTtlMs = refreshSeconds * 1000`) и замораживается через `Object.freeze()`.
-  4. В [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен реэкспорт `export * from './session-ttl.js'`.
+  4. В `../../../packages/config/src/index.ts` добавлен реэкспорт `export * from './session-ttl.js'`.
   5. Все заглушки «не реализовано» убраны, реализация завершена полностью.
   6. Дисциплина ролей ([`PAIRED-TESTING.md`](../../../agents/PAIRED-TESTING.md)) строго соблюдена: кодер работал исключительно в пределах `packages/config/src/**`, файлы тестов (`tests/**`) не исследовались и не изменялись.
   7. Двухмодельная оркестрация: черновик реализации подготовлен на Flash (high), детальный аудит краевых случаев, инвариантов и устойчивости к мутациям выполнен с участием Gemini Pro (high).
@@ -130,7 +130,7 @@ export function readSessionTtlConfig(
 ## Отчёт тестировщика (agy2-test)
 
 - **Ветка:** `pair2/session-ttl`
-- **Что проверено в [`../../../packages/config/tests/session-ttl.test.ts`](../../../packages/config/tests/session-ttl.test.ts):**
+- **Что проверено в `../../../packages/config/tests/session-ttl.test.ts`:**
   1. **Экспорты и именованные константы:**
      - `SESSION_TTL_ENV` экспортирована с точным соответствием ключей: `accessSeconds: 'SESSION_ACCESS_TTL_SECONDS'`, `refreshSeconds: 'SESSION_REFRESH_TTL_SECONDS'`.
      - `SESSION_TTL_ENV` заморожена (`Object.isFrozen(SESSION_TTL_ENV) === true`).
