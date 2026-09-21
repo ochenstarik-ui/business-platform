@@ -59,3 +59,42 @@
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком. Проверка
 настройки прокси у нас пропускается там, где нет соответствующей программы: если она пропущена,
 так и напишите в отчёте, не выдавая пропуск за успех.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/one-route-list`
+- **Коммиты:**
+  - `7f2239e4` — `feat(api): surface for route roots and caddyfile generator (FND-API-82)` (поверхность/сигнатуры)
+  - `d36ac947` — `feat(api): implement single source of route roots and Caddyfile sync (FND-API-82)` (полная реализация и синхронизация Caddyfile)
+
+### Что сделано
+
+1. **Единый источник правды встроенных корней маршрутов (`BUILTIN_ROUTE_ROOTS`):**
+   - Дополнен недостающими корнями `/mfa` и `/api/v1` (всего 19 корней).
+   - Экспортирован тип `BuiltinRouteRoot` = `(typeof BUILTIN_ROUTE_ROOTS)[number]`.
+   - Экспортирован из `apps/api/src/caddy.ts`, реэкспортирован в `apps/api/src/server.ts` и в `apps/api/src/index.ts`.
+   - В `apps/api/src/server.ts` устранена временная ручная проверка `&& !pathname.startsWith('/mfa/')`, так как `/mfa` теперь является полноценным корнем в `BUILTIN_ROUTE_ROOTS` и обслуживается `isBuiltinRoute`.
+
+2. **Инструменты генерации и валидации Caddyfile (`apps/api/src/caddy.ts`):**
+   - `buildCaddyApiPaths(roots = BUILTIN_ROUTE_ROOTS): readonly string[]` — строит нормализованный плоский массив путей с префиксами и wildcard-масками (`<root>` и `<root>/*`).
+   - `buildCaddyApiPathDirective(roots = BUILTIN_ROUTE_ROOTS): string` — формирует директиву `@api path ...`.
+   - `renderCaddyfile(roots = BUILTIN_ROUTE_ROOTS): string` — формирует полный текст `Caddyfile` со стандартными табами и блоками Krona.
+   - `verifyCaddyfileRoutes(caddyfileContent, roots = BUILTIN_ROUTE_ROOTS): CaddyfileVerificationResult` — сверяет перечень корней и масок в переданном содержимом с источником правды, возвращает `{ valid, missing }`.
+   - `syncCaddyfile(filePath?, roots = BUILTIN_ROUTE_ROOTS): Promise<CaddyfileSyncResult>` — актуализирует файл конфигурации на диске.
+   - Поддерживает запуск как CLI-утилита (`node dist/caddy.js` / `node dist/caddy.js --check`) с детекцией запуска через канонический `isEntryModule` из `@krona/core`.
+
+3. **Синхронизация `apps/api/Caddyfile`:**
+   - Файл `apps/api/Caddyfile` обновлён через `syncCaddyfile` на основе `BUILTIN_ROUTE_ROOTS`.
+   - Включены пути `/mfa /mfa/*`, сохранены все 19 корней.
+   - Проверка `node dist/caddy.js --check` подтверждает полную синхронизацию (`caddyfile_in_sync`).
+
+### Что спорно
+
+- Ничего. Единственный источник правды согласован между HTTP-сервером API и обратным прокси Caddy. Ручное поддержание дубликатов исключено благодаря утилите синхронизации и сверки.
+
+### Результаты проверок
+
+- `npm run lint` (`eslint .`) — зелёный (0 ошибок, 0 предупреждений).
+- `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
+- `npm test` (`vitest run`) — 307 test files passed, 1 skipped, 13503 passed, 0 failures (в `apps/api/tests` все 85 файлов и 3167 тестов зелёные).
+- `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны).
