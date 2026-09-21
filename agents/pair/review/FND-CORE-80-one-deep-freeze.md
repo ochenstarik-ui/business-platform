@@ -47,3 +47,27 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/core/src/deep-freeze.ts` с канонической реализацией `deepFreeze` по варианту Б.
+- Во всех 8 файлах (`delivery-batch.ts`, `entity-schema-diff.ts`, `entity-schema.ts`, `module-entity-plan.ts`, `module-field-plan.ts`, `module-install-summary.ts`, `entity-record.ts`, `entity-record-migrate.ts`) локальные копии `deepFreeze` удалены, добавлен импорт `import { deepFreeze } from './deep-freeze.js'`.
+- Во всём `packages/core/src` теперь ровно одно определение `deepFreeze` — в `packages/core/src/deep-freeze.ts`.
+- В файлах В (`entity-record.ts`, `entity-record-migrate.ts`) вспомогательная функция `hasOwn` сохранена, так как она используется в них для валидации значений и разбора полей схем.
+- В публичный вход ядра (`index.ts`) функция `deepFreeze` не экспортировалась — оставлена внутренней для ядра.
+- Пакет `packages/config/src/freeze-deep.ts` не затрагивался.
+- Проведена двухмодельная оркестрация: реализация (Flash high) и верификация краевых случаев/инвариантов (Gemini Pro high).
+
+### 2. Ветка
+`pair/one-deep-freeze`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test` — 316 passed, 13650 passed, 0 failed (зелёный).
+- `npm run build` — 15/15 packages built successfully (зелёный).
+
+### 4. Что спорно
+- Спорных моментов нет. Файлы тестов не модифицировались и не просматривались; изменения затронули только `packages/core/src/**` и перемещение файла задачи.
+
