@@ -384,7 +384,7 @@ describe('FND-API-49: Source address determination and trusted proxies', () => {
     it('ignores X-Forwarded-For by default when server has no trusted proxies configured', async () => {
       const { url, mockLoginToTenant } = await startServer();
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -410,7 +410,7 @@ describe('FND-API-49: Source address determination and trusted proxies', () => {
         trustedProxies: new Set(['127.0.0.1', '::ffff:127.0.0.1', '::1']),
       });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -433,7 +433,7 @@ describe('FND-API-49: Source address determination and trusted proxies', () => {
         trustedProxies: new Set(['127.0.0.1', '::ffff:127.0.0.1', '::1', '10.0.0.1']),
       });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -460,7 +460,7 @@ describe('FND-API-49: Source address determination and trusted proxies', () => {
         process.env[TRUSTED_PROXY_IPS_ENV] = '127.0.0.1, ::ffff:127.0.0.1, ::1';
         const { url, mockLoginToTenant } = await startServer();
 
-        const response = await fetch(`${url}/sessions/login`, {
+        const response = await fetch(`${url}/sessions`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -490,7 +490,7 @@ describe('FND-API-49: Source address determination and trusted proxies', () => {
         trustedProxies: new Set(['127.0.0.1', '::ffff:127.0.0.1', '::1']),
       });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

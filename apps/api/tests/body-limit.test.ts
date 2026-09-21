@@ -284,7 +284,7 @@ describe('API-5: Body limit and DoS protection', () => {
         password: oversizedData,
       });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: payload,
@@ -357,7 +357,7 @@ describe('API-5: Body limit and DoS protection', () => {
         password: 'valid-secret-password',
       });
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: normalPayload,
@@ -383,7 +383,7 @@ describe('API-5: Body limit and DoS protection', () => {
 
       const malformedPayload = '{"email": "owner@example.test", unclosed_json';
 
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: malformedPayload,
@@ -400,7 +400,7 @@ describe('API-5: Body limit and DoS protection', () => {
           {
             hostname: '127.0.0.1',
             port,
-            path: '/sessions/login',
+            path: '/sessions',
             method: 'POST',
             headers: {
               'content-type': 'application/json',

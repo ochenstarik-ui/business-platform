@@ -132,7 +132,7 @@ services:
   });
 });
 
-describe('FND-API-65: Defect 2 — POST /sessions and /sessions/login without domain returns 400 domain_required without DB access', () => {
+describe('FND-API-65: Defect 2 — POST /sessions without domain returns 400 domain_required without DB access', () => {
   const servers: ReturnType<typeof createApiServer>[] = [];
 
   afterEach(async () => {
@@ -209,10 +209,10 @@ describe('FND-API-65: Defect 2 — POST /sessions and /sessions/login without do
     expect(mockConnect).not.toHaveBeenCalled();
   });
 
-  it('CRITICAL MUTATION: POST /sessions/login without domain responds with 400 domain_required without DB access', async () => {
+  it('CRITICAL MUTATION: POST /api/v1/sessions without domain responds with 400 domain_required without DB access', async () => {
     const { url, mockLoginToTenant, mockOldLogin } = await startServer();
 
-    const response = await fetch(`${url}/sessions/login`, {
+    const response = await fetch(`${url}/api/v1/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -233,7 +233,7 @@ describe('FND-API-65: Defect 2 — POST /sessions and /sessions/login without do
     const { url, mockLoginToTenant, mockOldLogin } = await startServer();
 
     for (const emptyDomain of ['', '   ', '\t\n']) {
-      const response = await fetch(`${url}/sessions/login`, {
+      const response = await fetch(`${url}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -254,7 +254,7 @@ describe('FND-API-65: Defect 2 — POST /sessions and /sessions/login without do
   it('rejects with 400 domain_required when domain is null or undefined', async () => {
     const { url, mockLoginToTenant, mockOldLogin } = await startServer();
 
-    const response = await fetch(`${url}/sessions/login`, {
+    const response = await fetch(`${url}/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -290,7 +290,7 @@ describe('FND-API-65: Defect 2 — POST /sessions and /sessions/login without do
       },
     });
 
-    const response = await fetch(`${url}/sessions/login`, {
+    const response = await fetch(`${url}/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -320,7 +320,7 @@ describe('FND-API-65: Defect 2 — POST /sessions and /sessions/login without do
     const { url, mockLoginToTenant } = await startServer();
     mockLoginToTenant.mockRejectedValueOnce(new InvalidCredentialsError());
 
-    const response = await fetch(`${url}/sessions/login`, {
+    const response = await fetch(`${url}/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

@@ -304,7 +304,7 @@ describe('API-10: wire securityHeaders to all server responses', () => {
       const { port } = await startServer();
       const res = await rawRequest(
         port,
-        '/sessions/login',
+        '/sessions',
         {
           method: 'POST',
           headers: {
@@ -353,7 +353,7 @@ describe('API-10: wire securityHeaders to all server responses', () => {
 
       const res = await rawRequest(
         port,
-        '/sessions/login',
+        '/sessions',
         {
           method: 'POST',
           headers: {
@@ -377,7 +377,7 @@ describe('API-10: wire securityHeaders to all server responses', () => {
       expect(res.headers['x-request-id']).toBeDefined();
     });
 
-    it('Requirement 1 & 2: Success 200 response on POST /sessions/login carries all 6 security headers', async () => {
+    it('Requirement 1 & 2: Success 200 response on POST /sessions carries all 6 security headers', async () => {
       const { port } = await startServer();
       const payload = JSON.stringify({
         domain: 'acme',
@@ -386,7 +386,7 @@ describe('API-10: wire securityHeaders to all server responses', () => {
       });
       const res = await rawRequest(
         port,
-        '/sessions/login',
+        '/sessions',
         {
           method: 'POST',
           headers: {

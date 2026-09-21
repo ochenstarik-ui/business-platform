@@ -640,7 +640,7 @@ export function createApiServer(options: ApiServerOptions): Server {
 
     if (
       request.method === 'POST' &&
-      (pathname === '/sessions' || pathname === '/sessions/login')
+      pathname === '/sessions'
     ) {
       const contentTypeResult = requireJsonContentType(request.headers['content-type']);
       if (!contentTypeResult.ok) {

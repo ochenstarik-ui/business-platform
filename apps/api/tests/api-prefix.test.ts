@@ -14,7 +14,7 @@ describe('normalizeApiPath unit tests', () => {
     );
     expect(normalizeApiPath('/api/v1/health')).toBe('/health');
     expect(normalizeApiPath('/api/v1/ready')).toBe('/ready');
-    expect(normalizeApiPath('/api/v1/sessions/login')).toBe('/sessions/login');
+    expect(normalizeApiPath('/api/v1/sessions/refresh')).toBe('/sessions/refresh');
   });
 
   it('strips prefix exactly once (non-recursive)', () => {

@@ -185,7 +185,7 @@ describe('FND-API-88: описать в API маршруты сессий (У-11
         ),
         sessions: extractCodesFromHandler(
           serverSource,
-          "(pathname === '/sessions' || pathname === '/sessions/login')",
+          "pathname === '/sessions'",
           "if (request.method === 'POST' && pathname === '/sessions/domain')",
         ),
         mfa: extractCodesFromHandler(
