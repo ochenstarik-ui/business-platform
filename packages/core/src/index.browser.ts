@@ -47,3 +47,9 @@ export {
   KRONA_FIELD_TYPES,
   type FieldType,
 } from './field-coerce.js';
+
+export {
+  CURRENCY_MINOR_UNITS,
+  isKnownCurrency,
+  getCurrencyDecimals,
+} from './currency-registry.js';

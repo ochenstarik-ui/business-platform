@@ -25,4 +25,8 @@ export const LOCALE_INTL_TAGS: Record<SupportedLocale, string> = {
   en: 'en-US',
 };
 
-export { CURRENCY_MINOR_UNITS } from '@krona/core';
+export {
+  CURRENCY_MINOR_UNITS,
+  getCurrencyDecimals,
+  isKnownCurrency,
+} from '@krona/core';
