@@ -564,30 +564,15 @@ export function moduleSettingsPath(pathname: string): {
   };
 }
 
-/** Exact roots of built-in HTTP routes (single source for Caddy sync). */
-export const BUILTIN_ROUTE_ROOTS = [
-  '/health',
-  '/ready',
-  '/dashboard',
-  '/context',
-  '/sessions',
-  '/contacts',
-  '/companies',
-  '/invites',
-  '/members',
-  '/roles',
-  '/orders',
-  '/history',
-  '/entity-records',
-  '/entity-types',
-  '/field-definitions',
-  '/module-settings',
-  '/modules',
-  '/mfa',
-  '/api/v1',
-] as const;
+import {
+  BUILTIN_ROUTE_ROOTS,
+  type BuiltinRouteRoot,
+} from './caddy.js';
 
-export type BuiltinRouteRoot = (typeof BUILTIN_ROUTE_ROOTS)[number];
+export {
+  BUILTIN_ROUTE_ROOTS,
+  type BuiltinRouteRoot,
+};
 
 export function isBuiltinRoute(pathname: string): boolean {
   for (const root of BUILTIN_ROUTE_ROOTS) {
@@ -929,7 +914,7 @@ export function createApiServer(options: ApiServerOptions): Server {
         runWithRequestContext(authenticated.context, async () => {
           try {
             const moduleHost = options.moduleHost;
-            if (moduleHost !== undefined && !isBuiltinRoute(pathname) && !pathname.startsWith('/mfa/')) {
+            if (moduleHost !== undefined && !isBuiltinRoute(pathname)) {
               const contentLengthHeader = request.headers['content-length'];
               if (typeof contentLengthHeader === 'string') {
                 const contentLength = Number.parseInt(contentLengthHeader, 10);
