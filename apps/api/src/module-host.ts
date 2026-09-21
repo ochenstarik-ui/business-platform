@@ -39,10 +39,6 @@ export interface ModuleHost {
 
 const EMPTY_SUBSCRIBERS: readonly string[] = Object.freeze([]);
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 const API_V1_PREFIX = '/api/v1';
 
 export function normalizeApiPath(pathname: string): string {
@@ -107,12 +103,12 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
       const item: Record<string, unknown> = {
         id: manifest.id,
       };
-      if (hasOwn(m, 'apiPrefix') && typeof m.apiPrefix === 'string') {
+      if (Object.hasOwn(m, 'apiPrefix') && typeof m.apiPrefix === 'string') {
         item.apiPrefix = normalizeApiPath(m.apiPrefix);
-      } else if (hasOwn(m, 'apiPrefix')) {
+      } else if (Object.hasOwn(m, 'apiPrefix')) {
         item.apiPrefix = m.apiPrefix;
       }
-      if (hasOwn(m, 'state') && m.state !== undefined) {
+      if (Object.hasOwn(m, 'state') && m.state !== undefined) {
         item.state = m.state;
       } else {
         item.state = 'installed';
@@ -131,7 +127,7 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
       const m = manifest as unknown as Record<string, unknown>;
       permissionItems.push({
         moduleId: manifest.id,
-        permissions: hasOwn(m, 'permissions') && Array.isArray(m.permissions) ? m.permissions : [],
+        permissions: Object.hasOwn(m, 'permissions') && Array.isArray(m.permissions) ? m.permissions : [],
       });
     }
     const registryResult = buildModulePermissionRegistry(permissionItems);
@@ -146,8 +142,8 @@ export function createModuleHost(manifests: unknown): Result<ModuleHost, Validat
       const m = manifest as unknown as Record<string, unknown>;
       eventItems.push({
         moduleId: manifest.id,
-        eventsEmitted: hasOwn(m, 'eventsEmitted') && Array.isArray(m.eventsEmitted) ? m.eventsEmitted : [],
-        eventsConsumed: hasOwn(m, 'eventsConsumed') && Array.isArray(m.eventsConsumed) ? m.eventsConsumed : [],
+        eventsEmitted: Object.hasOwn(m, 'eventsEmitted') && Array.isArray(m.eventsEmitted) ? m.eventsEmitted : [],
+        eventsConsumed: Object.hasOwn(m, 'eventsConsumed') && Array.isArray(m.eventsConsumed) ? m.eventsConsumed : [],
       });
     }
     const eventRoutesResult = buildModuleEventRoutes(eventItems);

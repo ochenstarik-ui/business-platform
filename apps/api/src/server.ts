@@ -999,13 +999,13 @@ export function createApiServer(options: ApiServerOptions): Server {
 
               if (outcome.kind === 'respond') {
                 let reason: string | undefined = undefined;
-                if (Object.prototype.hasOwnProperty.call(outcome, 'reason')) {
+                if (Object.hasOwn(outcome, 'reason')) {
                   const r = (outcome as Record<string, unknown>).reason;
                   if (typeof r === 'string') reason = r;
                 } else if (
                   typeof outcome.body === 'object' &&
                   outcome.body !== null &&
-                  Object.prototype.hasOwnProperty.call(outcome.body, 'reason')
+                  Object.hasOwn(outcome.body, 'reason')
                 ) {
                   const r = (outcome.body as Record<string, unknown>).reason;
                   if (typeof r === 'string') reason = r;
@@ -1027,7 +1027,7 @@ export function createApiServer(options: ApiServerOptions): Server {
                 if (
                   typeof responseBody === 'object' &&
                   responseBody !== null &&
-                  Object.prototype.hasOwnProperty.call(responseBody, 'reason')
+                  Object.hasOwn(responseBody, 'reason')
                 ) {
                   const { reason: _reason, ...restBody } = responseBody as Record<string, unknown>;
                   responseBody = restBody;

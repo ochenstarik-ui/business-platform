@@ -14,15 +14,11 @@ export interface ResolvedSlot {
   readonly hiddenCount: number;
 }
 
-function hasOwn(obj: object, prop: string | number | symbol): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 function isValidUiExtensionIndex(index: unknown): index is UiExtensionIndex {
   if (typeof index !== 'object' || index === null || Array.isArray(index)) {
     return false;
   }
-  if (!hasOwn(index, 'slots')) {
+  if (!Object.hasOwn(index, 'slots')) {
     return false;
   }
   const slots = (index as Record<string, unknown>).slots;
@@ -34,11 +30,11 @@ function isValidUiExtensionIndex(index: unknown): index is UiExtensionIndex {
     if (typeof s !== 'object' || s === null || Array.isArray(s)) {
       return false;
     }
-    if (!hasOwn(s, 'slot') || typeof (s as Record<string, unknown>).slot !== 'string') {
+    if (!Object.hasOwn(s, 'slot') || typeof (s as Record<string, unknown>).slot !== 'string') {
       return false;
     }
     if (
-      !hasOwn(s, 'contributions') ||
+      !Object.hasOwn(s, 'contributions') ||
       !Array.isArray((s as Record<string, unknown>).contributions)
     ) {
       return false;
@@ -49,10 +45,10 @@ function isValidUiExtensionIndex(index: unknown): index is UiExtensionIndex {
       if (typeof c !== 'object' || c === null || Array.isArray(c)) {
         return false;
       }
-      if (!hasOwn(c, 'moduleId') || typeof (c as Record<string, unknown>).moduleId !== 'string') {
+      if (!Object.hasOwn(c, 'moduleId') || typeof (c as Record<string, unknown>).moduleId !== 'string') {
         return false;
       }
-      if (!hasOwn(c, 'component') || typeof (c as Record<string, unknown>).component !== 'string') {
+      if (!Object.hasOwn(c, 'component') || typeof (c as Record<string, unknown>).component !== 'string') {
         return false;
       }
     }
@@ -108,7 +104,7 @@ export function resolveSlotContributions(
       );
     }
     for (let i = 0; i < allowedModuleIds.length; i++) {
-      if (!hasOwn(allowedModuleIds, i) || typeof allowedModuleIds[i] !== 'string') {
+      if (!Object.hasOwn(allowedModuleIds, i) || typeof allowedModuleIds[i] !== 'string') {
         return Object.freeze(
           err(
             new ValidationError(
@@ -129,12 +125,12 @@ export function resolveSlotContributions(
 
     const slots = index.slots;
     for (let i = 0; i < slots.length; i++) {
-      if (hasOwn(slots, i)) {
+      if (Object.hasOwn(slots, i)) {
         const entry = slots[i];
         if (
           entry &&
           typeof entry === 'object' &&
-          hasOwn(entry, 'slot') &&
+          Object.hasOwn(entry, 'slot') &&
           entry.slot === slot
         ) {
           targetSlotEntry = entry;
@@ -161,9 +157,9 @@ export function resolveSlotContributions(
 
     const contributions = targetSlotEntry.contributions;
     for (let i = 0; i < contributions.length; i++) {
-      if (hasOwn(contributions, i)) {
+      if (Object.hasOwn(contributions, i)) {
         const item = contributions[i];
-        if (item && typeof item === 'object' && hasOwn(item, 'moduleId')) {
+        if (item && typeof item === 'object' && Object.hasOwn(item, 'moduleId')) {
           const moduleId = item.moduleId;
           if (typeof moduleId === 'string') {
             if (allowedSet.has(moduleId)) {

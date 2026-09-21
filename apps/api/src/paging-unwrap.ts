@@ -16,10 +16,10 @@ function unwrapPagingResult<T>(result: Result<T, unknown>): T {
     if (typeof error === 'object' && error !== null && 'details' in error) {
       const details = (error as Record<string, unknown>).details;
       if (typeof details === 'object' && details !== null) {
-        if (Object.prototype.hasOwnProperty.call(details, 'field')) {
+        if (Object.hasOwn(details, 'field')) {
           field = (details as Record<string, unknown>).field;
         }
-        if (Object.prototype.hasOwnProperty.call(details, 'reason')) {
+        if (Object.hasOwn(details, 'reason')) {
           reason = (details as Record<string, unknown>).reason;
         }
       }

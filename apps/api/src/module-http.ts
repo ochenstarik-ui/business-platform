@@ -11,10 +11,6 @@ export type ModuleHttpOutcome =
       readonly body: { readonly status: string };
     };
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export function toModuleHttpResponse(
   decision: unknown,
 ): Result<ModuleHttpOutcome, ValidationError> {
@@ -23,7 +19,7 @@ export function toModuleHttpResponse(
       return err(new ValidationError({ field: 'decision', reason: 'invalid_type' }));
     }
 
-    if (!hasOwn(decision, 'kind')) {
+    if (!Object.hasOwn(decision, 'kind')) {
       return err(new ValidationError({ field: 'decision', reason: 'invalid_type' }));
     }
 
@@ -42,7 +38,7 @@ export function toModuleHttpResponse(
     }
 
     if (kind === 'dispatch') {
-      if (!hasOwn(decision, 'moduleId') || !hasOwn(decision, 'rest')) {
+      if (!Object.hasOwn(decision, 'moduleId') || !Object.hasOwn(decision, 'rest')) {
         return err(new ValidationError({ reason: 'invalid_type' }));
       }
       const moduleId = (decision as Record<string, unknown>).moduleId;

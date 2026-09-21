@@ -24,10 +24,6 @@ export interface ModuleUninstallPlan {
   readonly notInstalled: boolean;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export function buildModuleUninstallPlan(
   moduleId: unknown,
   table: ModuleMountTable,
@@ -62,7 +58,7 @@ export function buildModuleUninstallPlan(
       );
     }
     const tableRecord = table as unknown as Record<string, unknown>;
-    if (!hasOwn(tableRecord, 'modules') || !Array.isArray(tableRecord.modules)) {
+    if (!Object.hasOwn(tableRecord, 'modules') || !Array.isArray(tableRecord.modules)) {
       return err(
         new ValidationError(
           Object.freeze({
@@ -87,11 +83,11 @@ export function buildModuleUninstallPlan(
       }
       const mRecord = m as Record<string, unknown>;
       const hasModuleId =
-        hasOwn(mRecord, 'moduleId') &&
+        Object.hasOwn(mRecord, 'moduleId') &&
         typeof mRecord.moduleId === 'string' &&
         mRecord.moduleId.length > 0;
       const hasId =
-        hasOwn(mRecord, 'id') && typeof mRecord.id === 'string' && mRecord.id.length > 0;
+        Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string' && mRecord.id.length > 0;
       if (!hasModuleId && !hasId) {
         return err(
           new ValidationError(
@@ -113,7 +109,7 @@ export function buildModuleUninstallPlan(
           ),
         );
       }
-      if (!hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
+      if (!Object.hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -123,7 +119,7 @@ export function buildModuleUninstallPlan(
           ),
         );
       }
-      if (hasOwn(mRecord, 'state')) {
+      if (Object.hasOwn(mRecord, 'state')) {
         const rawState = mRecord.state;
         if (
           typeof rawState !== 'string' ||
@@ -157,7 +153,7 @@ export function buildModuleUninstallPlan(
       );
     }
     const registryRecord = registry as unknown as Record<string, unknown>;
-    if (!hasOwn(registryRecord, 'permissions') || !Array.isArray(registryRecord.permissions)) {
+    if (!Object.hasOwn(registryRecord, 'permissions') || !Array.isArray(registryRecord.permissions)) {
       return err(
         new ValidationError(
           Object.freeze({
@@ -181,7 +177,7 @@ export function buildModuleUninstallPlan(
         );
       }
       const pRecord = p as Record<string, unknown>;
-      if (!hasOwn(pRecord, 'permission') || typeof pRecord.permission !== 'string') {
+      if (!Object.hasOwn(pRecord, 'permission') || typeof pRecord.permission !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -191,7 +187,7 @@ export function buildModuleUninstallPlan(
           ),
         );
       }
-      if (!hasOwn(pRecord, 'moduleId') || typeof pRecord.moduleId !== 'string') {
+      if (!Object.hasOwn(pRecord, 'moduleId') || typeof pRecord.moduleId !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -216,7 +212,7 @@ export function buildModuleUninstallPlan(
       );
     }
     const eventRoutesRecord = eventRoutes as unknown as Record<string, unknown>;
-    if (!hasOwn(eventRoutesRecord, 'routes') || !Array.isArray(eventRoutesRecord.routes)) {
+    if (!Object.hasOwn(eventRoutesRecord, 'routes') || !Array.isArray(eventRoutesRecord.routes)) {
       return err(
         new ValidationError(
           Object.freeze({
@@ -227,7 +223,7 @@ export function buildModuleUninstallPlan(
       );
     }
     if (
-      !hasOwn(eventRoutesRecord, 'danglingConsumed') ||
+      !Object.hasOwn(eventRoutesRecord, 'danglingConsumed') ||
       !Array.isArray(eventRoutesRecord.danglingConsumed)
     ) {
       return err(
@@ -253,7 +249,7 @@ export function buildModuleUninstallPlan(
         );
       }
       const rRecord = r as Record<string, unknown>;
-      if (!hasOwn(rRecord, 'event') || typeof rRecord.event !== 'string') {
+      if (!Object.hasOwn(rRecord, 'event') || typeof rRecord.event !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -263,7 +259,7 @@ export function buildModuleUninstallPlan(
           ),
         );
       }
-      if (!hasOwn(rRecord, 'emittedBy') || typeof rRecord.emittedBy !== 'string') {
+      if (!Object.hasOwn(rRecord, 'emittedBy') || typeof rRecord.emittedBy !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -273,7 +269,7 @@ export function buildModuleUninstallPlan(
           ),
         );
       }
-      if (!hasOwn(rRecord, 'consumedBy') || !Array.isArray(rRecord.consumedBy)) {
+      if (!Object.hasOwn(rRecord, 'consumedBy') || !Array.isArray(rRecord.consumedBy)) {
         return err(
           new ValidationError(
             Object.freeze({
@@ -344,7 +340,7 @@ export function buildModuleUninstallPlan(
     for (const m of tableModules) {
       const mRecord = m as Record<string, unknown>;
       const mId =
-        hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
+        Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
           ? mRecord.id
           : (mRecord.moduleId as string);
       if (mId === moduleId) {
@@ -404,11 +400,11 @@ export function buildModuleUninstallPlan(
     for (const m of tableModules) {
       const mRecord = m as Record<string, unknown>;
       const mId =
-        hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
+        Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
           ? mRecord.id
           : (mRecord.moduleId as string);
       if (mId === moduleId) {
-        if (hasOwn(mRecord, 'routes') && Array.isArray(mRecord.routes) && mRecord.routes.length > 0) {
+        if (Object.hasOwn(mRecord, 'routes') && Array.isArray(mRecord.routes) && mRecord.routes.length > 0) {
           routesRemovedCount += mRecord.routes.length;
         } else {
           routesRemovedCount += 1;

@@ -33,10 +33,6 @@ export interface ModuleSnapshotInput {
   readonly uiExtensions: UiExtensionIndex;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 function isValidModuleState(state: unknown): state is ModuleState {
   return (
     typeof state === 'string' &&
@@ -59,7 +55,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
     const inputRecord = input as Record<string, unknown>;
 
     // 1. table validation
-    if (!hasOwn(inputRecord, 'table')) {
+    if (!Object.hasOwn(inputRecord, 'table')) {
       return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
     }
     const table = inputRecord.table;
@@ -67,7 +63,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
       return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
     }
     const tableRecord = table as Record<string, unknown>;
-    if (!hasOwn(tableRecord, 'modules') || !Array.isArray(tableRecord.modules)) {
+    if (!Object.hasOwn(tableRecord, 'modules') || !Array.isArray(tableRecord.modules)) {
       return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
     }
     const tableModules = tableRecord.modules as unknown[];
@@ -77,22 +73,22 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
       const mRecord = m as Record<string, unknown>;
-      const hasModuleId = hasOwn(mRecord, 'moduleId') && typeof mRecord.moduleId === 'string';
-      const hasId = hasOwn(mRecord, 'id') && typeof mRecord.id === 'string';
+      const hasModuleId = Object.hasOwn(mRecord, 'moduleId') && typeof mRecord.moduleId === 'string';
+      const hasId = Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string';
       if (!hasModuleId && !hasId) {
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
-      if (!hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
+      if (!Object.hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
 
-      if (!hasOwn(mRecord, 'state') || !isValidModuleState(mRecord.state)) {
+      if (!Object.hasOwn(mRecord, 'state') || !isValidModuleState(mRecord.state)) {
         return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
       }
     }
 
     // 2. registry validation
-    if (!hasOwn(inputRecord, 'registry')) {
+    if (!Object.hasOwn(inputRecord, 'registry')) {
       return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
     }
     const registry = inputRecord.registry;
@@ -100,7 +96,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
       return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
     }
     const registryRecord = registry as Record<string, unknown>;
-    if (!hasOwn(registryRecord, 'permissions') || !Array.isArray(registryRecord.permissions)) {
+    if (!Object.hasOwn(registryRecord, 'permissions') || !Array.isArray(registryRecord.permissions)) {
       return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
     }
     const registryPermissions = registryRecord.permissions as unknown[];
@@ -110,16 +106,16 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
       }
       const pRecord = p as Record<string, unknown>;
-      if (!hasOwn(pRecord, 'permission') || typeof pRecord.permission !== 'string') {
+      if (!Object.hasOwn(pRecord, 'permission') || typeof pRecord.permission !== 'string') {
         return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
       }
-      if (!hasOwn(pRecord, 'moduleId') || typeof pRecord.moduleId !== 'string') {
+      if (!Object.hasOwn(pRecord, 'moduleId') || typeof pRecord.moduleId !== 'string') {
         return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
       }
     }
 
     // 3. eventRoutes validation
-    if (!hasOwn(inputRecord, 'eventRoutes')) {
+    if (!Object.hasOwn(inputRecord, 'eventRoutes')) {
       return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
     }
     const eventRoutes = inputRecord.eventRoutes;
@@ -127,10 +123,10 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
       return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
     }
     const eventRoutesRecord = eventRoutes as Record<string, unknown>;
-    if (!hasOwn(eventRoutesRecord, 'routes') || !Array.isArray(eventRoutesRecord.routes)) {
+    if (!Object.hasOwn(eventRoutesRecord, 'routes') || !Array.isArray(eventRoutesRecord.routes)) {
       return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
     }
-    if (!hasOwn(eventRoutesRecord, 'danglingConsumed') || !Array.isArray(eventRoutesRecord.danglingConsumed)) {
+    if (!Object.hasOwn(eventRoutesRecord, 'danglingConsumed') || !Array.isArray(eventRoutesRecord.danglingConsumed)) {
       return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
     }
     const eventRoutesRoutes = eventRoutesRecord.routes as unknown[];
@@ -140,13 +136,13 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
       }
       const rRecord = r as Record<string, unknown>;
-      if (!hasOwn(rRecord, 'event') || typeof rRecord.event !== 'string') {
+      if (!Object.hasOwn(rRecord, 'event') || typeof rRecord.event !== 'string') {
         return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
       }
-      if (!hasOwn(rRecord, 'emittedBy') || typeof rRecord.emittedBy !== 'string') {
+      if (!Object.hasOwn(rRecord, 'emittedBy') || typeof rRecord.emittedBy !== 'string') {
         return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
       }
-      if (!hasOwn(rRecord, 'consumedBy') || !Array.isArray(rRecord.consumedBy)) {
+      if (!Object.hasOwn(rRecord, 'consumedBy') || !Array.isArray(rRecord.consumedBy)) {
         return err(new ValidationError({ field: 'eventRoutes', reason: 'invalid_type' }));
       }
       const consumedBy = rRecord.consumedBy as unknown[];
@@ -164,7 +160,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
     }
 
     // 4. uiExtensions validation
-    if (!hasOwn(inputRecord, 'uiExtensions')) {
+    if (!Object.hasOwn(inputRecord, 'uiExtensions')) {
       return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
     }
     const uiExtensions = inputRecord.uiExtensions;
@@ -172,7 +168,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
       return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
     }
     const uiExtensionsRecord = uiExtensions as Record<string, unknown>;
-    if (!hasOwn(uiExtensionsRecord, 'slots') || !Array.isArray(uiExtensionsRecord.slots)) {
+    if (!Object.hasOwn(uiExtensionsRecord, 'slots') || !Array.isArray(uiExtensionsRecord.slots)) {
       return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
     }
     const uiSlots = uiExtensionsRecord.slots as unknown[];
@@ -182,10 +178,10 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
         return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
       }
       const sRecord = s as Record<string, unknown>;
-      if (!hasOwn(sRecord, 'slot') || typeof sRecord.slot !== 'string') {
+      if (!Object.hasOwn(sRecord, 'slot') || typeof sRecord.slot !== 'string') {
         return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
       }
-      if (!hasOwn(sRecord, 'contributions') || !Array.isArray(sRecord.contributions)) {
+      if (!Object.hasOwn(sRecord, 'contributions') || !Array.isArray(sRecord.contributions)) {
         return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
       }
       const contributions = sRecord.contributions as unknown[];
@@ -195,10 +191,10 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
           return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
         }
         const cRecord = c as Record<string, unknown>;
-        if (!hasOwn(cRecord, 'moduleId') || typeof cRecord.moduleId !== 'string') {
+        if (!Object.hasOwn(cRecord, 'moduleId') || typeof cRecord.moduleId !== 'string') {
           return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
         }
-        if (!hasOwn(cRecord, 'component') || typeof cRecord.component !== 'string') {
+        if (!Object.hasOwn(cRecord, 'component') || typeof cRecord.component !== 'string') {
           return err(new ValidationError({ field: 'uiExtensions', reason: 'invalid_type' }));
         }
       }
@@ -242,7 +238,7 @@ export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, Vali
     const entries: ModuleSnapshotEntry[] = [];
     for (let i = 0; i < tableModules.length; i++) {
       const m = tableModules[i] as Record<string, unknown>;
-      const moduleId = (hasOwn(m, 'moduleId') && typeof m.moduleId === 'string'
+      const moduleId = (Object.hasOwn(m, 'moduleId') && typeof m.moduleId === 'string'
         ? m.moduleId
         : m.id) as string;
       const apiPrefix = m.apiPrefix as string;

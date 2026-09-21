@@ -22,10 +22,6 @@ export interface ResolveModuleHostOptions {
   readonly env?: NodeJS.ProcessEnv;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 /**
  * Читает описания модулей из переменной окружения MODULES_CONFIG или MODULES_FILE
  * и создаёт хост модулей.
@@ -54,7 +50,7 @@ export function resolveModuleHostFromEnvironment(
 ): ModuleHost | undefined {
   let env: NodeJS.ProcessEnv = process.env;
   if (options !== undefined && typeof options === 'object' && options !== null) {
-    if (hasOwn(options, 'env')) {
+    if (Object.hasOwn(options, 'env')) {
       const opts = options as ResolveModuleHostOptions;
       if (opts.env !== undefined && typeof opts.env === 'object' && opts.env !== null) {
         env = opts.env;
@@ -68,7 +64,7 @@ export function resolveModuleHostFromEnvironment(
   let sourceEnvName: string = MODULES_CONFIG_ENV;
 
   const configVal =
-    hasOwn(env, MODULES_CONFIG_ENV) && env[MODULES_CONFIG_ENV] !== undefined && env[MODULES_CONFIG_ENV] !== null
+    Object.hasOwn(env, MODULES_CONFIG_ENV) && env[MODULES_CONFIG_ENV] !== undefined && env[MODULES_CONFIG_ENV] !== null
       ? String(env[MODULES_CONFIG_ENV]).trim()
       : '';
 
@@ -77,7 +73,7 @@ export function resolveModuleHostFromEnvironment(
     sourceEnvName = MODULES_CONFIG_ENV;
   } else {
     const fileVal =
-      hasOwn(env, MODULES_FILE_ENV) && env[MODULES_FILE_ENV] !== undefined && env[MODULES_FILE_ENV] !== null
+      Object.hasOwn(env, MODULES_FILE_ENV) && env[MODULES_FILE_ENV] !== undefined && env[MODULES_FILE_ENV] !== null
         ? String(env[MODULES_FILE_ENV]).trim()
         : '';
     if (fileVal !== '') {

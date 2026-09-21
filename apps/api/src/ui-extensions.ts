@@ -21,10 +21,6 @@ export interface UiExtensionIndex {
 /** slot format: lowercase segments separated by dots, ≥2 segments: ^[a-z0-9]+(?:\.[a-z0-9_]+)+$ */
 const SLOT_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 function compareAsc(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
@@ -56,7 +52,7 @@ export function buildUiExtensionIndex(input: unknown): Result<UiExtensionIndex, 
       }
 
       // 1. Validate moduleId existence and format
-      if (!hasOwn(item, 'moduleId')) {
+      if (!Object.hasOwn(item, 'moduleId')) {
         return err(new ValidationError({ field: 'moduleId', reason: 'invalid_id' }));
       }
       const rawModuleId = (item as Record<string, unknown>).moduleId;
@@ -71,7 +67,7 @@ export function buildUiExtensionIndex(input: unknown): Result<UiExtensionIndex, 
       seenModuleIds.add(rawModuleId);
 
       // 3. Check uiExtensions (missing or undefined or empty is allowed)
-      if (!hasOwn(item, 'uiExtensions')) {
+      if (!Object.hasOwn(item, 'uiExtensions')) {
         continue;
       }
       const rawUiExtensions = (item as Record<string, unknown>).uiExtensions;
@@ -92,7 +88,7 @@ export function buildUiExtensionIndex(input: unknown): Result<UiExtensionIndex, 
         }
 
         // Validate slot
-        if (!hasOwn(ext, 'slot')) {
+        if (!Object.hasOwn(ext, 'slot')) {
           return err(new ValidationError({ field: 'slot', reason: 'invalid_slot' }));
         }
         const rawSlot = (ext as Record<string, unknown>).slot;
@@ -101,7 +97,7 @@ export function buildUiExtensionIndex(input: unknown): Result<UiExtensionIndex, 
         }
 
         // Validate component
-        if (!hasOwn(ext, 'component')) {
+        if (!Object.hasOwn(ext, 'component')) {
           return err(new ValidationError({ field: 'component', reason: 'invalid_component' }));
         }
         const rawComponent = (ext as Record<string, unknown>).component;

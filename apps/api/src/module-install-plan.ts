@@ -21,10 +21,6 @@ export interface ModuleInstallPlan {
   readonly installable: boolean;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 function cleanPrefix(p: string): string {
   let trimmed = p.trim();
   if (trimmed === '') {
@@ -94,7 +90,7 @@ export function buildModuleInstallPlan(
       );
     }
     const tableRecord = table as unknown as Record<string, unknown>;
-    if (!hasOwn(tableRecord, 'modules') || !Array.isArray(tableRecord.modules)) {
+    if (!Object.hasOwn(tableRecord, 'modules') || !Array.isArray(tableRecord.modules)) {
       return err(
         new ValidationError(
           Object.freeze({
@@ -119,11 +115,11 @@ export function buildModuleInstallPlan(
       }
       const mRecord = m as Record<string, unknown>;
       const hasModuleId =
-        hasOwn(mRecord, 'moduleId') &&
+        Object.hasOwn(mRecord, 'moduleId') &&
         typeof mRecord.moduleId === 'string' &&
         mRecord.moduleId.length > 0;
       const hasId =
-        hasOwn(mRecord, 'id') && typeof mRecord.id === 'string' && mRecord.id.length > 0;
+        Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string' && mRecord.id.length > 0;
       if (!hasModuleId && !hasId) {
         return err(
           new ValidationError(
@@ -145,7 +141,7 @@ export function buildModuleInstallPlan(
           ),
         );
       }
-      if (!hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
+      if (!Object.hasOwn(mRecord, 'apiPrefix') || typeof mRecord.apiPrefix !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -155,7 +151,7 @@ export function buildModuleInstallPlan(
           ),
         );
       }
-      if (hasOwn(mRecord, 'state')) {
+      if (Object.hasOwn(mRecord, 'state')) {
         const rawState = mRecord.state;
         if (
           typeof rawState !== 'string' ||
@@ -189,7 +185,7 @@ export function buildModuleInstallPlan(
       );
     }
     const registryRecord = registry as unknown as Record<string, unknown>;
-    if (!hasOwn(registryRecord, 'permissions') || !Array.isArray(registryRecord.permissions)) {
+    if (!Object.hasOwn(registryRecord, 'permissions') || !Array.isArray(registryRecord.permissions)) {
       return err(
         new ValidationError(
           Object.freeze({
@@ -213,7 +209,7 @@ export function buildModuleInstallPlan(
         );
       }
       const pRecord = p as Record<string, unknown>;
-      if (!hasOwn(pRecord, 'permission') || typeof pRecord.permission !== 'string') {
+      if (!Object.hasOwn(pRecord, 'permission') || typeof pRecord.permission !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -223,7 +219,7 @@ export function buildModuleInstallPlan(
           ),
         );
       }
-      if (!hasOwn(pRecord, 'moduleId') || typeof pRecord.moduleId !== 'string') {
+      if (!Object.hasOwn(pRecord, 'moduleId') || typeof pRecord.moduleId !== 'string') {
         return err(
           new ValidationError(
             Object.freeze({
@@ -253,7 +249,7 @@ export function buildModuleInstallPlan(
     for (let i = 0; i < tableModules.length; i++) {
       const mRecord = tableModules[i] as Record<string, unknown>;
       const mId =
-        hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
+        Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
           ? mRecord.id
           : (mRecord.moduleId as string);
       if (mId === moduleId) {
@@ -274,7 +270,7 @@ export function buildModuleInstallPlan(
     for (let i = 0; i < tableModules.length; i++) {
       const mRecord = tableModules[i] as Record<string, unknown>;
       const mId =
-        hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
+        Object.hasOwn(mRecord, 'id') && typeof mRecord.id === 'string'
           ? mRecord.id
           : (mRecord.moduleId as string);
       if (mId !== moduleId) {
