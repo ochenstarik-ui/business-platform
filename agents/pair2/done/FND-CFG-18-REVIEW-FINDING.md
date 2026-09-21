@@ -43,7 +43,7 @@ if (raw === undefined || raw === null) {
 
 - **Ветка:** `pair2/session-ttl`
 - **Проверка устранения замечания приёмки:**
-  - В [`packages/config/tests/session-ttl.test.ts`](../../../packages/config/tests/session-ttl.test.ts) добавлены проверки на `null` для обеих переменных окружения:
+  - В `packages/config/tests/session-ttl.test.ts` добавлены проверки на `null` для обеих переменных окружения:
     - обе переменные `null` (`SESSION_ACCESS_TTL_SECONDS = null` и `SESSION_REFRESH_TTL_SECONDS = null`) — возвращаются значения по умолчанию (900 000 мс и 2 592 000 000 мс);
     - `SESSION_ACCESS_TTL_SECONDS = null` при отсутствующем `SESSION_REFRESH_TTL_SECONDS` — возвращаются оба значения по умолчанию;
     - `SESSION_REFRESH_TTL_SECONDS = null` при заданном корректном access (`'1800'`) — возвращается 1 800 000 мс для access и значение по умолчанию для refresh;

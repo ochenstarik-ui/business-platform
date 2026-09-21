@@ -83,7 +83,7 @@ export function readSecretsConfig(
 ## Отчёт кодера (agy2-codex)
 
 - **Ветка:** `pair2/secrets-config`
-- **Что сделано в [`packages/config/src/secrets-config.ts`](../../../packages/config/src/secrets-config.ts) и [`packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+- **Что сделано в `packages/config/src/secrets-config.ts` и `packages/config/src/index.ts`:**
   1. Экспортирована карта переменных окружения `SECRETS_ENV` (и алиас `SECRETS_CONFIG_ENV`):
      - `sessionSigningSecret: 'SESSION_SIGNING_SECRET'`
      - `contactCursorSecret: 'CONTACT_CURSOR_SECRET'`
@@ -124,7 +124,7 @@ export function readSecretsConfig(
        - `REDIS_PORT`: строгий разбор целого без минуса через `parseStrictInt` по шаблону `session-ttl.ts` и `request-limits.ts` с регулярным выражением `/^\+?\d+$/`, диапазон [1, 65535], по умолчанию 6379. Нечисловое значение, дробное, отрицательное или выход за границы даёт `ValidationError({ field: 'REDIS_PORT', reason: 'invalid_value' })`.
      - Ни одно значение секрета не попадает в детали или текст ошибки: передаются только `field` и `reason`.
      - Возвращаемый объект конфигурации заморожен через `Object.freeze()`.
-  5. В [`packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен экспорт `export * from './secrets-config.js'`.
+  5. В `packages/config/src/index.ts` добавлен экспорт `export * from './secrets-config.js'`.
   6. Все заглушки «не реализовано» убраны, все тела функций реализованы полностью.
   7. Дисциплина ролей: работа велась строго в `packages/config/src/**`, файлы тестов (`tests/**`) не модифицировались и не ослаблялись. Каталоги `apps/api/**` и `packages/core/**` не затрагивались.
   8. Оркестрация: черновик реализации выполнен моделью Flash (high), аудит граничных условий, чистоты и устойчивости к мутациям проведён моделью Gemini Pro (high).
@@ -144,7 +144,7 @@ export function readSecretsConfig(
 
 - **Ветка:** `pair2/secrets-config`
 - **Что проверено:**
-  1. **Экспорты и контракты ([`packages/config/src/secrets-config.ts`](../../../packages/config/src/secrets-config.ts), [`packages/config/src/index.ts`](../../../packages/config/src/index.ts)):**
+  1. **Экспорты и контракты (`packages/config/src/secrets-config.ts`, `packages/config/src/index.ts`):**
      - Экспорт карты переменных `SECRETS_ENV` и алиаса `SECRETS_CONFIG_ENV` (`SECRETS_CONFIG_ENV === SECRETS_ENV`).
      - Заморозка карты `Object.isFrozen(SECRETS_ENV) === true`.
      - Экспорт констант: `DEFAULT_REDIS_HOST = 'redis'`, `DEFAULT_REDIS_PORT = 6379`, `REDIS_PORT_MIN = 1`, `REDIS_PORT_MAX = 65535`, `MIN_SECRET_BYTES = 32`, `MIN_SECRET_LENGTH_BYTES = 32`.
