@@ -13,34 +13,3 @@
  * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const FINANCE_MODULE_NAME = 'finance';
-
-export interface ModuleStubDescriptor {
-  readonly id: string;
-  readonly name: string;
-  readonly domain: string;
-  readonly planTask: string;
-  readonly missing: readonly string[];
-  readonly status: 'stub';
-}
-
-export const FINANCE_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
-  id: FINANCE_MODULE_NAME,
-  name: 'Finance',
-  domain: 'Account, Payment, FinanceLedger, Cash Flow',
-  planTask: 'Раздел 3, Раздел 5',
-  missing: Object.freeze([
-    'manifest (module.json / BlockManifest)',
-    'UI extension slots',
-    'Domain layer',
-    'State machine',
-    'Registers',
-    'Migrations / RLS',
-    'Events',
-    'Endpoints (HTTP/RPC controllers)',
-  ]),
-  status: 'stub' as const,
-});
-
-export function getModuleDescriptor(): ModuleStubDescriptor {
-  return FINANCE_MODULE_DESCRIPTOR;
-}

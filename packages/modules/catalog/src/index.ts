@@ -13,34 +13,3 @@
  * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const CATALOG_MODULE_NAME = 'catalog';
-
-export interface ModuleStubDescriptor {
-  readonly id: string;
-  readonly name: string;
-  readonly domain: string;
-  readonly planTask: string;
-  readonly missing: readonly string[];
-  readonly status: 'stub';
-}
-
-export const CATALOG_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
-  id: CATALOG_MODULE_NAME,
-  name: 'Catalog',
-  domain: 'Product, Variant, Category, Price',
-  planTask: 'С-10, Раздел 5',
-  missing: Object.freeze([
-    'manifest (module.json / BlockManifest)',
-    'UI extension slots',
-    'Domain layer',
-    'State machine',
-    'Registers',
-    'Migrations / RLS',
-    'Events',
-    'Endpoints (HTTP/RPC controllers)',
-  ]),
-  status: 'stub' as const,
-});
-
-export function getModuleDescriptor(): ModuleStubDescriptor {
-  return CATALOG_MODULE_DESCRIPTOR;
-}

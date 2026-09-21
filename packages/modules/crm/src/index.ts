@@ -13,34 +13,3 @@
  * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const CRM_MODULE_NAME = 'crm';
-
-export interface ModuleStubDescriptor {
-  readonly id: string;
-  readonly name: string;
-  readonly domain: string;
-  readonly planTask: string;
-  readonly missing: readonly string[];
-  readonly status: 'stub';
-}
-
-export const CRM_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
-  id: CRM_MODULE_NAME,
-  name: 'CRM',
-  domain: 'Contacts, Companies, Deals, Pipelines',
-  planTask: 'С-9, Раздел 5',
-  missing: Object.freeze([
-    'manifest (module.json / BlockManifest)',
-    'UI extension slots',
-    'Domain layer',
-    'State machine',
-    'Registers',
-    'Migrations / RLS',
-    'Events',
-    'Endpoints (HTTP/RPC controllers)',
-  ]),
-  status: 'stub' as const,
-});
-
-export function getModuleDescriptor(): ModuleStubDescriptor {
-  return CRM_MODULE_DESCRIPTOR;
-}

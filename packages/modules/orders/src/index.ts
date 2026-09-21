@@ -13,34 +13,3 @@
  * - эндпоинты (HTTP/RPC контроллеры).
  */
 export const ORDERS_MODULE_NAME = 'orders';
-
-export interface ModuleStubDescriptor {
-  readonly id: string;
-  readonly name: string;
-  readonly domain: string;
-  readonly planTask: string;
-  readonly missing: readonly string[];
-  readonly status: 'stub';
-}
-
-export const ORDERS_MODULE_DESCRIPTOR: ModuleStubDescriptor = Object.freeze({
-  id: ORDERS_MODULE_NAME,
-  name: 'Orders',
-  domain: 'Order, OrderItem, order state machine',
-  planTask: 'С-11, К-1',
-  missing: Object.freeze([
-    'manifest (module.json / BlockManifest)',
-    'UI extension slots',
-    'Domain layer',
-    'State machine',
-    'Registers',
-    'Migrations / RLS',
-    'Events',
-    'Endpoints (HTTP/RPC controllers)',
-  ]),
-  status: 'stub' as const,
-});
-
-export function getModuleDescriptor(): ModuleStubDescriptor {
-  return ORDERS_MODULE_DESCRIPTOR;
-}
