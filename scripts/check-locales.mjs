@@ -314,4 +314,60 @@ function reportAndExit() {
   process.exit(1);
 }
 
-main();
+/**
+ * Находит все файлы исходного кода в apps and packages (папки src).
+ * @param {string} [rootDir] Корень репозитория или проекта
+ * @returns {string[]} Список путей к файлам исходников
+ */
+export function findSourceFiles(rootDir = ROOT) {
+  throw new Error('не реализовано');
+}
+
+/**
+ * Собирает обращения к функции перевода (t(...), i18n.t(...)) из переданных файлов.
+ * Выделяет статические ключи вида 'пространство:путь.к.ключу' и считает динамические (непроверяемые).
+ * @param {string[]} files Список путей к файлам
+ * @param {string} [rootDir] Корень для формирования относительных путей
+ * @returns {{
+ *   staticKeys: Array<{ file: string, line: number, key: string, namespace: string, path: string }>,
+ *   dynamicCount: number,
+ *   dynamicCalls: Array<{ file: string, line: number, raw: string }>
+ * }}
+ */
+export function collectCodeKeys(files, rootDir = ROOT) {
+  throw new Error('не реализовано');
+}
+
+/**
+ * Сверяет собранные ключи с русским деревом локалей.
+ * @param {Array<{ file: string, line: number, key: string, namespace: string, path: string }>} staticKeys
+ * @param {Map<string, Map<string, { value: unknown, kind: string }>> | string} ruLocalesOrDir Дерево ru-локалей (namespace -> flatMap) или путь к каталогу locales
+ * @returns {Array<{ file: string, line: number, key: string, message: string }>} Список найденных проблем
+ */
+export function checkCodeKeys(staticKeys, ruLocalesOrDir) {
+  throw new Error('не реализовано');
+}
+
+/**
+ * Запускает полный комплекс проверок локалей:
+ * 1. Паритет ru и en (существующая проверка)
+ * 2. Наличие ключей, запрашиваемых кодом, в ru-локалях
+ * @param {{ rootDir?: string, localesDir?: string }} [options]
+ * @returns {{ ok: boolean, problems: Array<{ file: string, message: string }>, dynamicCount: number }}
+ */
+export function checkLocales(options = {}) {
+  throw new Error('не реализовано');
+}
+
+export { flatten, loadLocaleFile, comparePair, listJsonFiles, main, reportAndExit };
+
+const isDirectRun = Boolean(
+  process.argv[1] &&
+    (resolve(process.argv[1]) === fileURLToPath(import.meta.url) ||
+      fileURLToPath(import.meta.url).endsWith(process.argv[1]))
+);
+
+if (isDirectRun) {
+  main();
+}
+
