@@ -104,6 +104,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('getRepoFiles')).toBe('tests/repo-walk.ts');
       expect(canonicalMap.get('generateUlid')).toBe('packages/core/src/ulid.ts');
       expect(canonicalMap.get('isUlid')).toBe('packages/core/src/ulid.ts');
+      expect(canonicalMap.get('deepFreeze')).toBe('packages/core/src/deep-freeze.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -131,8 +132,11 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           item.canonicalFile,
           `export function ${item.symbol}() { return 1; }`,
         );
+        const duplicatePath = item.scope
+          ? `${item.scope}/duplicate-test.ts`
+          : 'apps/api/src/duplicate-test.ts';
         const duplicateFile = createMockFile(
-          'apps/api/src/duplicate-test.ts',
+          duplicatePath,
           `// line 1\n// line 2\nexport function ${item.symbol}() { return 2; }\n`,
         );
 
@@ -147,12 +151,12 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
         const v: RepeatViolation = result.violations[0];
         expect(v.symbol).toBe(item.symbol);
         expect(toPosix(v.canonicalFile)).toBe(toPosix(item.canonicalFile));
-        expect(toPosix(v.violatingFile)).toBe('apps/api/src/duplicate-test.ts');
+        expect(toPosix(v.violatingFile)).toBe(duplicatePath);
         expect(v.line).toBe(3);
 
         // Адресное сообщение должно содержать символ, файл со строкой нарушения и канонический дом
         expect(v.message).toMatch(new RegExp(item.symbol));
-        expect(v.message).toMatch(/apps\/api\/src\/duplicate-test\.ts:3/);
+        expect(v.message).toMatch(new RegExp(`${duplicatePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:3`));
         expect(toPosix(v.message)).toMatch(new RegExp(toPosix(item.canonicalFile)));
 
         expect(() => {
@@ -518,6 +522,46 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/isUlid/);
+    });
+
+    it('Порча (е, FND-CORE-80): второе определение deepFreeze где-либо ещё обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/rogue-deep-freeze.ts',
+        'export function deepFreeze(val: unknown) { return val; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'deepFreeze',
+            'packages/core/src/deep-freeze.ts',
+            'глубокая заморозка объектов',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'deepFreeze')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-deep-freeze.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'deepFreeze',
+              'packages/core/src/deep-freeze.ts',
+              'глубокая заморозка объектов',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/deepFreeze/);
     });
   });
 

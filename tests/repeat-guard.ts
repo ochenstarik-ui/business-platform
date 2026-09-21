@@ -29,6 +29,8 @@ export interface ConsolidatedItem {
   readonly description: string;
   /** Шаблоны устройства определения */
   readonly patterns?: readonly RegExp[];
+  /** Ограничение области проверки (префикс пути), если сведение ограничено пакетом */
+  readonly scope?: string;
 }
 
 export interface RepeatViolation {
@@ -109,6 +111,7 @@ export function makeConsolidatedItem(
   canonicalFile: string,
   description: string,
   patterns?: readonly RegExp[],
+  scope?: string,
 ): ConsolidatedItem {
   const canonical = normalizeRepoPath(canonicalFile);
   const pats = patterns ?? createDefinitionPatterns(symbol);
@@ -117,6 +120,7 @@ export function makeConsolidatedItem(
     canonicalFile: canonical,
     description,
     patterns: pats,
+    ...(scope ? { scope: normalizeRepoPath(scope) } : {}),
   };
 }
 
@@ -131,6 +135,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
   makeConsolidatedItem('CONSOLIDATED_REGISTRY', 'tests/repeat-guard.ts', 'реестр сведённых определений'),
   makeConsolidatedItem('generateUlid', 'packages/core/src/ulid.ts', 'генератор ULID'),
   makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
+  makeConsolidatedItem(
+    'deepFreeze',
+    'packages/core/src/deep-freeze.ts',
+    'глубокая заморозка объектов в ядре',
+    undefined,
+    'packages/core/src',
+  ),
 ]);
 
 /**
@@ -351,7 +362,13 @@ export function checkRepeats(options?: RepeatGuardOptions): RepeatCheckResult {
 
   for (const item of registry) {
     const canonical = normalizeRepoPath(item.canonicalFile);
-    const allOccurrences = findDefinitions(item.symbol, filesToCheck);
+    const itemFiles = item.scope
+      ? filesToCheck.filter((f) => {
+          const norm = normalizeRepoPath(f.relativePath);
+          return norm === item.scope || norm.startsWith(item.scope + '/');
+        })
+      : filesToCheck;
+    const allOccurrences = findDefinitions(item.symbol, itemFiles);
 
     const canonicalOccurrences = allOccurrences.filter(
       (occ) => normalizeRepoPath(occ.file) === canonical,

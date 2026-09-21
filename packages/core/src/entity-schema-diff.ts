@@ -1,3 +1,4 @@
+import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import { type EntitySchema, type EntitySchemaField } from './entity-schema.js';
@@ -25,27 +26,6 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
 }
 
-function deepFreeze<T>(val: T, visited = new WeakSet<object>()): T {
-  if (val === null || (typeof val !== 'object' && typeof val !== 'function')) {
-    return val;
-  }
-  if (visited.has(val)) {
-    return val;
-  }
-  visited.add(val);
-  Object.freeze(val);
-  for (const key of Reflect.ownKeys(val)) {
-    const child = (val as Record<string | symbol, unknown>)[key];
-    if (
-      child !== null &&
-      (typeof child === 'object' || typeof child === 'function') &&
-      !Object.isFrozen(child)
-    ) {
-      deepFreeze(child, visited);
-    }
-  }
-  return val;
-}
 
 function isRecord(val: unknown): val is Record<string, unknown> {
   return val !== null && typeof val === 'object' && !Array.isArray(val);
