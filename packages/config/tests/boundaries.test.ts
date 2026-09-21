@@ -3,6 +3,7 @@ import { ESLint } from 'eslint';
 import { readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getProductionSourceFiles, type RepoSourceFile } from '../../../tests/repo-walk.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = resolve(__filename, '..');
@@ -16,27 +17,16 @@ function toPosix(pathStr: string): string {
 }
 
 /**
- * Рекурсивный поиск файлов TypeScript в исходниках.
- * Исключает dist и node_modules.
+ * Поиск файлов TypeScript в исходниках через общий обход хранилища.
  */
-function getSourceFiles(dir: string): string[] {
-  const entries = readdirSync(dir, { withFileTypes: true });
-  const results: string[] = [];
-  for (const entry of entries) {
-    const fullPath = join(dir, entry.name);
-    const posixPath = toPosix(fullPath);
-    if (entry.isDirectory()) {
-      if (entry.name === 'dist' || entry.name === 'node_modules') {
-        continue;
-      }
-      results.push(...getSourceFiles(fullPath));
-    } else if (entry.isFile() && (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx'))) {
-      if (!posixPath.includes('/dist/')) {
-        results.push(fullPath);
-      }
-    }
-  }
-  return results;
+function getSourceFiles(dir: string): readonly RepoSourceFile[] {
+  const norm = toPosix(dir);
+  const rel = norm.includes('packages/config/src')
+    ? 'packages/config/src'
+    : norm.includes('packages/core/src')
+      ? 'packages/core/src'
+      : norm;
+  return getProductionSourceFiles(rel);
 }
 
 const BOUNDARY_DISABLE_PATTERN = /boundaries\/dependencies/;
@@ -105,9 +95,8 @@ describe('FND-CFG-38 — Границы пакета настроек и ядр�
     expect(sourceFiles.length).toBeGreaterThanOrEqual(32);
 
     const allViolations: DisableViolation[] = [];
-    for (const filePath of sourceFiles) {
-      const content = readFileSync(filePath, 'utf-8');
-      const violations = findBoundaryDisables(filePath, content);
+    for (const file of sourceFiles) {
+      const violations = findBoundaryDisables(file.fullPath, file.content);
       allViolations.push(...violations);
     }
 
@@ -119,9 +108,8 @@ describe('FND-CFG-38 — Границы пакета настроек и ядр�
     expect(coreFiles.length).toBeGreaterThanOrEqual(10);
 
     const allViolations: CoreImportViolation[] = [];
-    for (const filePath of coreFiles) {
-      const content = readFileSync(filePath, 'utf-8');
-      const violations = findConfigImportsInCore(filePath, content);
+    for (const file of coreFiles) {
+      const violations = findConfigImportsInCore(file.fullPath, file.content);
       allViolations.push(...violations);
     }
 
@@ -175,7 +163,7 @@ describe('FND-CFG-38 — Границы пакета настроек и ядр�
     expect(sourceFiles.length).toBeGreaterThan(0);
 
     for (const f of sourceFiles) {
-      const posix = toPosix(f);
+      const posix = toPosix(f.fullPath);
       expect(posix).toContain('/packages/config/src/');
       expect(posix).not.toContain('/packages/config/dist/');
       expect(posix).not.toContain('/dist/');
@@ -186,7 +174,7 @@ describe('FND-CFG-38 — Границы пакета настроек и ядр�
     try {
       const distEntries = readdirSync(distDir);
       expect(distEntries.length).toBeGreaterThan(0);
-      const posixSourceFiles = new Set(sourceFiles.map(toPosix));
+      const posixSourceFiles = new Set(sourceFiles.map((f) => toPosix(f.fullPath)));
       for (const entry of distEntries) {
         const fullDistPath = toPosix(join(distDir, entry));
         expect(posixSourceFiles.has(fullDistPath)).toBe(false);

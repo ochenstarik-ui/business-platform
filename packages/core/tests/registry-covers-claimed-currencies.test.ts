@@ -10,6 +10,7 @@ import {
   type Result,
   type ValidationError,
 } from '../src/index';
+import { getRepoFiles } from '../../../tests/repo-walk.js';
 
 function toPosixPath(filePath: string): string {
   return filePath.replace(/\\/g, '/');
@@ -143,10 +144,49 @@ export function extractCurrencyUsagesFromContent(
 /**
  * Traverses repository source files outside core to discover currency codes
  * used as currencies across the codebase (in DB migrations, UI, contracts, config).
+ * Uses shared repo walk when querying REPO_ROOT to avoid duplicate filesystem traversal.
  * Strictly skips `dist`, `node_modules`, `.git`, `.turbo`, `coverage`, and `packages/core` (К4).
  */
-export function findClaimedCurrencies(root: string): Map<string, ClaimedCurrencyInfo> {
+export function findClaimedCurrencies(root: string = REPO_ROOT): Map<string, ClaimedCurrencyInfo> {
   const claimed = new Map<string, ClaimedCurrencyInfo>();
+
+  const isDefaultRoot = path.resolve(root) === path.resolve(REPO_ROOT);
+  if (isDefaultRoot) {
+    const repoFiles = getRepoFiles();
+    for (const file of repoFiles) {
+      const relPosix = file.relativePath;
+      // Exclude core package itself
+      if (relPosix === 'packages/core' || relPosix.startsWith('packages/core/')) {
+        continue;
+      }
+      // Skip test directories outside core
+      if (relPosix.includes('/tests') || relPosix.includes('/__tests__')) {
+        continue;
+      }
+      if (relPosix.includes('.test.') || relPosix.includes('.spec.')) {
+        continue;
+      }
+      if (!/\.(ts|tsx|js|mjs|sql)$/.test(relPosix)) {
+        continue;
+      }
+      const occurrences = extractCurrencyUsagesFromContent(file.content, relPosix);
+      for (const occ of occurrences) {
+        const existing = claimed.get(occ.code);
+        if (existing) {
+          existing.occurrences.push(occ);
+        } else {
+          claimed.set(occ.code, {
+            code: occ.code,
+            decimals: undefined,
+            sourceFile: occ.sourceFile,
+            line: occ.line,
+            occurrences: [occ],
+          });
+        }
+      }
+    }
+    return claimed;
+  }
 
   function scanDir(dir: string): void {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
