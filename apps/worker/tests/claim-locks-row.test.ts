@@ -5,6 +5,7 @@ import ts from 'typescript';
 import {
   isOk,
   isErr,
+  type Result,
 } from '@krona/core';
 import {
   dispatchOutboxPass,
@@ -314,7 +315,7 @@ describe('FND-WRK-15 — очередь разбирается с блокиро
       const deliver = vi.fn().mockResolvedValue({ success: true });
 
       let thrownErr: unknown;
-      let passResult: unknown;
+      let passResult: Result<unknown, unknown> | undefined;
       try {
         passResult = await dispatchOutboxPass({
           db,
@@ -326,7 +327,7 @@ describe('FND-WRK-15 — очередь разбирается с блокиро
       }
 
       // Либо возвращён отказ (isErr), либо переброшена ошибка БД
-      expect(thrownErr !== undefined || (passResult && isErr(passResult as any))).toBe(true);
+      expect(thrownErr !== undefined || (passResult !== undefined && isErr(passResult))).toBe(true);
 
       const rollbackIndex = db.queries.findIndex((q) => /^ROLLBACK\b/i.test(q.sql.trim()));
       const commitIndex = db.queries.findIndex((q) => /^COMMIT\b/i.test(q.sql.trim()));
@@ -350,7 +351,7 @@ describe('FND-WRK-15 — очередь разбирается с блокиро
       const deliver = vi.fn().mockResolvedValue({ success: true });
 
       let thrownErr: unknown;
-      let passResult: unknown;
+      let passResult: Result<unknown, unknown> | undefined;
       try {
         passResult = await dispatchOutboxPass({
           db,
@@ -361,7 +362,7 @@ describe('FND-WRK-15 — очередь разбирается с блокиро
         thrownErr = e;
       }
 
-      expect(thrownErr !== undefined || (passResult && isErr(passResult as any))).toBe(true);
+      expect(thrownErr !== undefined || (passResult !== undefined && isErr(passResult))).toBe(true);
 
       const rollbackIndex = db.queries.findIndex((q) => /^ROLLBACK\b/i.test(q.sql.trim()));
       const commitIndex = db.queries.findIndex((q) => /^COMMIT\b/i.test(q.sql.trim()));
@@ -386,7 +387,7 @@ describe('FND-WRK-15 — очередь разбирается с блокиро
       const deliver = vi.fn().mockResolvedValue({ success: true });
 
       let thrownErr: unknown;
-      let passResult: unknown;
+      let passResult: Result<unknown, unknown> | undefined;
       try {
         passResult = await dispatchOutboxPass({
           db,
@@ -397,7 +398,7 @@ describe('FND-WRK-15 — очередь разбирается с блокиро
         thrownErr = e;
       }
 
-      expect(thrownErr !== undefined || (passResult && isErr(passResult as any))).toBe(true);
+      expect(thrownErr !== undefined || (passResult !== undefined && isErr(passResult))).toBe(true);
 
       const rollbackIndex = db.queries.findIndex((q) => /^ROLLBACK\b/i.test(q.sql.trim()));
       const commitIndex = db.queries.findIndex((q) => /^COMMIT\b/i.test(q.sql.trim()));
