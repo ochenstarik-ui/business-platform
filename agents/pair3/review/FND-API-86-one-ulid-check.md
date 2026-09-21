@@ -42,3 +42,25 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/one-ulid-check`
+- **Что сделано:**
+  1. Во всех 4 файлах (`apps/api/src/session.ts`, `apps/api/src/server.ts`, `apps/api/src/transaction.ts`, `apps/api/src/db/bootstrap-plan.ts`) проверка формы ULID переведена на строгий `isUlid` из `@krona/core`.
+  2. Удалены дублирующие константы `ULID_PATTERN` из `session.ts`, `server.ts`, `transaction.ts` и `ULID_RE` из `bootstrap-plan.ts`.
+  3. В `apps/api/src/server.ts` функция `resolveRequestId` проверяет `isUlid(header) || UUID_PATTERN.test(header)`, заменяя некорректные заголовки на `randomUUID()`.
+  4. В `apps/api/src/session.ts` проверки `isTokenClaims` (`sid`, `sub`, `tid`), `isRefreshHandle` (`sid`, `tid`, `uid`) и `assertSubject` (`subject.tenantId`, `subject.userId`) переведены на `isUlid`.
+  5. В `apps/api/src/transaction.ts` метод `ApplicationTransaction.execute` валидирует `isUlid(context.tenantId)` и `isUlid(context.userId)`.
+  6. В `apps/api/src/db/bootstrap-plan.ts` валидация `tenantId`, `userId`, `roleId`, а также опциональных/вложенных `adminRoleId`, `memberRoleId`, `guestRoleId` переведена на `isUlid`. Генератор `deterministicUlid` сохранён без изменений.
+  7. Проведено двухпроходное проектирование:
+     - Черновик реализации: Flash (high).
+     - Доработка и проверка краевых случаев: Gemini Pro (high) — проверена типобезопасность (`typeof === 'string'`), сохранение type guard инвариантов, отсутствие остаточных регулярных выражений ULID во всём `apps/api/src`.
+  8. Файлы тестов не читались и не модифицировались.
+- **Что спорно:**
+  - Ничего спорного нет. Поведение строго соответствует требованиям спецификации У-16.
+- **Локальные проверки:**
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений
+  - `npm run typecheck` (`tsc --build`): 0 ошибок
+  - `npm test`: 888 тестов пройдено, 0 падений (100% pass)
+  - `npm run build` (`turbo run build`): все 15 пакетов собраны успешно
