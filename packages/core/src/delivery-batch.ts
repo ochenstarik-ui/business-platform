@@ -4,6 +4,7 @@
  * Pure — callers inject `nowMs`; no Date.now() / env.
  */
 
+import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
 import { type DeliveryRecord } from './outbox.js';
 import { err, ok, type Result } from './result.js';
@@ -27,28 +28,6 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
 }
 
-/** Freeze Result / DeliveryBatch / nested arrays; copies avoid mutating input. */
-function deepFreeze<T>(val: T, visited = new WeakSet<object>()): T {
-  if (val === null || (typeof val !== 'object' && typeof val !== 'function')) {
-    return val;
-  }
-  if (visited.has(val as object)) {
-    return val;
-  }
-  visited.add(val as object);
-  Object.freeze(val);
-  for (const key of Reflect.ownKeys(val as object)) {
-    const child = (val as Record<string | symbol, unknown>)[key];
-    if (
-      child !== null &&
-      (typeof child === 'object' || typeof child === 'function') &&
-      !Object.isFrozen(child)
-    ) {
-      deepFreeze(child, visited);
-    }
-  }
-  return val;
-}
 
 function isEligible(record: DeliveryRecord, nowMs: number): boolean {
   if (record.state === 'pending') return true;
