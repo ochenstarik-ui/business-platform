@@ -95,8 +95,8 @@ function formatSet(s) {
   return [...s].sort().join(', ');
 }
 
-function loadLocaleFile(locale, name) {
-  const full = join(LOCALES_DIR, locale, name);
+function loadLocaleFile(locale, name, localesDir = LOCALES_DIR) {
+  const full = join(localesDir, locale, name);
   const text = readFileSync(full, 'utf8');
   let data;
   try {
@@ -258,23 +258,367 @@ function comparePair(name, ruFile, enFile) {
   }
 }
 
-function main() {
-  if (!existsSync(LOCALES_DIR) || !statSync(LOCALES_DIR).isDirectory()) {
-    fail('locales/', 'каталог locales/ отсутствует');
-    reportAndExit();
-    return;
-  }
+/**
+ * Находит все файлы исходного кода в apps and packages (папки src).
+ * @param {string} [rootDir] Корень репозитория или проекта
+ * @returns {string[]} Список путей к файлам исходников
+ */
+export function findSourceFiles(rootDir = ROOT) {
+  const result = [];
+  const searchDirs = ['apps', 'packages']
+    .map((d) => join(rootDir, d))
+    .filter((d) => existsSync(d));
 
-  for (const locale of LOCALES) {
-    const dir = join(LOCALES_DIR, locale);
-    if (!existsSync(dir) || !statSync(dir).isDirectory()) {
-      fail(`locales/${locale}/`, 'каталог локали отсутствует');
+  if (searchDirs.length === 0) {
+    if (existsSync(join(rootDir, 'src'))) {
+      searchDirs.push(join(rootDir, 'src'));
+    } else if (existsSync(rootDir)) {
+      searchDirs.push(rootDir);
     }
   }
 
-  const ruNames = new Set(listJsonFiles(join(LOCALES_DIR, 'ru')));
-  const enNames = new Set(listJsonFiles(join(LOCALES_DIR, 'en')));
+  function walk(dir, inSrc = false) {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (
+        entry.name === 'node_modules' ||
+        entry.name === 'dist' ||
+        entry.name === '.turbo' ||
+        entry.name === '.git' ||
+        entry.name === '.next' ||
+        entry.name === 'tests' ||
+        entry.name === '__tests__'
+      ) {
+        continue;
+      }
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath, inSrc || entry.name === 'src');
+      } else if (entry.isFile()) {
+        const isSrcFile = inSrc || dir.includes('/src') || dir.includes('\\src');
+        if (
+          isSrcFile &&
+          /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name) &&
+          !/\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name) &&
+          !entry.name.endsWith('.d.ts')
+        ) {
+          result.push(fullPath);
+        }
+      }
+    }
+  }
+
+  for (const d of searchDirs) {
+    walk(
+      d,
+      d.endsWith('/src') ||
+        d.endsWith('\\src') ||
+        d.includes('/src/') ||
+        d.includes('\\src\\')
+    );
+  }
+  return result.sort();
+}
+
+/**
+ * Собирает обращения к функции перевода (t(...), i18n.t(...)) из переданных файлов.
+ * Выделяет статические ключи вида 'пространство:путь.к.ключу' и считает динамические (непроверяемые).
+ * @param {string[]} files Список путей к файлам
+ * @param {string} [rootDir] Корень для формирования относительных путей
+ * @returns {{
+ *   staticKeys: Array<{ file: string, line: number, key: string, namespace: string, path: string, hasColon: boolean }>,
+ *   dynamicCount: number,
+ *   dynamicCalls: Array<{ file: string, line: number, raw: string }>
+ * }}
+ */
+export function collectCodeKeys(files, rootDir = ROOT) {
+  const staticKeys = [];
+  const dynamicCalls = [];
+
+  for (const filePath of files) {
+    let content;
+    try {
+      content = readFileSync(filePath, 'utf8');
+    } catch {
+      continue;
+    }
+
+    const fileRel = relative(rootDir, filePath).split('\\').join('/');
+
+    let fileDefaultNs = 'common';
+    const nsMatch = content.match(/useTranslation\(\s*(?:\[\s*)?['"`]([^'"`]+)['"`]/);
+    if (nsMatch) {
+      fileDefaultNs = nsMatch[1];
+    }
+
+    const callRegex = /(?:^|[^a-zA-Z0-9_$])(?:i18n\.)?t\s*\(/g;
+    let match;
+    while ((match = callRegex.exec(content)) !== null) {
+      const parenIndex = match.index + match[0].lastIndexOf('(');
+      const lineNumber = content.slice(0, parenIndex).split('\n').length;
+
+      let i = parenIndex + 1;
+      let parenDepth = 1;
+      let braceDepth = 0;
+      let bracketDepth = 0;
+      let firstArgEnd = -1;
+      let inString = null;
+      let inInterpolation = 0;
+      let isEscape = false;
+
+      while (i < content.length && parenDepth > 0) {
+        const ch = content[i];
+        const next = content[i + 1];
+
+        if (inString !== null) {
+          if (isEscape) {
+            isEscape = false;
+          } else if (ch === '\\') {
+            isEscape = true;
+          } else if (ch === inString && inInterpolation === 0) {
+            inString = null;
+          } else if (inString === '`' && ch === '$' && next === '{') {
+            inInterpolation++;
+            i++;
+          } else if (inString === '`' && inInterpolation > 0 && ch === '}') {
+            inInterpolation--;
+          }
+        } else {
+          if (ch === '/' && next === '/') {
+            const nextLine = content.indexOf('\n', i);
+            i = nextLine === -1 ? content.length : nextLine;
+            continue;
+          }
+          if (ch === '/' && next === '*') {
+            const endComment = content.indexOf('*/', i + 2);
+            i = endComment === -1 ? content.length : endComment + 2;
+            continue;
+          }
+
+          if (ch === '"' || ch === "'" || ch === '`') {
+            inString = ch;
+          } else if (ch === '(') {
+            parenDepth++;
+          } else if (ch === ')') {
+            parenDepth--;
+            if (parenDepth === 0 && firstArgEnd === -1) {
+              firstArgEnd = i;
+            }
+          } else if (ch === '{') {
+            braceDepth++;
+          } else if (ch === '}') {
+            braceDepth--;
+          } else if (ch === '[') {
+            bracketDepth++;
+          } else if (ch === ']') {
+            bracketDepth--;
+          } else if (
+            ch === ',' &&
+            parenDepth === 1 &&
+            braceDepth === 0 &&
+            bracketDepth === 0 &&
+            firstArgEnd === -1
+          ) {
+            firstArgEnd = i;
+          }
+        }
+        i++;
+      }
+
+      if (firstArgEnd === -1) continue;
+
+      const rawArg = content.slice(parenIndex + 1, firstArgEnd).trim();
+      if (rawArg === '') continue;
+
+      const litMatch = rawArg.match(/^(['"`])((?:(?!\1)[^\\]|\\.)*)\1$/s);
+      if (litMatch && !litMatch[2].includes('${')) {
+        let val = litMatch[2];
+        const quote = litMatch[1];
+        if (quote === "'") val = val.replace(/\\'/g, "'");
+        else if (quote === '"') val = val.replace(/\\"/g, '"');
+        else if (quote === '`') val = val.replace(/\\`/g, '`');
+        val = val.replace(/\\\\/g, '\\');
+
+        const colonIdx = val.indexOf(':');
+        const hasColon = colonIdx !== -1;
+        const namespace = hasColon ? val.slice(0, colonIdx) : fileDefaultNs;
+        const keyPath = hasColon ? val.slice(colonIdx + 1) : val;
+
+        staticKeys.push({
+          file: fileRel,
+          line: lineNumber,
+          key: val,
+          namespace,
+          path: keyPath,
+          hasColon,
+        });
+      } else {
+        dynamicCalls.push({
+          file: fileRel,
+          line: lineNumber,
+          raw: rawArg,
+        });
+      }
+    }
+  }
+
+  return {
+    staticKeys,
+    dynamicCount: dynamicCalls.length,
+    dynamicCalls,
+  };
+}
+
+/**
+ * Загружает дерево русских локалей из каталога locales/ru.
+ * @param {string} [localesDir=LOCALES_DIR]
+ * @returns {Map<string, Map<string, { value: unknown, kind: string }>>}
+ */
+export function loadRuLocales(localesDir = LOCALES_DIR) {
+  const ruDir = join(localesDir, 'ru');
+  const ruMap = new Map();
+  if (!existsSync(ruDir)) return ruMap;
+
+  for (const name of readdirSync(ruDir)) {
+    if (!name.endsWith('.json')) continue;
+    const ns = name.slice(0, -5);
+    try {
+      const content = readFileSync(join(ruDir, name), 'utf8');
+      const data = JSON.parse(content);
+      ruMap.set(ns, flatten(data));
+    } catch {}
+  }
+  return ruMap;
+}
+
+/**
+ * Сверяет собранные ключи с русским деревом локалей.
+ * @param {Array<{ file?: string, line?: number, key?: string, namespace?: string, path?: string, hasColon?: boolean } | string>} staticKeys
+ * @param {Map<string, Map<string, { value: unknown, kind: string }>> | Record<string, unknown> | string} ruLocalesOrDir Дерево ru-локалей или путь к locales
+ * @returns {Array<{ file: string, line: number, key: string, message: string }>} Список найденных проблем
+ */
+export function checkCodeKeys(staticKeys, ruLocalesOrDir = join(LOCALES_DIR, 'ru')) {
+  let ruMap;
+  if (typeof ruLocalesOrDir === 'string') {
+    const dir =
+      ruLocalesOrDir.endsWith('/ru') || ruLocalesOrDir.endsWith('\\ru')
+        ? dirname(ruLocalesOrDir)
+        : ruLocalesOrDir;
+    ruMap = loadRuLocales(dir);
+  } else if (ruLocalesOrDir instanceof Map) {
+    ruMap = ruLocalesOrDir;
+  } else if (ruLocalesOrDir && typeof ruLocalesOrDir === 'object') {
+    ruMap = new Map();
+    for (const [ns, val] of Object.entries(ruLocalesOrDir)) {
+      if (val instanceof Map) {
+        ruMap.set(ns, val);
+      } else if (typeof val === 'object' && val !== null) {
+        ruMap.set(ns, flatten(val));
+      }
+    }
+  } else {
+    ruMap = new Map();
+  }
+
+  const problems = [];
+  const PLURAL_CATS = ['zero', 'one', 'two', 'few', 'many', 'other'];
+
+  for (const item of staticKeys) {
+    let file = 'unknown';
+    let line = 1;
+    let key = '';
+    let namespace = '';
+    let path = '';
+    let hasColon = false;
+
+    if (typeof item === 'string') {
+      key = item;
+      const colonIdx = key.indexOf(':');
+      hasColon = colonIdx !== -1;
+      namespace = hasColon ? key.slice(0, colonIdx) : 'common';
+      path = hasColon ? key.slice(colonIdx + 1) : key;
+    } else if (item && typeof item === 'object') {
+      file = item.file || 'unknown';
+      line = item.line || 1;
+      key = item.key || '';
+      hasColon = item.hasColon !== undefined ? item.hasColon : key.includes(':');
+      const colonIdx = key.indexOf(':');
+      namespace = item.namespace || (colonIdx !== -1 ? key.slice(0, colonIdx) : 'common');
+      path = item.path || (colonIdx !== -1 ? key.slice(colonIdx + 1) : key);
+    }
+
+    const nsTree = ruMap.get(namespace);
+
+    if (!nsTree) {
+      if (hasColon) {
+        problems.push({
+          file,
+          line,
+          key,
+          message: `ключ «${key}»: пространство «${namespace}» отсутствует в locales/ru`,
+        });
+      }
+      continue;
+    }
+
+    let exists = nsTree.has(path);
+    if (!exists) {
+      for (const cat of PLURAL_CATS) {
+        if (nsTree.has(`${path}_${cat}`)) {
+          exists = true;
+          break;
+        }
+      }
+    }
+
+    if (!exists) {
+      problems.push({
+        file,
+        line,
+        key,
+        message: `ключ «${key}» отсутствует в локали ru`,
+      });
+    }
+  }
+
+  return problems;
+}
+
+/**
+ * Запускает полный комплекс проверок локалей:
+ * 1. Паритет ru и en (существующая проверка)
+ * 2. Наличие ключей, запрашиваемых кодом, в ru-локалях
+ * @param {{ rootDir?: string, localesDir?: string, files?: string[] }} [options]
+ * @returns {{ ok: boolean, problems: Array<{ file: string, message: string }>, dynamicCount: number, staticCount: number, fileCount: number }}
+ */
+export function checkLocales(options = {}) {
+  problems.length = 0;
+
+  const rootDir = options.rootDir ? resolve(options.rootDir) : ROOT;
+  const localesDir = options.localesDir ? resolve(options.localesDir) : join(rootDir, 'locales');
+
+  if (!existsSync(localesDir) || !statSync(localesDir).isDirectory()) {
+    fail(relative(rootDir, localesDir) || 'locales/', 'каталог locales/ отсутствует');
+    return { ok: false, problems: [...problems], dynamicCount: 0, staticCount: 0, fileCount: 0 };
+  }
+
+  for (const locale of LOCALES) {
+    const dir = join(localesDir, locale);
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+      fail(`${relative(rootDir, dir) || `locales/${locale}`}/`, 'каталог локали отсутствует');
+    }
+  }
+
+  const ruNames = new Set(listJsonFiles(join(localesDir, 'ru')));
+  const enNames = new Set(listJsonFiles(join(localesDir, 'en')));
   const allNames = new Set([...ruNames, ...enNames]);
+
+  const ruLocales = new Map();
 
   for (const name of [...allNames].sort()) {
     const inRu = ruNames.has(name);
@@ -288,22 +632,42 @@ function main() {
       continue;
     }
 
-    const ruFile = loadLocaleFile('ru', name);
-    const enFile = loadLocaleFile('en', name);
+    const ruFile = loadLocaleFile('ru', name, localesDir);
+    const enFile = loadLocaleFile('en', name, localesDir);
     if (!ruFile || !enFile) continue;
     comparePair(name, ruFile, enFile);
+
+    const ns = name.endsWith('.json') ? name.slice(0, -5) : name;
+    ruLocales.set(ns, ruFile.flat);
   }
 
-  reportAndExit();
+  const sourceFiles = options.files || findSourceFiles(rootDir);
+  const { staticKeys, dynamicCount, dynamicCalls } = collectCodeKeys(sourceFiles, rootDir);
+  const codeProblems = checkCodeKeys(staticKeys, ruLocales);
+  for (const p of codeProblems) {
+    fail(`${p.file}:${p.line}`, p.message);
+  }
+
+  return {
+    ok: problems.length === 0,
+    problems: [...problems],
+    dynamicCount,
+    dynamicCalls,
+    staticCount: staticKeys.length,
+    fileCount: sourceFiles.length,
+  };
 }
 
-function reportAndExit() {
+export function reportAndExit(dynamicCount) {
   const fileCount = LOCALES.flatMap((locale) =>
     listJsonFiles(join(LOCALES_DIR, locale)).map((n) => `${locale}/${n}`),
   ).length;
 
   if (problems.length === 0) {
     console.log(`OK: locales parity, ${fileCount} файлов, замечаний нет.`);
+    if (dynamicCount !== undefined) {
+      console.log(`Обращений с вычисляемым ключом (непроверяемых): ${dynamicCount}`);
+    }
     process.exit(0);
   }
 
@@ -311,55 +675,24 @@ function reportAndExit() {
   for (const { file, message } of problems) {
     console.error(`  ${file}: ${message}`);
   }
+  if (dynamicCount !== undefined) {
+    console.error(`\nОбращений с вычисляемым ключом (непроверяемых): ${dynamicCount}`);
+  }
   process.exit(1);
 }
 
-/**
- * Находит все файлы исходного кода в apps and packages (папки src).
- * @param {string} [rootDir] Корень репозитория или проекта
- * @returns {string[]} Список путей к файлам исходников
- */
-export function findSourceFiles(rootDir = ROOT) {
-  throw new Error('не реализовано');
+export function main() {
+  const localesArg = process.argv[2];
+  const rootArg = process.argv[3];
+  const options = {};
+  if (localesArg) options.localesDir = localesArg;
+  if (rootArg) options.rootDir = rootArg;
+
+  const result = checkLocales(options);
+  reportAndExit(result.dynamicCount);
 }
 
-/**
- * Собирает обращения к функции перевода (t(...), i18n.t(...)) из переданных файлов.
- * Выделяет статические ключи вида 'пространство:путь.к.ключу' и считает динамические (непроверяемые).
- * @param {string[]} files Список путей к файлам
- * @param {string} [rootDir] Корень для формирования относительных путей
- * @returns {{
- *   staticKeys: Array<{ file: string, line: number, key: string, namespace: string, path: string }>,
- *   dynamicCount: number,
- *   dynamicCalls: Array<{ file: string, line: number, raw: string }>
- * }}
- */
-export function collectCodeKeys(files, rootDir = ROOT) {
-  throw new Error('не реализовано');
-}
-
-/**
- * Сверяет собранные ключи с русским деревом локалей.
- * @param {Array<{ file: string, line: number, key: string, namespace: string, path: string }>} staticKeys
- * @param {Map<string, Map<string, { value: unknown, kind: string }>> | string} ruLocalesOrDir Дерево ru-локалей (namespace -> flatMap) или путь к каталогу locales
- * @returns {Array<{ file: string, line: number, key: string, message: string }>} Список найденных проблем
- */
-export function checkCodeKeys(staticKeys, ruLocalesOrDir) {
-  throw new Error('не реализовано');
-}
-
-/**
- * Запускает полный комплекс проверок локалей:
- * 1. Паритет ru и en (существующая проверка)
- * 2. Наличие ключей, запрашиваемых кодом, в ru-локалях
- * @param {{ rootDir?: string, localesDir?: string }} [options]
- * @returns {{ ok: boolean, problems: Array<{ file: string, message: string }>, dynamicCount: number }}
- */
-export function checkLocales(options = {}) {
-  throw new Error('не реализовано');
-}
-
-export { flatten, loadLocaleFile, comparePair, listJsonFiles, main, reportAndExit };
+export { flatten, loadLocaleFile, comparePair, listJsonFiles };
 
 const isDirectRun = Boolean(
   process.argv[1] &&
@@ -370,4 +703,5 @@ const isDirectRun = Boolean(
 if (isDirectRun) {
   main();
 }
+
 
