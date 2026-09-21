@@ -38,3 +38,20 @@
 прогоне базы нет.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/drop-sql-ulid`
+- **Что сделано:**
+  1. Создана миграция `apps/api/migrations/202609220010_drop_generate_ulid.up.sql`, снимающая брошенную функцию `generate_ulid()` (`DROP FUNCTION IF EXISTS generate_ulid();`) в транзакции и регистрирующая версию `202609220010` в `schema_migrations`.
+  2. Создана обратная миграция `apps/api/migrations/202609220010_drop_generate_ulid.down.sql`, восстанавливающая функцию `generate_ulid()` в транзакции в точности с телом из строк 3–21 `202609190020_owner_permissions_and_roles.up.sql` и удаляющая запись из `schema_migrations`.
+  3. Старая миграция `202609190020_owner_permissions_and_roles.up.sql` не изменялась (сохранена в неизменном виде относительно main).
+  4. Проверено отсутствие вызовов `generate_ulid(` в `apps/*/src` и `packages/*/src`.
+  5. Проведён второй проход валидации старшей моделью (Gemini Pro): проверена транзакционность, идемпотентный `DROP FUNCTION IF EXISTS`, посимвольное совпадение тела функции в `down.sql` строкам 3–21 из `202609190020_owner_permissions_and_roles.up.sql`, корректность версионирования в `schema_migrations`.
+- **Что спорно:**
+  - Ничего спорного нет. Требования спецификации выполнены полностью.
+- **Локальные проверки:**
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений
+  - `npm run typecheck` (`tsc --build`): 0 ошибок
+  - `npm test`: 310 test files passed, 13576 tests passed, 0 failures по задаче (единственный не связанный отказ в репозитории — `orders:title` в `apps/admin`).
+  - `npm run build` (`turbo run build`): все 15 пакетов собраны успешно
