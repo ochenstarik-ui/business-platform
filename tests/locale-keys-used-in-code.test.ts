@@ -215,24 +215,57 @@ describe('FND-CORE-75: проверка наличия в локалях клю�
       expect(problem?.message).toContain(missingKey);
     });
 
-    it('К1 на живом дереве: находит mfaRequired из LoginScreen.tsx:99 и возвращает ok: false', () => {
-      const result = checkLocales({ rootDir: ROOT }) as CheckLocalesResult;
+    it('К1 на подставном дереве: находит отсутствующий в локали ключ, называет файл и строку вызова', () => {
+      const appSrc = join(tempDir, 'apps', 'test-app', 'src');
+      const localesRu = join(tempDir, 'locales', 'ru');
+      const localesEn = join(tempDir, 'locales', 'en');
+      mkdirSync(appSrc, { recursive: true });
+      mkdirSync(localesRu, { recursive: true });
+      mkdirSync(localesEn, { recursive: true });
+
+      writeFileSync(
+        join(appSrc, 'TestScreen.tsx'),
+        [
+          "import React from 'react';",
+          'export const TestScreen = () => {',
+          "  const existing = t('common:sample.existingKey');",
+          "  const missing = t('common:sample.missingKey');",
+          '  return <div>{existing}{missing}</div>;',
+          '};',
+        ].join('\n'),
+        'utf8',
+      );
+
+      writeFileSync(
+        join(localesRu, 'common.json'),
+        JSON.stringify({ sample: { existingKey: 'Пример' } }, null, 2),
+        'utf8',
+      );
+      writeFileSync(
+        join(localesEn, 'common.json'),
+        JSON.stringify({ sample: { existingKey: 'Example' } }, null, 2),
+        'utf8',
+      );
+
+      const result = checkLocales({
+        rootDir: tempDir,
+        localesDir: join(tempDir, 'locales'),
+      }) as CheckLocalesResult;
 
       expect(result.ok).toBe(false);
       expect(result.problems.length).toBeGreaterThan(0);
 
-      const mfaProblem = result.problems.find(
+      const missingProblem = result.problems.find(
         (p) =>
-          p.key === 'common:auth.errors.mfaRequired' ||
-          p.message.includes('common:auth.errors.mfaRequired') ||
-          p.message.includes('auth.errors.mfaRequired'),
+          p.key === 'common:sample.missingKey' ||
+          p.message.includes('common:sample.missingKey') ||
+          p.message.includes('sample.missingKey'),
       );
-      expect(mfaProblem).toBeDefined();
-      expect(normalizePath(mfaProblem?.file ?? '')).toContain('LoginScreen.tsx');
-      expect(mfaProblem?.message).toContain('auth.errors.mfaRequired');
+      expect(missingProblem).toBeDefined();
+      expect(normalizePath(missingProblem?.file ?? '')).toContain('apps/test-app/src/TestScreen.tsx:4');
+      expect(missingProblem?.message).toContain('sample.missingKey');
 
       expect(typeof result.dynamicCount).toBe('number');
-      expect(result.dynamicCount).toBeGreaterThan(0);
     });
   });
 
@@ -337,23 +370,57 @@ describe('FND-CORE-75: проверка наличия в локалях клю�
   });
 
   describe('CLI: запуск scripts/check-locales.mjs через процесс Node.js', () => {
-    // Бюджет 30с: запуск дочернего процесса Node.js для scripts/check-locales.mjs
-    // с парсингом всех файлов в apps/**/src и packages/**/src.
+    // Бюджет 30с: запуск дочернего процесса Node.js для scripts/check-locales.mjs на подставном дереве
     it(
-      'завершается с ненулевым кодом на живом репозитории и выводит недостающий ключ и место вызова',
+      'завершается с ненулевым кодом на подставном дереве с отсутствующим ключом и выводит ключ и место вызова',
       () => {
-        const run = spawnSync(process.execPath, ['scripts/check-locales.mjs'], {
-          cwd: ROOT,
-          encoding: 'utf8',
-        });
+        const appSrc = join(tempDir, 'apps', 'test-app', 'src');
+        const localesRu = join(tempDir, 'locales', 'ru');
+        const localesEn = join(tempDir, 'locales', 'en');
+        mkdirSync(appSrc, { recursive: true });
+        mkdirSync(localesRu, { recursive: true });
+        mkdirSync(localesEn, { recursive: true });
+
+        writeFileSync(
+          join(appSrc, 'Screen.tsx'),
+          [
+            "import React from 'react';",
+            'export const Screen = () => {',
+            "  const title = t('common:widget.title');",
+            "  const missing = t('common:widget.missingKey');",
+            '  return <div>{title}{missing}</div>;',
+            '};',
+          ].join('\n'),
+          'utf8',
+        );
+
+        writeFileSync(
+          join(localesRu, 'common.json'),
+          JSON.stringify({ widget: { title: 'Заголовок' } }, null, 2),
+          'utf8',
+        );
+        writeFileSync(
+          join(localesEn, 'common.json'),
+          JSON.stringify({ widget: { title: 'Title' } }, null, 2),
+          'utf8',
+        );
+
+        const run = spawnSync(
+          process.execPath,
+          ['scripts/check-locales.mjs', join(tempDir, 'locales'), tempDir],
+          {
+            cwd: ROOT,
+            encoding: 'utf8',
+          },
+        );
 
         expect(run.status).not.toBe(0);
 
         const combinedOutput = normalizePath(run.stderr + run.stdout);
 
-        expect(combinedOutput).toContain('auth.errors.mfaRequired');
-        expect(combinedOutput).toContain('LoginScreen.tsx');
-        expect(combinedOutput).toMatch(/LoginScreen\.tsx.*99|99.*LoginScreen\.tsx/);
+        expect(combinedOutput).toContain('widget.missingKey');
+        expect(combinedOutput).toContain('Screen.tsx');
+        expect(combinedOutput).toMatch(/Screen\.tsx.*4|4.*Screen\.tsx/);
 
         expect(combinedOutput).toMatch(/динамич|dynamic|непроверяем/i);
       },
