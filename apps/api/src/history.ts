@@ -15,10 +15,9 @@ import { getRequestContext } from './request-context.js';
 import { mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { PERMISSION_CONTACTS_READ } from './permissions.js';
+import { positiveLimit } from './pagination.js';
 
 const READ_HISTORY = PERMISSION_CONTACTS_READ;
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
 
 export type HistoryEntityType = 'contact' | 'company';
 
@@ -46,15 +45,6 @@ const SENSITIVE_FIELDS: Readonly<Record<HistoryEntityType, readonly string[]>> =
 
 function validation(field: string, reason: string): ValidationError {
   return new ValidationError({ field, reason });
-}
-
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
-    throw validation('limit', 'invalid_limit');
-  }
-  return parsed;
 }
 
 function eventPayload(value: unknown): Readonly<Record<string, unknown>> {

@@ -56,6 +56,7 @@ import {
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
+import { DEFAULT_LIMIT, positiveLimit } from './pagination.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
@@ -350,9 +351,6 @@ type EntityRecordDbRow = Readonly<{
   deleted_at?: Date | string | null;
 }>;
 
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 100;
-
 function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
@@ -371,18 +369,6 @@ const ALLOWED_FILTER_OPERATORS = new Set<string>([
   'in',
   'contains',
 ]);
-
-function positiveLimit(raw: unknown): number {
-  if (raw === null || raw === undefined || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || Number.isNaN(parsed)) {
-    throw validation('limit', 'invalid_limit');
-  }
-  const intVal = Math.floor(parsed);
-  if (intVal < 1) return 1;
-  if (intVal > MAX_LIMIT) return MAX_LIMIT;
-  return intVal;
-}
 
 export function parseEntityRecordListOptions(
   parameters: URLSearchParams | Record<string, unknown>,

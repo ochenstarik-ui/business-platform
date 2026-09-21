@@ -26,6 +26,8 @@ import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
+import { positiveLimit } from './pagination.js';
+import { isUniqueViolation } from './db-errors.js';
 
 import {
   ALL_API_PERMISSIONS,
@@ -51,8 +53,6 @@ export const ROLE_PERMISSIONS = {
 /** The tenant's creator role: it cannot be renamed, stripped of rights, or deleted. */
 export const OWNER_ROLE_NAME: OrganizationRole = 'owner';
 
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
 const MAX_NAME_LENGTH = 100;
 const ROLE_HISTORY_FIELDS = ['name', 'permissions'] as const;
 
@@ -150,21 +150,6 @@ function count(value: number | string | null | undefined): number {
   if (value === null || value === undefined) return 0;
   const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
-  );
-}
-
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
-    throw validation('limit', 'invalid_limit');
-  }
-  return parsed;
 }
 
 function isKnownPermission(value: string): value is Permission {

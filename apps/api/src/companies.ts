@@ -23,11 +23,11 @@ import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissions.js';
+import { positiveLimit } from './pagination.js';
+import { isUniqueViolation } from './db-errors.js';
 
 const READ_COMPANIES = PERMISSION_CONTACTS_READ;
 const WRITE_COMPANIES = PERMISSION_CONTACTS_WRITE;
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
 const COMPANY_HISTORY_FIELDS = ['name', 'tax_number', 'custom_fields'] as const;
 
 export const COMPANY_FIELDS = ['id', 'name', 'tax_number', 'created_at', 'updated_at'] as const;
@@ -159,15 +159,6 @@ function companyAuditRecord(company: Company): Readonly<Record<string, unknown>>
   };
 }
 
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
-    throw validation('limit', 'invalid_limit');
-  }
-  return parsed;
-}
-
 export function parseCompanyListOptions(parameters: URLSearchParams): CompanyListOptions {
   const cursorValue = parameters.get('cursor');
   const sortField = parameters.get('sort') ?? 'id';
@@ -237,12 +228,6 @@ function appendFilter(
   }
   const operators = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
   clauses.push(`${column}::text ${operators[filter.op]} ${add(String(filter.value))}`);
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
-  );
 }
 
 /** Tenant-scoped company use cases protected by the CRM contact permissions. */

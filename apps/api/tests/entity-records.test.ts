@@ -301,19 +301,22 @@ describe('parseEntityRecordListOptions', () => {
     });
   });
 
-  it('enforces limit boundary constraints (defaults to 50, max 100, min 1)', () => {
+  it('enforces limit boundary constraints (defaults to 50, max 200, min 1)', () => {
     const def = parseEntityRecordListOptions(new URLSearchParams({ entity_type_id: entityTypeId }));
     expect(def.limit).toBe(50);
 
-    const clampedMax = parseEntityRecordListOptions(
+    const validMax = parseEntityRecordListOptions(
       new URLSearchParams({ entity_type_id: entityTypeId, limit: '200' }),
     );
-    expect(clampedMax.limit).toBeLessThanOrEqual(100);
+    expect(validMax.limit).toBe(200);
 
-    const clampedMin = parseEntityRecordListOptions(
-      new URLSearchParams({ entity_type_id: entityTypeId, limit: '-5' }),
-    );
-    expect(clampedMin.limit).toBeGreaterThanOrEqual(1);
+    expect(() =>
+      parseEntityRecordListOptions(new URLSearchParams({ entity_type_id: entityTypeId, limit: '201' })),
+    ).toThrowError(ValidationError);
+
+    expect(() =>
+      parseEntityRecordListOptions(new URLSearchParams({ entity_type_id: entityTypeId, limit: '-5' })),
+    ).toThrowError(ValidationError);
   });
 });
 

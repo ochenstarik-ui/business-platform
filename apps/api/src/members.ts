@@ -31,6 +31,7 @@ import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
+import { positiveLimit } from './pagination.js';
 
 import {
   PERMISSION_MEMBERS_READ,
@@ -51,9 +52,6 @@ export const MEMBER_PERMISSIONS = {
   read: READ_MEMBERS,
   write: WRITE_MEMBERS,
 } as const;
-
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
 
 export const MEMBER_FIELDS = ['id', 'email', 'role', 'joined_at', 'created_at'] as const;
 
@@ -142,15 +140,6 @@ function validation(field: string, reason: string): ValidationError {
 
 function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
-    throw validation('limit', 'invalid_limit');
-  }
-  return parsed;
 }
 
 function memberFromRow(row: {

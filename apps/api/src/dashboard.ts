@@ -24,12 +24,11 @@ import { mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 
 import { PERMISSION_CONTACTS_READ, PERMISSION_ORDERS_READ } from './permissions.js';
+import { positiveLimit } from './pagination.js';
 
 const READ_DASHBOARD = {
   allOf: [PERMISSION_ORDERS_READ, PERMISSION_CONTACTS_READ],
 } as const;
-const DEFAULT_PAGE_LIMIT = 10;
-const ABSOLUTE_MAX_PAGE_LIMIT = 200;
 const MS_PER_HOUR = 60 * 60 * 1_000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 const SAFE_BUCKETS_MS = [MS_PER_HOUR, 6 * MS_PER_HOUR, MS_PER_DAY, 7 * MS_PER_DAY] as const;
@@ -256,15 +255,6 @@ export function resolveDashboardPeriod(
     previousEnd,
     bucketMs,
   };
-}
-
-function positiveLimit(raw: string | null, field: string): number {
-  if (raw === null || raw === '') return DEFAULT_PAGE_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > ABSOLUTE_MAX_PAGE_LIMIT) {
-    throw validation(field, 'invalid_limit');
-  }
-  return parsed;
 }
 
 export function parseDashboardQuery(parameters: URLSearchParams): DashboardQueryOptions {

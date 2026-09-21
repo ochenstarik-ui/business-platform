@@ -40,6 +40,8 @@ import { decodeCursor, unwrapPage } from './paging-unwrap.js';
 import { getRequestContext, type RequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
+import { positiveLimit } from './pagination.js';
+import { isUniqueViolation } from './db-errors.js';
 
 import {
   PERMISSION_INVITES_READ,
@@ -61,8 +63,6 @@ export const INVITE_PERMISSIONS = {
   write: WRITE_INVITES,
 } as const;
 
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
 const INVITE_HISTORY_FIELDS = ['email', 'role_id', 'state'] as const;
 
 export const INVITE_FIELDS = [
@@ -169,21 +169,6 @@ function validation(field: string, reason: string): ValidationError {
 
 function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
-  );
-}
-
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
-    throw validation('limit', 'invalid_limit');
-  }
-  return parsed;
 }
 
 function sortExpression(field: InviteField): string {
