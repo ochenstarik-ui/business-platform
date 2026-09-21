@@ -302,7 +302,23 @@ export async function seedBaseDirectories(
     'connect' in clientOrPool &&
     typeof (clientOrPool as SqlPool).connect === 'function'
   ) {
-    throw new Error('не реализовано');
+    const transactionClient: TransactionClient = await (clientOrPool as SqlPool).connect();
+    let destroy = false;
+    try {
+      await transactionClient.query('BEGIN');
+      const result = await doSeedBaseDirectories(transactionClient, tenantId, options);
+      await transactionClient.query('COMMIT');
+      return result;
+    } catch (error: unknown) {
+      try {
+        await transactionClient.query('ROLLBACK');
+      } catch {
+        destroy = true;
+      }
+      throw error;
+    } finally {
+      transactionClient.release(destroy);
+    }
   }
 
   if (

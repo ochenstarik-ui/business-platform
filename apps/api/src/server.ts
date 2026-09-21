@@ -1697,7 +1697,13 @@ export function createApiServer(options: ApiServerOptions): Server {
                 sendJson(response, 503, { status: 'entity_types_unavailable' });
                 return;
               }
-              throw new Error('не реализовано');
+              requireTenantOwner(authenticated.context);
+              const result = await entityTypes.seedBaseDirectories();
+              sendJson(response, 200, {
+                data: result,
+                meta: { request_id: requestId },
+              });
+              return;
             }
             const entityTypeId = entityTypePathId(pathname);
             if (entityTypeId !== undefined) {
