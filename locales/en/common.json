@@ -36,11 +36,25 @@
       "title": "Section under development",
       "description": "This section functionality will be available in upcoming platform releases.",
       "action": "Return to Dashboard"
-    }
+    },
+    "search": "Search the system…",
+    "notifications": "Notifications",
+    "locationName": "Sushi & Pizza",
+    "promo": "Taste in every detail",
+    "slogan": "One product. Any business. More possibilities.",
+    "brandSlogan": "Ideas turn into growth."
   },
   "auth": {
     "title": "Sign In",
     "subtitle": "Enter your credentials to access the platform",
+    "domain": "Organization domain",
+    "domainPlaceholder": "my-org",
+    "organization": "Organization",
+    "next": "Next",
+    "changeOrganization": "Change organization",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "demoLogin": "Demo Login",
     "email": "Email",
     "emailPlaceholder": "admin@krona.local",
     "password": "Password",
@@ -54,7 +68,10 @@
       "expired": "Session has expired. Please sign in again",
       "network": "Network error while contacting the authorization server",
       "compromised": "Session terminated for security reasons. Please log in again",
-      "tooManyRequests": "Too many login attempts. Please wait a moment before trying again"
+      "tooManyRequests": "Too many login attempts. Please wait a moment before trying again",
+      "tenantNotFound": "Organization not found",
+      "mfaRequired": "Two-factor authentication is enabled; sign in is not yet supported",
+      "serverUnavailable": "Server is unavailable, please try again later"
     }
   },
   "roles": {
