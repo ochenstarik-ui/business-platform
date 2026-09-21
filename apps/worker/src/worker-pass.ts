@@ -5,8 +5,6 @@ import {
   type DatabasePool,
 } from '@krona/db';
 import type { HttpDeliveryFetch } from './http-delivery.js';
-import { consumeInboxEvent, type InboxEventHandler, type InboxProcessResult } from './inbox-consumer.js';
-import type { InboxSource } from './inbox-queue.js';
 import { dispatchOutboxPass } from './outbox-dispatcher.js';
 import { type WorkerLogger, writeWorkerLog } from './start-worker.js';
 import type { WorkerConfig } from './worker-config.js';
@@ -21,9 +19,6 @@ export interface WorkerPassOptions {
   readonly listTenantIds: () => Promise<readonly string[]>;
   readonly config: Pick<WorkerConfig, 'batchSize' | 'concurrency'>;
   readonly logger: WorkerLogger;
-  readonly inboxSource: InboxSource;
-  readonly inboxHandler: InboxEventHandler;
-  readonly inboxConsumer: string;
   readonly fetch?: HttpDeliveryFetch;
   readonly deliveryTimeoutMs?: number;
 }
@@ -37,10 +32,6 @@ export type WorkerPassSummary = {
   readonly delayedCount: number;
   readonly poisonedCount: number;
   readonly skippedCount: number;
-  readonly inboxProcessedCount: number;
-  readonly inboxReplayCount: number;
-  readonly inboxConflictCount: number;
-  readonly inboxFailedCount: number;
   readonly failedTenantIds: readonly string[];
 };
 
@@ -89,29 +80,18 @@ function validateOptions(options: unknown): asserts options is WorkerPassOptions
   if (o.logger === undefined || o.logger === null) {
     throw new ValidationError({ field: 'logger', reason: 'required' });
   }
-  const source = o.inboxSource as { pull?: unknown } | undefined;
-  if (!source || typeof source !== 'object' || typeof source.pull !== 'function') {
-    throw new ValidationError({ field: 'inboxSource', reason: 'invalid_type' });
-  }
-  if (typeof o.inboxHandler !== 'function') {
-    throw new ValidationError({ field: 'inboxHandler', reason: 'invalid_type' });
-  }
-  if (typeof o.inboxConsumer !== 'string' || o.inboxConsumer.trim().length === 0) {
-    throw new ValidationError({ field: 'inboxConsumer', reason: 'invalid_type' });
+  if ('inboxSource' in o || 'inboxHandler' in o || 'inboxConsumer' in o) {
+    throw new ValidationError({ field: 'inboxSource', reason: 'unsupported' });
   }
 }
 
 /**
- * Один проход работника: раздача исходящих по каждому арендатору,
- * затем разбор входящих из источника.
+ * Один проход работника: раздача исходящих по каждому арендатору.
  *
  * Раздача исходящих идёт на соединении, привязанном к арендатору,
  * адреса модулей берутся из его установленных модулей. Отказ у одного
  * арендатора не мешает остальным: он попадает в журнал и в итог прохода,
  * а сам проход считается неудачным (цикл сделает паузу и повторит).
- *
- * Разбор входящих: каждая запись из источника проходит `consumeInboxEvent`
- * на своём соединении — дедупликация и обработчик в одной сделке.
  */
 export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
   validateOptions(options);
@@ -121,9 +101,6 @@ export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
     listTenantIds,
     config,
     logger,
-    inboxSource,
-    inboxHandler,
-    inboxConsumer,
     fetch: fetchFn,
     deliveryTimeoutMs,
   } = options;
@@ -169,69 +146,12 @@ export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
       }
     }
 
-    let inboxProcessedCount = 0;
-    let inboxReplayCount = 0;
-    let inboxConflictCount = 0;
-    let inboxFailedCount = 0;
-
-    const pending = await inboxSource.pull(config.batchSize);
-    for (const item of pending) {
-      let result: InboxProcessResult;
-      const db = await pool.connect();
-      try {
-        result = await consumeInboxEvent({
-          db,
-          tenantId: item.tenantId,
-          consumer: inboxConsumer,
-          handler: inboxHandler,
-          event: item.event,
-        });
-      } catch (error: unknown) {
-        inboxFailedCount += 1;
-        writeWorkerLog(logger, 'error', {
-          level: 'error',
-          message: 'inbox_event_failed',
-          tenantId: item.tenantId,
-          idempotencyKey: item.event.idempotencyKey,
-          error: errorMessage(error),
-        });
-        db.release(true);
-        continue;
-      }
-      db.release();
-
-      switch (result.outcome) {
-        case 'processed':
-          inboxProcessedCount += 1;
-          break;
-        case 'replay':
-          inboxReplayCount += 1;
-          break;
-        case 'conflict':
-          inboxConflictCount += 1;
-          break;
-        default:
-          inboxFailedCount += 1;
-          writeWorkerLog(logger, 'warn', {
-            level: 'warn',
-            message: 'inbox_event_rejected',
-            tenantId: item.tenantId,
-            idempotencyKey: result.idempotencyKey,
-            errorKind: result.errorKind,
-          });
-      }
-    }
-
     const summary: WorkerPassSummary = {
       claimedCount,
       deliveredCount,
       delayedCount,
       poisonedCount,
       skippedCount,
-      inboxProcessedCount,
-      inboxReplayCount,
-      inboxConflictCount,
-      inboxFailedCount,
       failedTenantIds: Object.freeze(failures.map((f) => f.tenantId)),
     };
 
@@ -241,3 +161,4 @@ export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
     return Object.freeze({ ...summary, ok: true });
   };
 }
+

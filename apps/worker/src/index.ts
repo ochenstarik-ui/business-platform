@@ -32,12 +32,6 @@ export {
   type WorkerPassSummary,
 } from './worker-pass.js';
 export {
-  createInboxQueue,
-  type InboxPendingEvent,
-  type InboxQueue,
-  type InboxSource,
-} from './inbox-queue.js';
-export {
   createDatabasePool,
   withTenantConnection,
   createInstalledModuleResolver,
