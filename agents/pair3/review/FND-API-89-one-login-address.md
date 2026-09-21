@@ -51,3 +51,25 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В `apps/api/src/server.ts:643` в условии обработчика входа оставлен только маршрут `pathname === '/sessions'` (удалена проверка псевдонима `pathname === '/sessions/login'`). Запрос на `/sessions/login` теперь не перехватывается этим обработчиком и обрабатывается сервером как любой неизвестный адрес.
+2. Тело обработчика `POST /sessions` полностью реализовано, заглушек «не реализовано» нет.
+3. В `apps/api/README.md` удалено упоминание устаревшего адреса `POST /sessions/login`: строка изменена на `POST /sessions accepts email and password...`.
+4. В `apps/api/src/**` и `apps/api/README.md` больше нет ни одного вхождения строки `/sessions/login`.
+5. Оркестрация двумя моделями: черновик Flash (high) и аудит чистоты/инвариантов Gemini Pro (high).
+6. Проверки качества:
+   - `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+   - `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+   - `node scripts/check-docs.mjs` и `node scripts/tasks.mjs validate` — OK.
+
+### Ветка
+`pair3/one-login-address`
+
+### Что спорно / расхождения
+- В соответствии с правилами разделения ролей (PAIRED-TESTING.md, п. 3 памятки кодера) кодер изменял только `apps/api/src/**` и `apps/api/README.md`, файлы в `apps/api/tests/**` не модифицировались. Существующие тесты, обращающиеся к `/sessions/login`, передаются тестировщику (`agy3-test`) для перевода на `/sessions` согласно пп. 3–5 задания.
+
