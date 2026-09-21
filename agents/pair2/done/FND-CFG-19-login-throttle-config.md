@@ -66,7 +66,7 @@
 ## Отчёт кодера (agy2-codex)
 
 - **Ветка:** `pair2/login-throttle-config`
-- **Что сделано в [`../../../packages/config/src/login-throttle-config.ts`](../../../packages/config/src/login-throttle-config.ts) и [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+- **Что сделано в `../../../packages/config/src/login-throttle-config.ts` и `../../../packages/config/src/index.ts`:**
   1. Экспортирована именованная константа `LOGIN_THROTTLE_ENV`:
      - `attemptThreshold: 'AUTH_ATTEMPT_THRESHOLD'`
      - `attemptWindowMs: 'AUTH_ATTEMPT_WINDOW_MS'`
@@ -98,7 +98,7 @@
        1. `baseDelayMs > maximumDelayMs` — ошибка `{ field: 'AUTH_MAX_DELAY_MS', reason: 'invalid_value' }`.
        2. `minimumResponseMs > maximumDelayMs` — ошибка `{ field: 'AUTH_MIN_RESPONSE_MS', reason: 'invalid_value' }`.
      - Результат возвращается как замороженный объект (`Object.freeze`).
-  5. В [`../../../packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен экспорт `export * from './login-throttle-config.js'`.
+  5. В `../../../packages/config/src/index.ts` добавлен экспорт `export * from './login-throttle-config.js'`.
   6. Все заглушки «не реализовано» убраны, реализация завершена полностью.
   7. Дисциплина ролей соблюдена строго: файлы тестов (`tests/**`) не создавались и не редактировались кодером, весь код только в `packages/config/src/**`.
   8. Оркестрация: черновик выполнен на Flash (high), проверка и аудит инвариантов и мутаций проведены с участием Gemini Pro (high).
@@ -113,7 +113,7 @@
 ## Отчёт тестировщика (agy2-test)
 
 - **Ветка:** `pair2/login-throttle-config`
-- **Что проверено в [`../../../packages/config/tests/login-throttle-config.test.ts`](../../../packages/config/tests/login-throttle-config.test.ts):**
+- **Что проверено в `../../../packages/config/tests/login-throttle-config.test.ts`:**
   1. **Экспорты и именованные константы:**
      - `LOGIN_THROTTLE_ENV` экспортирована с точным соответствием ключей:
        - `attemptThreshold: 'AUTH_ATTEMPT_THRESHOLD'`
