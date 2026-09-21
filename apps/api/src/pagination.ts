@@ -10,20 +10,39 @@ export interface Pagination {
   offset: number;
 }
 
-const DEFAULT_LIMIT = 20;
-const DEFAULT_MAX_LIMIT = 100;
+export interface PositiveLimitOptions {
+  defaultLimit?: number;
+  maxLimit?: number;
+}
+
+export const DEFAULT_LIMIT = 50;
+export const MAX_LIMIT = 200;
+
+const DEFAULT_OFFSET_PAGINATION_LIMIT = 20;
+const DEFAULT_OFFSET_PAGINATION_MAX_LIMIT = 100;
 const INTEGER_REGEX = /^[+-]?\d+$/;
 
 function validation(field: string, reason: string): ValidationError {
   return new ValidationError({ field, reason });
 }
 
+export function positiveLimit(
+  raw: unknown,
+  field: string = 'limit',
+  options?: PositiveLimitOptions,
+): number {
+  void raw;
+  void field;
+  void options;
+  throw new Error('не реализовано');
+}
+
 export function parsePagination(
   query: URLSearchParams,
   opts?: PaginationOptions,
 ): Result<Pagination, ValidationError> {
-  const defaultLimit = opts?.defaultLimit ?? DEFAULT_LIMIT;
-  const maxLimit = opts?.maxLimit ?? DEFAULT_MAX_LIMIT;
+  const defaultLimit = opts?.defaultLimit ?? DEFAULT_OFFSET_PAGINATION_LIMIT;
+  const maxLimit = opts?.maxLimit ?? DEFAULT_OFFSET_PAGINATION_MAX_LIMIT;
 
   const rawLimit = query.get('limit');
   let limit = defaultLimit;

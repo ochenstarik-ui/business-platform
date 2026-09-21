@@ -26,6 +26,7 @@ import {
 } from './base-directories.js';
 
 export { isTenantOwner, requireTenantOwner } from './modules.js';
+import { isUniqueViolation } from './db-errors.js';
 import { PERMISSION_RECORDS_READ } from './permissions.js';
 
 export const READ_ENTITY_TYPES = PERMISSION_RECORDS_READ;
@@ -51,11 +52,7 @@ export type CreatedEntityType = Readonly<{
 
 export const ENTITY_TYPE_SLUG_REGEX = /^[a-z][a-z0-9_]{0,62}$/;
 
-export function isUniqueViolation(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const err = error as Record<string, unknown>;
-  return err.code === '23505';
-}
+export { isUniqueViolation };
 
 export class SlugTakenError extends ConflictError {
   public constructor() {
