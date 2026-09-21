@@ -75,7 +75,7 @@
 ### Что сделано
 
 1. **Единое ограничение размера страницы (`positiveLimit`):**
-   - Реализовано в [`apps/api/src/pagination.ts`](file:///home/five/business-platform/apps/api/src/pagination.ts).
+   - Реализовано в `apps/api/src/pagination.ts`.
    - Сигнатура:
      ```ts
      export function positiveLimit(
@@ -91,7 +91,7 @@
    - Удалены все 9 локальных копий `positiveLimit` и дублирующиеся константы `DEFAULT_LIMIT`/`MAX_LIMIT`.
 
 2. **Единое опознание ошибки уникальности (`isUniqueViolation`):**
-   - Вынесено в новый модуль [`apps/api/src/db-errors.ts`](file:///home/five/business-platform/apps/api/src/db-errors.ts).
+   - Вынесено в новый модуль `apps/api/src/db-errors.ts`.
    - Сигнатура:
      ```ts
      export function isUniqueViolation(error: unknown): boolean
@@ -102,7 +102,7 @@
    - Удалены все локальные копии `isUniqueViolation`.
 
 3. **Публичный экспорт пакета:**
-   - В [`apps/api/src/index.ts`](file:///home/five/business-platform/apps/api/src/index.ts) добавлены экспорты `positiveLimit`, `DEFAULT_LIMIT`, `MAX_LIMIT`, `PositiveLimitOptions`, `parsePagination`, `isUniqueViolation`.
+   - В `apps/api/src/index.ts` добавлены экспорты `positiveLimit`, `DEFAULT_LIMIT`, `MAX_LIMIT`, `PositiveLimitOptions`, `parsePagination`, `isUniqueViolation`.
 
 ### Поведение на спорных значениях (`positiveLimit`)
 
@@ -126,4 +126,53 @@
 - `npm run lint` — зелёный (0 ошибок).
 - `npm run typecheck` — зелёный (0 ошибок).
 - `npm run build` — зелёный (все 15 воркспейсов собраны).
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/one-copy-of-helpers`
+- **Файлы тестов:**
+  - [`helpers-consolidation.test.ts`](../../../apps/api/tests/helpers-consolidation.test.ts) (новый набор проверок, 49 тестов)
+  - [`entity-records.test.ts`](../../../apps/api/tests/entity-records.test.ts) (актуализировано поведение с clamp до 100 на единый `positiveLimit` с `ValidationError('invalid_limit')`)
+- **Дата:** 2026-09-21
+
+### 1. Что покрыто тестами по тексту задания
+
+- **К1. Копий не осталось (AST-анализ `apps/api/src`):**
+  - Обход дерева исходного кода `apps/api/src` с помощью `@typescript-eslint/parser` (поиск по семантическим признакам и сигнатурам функций: разбор целого числа/диапазона лимита и проверка кода PostgreSQL `23505`).
+  - Подтверждено: в пакете `apps/api/src` ровно одно определение функции валидации лимита (`positiveLimit` в `pagination.ts`) и ровно одно определение проверки ошибки уникальности (`isUniqueViolation` в `db-errors.ts`).
+  - Локальные копии в `companies.ts`, `contacts.ts`, `dashboard.ts`, `entity-records.ts`, `history.ts`, `invites.ts`, `members.ts`, `orders.ts`, `roles.ts`, `entity-types.ts` полностью отсутствуют.
+- **К2. Поведение одинаково во всех маршрутах:**
+  - Проверено поведение единой функции `positiveLimit` для всех спорных граничных значений (пустая строка, null, undefined, 0, отрицательные числа `-5`, дробные числа `10.5`, числа выше предела `201`, нечисловые строки `"abc"`).
+  - Проверены все 9 маршрутов API (`companies`, `contacts`, `entity-records`, `history`, `invites`, `members`, `orders`, `roles` и `dashboard` query-опции). Все 9 маршрутов одинаково отклоняют спорные значения с `ValidationError('invalid_limit')` и единообразно возвращают лимит по умолчанию (50) либо запрошенный корректный лимит (1..200).
+- **К3. Сироты нет:**
+  - Проверено, что `apps/api/src/pagination.ts` не является забытым модулем-сиротой. Он экспортирует `positiveLimit`, `DEFAULT_LIMIT`, `MAX_LIMIT`, `PositiveLimitOptions`, `parsePagination`, и все 9 маршрутных парсеров импортируют его.
+- **К4. Ошибка уникальности опознаётся одинаково:**
+  - Проверено единое поведение `isUniqueViolation` на коде `'23505'` и других ошибках PostgreSQL (`23503`, `42P01`, сетевые сбои).
+  - Проверена реакция всех 6 служб (`CompaniesService`, `ContactsService`, `EntityTypesService`, `InvitesService`, `OrdersService`, `RolesService`) на ошибку базы данных `23505` при создании записей: каждая служба транслирует ошибку в `ConflictError`, а сторонние ошибки базы (например, `23503 foreign_key_violation`) выбрасываются наверх без подмены на конфликт.
+- **Мутационные сторожа (порчи из описания задания):**
+  - (а) Сторож появления второй копии лимита: AST-сканер падает при наличии дублирующей функции в любом файле пакета.
+  - (б) Сторож изменения пределов: тесты проверяют точные границы 50 и 200, любая рассинхронизация роняет проверку поведения.
+  - (в) Сторож порчи опознания ошибки: кастомная альтернативная логика (например, поиск по коду `'UNIQUE'`) падает, так как Postgres возвращает код `'23505'`.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик работал исключительно в каталогах `tests/**` и `agents/pair3/**`.
+- Ни один файл в `src/**` не исследовался и не модифицировался.
+- Нормализация путей выполнена с заменой обратных слэшей на прямые (`replace(/\\/g, '/')`).
+
+### 3. Результаты гейта
+
+- `npm run lint` — **ОК** (0 ошибок, 0 предупреждений)
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок)
+- `npm test` (`vitest run`) — **ОК** (304 test files passed, 1 skipped; 14058 passed, 0 failures)
+- `npm run build` (`turbo run build`) — **ОК** (15 из 15 пакетов собраны)
+- `node scripts/check-docs.mjs` — **ОК** (759 Markdown-файлов, замечаний нет)
+
+### 4. Вердикт
+
+Все критерии К1–К4 и мутационные тесты выполнены. Гейт полностью зелёный.
+Задача FND-API-80 перенесена в `agents/pair3/done/`.
+
 
