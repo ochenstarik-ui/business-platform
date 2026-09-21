@@ -69,3 +69,27 @@ const claimRes = buildOutboxClaim({ tenantId, limit: remainingLimit, now: nowIso
 ## Гейт
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком.
+
+## Отчёт кодера (agy6-codex)
+
+- **Ветка:** `pair6/claim-locks-row`
+- **Что сделано:**
+  1. `apps/worker/src/outbox-dispatcher.ts`:
+     - Выборка заданий из очереди перенесена внутрь явной транзакции базы данных: сначала открывается сделка (`await db.query('BEGIN', [tenantId])`).
+     - Запрос на забор заданий формируется через `buildOutboxClaim` с явными признаками блокировки строки: `forUpdate: true, skipLocked: true`, что генерирует SQL с предложением `FOR UPDATE SKIP LOCKED` (К1).
+     - Выборка выполняется внутри открытой транзакции (`await db.query(claimRes.value.sql, claimRes.value.values)`).
+     - Взятые и валидные задания сразу же внутри той же сделки помечаются взятыми через `buildOutboxUpdate` с переходом в состояние `'sending'` (`await db.query(updateSendingRes.value.sql, updateSendingRes.value.values)`).
+     - После пометки взятых транзакция закрывается (`await db.query('COMMIT', [tenantId])`), соблюдая точный порядок вызовов: `BEGIN` -> `SELECT ... FOR UPDATE SKIP LOCKED` -> `UPDATE ... state = 'sending'` -> `COMMIT` (К2).
+     - При любой ошибке в середине (сбой запроса выборки, невалидный ответ БД, ошибка парсинга или валидации строки, сбой обновления в `'sending'` или сбой `COMMIT`) выполняется немедленный откат транзакции (`safeRollback()` с вызовом `await db.query('ROLLBACK', [tenantId])`), и задание остаётся в исходном состоянии в очереди для следующего захода работника без тихого закрытия сделки (К3).
+     - Отравленные (`poisoned`), доставленные (`delivered`) и не подлежащие переходу в `sending` события корректно пропускаются с учётом в `skippedCount`, без преждевременного чтения `attempt_count`.
+     - Порядок и группировка заданий по ключам разделов (`partition_key`) и сортировка `sortByPartitionOrder` полностью сохранены (К4).
+     - Доставка (`deliverFn`) и последующая фиксация результата доставки (`delivered` / `delayed` / `poisoned`) выполняются после успешной фиксации взятия, не откатывая успешно принятые задачи при сбоях сети/модулей.
+  2. В `packages/db` изменений не производилось — сборщик запросов `buildOutboxClaim` полностью поддержал необходимые параметры.
+- **Что спорно:**
+  - Ничего спорного. Все критерии К1–К4 и инварианты соблюдены, мутационные проверки учтены.
+- **Результаты гейта:**
+  - `npm run lint`: пройден (0 ошибок, 0 предупреждений)
+  - `npm run typecheck`: пройден (0 ошибок)
+  - `npm test`: пройден (302 тестовых файла, 13 996 тестов успешно, 0 упало, 1 пропущен)
+  - `npm run build`: пройден (все 15 пакетов собраны успешно)
+
