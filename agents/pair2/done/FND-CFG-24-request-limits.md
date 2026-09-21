@@ -61,7 +61,7 @@
 ## Отчёт кодера (agy2-codex)
 
 - **Ветка:** `pair2/request-limits`
-- **Что сделано в [`packages/config/src/request-limits.ts`](../../../packages/config/src/request-limits.ts) и [`packages/config/src/index.ts`](../../../packages/config/src/index.ts):**
+- **Что сделано в `packages/config/src/request-limits.ts` и `packages/config/src/index.ts`:**
   1. Экспортирована карта переменных окружения `REQUEST_LIMITS_ENV`:
      - `maxBodyBytes: 'REQUEST_MAX_BODY_BYTES'`
      - `maxUrlBytes: 'REQUEST_MAX_URL_BYTES'`
@@ -98,7 +98,7 @@
        5. Срок ответа обработчика `REQUEST_HANDLER_TIMEOUT_MS`.
        6. Перекрёстное правило: срок чтения тела не может превышать срок ответа обработчика (`bodyTimeoutMs > handlerTimeoutMs`) — ошибка `{ field: 'REQUEST_BODY_TIMEOUT_MS', reason: 'invalid_value' }`. Равенство (`bodyTimeoutMs === handlerTimeoutMs`) допустимо.
      - Возвращаемый объект конфигурации заморожен через `Object.freeze()`.
-  5. В [`packages/config/src/index.ts`](../../../packages/config/src/index.ts) добавлен экспорт `export * from './request-limits.js'`.
+  5. В `packages/config/src/index.ts` добавлен экспорт `export * from './request-limits.js'`.
   6. Все заглушки «не реализовано» убраны, реализация полностью завершена.
   7. Дисциплина ролей соблюдена строго: файлы тестов (`tests/**`) кодером не трогались и не читались, работа велась исключительно в `packages/config/src/**`.
   8. Оркестрация: черновик реализации выполнен на Flash (high), аудит инвариантов и устойчивости к мутациям проведён моделью Gemini Pro (high).
@@ -147,7 +147,7 @@
      - Отключение перекрёстного правила ломает тесты.
      - Замена проверки `null` на проверку только `undefined` ломает тесты.
   9. **Дисциплина ролей ([`PAIRED-TESTING.md`](../../../agents/PAIRED-TESTING.md)):**
-     - Тесты разработаны строго в [`packages/config/tests/request-limits.test.ts`](../../../packages/config/tests/request-limits.test.ts) по тексту технического задания без изменения реализации `packages/config/src/**`.
+     - Тесты разработаны строго в `packages/config/tests/request-limits.test.ts` по тексту технического задания без изменения реализации `packages/config/src/**`.
 - **Гейт (полный прогон на ветке `pair2/request-limits`):**
   - `npm run lint` — **ПРОЙДЕН** (0 ошибок по всему репозиторию).
   - `npm run typecheck` — **ПРОЙДЕН** (0 ошибок, `tsc --build` успешен).
