@@ -1,0 +1,8 @@
+openapi: 3.1.0
+info:
+  title: Business Platform API — Запланированные маршруты
+  version: 1.0.0-planned
+  summary: Проект будущих модулей (куча А)
+  description: |
+    Проект. Этих маршрутов в сервере нет.
+paths: {}
