@@ -61,51 +61,204 @@ paths:
         - Sessions
       operationId: lookupTenantDomain
       summary: Шаг 1 входа — домен организации
+      description: Поиск организации и настроек локали по доменному имени.
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantDomainLookupRequest"
       responses:
-        "501":
-          description: Не реализовано
+        "200":
+          description: Данные организации найдены
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDomainLookupResponse"
+        "404":
+          description: Организация с указанным доменом не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorTenantNotFound"
+        "413":
+          description: Размер тела запроса превышает допустимый лимит
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "500":
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorInternal"
+        "503":
+          description: Сервис аутентификации или поиска доменов недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorAuthenticationUnavailable"
   /sessions:
     post:
       tags:
         - Sessions
       operationId: createSession
       summary: Шаг 2 входа — почта и пароль
+      description: Аутентификация пользователя в организации по домену, почте и паролю. При включённой MFA возвращает challenge.
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionLoginRequest"
       responses:
-        "501":
-          description: Не реализовано
+        "200":
+          description: Успешная аутентификация или требование второго фактора (MFA)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionLoginResponse"
+        "400":
+          description: Не указан домен организации
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorDomainRequired"
+        "401":
+          description: Неверные учётные данные (домен, почта или пароль)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorInvalidCredentials"
+        "413":
+          description: Размер тела запроса превышает допустимый лимит
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "500":
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorInternal"
+        "503":
+          description: Сервис аутентификации недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorAuthenticationUnavailable"
   /sessions/mfa:
     post:
       tags:
         - Sessions
       operationId: completeMfaSession
       summary: Шаг 3 входа — код второго фактора
+      description: Завершение входа подтверждением кода второго фактора по выданному challenge.
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionMfaRequest"
       responses:
-        "501":
-          description: Не реализовано
+        "200":
+          description: Успешный вход после подтверждения MFA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionLoginSuccess"
+        "401":
+          description: Неверный или истёкший код второго фактора или challenge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorInvalidCredentials"
+        "405":
+          description: Метод запроса не поддерживается (разрешён только POST)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorMethodNotAllowed"
+        "413":
+          description: Размер тела запроса превышает допустимый лимит
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "503":
+          description: Сервис аутентификации недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorAuthenticationUnavailable"
   /sessions/refresh:
     post:
       tags:
         - Sessions
       operationId: refreshSession
       summary: Обновление пары токенов
+      description: Получение новой пары токенов по действующему refresh-токену.
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionRefreshRequest"
       responses:
-        "501":
-          description: Не реализовано
+        "200":
+          description: Токены успешно обновлены
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTokens"
+        "401":
+          description: Недействительный или отозванный refresh-токен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorInvalidSession"
+        "413":
+          description: Размер тела запроса превышает допустимый лимит
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorPayloadTooLarge"
+        "503":
+          description: Сервис сессий недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorAuthenticationUnavailable"
   /sessions/current:
     delete:
       tags:
         - Sessions
       operationId: revokeCurrentSession
       summary: Выход из текущей сессии
+      description: Отзыв текущей сессии пользователя.
       security:
         - bearerAuth: []
       responses:
-        "501":
-          description: Не реализовано
+        "204":
+          description: Сессия успешно завершена
+        "401":
+          description: Недействительная или отсутствующая сессия
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorInvalidSession"
+        "503":
+          description: Сервис сессий недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusErrorAuthenticationUnavailable"
   /contacts:
     get:
       tags:
@@ -908,3 +1061,272 @@ components:
                   quantity:
                     type: integer
                     minimum: 1
+    TenantDomainLookupRequest:
+      type: object
+      required:
+        - domain
+      properties:
+        domain:
+          type: string
+          minLength: 1
+          description: Доменное имя организации
+          examples:
+            - acme.example.com
+    TenantDomainLookupResponse:
+      type: object
+      required:
+        - domain
+        - tenantName
+        - defaultLocale
+      properties:
+        domain:
+          type: string
+          description: Домен организации
+          examples:
+            - acme.example.com
+        tenantName:
+          type: string
+          description: Название организации
+          examples:
+            - Acme Corporation
+        defaultLocale:
+          type: string
+          description: Язык по умолчанию
+          examples:
+            - ru
+    SessionLoginRequest:
+      type: object
+      required:
+        - domain
+        - email
+        - password
+      properties:
+        domain:
+          type: string
+          description: Домен организации
+          examples:
+            - acme.example.com
+        email:
+          type: string
+          format: email
+          description: Почта пользователя
+          examples:
+            - admin@acme.example.com
+        password:
+          type: string
+          description: Пароль пользователя
+          examples:
+            - Secret123!
+    SessionMfaRequest:
+      type: object
+      required:
+        - challenge
+        - code
+      properties:
+        challenge:
+          type: string
+          description: Идентификатор вызова MFA
+          examples:
+            - mfa_ch_01J8XG5Q3K7M2N4P6R8T0V2W4Y
+        code:
+          type: string
+          description: Одноразовый код второго фактора
+          examples:
+            - "123456"
+    SessionRefreshRequest:
+      type: object
+      required:
+        - refresh_token
+      properties:
+        refresh_token:
+          type: string
+          description: Refresh-токен
+    SessionTokens:
+      type: object
+      required:
+        - access_token
+        - refresh_token
+        - access_expires_at
+        - refresh_expires_at
+      properties:
+        access_token:
+          type: string
+          description: Токен доступа
+        refresh_token:
+          type: string
+          description: Токен обновления
+        access_expires_at:
+          type: string
+          format: date-time
+          description: Истечение срока действия токена доступа
+        refresh_expires_at:
+          type: string
+          format: date-time
+          description: Истечение срока действия токена обновления
+    SessionTokensObject:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - accessExpiresAt
+        - refreshExpiresAt
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        accessExpiresAt:
+          type: string
+          format: date-time
+        refreshExpiresAt:
+          type: string
+          format: date-time
+    SessionUser:
+      type: object
+      required:
+        - id
+        - email
+        - name
+        - role
+        - tenantId
+        - permissions
+      properties:
+        id:
+          type: string
+          description: Идентификатор пользователя
+        email:
+          type: string
+          format: email
+          description: Почта пользователя
+        name:
+          type: string
+          description: Имя пользователя
+        role:
+          type: string
+          description: Основная роль пользователя
+        tenantId:
+          type: string
+          description: Идентификатор организации (tenant)
+        permissions:
+          type: array
+          items:
+            type: string
+          description: Список прав пользователя
+    SessionLoginSuccess:
+      type: object
+      required:
+        - status
+        - user
+        - tokens
+        - access_token
+        - refresh_token
+        - access_expires_at
+        - refresh_expires_at
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        user:
+          $ref: "#/components/schemas/SessionUser"
+        tokens:
+          $ref: "#/components/schemas/SessionTokensObject"
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        access_expires_at:
+          type: string
+          format: date-time
+        refresh_expires_at:
+          type: string
+          format: date-time
+    SessionMfaRequired:
+      type: object
+      required:
+        - status
+        - challenge
+      properties:
+        status:
+          type: string
+          enum:
+            - mfa_required
+        challenge:
+          type: string
+          description: Идентификатор вызова второго фактора
+    SessionLoginResponse:
+      oneOf:
+        - $ref: "#/components/schemas/SessionLoginSuccess"
+        - $ref: "#/components/schemas/SessionMfaRequired"
+    StatusErrorDomainRequired:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - domain_required
+    StatusErrorInvalidCredentials:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - invalid_credentials
+    StatusErrorTenantNotFound:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - tenant_not_found
+    StatusErrorMethodNotAllowed:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - method_not_allowed
+    StatusErrorPayloadTooLarge:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - payload_too_large
+    StatusErrorInvalidSession:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - invalid_session
+    StatusErrorAuthenticationUnavailable:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - authentication_unavailable
+    StatusErrorInternal:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - internal_error
