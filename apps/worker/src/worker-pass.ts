@@ -1,7 +1,12 @@
 import { ValidationError } from '@krona/core';
-import type { DatabasePool } from '@krona/db';
+import {
+  createInstalledModuleResolver,
+  withTenantConnection,
+  type DatabasePool,
+} from '@krona/db';
 import type { HttpDeliveryFetch } from './http-delivery.js';
-import type { WorkerLogger } from './start-worker.js';
+import { dispatchOutboxPass } from './outbox-dispatcher.js';
+import { type WorkerLogger, writeWorkerLog } from './start-worker.js';
 import type { WorkerConfig } from './worker-config.js';
 import type { WorkerPassFn } from './worker-loop.js';
 
@@ -45,6 +50,10 @@ export class WorkerPassError extends Error {
   }
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function validateOptions(options: unknown): asserts options is WorkerPassOptions {
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new ValidationError({ field: 'options', reason: 'invalid_type' });
@@ -76,8 +85,80 @@ function validateOptions(options: unknown): asserts options is WorkerPassOptions
   }
 }
 
+/**
+ * Один проход работника: раздача исходящих по каждому арендатору.
+ *
+ * Раздача исходящих идёт на соединении, привязанном к арендатору,
+ * адреса модулей берутся из его установленных модулей. Отказ у одного
+ * арендатора не мешает остальным: он попадает в журнал и в итог прохода,
+ * а сам проход считается неудачным (цикл сделает паузу и повторит).
+ */
 export function createWorkerPass(options: WorkerPassOptions): WorkerPassFn {
   validateOptions(options);
-  throw new Error('не реализовано');
+
+  const {
+    pool,
+    listTenantIds,
+    config,
+    logger,
+    fetch: fetchFn,
+    deliveryTimeoutMs,
+  } = options;
+  return async (): Promise<WorkerPassOutcome> => {
+    const tenants: readonly string[] = Object.freeze([...new Set(await listTenantIds())]);
+    let claimedCount = 0;
+    let deliveredCount = 0;
+    let delayedCount = 0;
+    let poisonedCount = 0;
+    let skippedCount = 0;
+    const failures: { readonly tenantId: string; readonly error: unknown }[] = [];
+
+    for (const tenantId of tenants) {
+      try {
+        await withTenantConnection(pool, tenantId, async (db) => {
+          const result = await dispatchOutboxPass({
+            db,
+            tenantId,
+            resolver: createInstalledModuleResolver(db, tenantId),
+            batchSize: config.batchSize,
+            concurrency: config.concurrency,
+            logger,
+            ...(fetchFn !== undefined ? { fetch: fetchFn } : {}),
+            ...(deliveryTimeoutMs !== undefined ? { timeoutMs: deliveryTimeoutMs } : {}),
+          });
+          if (!result.ok) {
+            throw result.error;
+          }
+          claimedCount += result.value.claimedCount;
+          deliveredCount += result.value.deliveredCount;
+          delayedCount += result.value.delayedCount;
+          poisonedCount += result.value.poisonedCount;
+          skippedCount += result.value.skippedCount;
+        });
+      } catch (error: unknown) {
+        failures.push({ tenantId, error });
+        writeWorkerLog(logger, 'error', {
+          level: 'error',
+          message: 'outbox_pass_failed',
+          tenantId,
+          error: errorMessage(error),
+        });
+      }
+    }
+
+    const summary: WorkerPassSummary = {
+      claimedCount,
+      deliveredCount,
+      delayedCount,
+      poisonedCount,
+      skippedCount,
+      failedTenantIds: Object.freeze(failures.map((f) => f.tenantId)),
+    };
+
+    if (failures.length > 0) {
+      return Object.freeze({ ...summary, ok: false, error: new WorkerPassError(failures) });
+    }
+    return Object.freeze({ ...summary, ok: true });
+  };
 }
 
