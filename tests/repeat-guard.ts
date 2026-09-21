@@ -23,14 +23,8 @@ export interface DefinitionOccurrence {
 export interface ConsolidatedItem {
   /** Имя символа / идентификатора (например, 'positiveLimit') */
   readonly symbol: string;
-  /** Псевдоним имени символа для совместимости */
-  readonly name: string;
   /** Относительный POSIX-путь к файлу с единственным определением */
   readonly canonicalFile: string;
-  /** Псевдоним канонического пути для совместимости */
-  readonly canonicalPath: string;
-  /** Псевдоним канонического пути для совместимости */
-  readonly file: string;
   /** Описание того, что сведено к одному месту */
   readonly description: string;
   /** Шаблоны устройства определения */
@@ -120,27 +114,10 @@ export function makeConsolidatedItem(
   const pats = patterns ?? createDefinitionPatterns(symbol);
   return {
     symbol,
-    name: symbol,
     canonicalFile: canonical,
-    canonicalPath: canonical,
-    file: canonical,
     description,
     patterns: pats,
   };
-}
-
-export function createConsolidatedItem(input: {
-  symbol: string;
-  canonicalFile: string;
-  description: string;
-  patterns?: readonly RegExp[];
-}): ConsolidatedItem {
-  return makeConsolidatedItem(
-    input.symbol,
-    input.canonicalFile,
-    input.description,
-    input.patterns,
-  );
 }
 
 export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze([
@@ -151,10 +128,8 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
   makeConsolidatedItem('BUILTIN_ROUTE_ROOTS', 'apps/api/src/caddy.ts', 'список встроенных маршрутов'),
   makeConsolidatedItem('findTenantLoginPrincipal', 'apps/api/src/login-principal.ts', 'запрос о входе'),
   makeConsolidatedItem('getRepoFiles', 'tests/repo-walk.ts', 'обход хранилища для сторожей'),
+  makeConsolidatedItem('CONSOLIDATED_REGISTRY', 'tests/repeat-guard.ts', 'реестр сведённых определений'),
 ]);
-
-export const REPEATS_REGISTRY = CONSOLIDATED_REGISTRY;
-export const DEDUP_REGISTRY = CONSOLIDATED_REGISTRY;
 
 /**
  * Проверяет, является ли файл боевым исходником, исключая тесты и артефакты сборки.
