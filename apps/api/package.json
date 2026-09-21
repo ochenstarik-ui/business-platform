@@ -16,14 +16,7 @@
     "@krona/core": "*",
     "@krona/contracts": "*",
     "@krona/db": "*",
-    "@krona/ui": "*",
-    "@krona/module-crm": "*",
-    "@krona/module-catalog": "*",
-    "@krona/module-orders": "*",
-    "@krona/module-inventory": "*",
-    "@krona/module-finance": "*",
-    "@krona/module-tasks": "*",
-    "@krona/module-import": "*"
+    "@krona/ui": "*"
   },
   "scripts": {
     "build": "tsc",
