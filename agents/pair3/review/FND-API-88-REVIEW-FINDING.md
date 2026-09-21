@@ -42,3 +42,19 @@
 - Прогон зелёный, `redocly lint` чистый.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex) по замечанию ревьюера
+
+- **Ветка:** `pair3/openapi-sessions`
+- **Что сделано:**
+  1. В `api/openapi.yaml` для четырёх операций входа (`POST /sessions/domain`, `POST /sessions`, `POST /sessions/mfa`, `POST /sessions/refresh`) добавлены ответы:
+     - `406` со ссылкой на схему `StatusErrorNotAcceptable` (`{ status: 'not_acceptable' }`), отправляемую функцией `sendNotAcceptableError(response)`.
+     - `415` со ссылкой на схему `StatusErrorUnsupportedMediaType` (`{ status: 'unsupported_media_type' }`), отправляемую функцией `sendUnsupportedMediaTypeError(response)`.
+  2. В `components.schemas` добавлены схемы `StatusErrorNotAcceptable` и `StatusErrorUnsupportedMediaType`.
+  3. Проверен обработчик `DELETE /sessions/current` (`server.ts:1101`): тело запроса отсутствует (Content-Type не проверяется), заголовок Accept не проверяется, возвращается 204 No Content. Коды 406 и 415 данным обработчиком не отправляются, изменений не требуется.
+  4. Проведена двухмодельная оркестрация: Flash (high) черновик изменений, Gemini Pro (high) доработка и верификация чистоты инвариантов и схем ошибок.
+  5. Валидация спецификации: `npx @redocly/cli lint api/openapi.yaml api/openapi-planned.yaml` проходит чисто (0 ошибок, 0 предупреждений).
+  6. Дисциплина ролей (PAIRED-TESTING.md, правило 8): файлы тестов (`apps/api/tests/**`) кодер не трогает. Тестировщику передаётся для актуализации функция `extractCodesFromHandler` в `apps/api/tests/openapi-sessions.test.ts` для учёта вызовов вспомогательных функций `sendNotAcceptableError` (406) и `sendUnsupportedMediaTypeError` (415).
+- **Коммит доработки:** `08de3a08`

@@ -131,3 +131,18 @@
   - Соблюдено правило 6: быстрые изолированные тесты; объявлен бюджет 45s для CLI-проверки Redocly.
 - **Вердикт:**
   - Все критерии К1–К5 выполнены, гейт полностью зелёный (0 фейлов). Задача перенесена в `agents/pair3/done/`.
+
+---
+
+## Доработка по замечанию ревьюера (rework)
+
+- **Ветка:** `pair3/openapi-sessions`
+- **Что сделано:**
+  1. В `api/openapi.yaml` для 4 операций входа (`POST /sessions/domain`, `POST /sessions`, `POST /sessions/mfa`, `POST /sessions/refresh`) добавлены недостающие ответы `406` (`StatusErrorNotAcceptable`) и `415` (`StatusErrorUnsupportedMediaType`), отправляемые сервером через функции `sendNotAcceptableError` и `sendUnsupportedMediaTypeError`.
+  2. В `components.schemas` добавлены соответствующие схемы для объектов ответов ошибок.
+  3. Операция `DELETE /sessions/current` проверена: тело отсутствует, Accept не проверяется, возвращает 204 No Content; коды 406 и 415 обработчиком не отправляются.
+  4. Двухмодельная оркестрация: Flash (high) черновик правок, Gemini Pro (high) контрольный аудит инвариантов и корректности схем.
+  5. Валидация: `npx @redocly/cli lint api/openapi.yaml api/openapi-planned.yaml` чистый (0 ошибок, 0 предупреждений).
+  6. Дисциплина ролей (PAIRED-TESTING.md, правило 8): кодер не трогал `apps/api/tests/openapi-sessions.test.ts`. Тестировщику передаётся для актуализации учёт вспомогательных функций в `extractCodesFromHandler`.
+- **Коммит доработки:** `08de3a08`
+
