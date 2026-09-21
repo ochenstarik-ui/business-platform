@@ -98,3 +98,52 @@
 - `npm run typecheck` (`tsc --build`) — зелёный (0 ошибок).
 - `npm test` (`vitest run`) — 307 test files passed, 1 skipped, 13503 passed, 0 failures (в `apps/api/tests` все 85 файлов и 3167 тестов зелёные).
 - `npm run build` (`turbo run build`) — зелёный (все 15 пакетов собраны).
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair3/one-route-list`
+- **Файлы тестов:**
+  - `apps/api/tests/builtin-routes-caddy.test.ts` (новые проверки К1–К4, мутационные сторожа)
+  - `apps/api/tests/serve-admin.test.ts` (устранение локального рукописного списка `requiredPrefixes`, переход на итерацию по `BUILTIN_ROUTE_ROOTS`)
+
+### 1. Подтверждение критериев приёмки задания
+
+- **К1. Источник один:**
+  - `apps/api/tests/builtin-routes-caddy.test.ts` через AST-сканер (`ts.createSourceFile`) проверяет все файлы пакета `apps/api` (`src/**` и `tests/**`) на отсутствие вторых рукописных списков корней маршрутов (перечислений строк, начинающихся со слэша, совпадающих с корнями маршрутов).
+  - В `apps/api/tests/serve-admin.test.ts` удалён локальный список `requiredPrefixes` (10 элементов), проверка переписана на сверку с единым источником `BUILTIN_ROUTE_ROOTS`.
+  - Единственным местом объявления массива корней остался `apps/api/src/caddy.ts` (`BUILTIN_ROUTE_ROOTS`).
+  - Проверено мутационным сторожем: появление второго списка корней немедленно обнаруживается AST-сканером.
+- **К2. Прокси покрывает всё:**
+  - Проверено наличие точного пути (`root`) и маски подпутей (`root/*`) в директиве `@api path` конфигурации Caddyfile для всех 19 корней из `BUILTIN_ROUTE_ROOTS`.
+  - Проверка обходит **все** корни без исключений.
+  - `verifyCaddyfileRoutes(caddyContent, BUILTIN_ROUTE_ROOTS)` подтверждает валидность и пустой список `missing`.
+- **К3. Пропажа ловится:**
+  - Проверено на всех 19 корнях: удаление любого корня из директивы прокси делает проверку красной (`valid: false`) и указывает имя отсутствующего корня в `missing`.
+  - Отдельно проверены порчи:
+    - (а) удаление `/roles` роняет проверку и называет `/roles`;
+    - (б) удаление `/mfa` роняет проверку и называет `/mfa`.
+- **К4. Второй фактор доступен:**
+  - Маршруты `/mfa` и `/mfa/*` присутствуют в настройке обратного прокси `apps/api/Caddyfile`.
+  - `/mfa` входит в `BUILTIN_ROUTE_ROOTS`.
+  - `isBuiltinRoute('/mfa')` и `isBuiltinRoute('/mfa/enrollment')` возвращают `true`.
+
+### 2. Дисциплина ролей (PAIRED-TESTING)
+
+- Тестировщик работал строго в `apps/api/tests/**` и `agents/pair3/**`.
+- Исходный код реализации (`apps/api/src/**`) и файл `apps/api/Caddyfile` тестировщиком не изменялись.
+- Пути нормализованы через `toPosixPath` (`replace(/\\/g, '/')`) для переносимости между Windows и Linux.
+- Бюджет времени: все новые тесты в `builtin-routes-caddy.test.ts` выполняются за ~1.2 секунды.
+
+### 3. Результаты гейта
+
+- `npm run lint` (`eslint .`) — **ПРОЙДЕН** (0 ошибок, 0 предупреждений)
+- `npm run typecheck` (`tsc --build`) — **ПРОЙДЕН** (0 ошибок)
+- `npm test` (`vitest run`) — **ПРОЙДЕН** (308 test files passed, 1 skipped, 13512 passed, 0 failures)
+- `npm run build` (`turbo run build`) — **ПРОЙДЕН** (все 15 пакетов собраны)
+- `node scripts/check-docs.mjs` — **ПРОЙДЕН** (769 Markdown-файлов, замечаний нет)
+
+### 4. Вердикт
+
+Все требования FND-API-82 выполнены, тесты написаны и проверены мутациями, гейт полностью зелёный.
+Задача перенесена в `agents/pair3/done/`.
+
