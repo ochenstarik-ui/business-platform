@@ -6,6 +6,11 @@
   "serverError": "Internal server error",
   "badRequest": "Bad request",
   "conflict": "Data conflict",
+  "errorTitle": "Loading error",
+  "retry": "Retry",
+  "codeLabel": "Code:",
+  "fallbackAction": "Could not complete the action due to an unexpected server response. Try repeating the request or contact support.",
+  "supportHint": "If the problem persists, please contact technical support.",
   "crm": {
     "contactNotFound": "Contact not found",
     "dealNotFound": "Deal not found",
