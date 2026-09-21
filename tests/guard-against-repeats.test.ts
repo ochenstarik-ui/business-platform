@@ -26,8 +26,6 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CONSOLIDATED_REGISTRY,
-  REPEATS_REGISTRY,
-  DEDUP_REGISTRY,
   makeConsolidatedItem,
   checkRepeats,
   verifyNoRepeats,
@@ -73,11 +71,13 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
   });
 
   describe('К5. Реестр не пуст и содержит все сведённые вещи', () => {
-    it('реестр экспортируется под основными и синонимичными именами', () => {
+    it('реестр экспортируется под единственным каноническим именем CONSOLIDATED_REGISTRY', () => {
       expect(Array.isArray(CONSOLIDATED_REGISTRY)).toBe(true);
-      expect(CONSOLIDATED_REGISTRY.length).toBeGreaterThanOrEqual(7);
-      expect(REPEATS_REGISTRY).toBe(CONSOLIDATED_REGISTRY);
-      expect(DEDUP_REGISTRY).toBe(CONSOLIDATED_REGISTRY);
+      expect(CONSOLIDATED_REGISTRY.length).toBeGreaterThanOrEqual(8);
+      // Сторож стережёт и собственное имя CONSOLIDATED_REGISTRY
+      const selfItem = CONSOLIDATED_REGISTRY.find((item) => item.symbol === 'CONSOLIDATED_REGISTRY');
+      expect(selfItem).toBeDefined();
+      expect(toPosix(selfItem!.canonicalFile)).toBe('tests/repeat-guard.ts');
     });
 
     it('реестр содержит все 7 сведённых вещей из задания', () => {
