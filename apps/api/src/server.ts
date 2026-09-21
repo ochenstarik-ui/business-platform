@@ -640,88 +640,9 @@ export function createApiServer(options: ApiServerOptions): Server {
 
     if (
       request.method === 'POST' &&
-      (pathname === '/sessions' || pathname === '/sessions/login')
+      pathname === '/sessions'
     ) {
-      const contentTypeResult = requireJsonContentType(request.headers['content-type']);
-      if (!contentTypeResult.ok) {
-        request.resume();
-        sendUnsupportedMediaTypeError(response);
-        return;
-      }
-      void readJsonBody(request)
-        .then(async (body) => {
-          const hasDomain = typeof body === 'object' && body !== null && 'domain' in body;
-          if (!hasDomain) {
-            sendJson(response, 400, { status: 'domain_required' });
-            return;
-          }
-
-          const domain = (body as { domain?: unknown }).domain;
-          if (domain === null || domain === undefined || (typeof domain === 'string' && domain.trim() === '')) {
-            sendJson(response, 400, { status: 'domain_required' });
-            return;
-          }
-
-          const tenantLogin = options.tenantLoginService;
-          if (tenantLogin === undefined) {
-            sendJson(response, 503, { status: 'authentication_unavailable' });
-            return;
-          }
-          const email = (body as { email?: unknown }).email;
-          const password = (body as { password?: unknown }).password;
-          if (
-            typeof domain !== 'string' ||
-            typeof email !== 'string' ||
-            typeof password !== 'string'
-          ) {
-            throw new InvalidCredentialsError();
-          }
-          const result = await tenantLogin.loginToTenant(
-            domain,
-            email,
-            password,
-            sourceAddress(request, trustedProxies),
-            requestId,
-          );
-          if (result.kind === 'mfa_required') {
-            sendJson(response, 200, { status: 'mfa_required', challenge: result.challenge });
-            return;
-          }
-          sendJson(response, 200, serializeLogin(result));
-        })
-        .catch((error: unknown) => {
-          if (
-            error instanceof UnsupportedMediaTypeError ||
-            (error instanceof ValidationError &&
-              (error.details as Record<string, unknown> | undefined)?.reason ===
-                'unsupported_media_type')
-          ) {
-            sendUnsupportedMediaTypeError(response);
-            return;
-          }
-          if (
-            error instanceof NotAcceptableError ||
-            (error instanceof ValidationError &&
-              (error.details as Record<string, unknown> | undefined)?.reason === 'not_acceptable')
-          ) {
-            sendNotAcceptableError(response);
-            return;
-          }
-          if (error instanceof PayloadTooLargeError) {
-            sendJson(response, 413, { status: 'payload_too_large' });
-            return;
-          }
-          if (error instanceof DomainRequiredError) {
-            sendJson(response, 400, { status: 'domain_required' });
-            return;
-          }
-          if (error instanceof InvalidCredentialsError) {
-            sendJson(response, 401, { status: 'invalid_credentials' });
-            return;
-          }
-          sendJson(response, 500, { status: 'internal_error' });
-        });
-      return;
+      throw new Error('не реализовано');
     }
 
     if (request.method === 'POST' && pathname === '/sessions/domain') {
