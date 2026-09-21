@@ -340,15 +340,23 @@ export function collectCodeKeys(files, rootDir = ROOT) {
   const staticKeys = [];
   const dynamicCalls = [];
 
-  for (const filePath of files) {
+  for (const item of files) {
+    const isObj = item && typeof item === 'object';
+    const filePath = isObj ? (item.fullPath || item.path || item.file) : item;
     let content;
-    try {
-      content = readFileSync(filePath, 'utf8');
-    } catch {
-      continue;
+    if (isObj && typeof item.content === 'string') {
+      content = item.content;
+    } else {
+      try {
+        content = readFileSync(filePath, 'utf8');
+      } catch {
+        continue;
+      }
     }
 
-    const fileRel = relative(rootDir, filePath).split('\\').join('/');
+    const fileRel = isObj && typeof item.relativePath === 'string'
+      ? item.relativePath
+      : relative(rootDir, filePath).split('\\').join('/');
 
     let fileDefaultNs = 'common';
     const nsMatch = content.match(/useTranslation\(\s*(?:\[\s*)?['"`]([^'"`]+)['"`]/);

@@ -14,6 +14,7 @@ import {
   checkCodeKeys,
   checkLocales,
 } from '../scripts/check-locales.mjs';
+import { getProductionSourceFiles } from './repo-walk.js';
 
 /**
  * Нормализация путей файловой системы:
@@ -186,6 +187,15 @@ describe('FND-CORE-75: проверка наличия в локалях клю�
         },
       ];
 
+      const localesDir = join(ROOT, 'locales');
+      const problems = checkCodeKeys(staticKeys, localesDir) as CodeKeyProblem[];
+
+      expect(problems).toEqual([]);
+    });
+
+    it('К2: все ключи перевода из боевого кода хранилища присутствуют в локалях (через общий обход)', () => {
+      const repoFiles = getProductionSourceFiles();
+      const { staticKeys } = collectCodeKeys(repoFiles as unknown as string[], ROOT) as CollectCodeKeysResult;
       const localesDir = join(ROOT, 'locales');
       const problems = checkCodeKeys(staticKeys, localesDir) as CodeKeyProblem[];
 

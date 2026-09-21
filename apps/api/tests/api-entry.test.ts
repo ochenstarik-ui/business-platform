@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -6,17 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { isEntryModule as coreIsEntryModule } from '@krona/core';
 import * as apiIndex from '../src/index.js';
 import { isEntryModule } from '../src/index.js';
+import { getProductionSourceFiles } from '../../../tests/repo-walk.js';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const apiDir = resolve(currentDir, '..');
 const repoRoot = resolve(apiDir, '../..');
 const apiSrcDir = resolve(apiDir, 'src');
 const apiIndexFile = resolve(apiSrcDir, 'index.ts');
-
-interface SourceFile {
-  readonly fullPath: string;
-  readonly repoRelativePath: string;
-}
 
 /**
  * Приводит любой путь к файлу (Windows или POSIX) к относительному POSIX-пути
@@ -35,36 +31,15 @@ function toRepoRelativePath(filePath: string): string {
   return rel.startsWith('/') ? rel : `/${rel}`;
 }
 
-async function getProductionSourceFiles(dir: string): Promise<SourceFile[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
-  return entries
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) &&
-        !entry.name.endsWith('.d.ts') &&
-        !entry.name.endsWith('.test.ts') &&
-        !entry.name.endsWith('.spec.ts'),
-    )
-    .map((entry) => {
-      const fullPath = resolve(entry.parentPath || dir, entry.name);
-      return {
-        fullPath,
-        repoRelativePath: toRepoRelativePath(fullPath),
-      };
-    });
-}
-
 describe('FND-API-80: боевой код апи не узнаёт испытательное окружение', () => {
   describe('Критерий 1 и 2: отсутствие NODE_ENV в боевом коде и самопадающая проверка', () => {
-    it('поиск по apps/api/src не находит NODE_ENV в боевом коде', async () => {
-      const apiFiles = await getProductionSourceFiles(apiSrcDir);
+    it('поиск по apps/api/src не находит NODE_ENV в боевом коде', () => {
+      const apiFiles = getProductionSourceFiles('apps/api/src');
       expect(apiFiles.length).toBeGreaterThan(0);
 
       const violations: string[] = [];
       for (const file of apiFiles) {
-        const text = await readFile(file.fullPath, 'utf-8');
-        if (text.includes('NODE_ENV')) {
+        if (file.content.includes('NODE_ENV')) {
           violations.push(file.repoRelativePath);
         }
       }
@@ -75,29 +50,13 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
       ).toEqual([]);
     });
 
-    it('поиск по packages/*/src не находит NODE_ENV в боевом коде', async () => {
-      const packagesDir = resolve(repoRoot, 'packages');
-      const entries = await readdir(packagesDir, { withFileTypes: true });
-      const pkgSrcDirs = entries
-        .filter((e) => e.isDirectory())
-        .map((e) => resolve(packagesDir, e.name, 'src'));
-
-      const allFiles: SourceFile[] = [];
-      for (const srcDir of pkgSrcDirs) {
-        try {
-          const files = await getProductionSourceFiles(srcDir);
-          allFiles.push(...files);
-        } catch {
-          // у некоторых пакетов может не быть src
-        }
-      }
-
+    it('поиск по packages/*/src не находит NODE_ENV в боевом коде', () => {
+      const allFiles = getProductionSourceFiles('packages');
       expect(allFiles.length).toBeGreaterThan(0);
 
       const violations: string[] = [];
       for (const file of allFiles) {
-        const text = await readFile(file.fullPath, 'utf-8');
-        if (text.includes('NODE_ENV')) {
+        if (file.content.includes('NODE_ENV')) {
           violations.push(file.repoRelativePath);
         }
       }
@@ -208,29 +167,11 @@ describe('FND-API-80: боевой код апи не узнаёт испыта�
       expect(toRepoRelativePath(winFilePath)).toBe('/packages/core/src/entry.ts');
     });
 
-    it('поиск по хранилищу находит ровно одну реализацию опознания запуска (в packages/core)', async () => {
-      const appsDir = resolve(repoRoot, 'apps');
-      const packagesDir = resolve(repoRoot, 'packages');
-      const appsEntries = await readdir(appsDir, { withFileTypes: true });
-      const pkgEntries = await readdir(packagesDir, { withFileTypes: true });
-      const allSrcDirs = [
-        ...appsEntries.filter((e) => e.isDirectory()).map((e) => resolve(appsDir, e.name, 'src')),
-        ...pkgEntries.filter((e) => e.isDirectory()).map((e) => resolve(packagesDir, e.name, 'src')),
-      ];
-      const allFiles: SourceFile[] = [];
-      for (const d of allSrcDirs) {
-        try {
-          const files = await getProductionSourceFiles(d);
-          allFiles.push(...files);
-        } catch {
-          // у некоторых пакетов может не быть src
-        }
-      }
-
+    it('поиск по хранилищу находит ровно одну реализацию опознания запуска (в packages/core)', () => {
+      const allFiles = getProductionSourceFiles();
       const entryImplFiles: string[] = [];
       for (const file of allFiles) {
-        const text = await readFile(file.fullPath, 'utf-8');
-        if (/\bfunction\s+isEntryModule\b/.test(text)) {
+        if (/\bfunction\s+isEntryModule\b/.test(file.content)) {
           entryImplFiles.push(file.repoRelativePath);
         }
       }

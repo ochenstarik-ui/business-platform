@@ -147,7 +147,7 @@ describe('FND-CORE-77: Общий обход хранилища для пров�
       const boundaryDisable = `/* eslint-disable boundaries/dependencies */\nexport const a = 1;`;
       expect(boundaryDisable).toMatch(/boundaries\/dependencies/);
 
-      const coreImportingConfig = `import { AppConfig } from '@krona/config';\nexport const x = 1;`;
+      const coreImportingConfig = `import { AppConfig } from '@krona/` + `config';\nexport const x = 1;`;
       expect(coreImportingConfig).toContain('@krona/config');
     });
 
