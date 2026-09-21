@@ -130,6 +130,7 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
   makeConsolidatedItem('getRepoFiles', 'tests/repo-walk.ts', 'обход хранилища для сторожей'),
   makeConsolidatedItem('CONSOLIDATED_REGISTRY', 'tests/repeat-guard.ts', 'реестр сведённых определений'),
   makeConsolidatedItem('generateUlid', 'packages/core/src/ulid.ts', 'генератор ULID'),
+  makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
 ]);
 
 /**

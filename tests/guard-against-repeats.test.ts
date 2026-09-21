@@ -103,6 +103,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('findTenantLoginPrincipal')).toBe('apps/api/src/login-principal.ts');
       expect(canonicalMap.get('getRepoFiles')).toBe('tests/repo-walk.ts');
       expect(canonicalMap.get('generateUlid')).toBe('packages/core/src/ulid.ts');
+      expect(canonicalMap.get('isUlid')).toBe('packages/core/src/ulid.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -485,6 +486,38 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/generateUlid/);
+    });
+
+    it('Порча (д, FND-API-86): второе определение isUlid где-либо ещё обязано ронять прогон (К5)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/rogue-is-ulid.ts',
+        'export function isUlid(value: string) { return true; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isUlid')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-is-ulid.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isUlid/);
     });
   });
 
