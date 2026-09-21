@@ -67,3 +67,47 @@
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком. Проверки
 ограничения размера тела иногда падают под нагрузкой с `ECONNRESET`: если упали именно они,
 прогоните эти файлы отдельно и напишите в отчёте оба результата.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair3/one-login-lookup`
+- **Коммиты:**
+  - `7cc75416` — `feat(api): surface for findTenantLoginPrincipal (FND-API-81)` (поверхность/сигнатуры)
+  - `6839caa6` — `feat(api): implement unified findTenantLoginPrincipal and migration (FND-API-81)` (реализация и миграция базы)
+
+### Что сделано
+
+1. **Единая функция поиска пользователя в коде (`findTenantLoginPrincipal`):**
+   - Вынесена в модуль [`apps/api/src/login-principal.ts`](file:///srv/projects/wt-pair3-codex/apps/api/src/login-principal.ts).
+   - Поддерживает критерии:
+     - `{ domain: string; email: string }` — основной рабочий путь входа в организацию по домену (`loginToTenant`, `isolation-test.ts`);
+     - `{ tenantId: string; userId: string }` — подтверждение входа после второго фактора (MFA);
+     - `{ email: string }` — обратная совместимость для сервиса парольной аутентификации.
+   - Почта приводится к нижнему регистру (`email.trim().toLocaleLowerCase('en-US')`), поэтому `Ivan@Firma.ru` и `ivan@firma.ru` ведут к одному пользователю (К2).
+   - Поддерживает вызов как с клиентом транзакции (`SqlClient`), так и с пулом (`SqlPool`).
+   - Экспортирована в публичный интерфейс пакета [`apps/api/src/index.ts`](file:///srv/projects/wt-pair3-codex/apps/api/src/index.ts).
+
+2. **Убран встроенный в код запрос (hardcoded SELECT):**
+   - В [`apps/api/src/password-auth.ts`](file:///srv/projects/wt-pair3-codex/apps/api/src/password-auth.ts) в методе `completeMfaLogin` убран многострочный `SELECT` к таблицам `users`, `tenants`, `user_roles`, `roles`.
+   - Вместо него вызывается `await findTenantLoginPrincipal(client, { tenantId, userId })`.
+   - В методах `loginToTenant` и `login` вызовы также переведены на единую `findTenantLoginPrincipal`.
+   - В [`apps/api/src/db/isolation-test.ts`](file:///srv/projects/wt-pair3-codex/apps/api/src/db/isolation-test.ts) прямые вызовы к базе переведены на вызов `findTenantLoginPrincipal`.
+
+3. **Миграция базы данных `202609210010_one_login_lookup`:**
+   - [`apps/api/migrations/202609210010_one_login_lookup.up.sql`](file:///srv/projects/wt-pair3-codex/apps/api/migrations/202609210010_one_login_lookup.up.sql):
+     - Удаляет старую функцию `find_login_principals(TEXT)`.
+     - Заменяет старую `find_tenant_login_principal(TEXT, TEXT)` на единую перегружаемую функцию с параметрами по умолчанию `(candidate_domain TEXT DEFAULT NULL, candidate_email TEXT DEFAULT NULL, candidate_tenant_id TEXT DEFAULT NULL, candidate_user_id TEXT DEFAULT NULL)`.
+     - В логике поиска заложено приведение почты к нижнему регистру `lower(users.email) = lower(candidate_email)` и строгая проверка RLS / активности пользователя (`users.deleted_at IS NULL`).
+     - Сохраняет одинаковые наборы ролей и язык арендатора (К4).
+   - [`apps/api/migrations/202609210010_one_login_lookup.down.sql`](file:///srv/projects/wt-pair3-codex/apps/api/migrations/202609210010_one_login_lookup.down.sql): полный откат миграции.
+
+4. **Инвариант неразличимости ответов (К3):**
+   - Поведение при «пользователь не найден» и «неверный пароль» идентично по коду ответа (401), телу (`invalid_credentials`) и времени ответа (выполняется фиктивный расчёт scrypt через `verifyPassword(password, null, ...)`).
+
+### Гейт
+
+- `npm run lint` — зелёный (0 ошибок).
+- `npm run typecheck` — зелёный (0 ошибок).
+- `npm test` — локально все тесты `apps/api/tests` (84 файла, 3150 тестов) зелёные, 0 падений.
+- `npm run build` — зелёный (все 15 воркспейсов собраны).
+
