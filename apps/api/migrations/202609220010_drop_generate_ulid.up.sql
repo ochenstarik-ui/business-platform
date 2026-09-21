@@ -1,11 +1,7 @@
 BEGIN;
 
--- Поверхность миграции FND-API-85: снять брошенный SQL-генератор ULID
-
-DO $$
-BEGIN
-  RAISE EXCEPTION 'не реализовано';
-END $$;
+DROP FUNCTION IF EXISTS generate_ulid();
 
 INSERT INTO schema_migrations (version) VALUES ('202609220010');
+
 COMMIT;
