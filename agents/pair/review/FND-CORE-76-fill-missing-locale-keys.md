@@ -56,3 +56,26 @@
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные, и дополнительно
 `node scripts/check-locales.mjs` возвращает ноль. Второе — суть задачи.
+
+## Отчёт кодера (agy-codex)
+
+- **Ветка:** `pair/fill-locale-keys`
+- **Что сделано:**
+  1. Созданы файлы пространства имён `orders` для обоих языков: `locales/ru/orders.json` и `locales/en/orders.json`, в которые добавлены все 22 ключа экрана заказов (`title`, `subtitle`, `columns.*`, `details.*`, `empty.*`, `error.*`, `search.*`, `pagination.loadMore`). Тексты написаны по месту их использования в `OrdersScreen.tsx` и `OrderDetailsCard.tsx`, на английском сделан полноценный перевод.
+  2. Добавлены недостающие ключи в `locales/ru/common.json` и `locales/en/common.json`:
+     - `app.search`, `app.notifications`, `app.locationName`, `app.promo`, `app.slogan`, `app.brandSlogan`.
+     - `auth.domain`, `auth.domainPlaceholder`, `auth.organization`, `auth.next`, `auth.changeOrganization`, `auth.showPassword`, `auth.hidePassword`, `auth.demoLogin`.
+     - `auth.errors.tenantNotFound`, `auth.errors.mfaRequired`, `auth.errors.serverUnavailable`.
+  3. Добавлены недостающие ключи в `locales/ru/errors.json` и `locales/en/errors.json`:
+     - `errorTitle`, `retry`, `codeLabel`, `fallbackAction`, `supportHint` (закрывают вызовы в `ErrorBanner.tsx` и `human-error.ts`).
+  4. Все 45 уникальных ключей (52 обращения в коде), найденных сторожем, закрыты с сохранением строгой парности `ru` и `en`.
+  5. Никаких заглушек («TODO», «—», пустых строк) нет.
+  6. Двухмодельная оркестрация проведена: черновик Flash (high) и ревью/доработка Gemini Pro (high) с точечной шлифовкой формулировок ошибок аутентификации.
+  7. Файлы тестов (`tests/**`) и скрипт `scripts/check-locales.mjs` не изменялись. Все правки строго ограничены каталогом `locales/**`.
+  8. Все проверки пройдены:
+     - `node scripts/check-locales.mjs`: 16 файлов, 0 замечаний.
+     - Сторож `check-locales.mjs` с ветки `pair/locale-keys-used-in-code`: 0 замечаний (динамических обращений: 83).
+     - Мутационная проверка: удаление любого заведённого ключа немедленно роняет проверку сторожем с указанием конкретного ключа.
+     - Гейт `npm run lint && npm run typecheck && npm test && npm run build` полностью зелёный (305 test files, 14078 tests passed, 0 failures).
+- **Что спорно:**
+  - Спорных моментов нет. Все 52 обращения по коду покрыты точными переводами.
