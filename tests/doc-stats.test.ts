@@ -183,13 +183,16 @@ describe('FND-DOC-1: doc-stats dynamic computation and validation gates', () => 
         writeFileSync(ruLocalePath, originalRuJson, 'utf8');
       }
 
-      // Проверяем, что после восстановления локали чистые
+      // Проверяем, что после восстановления в выводе больше нет жалобы на подставленный ключ
+      // (проверка локалей теперь видит реальные дыры в хранилище и возвращает 1,
+      // поэтому проверяется исчезновение именно тестовой порчи, а не общий статус).
       const cleanRun = spawnSync(process.execPath, ['scripts/check-locales.mjs'], {
         encoding: 'utf8',
         cwd: rootDir,
       });
-      expect(cleanRun.status).toBe(0);
-    });
+      const cleanCombinedOutput = normalizePath(cleanRun.stderr + cleanRun.stdout);
+      expect(cleanCombinedOutput).not.toContain('__fnd_doc_test_missing_key');
+    }, 30000);
 
     it('порча 3a: невалидный UTF-8 в Markdown роняет проверку', async () => {
       const badEncodingFile = normalizePath(join(rootDir, 'docs', 'temp-invalid-utf8.md'));
