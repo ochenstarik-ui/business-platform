@@ -6,16 +6,13 @@ import { isEntryModule as coreIsEntryModule, ValidationError } from '@krona/core
 import * as workerSurface from '../src/index.js';
 import {
   TENANT_LIST_FUNCTION,
-  WORKER_APP_NAME,
   WorkerPassError,
-  createInboxQueue,
   createInstalledModuleResolver,
   createTenantLister,
   createWorkerPass,
   isEntryModule,
   runWorker,
   withTenantConnection,
-  type InboxPendingEvent,
   type ProcessSignalSource,
   type WorkerDbConnection,
   type WorkerDbPool,
@@ -270,22 +267,13 @@ function composeServiceBlock(content: string, service: string): string | undefin
 describe('FND-WRK-11 — работник поднимается на живой установке', () => {
   function passOptions(pool: WorkerDbPool, fetchFn: (input: string | URL | Request, init?: RequestInit) => Promise<Response>) {
     const logger = createMockLogger();
-    const inbox = createInboxQueue();
-    const accepted: string[] = [];
     return {
       logger,
-      inbox,
-      accepted,
       options: {
         pool,
         listTenantIds: async () => [TENANT_A, TENANT_B],
         config: { batchSize: 10, concurrency: 2 },
         logger,
-        inboxSource: inbox,
-        inboxHandler: (event: { idempotencyKey: string }) => {
-          accepted.push(event.idempotencyKey);
-        },
-        inboxConsumer: WORKER_APP_NAME,
         fetch: fetchFn,
       },
     };
@@ -599,31 +587,15 @@ describe('FND-WRK-11 — работник поднимается на живой
   });
 
   // -------------------------------------------------------------------------
-  // 7. Очередь входящих
+  // 7. Очередь входящих (FND-WRK-16: очередь в памяти убрана)
   // -------------------------------------------------------------------------
-  describe('createInboxQueue', () => {
-    it('отдаёт в порядке поступления не больше предела, остаток ждёт', () => {
-      const queue = createInboxQueue();
-      const item = (key: string): InboxPendingEvent => ({
-        tenantId: TENANT_A,
-        event: { idempotencyKey: key, eventType: 'x.y' },
-      });
-      queue.push(item('k1'));
-      queue.push(item('k2'));
-      queue.push(item('k3'));
-      expect(queue.size).toBe(3);
-      const first = queue.pull(2);
-      expect(first.map((i) => i.event.idempotencyKey)).toEqual(['k1', 'k2']);
-      expect(queue.size).toBe(1);
-      expect(queue.pull(0)).toEqual([]);
-      expect(queue.pull(5).map((i) => i.event.idempotencyKey)).toEqual(['k3']);
-      expect(queue.size).toBe(0);
-    });
-
-    it('не принимает запись без арендатора или без события', () => {
-      const queue = createInboxQueue();
-      expect(() => queue.push({ tenantId: '', event: { idempotencyKey: 'k', eventType: 'x.y' } })).toThrow(ValidationError);
-      expect(() => queue.push({ tenantId: TENANT_A } as unknown as InboxPendingEvent)).toThrow(ValidationError);
+  describe('отсутствие очереди входящих в памяти', () => {
+    it('поверхность пакета не вывозит очередь в памяти и сопутствующие типы', () => {
+      const names = Object.keys(workerSurface);
+      expect(names).not.toContain('createInboxQueue');
+      expect(names).not.toContain('InboxQueue');
+      expect(names).not.toContain('InboxPendingEvent');
+      expect(names).not.toContain('InboxSource');
     });
   });
 
@@ -697,56 +669,14 @@ describe('FND-WRK-11 — работник поднимается на живой
       expect(logger.records.some((r) => r.level === 'error' && JSON.stringify(r.args).includes('outbox_pass_failed'))).toBe(true);
     });
 
-    it('разбирает входящие из источника: дедупликация и обработчик в одной сделке арендатора', async () => {
-      const pool = createFakePool();
-      const { options, inbox, accepted } = passOptions(pool, async () => makeResponse(200));
-      inbox.push({ tenantId: TENANT_A, event: { idempotencyKey: 'in-1', eventType: 'crm.reply', payload: { a: 1 } } });
-      inbox.push({ tenantId: TENANT_B, event: { idempotencyKey: 'in-2', eventType: 'crm.reply', payload: { b: 2 } } });
-
-      const result = await createWorkerPass(options)();
-
-      expect(result).toMatchObject({ ok: true, inboxProcessedCount: 2, inboxFailedCount: 0 });
-      expect(accepted).toEqual(['in-1', 'in-2']);
-      expect(inbox.size).toBe(0);
-      const inboxConnections = pool.state.connections.filter((c) => c.calls.some((q) => /INTO\s+"?inbox"?/i.test(q.sql)));
-      expect(inboxConnections).toHaveLength(2);
-      expect(inboxConnections[0]!.calls.map((c) => c.sql)[0]).toBe('BEGIN');
-      expect(inboxConnections[0]!.calls[1]!.params).toEqual([TENANT_A]);
-      expect(inboxConnections[0]!.calls.at(-1)!.sql).toBe('COMMIT');
-      expect(inboxConnections.every((c) => c.released)).toBe(true);
-    });
-
-    it('берёт входящих не больше размера пачки за проход', async () => {
-      const pool = createFakePool();
-      const { options, inbox } = passOptions(pool, async () => makeResponse(200));
-      for (let i = 0; i < 12; i++) {
-        inbox.push({ tenantId: TENANT_A, event: { idempotencyKey: `in-${i}`, eventType: 'crm.reply' } });
-      }
-      const result = await createWorkerPass(options)();
-      expect(result).toMatchObject({ inboxProcessedCount: 10 });
-      expect(inbox.size).toBe(2);
-    });
-
-    it('сбой базы при разборе входящего считается отказом, соединение уничтожается, проход продолжается', async () => {
-      const pool = createFakePool();
-      pool.state.failOn = (sql) => (/INTO\s+"?inbox"?/i.test(sql) ? new Error('inbox down') : undefined);
-      const { options, inbox, logger } = passOptions(pool, async () => makeResponse(200));
-      inbox.push({ tenantId: TENANT_A, event: { idempotencyKey: 'in-1', eventType: 'crm.reply' } });
-      const result = await createWorkerPass(options)();
-      expect(result).toMatchObject({ ok: true, inboxProcessedCount: 0, inboxFailedCount: 1 });
-      const inboxConnection = pool.state.connections.find((c) => c.calls.some((q) => /INTO\s+"?inbox"?/i.test(q.sql)));
-      expect(inboxConnection?.destroyed).toBe(true);
-      expect(logger.records.some((r) => JSON.stringify(r.args).includes('inbox_event_failed'))).toBe(true);
-    });
-
-    it('отвергает неполные настройки прохода', () => {
+    it('отвергает неполные настройки прохода и неподдерживаемые параметры входящих', () => {
       const pool = createFakePool();
       const { options } = passOptions(pool, async () => makeResponse(200));
       expect(() => createWorkerPass({ ...options, listTenantIds: 'nope' as never })).toThrow(ValidationError);
       expect(() => createWorkerPass({ ...options, config: { batchSize: 0, concurrency: 1 } })).toThrow(ValidationError);
       expect(() => createWorkerPass({ ...options, inboxSource: {} as never })).toThrow(ValidationError);
-      expect(() => createWorkerPass({ ...options, inboxHandler: 'nope' as never })).toThrow(ValidationError);
-      expect(() => createWorkerPass({ ...options, inboxConsumer: ' ' })).toThrow(ValidationError);
+      expect(() => createWorkerPass({ ...options, inboxHandler: (() => {}) as never })).toThrow(ValidationError);
+      expect(() => createWorkerPass({ ...options, inboxConsumer: 'worker' as never })).toThrow(ValidationError);
       expect(() => createWorkerPass({ ...options, pool: {} as never })).toThrow(ValidationError);
     });
   });
@@ -792,11 +722,9 @@ describe('FND-WRK-11 — работник поднимается на живой
         const tenantConnection = pool.state.connections.find((c) => c.calls[1]?.params?.[0] === TENANT_A);
         expect(tenantConnection?.calls.some((c) => /UPDATE\s+"?outbox"?/i.test(c.sql))).toBe(true);
 
-        // разбор входящих: то, что положили в очередь процесса, разобрано ближайшим проходом
-        worker.inbox.push({ tenantId: TENANT_B, event: { idempotencyKey: 'in-9', eventType: 'crm.reply' } });
-        await waitFor(() => pool.state.connections.some((c) => c.calls.some((q) => /INTO\s+"?inbox"?/i.test(q.sql))));
-        await waitFor(() => logger.records.some((r) => JSON.stringify(r.args).includes('inbox_event_accepted')));
-        expect(worker.inbox.size).toBe(0);
+        // разбор входящих убран (FND-WRK-16): у запущенного работника нет свойства inbox
+        expect('inbox' in worker).toBe(false);
+        expect((worker as unknown as { inbox?: unknown }).inbox).toBeUndefined();
       } finally {
         signals.emit('SIGTERM');
         await worker.done;
