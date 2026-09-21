@@ -116,6 +116,16 @@ function hasServerHandler(route: string, serverContent: string): boolean {
         serverContent.includes('cancel') &&
         (serverContent.includes('extractOrderCommand') || serverContent.includes('(confirm|cancel)'))
       );
+    case '/sessions':
+      return serverContent.includes("pathname === '/sessions'");
+    case '/sessions/domain':
+      return serverContent.includes("pathname === '/sessions/domain'");
+    case '/sessions/mfa':
+      return serverContent.includes("pathname === '/sessions/mfa'");
+    case '/sessions/refresh':
+      return serverContent.includes("pathname === '/sessions/refresh'");
+    case '/sessions/current':
+      return serverContent.includes("pathname === '/sessions/current'");
     default:
       return false;
   }
@@ -151,6 +161,34 @@ describe('FND-API-87: в описании API только то, что серв
     server = createApiServer({
       readinessCheck: async () => ({ postgres: true, redis: true }),
       sessionService: createMockSessionService(),
+      tenantDomainLookupService: {
+        lookup: vi.fn(async (domain: string) => ({
+          domain,
+          tenantName: 'Test Tenant',
+          defaultLocale: 'ru-RU',
+        })),
+      },
+      tenantLoginService: {
+        loginToTenant: vi.fn(async () => ({
+          kind: 'success' as const,
+          user: { id: '01J00000000000000000000001', email: 'test@example.com' },
+          tokens: {
+            accessToken: 'test-token',
+            refreshToken: 'test-refresh',
+            accessExpiresAt: new Date(Date.now() + 3600000),
+            refreshExpiresAt: new Date(Date.now() + 86400000),
+          },
+        })),
+        completeMfa: vi.fn(async () => ({
+          user: { id: '01J00000000000000000000001', email: 'test@example.com' },
+          tokens: {
+            accessToken: 'test-token',
+            refreshToken: 'test-refresh',
+            accessExpiresAt: new Date(Date.now() + 3600000),
+            refreshExpiresAt: new Date(Date.now() + 86400000),
+          },
+        })),
+      },
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -205,8 +243,10 @@ describe('FND-API-87: в описании API только то, что серв
       ).toEqual([]);
     });
 
-    it('рантайм проверка: тестовый сервер обслуживает все 7 путей и не отдаёт fallback router 404 not_found', async () => {
+    it('рантайм проверка: тестовый сервер обслуживает все пути api/openapi.yaml и не отдаёт fallback router 404 not_found', async () => {
       const sampleUlid = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+      const openapiContent = readFileSync(OPENAPI_PATH, 'utf8');
+      const openapiDoc = YAML.parse(openapiContent) as { paths?: Record<string, Record<string, unknown>> };
       const openapiPaths = parseYamlPaths(OPENAPI_PATH);
 
       for (const openapiPath of openapiPaths) {
@@ -214,19 +254,37 @@ describe('FND-API-87: в описании API только то, что серв
           .replace('{contactId}', sampleUlid)
           .replace('{orderId}', sampleUlid);
 
-        const method = resolvedPath.endsWith('/confirm') || resolvedPath.endsWith('/cancel') ? 'POST' : 'GET';
+        const pathItem = openapiDoc.paths?.[openapiPath] ?? {};
+        const method = Object.keys(pathItem)[0]?.toUpperCase() ?? 'GET';
+        const headers: Record<string, string> = {
+          authorization: 'Bearer test-token',
+          'content-type': 'application/json',
+        };
+        const body =
+          method === 'POST' || method === 'PATCH' || method === 'PUT'
+            ? JSON.stringify({
+                domain: 'test.krona.local',
+                email: 'admin@krona.local',
+                password: 'secret-password',
+                challenge: 'sample-challenge',
+                code: '123456',
+                refresh_token: 'valid-refresh-token',
+              })
+            : undefined;
+
         const res = await fetch(`http://127.0.0.1:${serverPort}${resolvedPath}`, {
           method,
-          headers: { authorization: 'Bearer test-token' },
+          headers,
+          body,
         });
-        const body = (await res.json().catch(() => ({}))) as { status?: string };
+        const responseBody = (await res.json().catch(() => ({}))) as { status?: string };
 
         // Если обработчик маршрута отсутствует, сервер всегда отвечает 404 {"status": "not_found"}.
-        // Наличие обработчика подтверждается тем, что запрос обрабатывается логикой маршрута (например, 503 *_unavailable или 200).
-        const isRouterNotFound = res.status === 404 && body.status === 'not_found';
+        // Наличие обработчика подтверждается тем, что запрос обрабатывается логикой маршрута (например, 503 *_unavailable, 400, 204 или 200).
+        const isRouterNotFound = res.status === 404 && responseBody.status === 'not_found';
         expect(
           isRouterNotFound,
-          `Путь ${openapiPath} (${resolvedPath}) не должен приводить к router 404 not_found; получен статус ${res.status} с телом ${JSON.stringify(body)}`,
+          `Путь ${openapiPath} (${resolvedPath}) не должен приводить к router 404 not_found; получен статус ${res.status} с телом ${JSON.stringify(responseBody)}`,
         ).toBe(false);
       }
     });
@@ -253,12 +311,12 @@ describe('FND-API-87: в описании API только то, что серв
     });
   });
 
-  describe('К3: Ни один путь не потерян: объединение путей двух файлов равно 25 путям main', () => {
-    it('объединение путей api/openapi.yaml и api/openapi-planned.yaml в точности равно 25 путям main', () => {
+  describe('К3: Ни один путь не потерян: объединение путей двух файлов содержит все 25 путей main', () => {
+    it('объединение путей api/openapi.yaml и api/openapi-planned.yaml содержит все 25 путей main', () => {
       const realPaths = parseYamlPaths(OPENAPI_PATH);
       const plannedPaths = parseYamlPaths(PLANNED_PATH);
 
-      expect(realPaths.length, 'В api/openapi.yaml должно быть ровно 7 путей').toBe(7);
+      expect(realPaths.length, 'В api/openapi.yaml должно быть не менее 7 путей').toBeGreaterThanOrEqual(7);
       expect(plannedPaths.length, 'В api/openapi-planned.yaml должно быть ровно 18 путей').toBe(18);
 
       // Пересечение должно быть пустым (ни один путь не дублируется)
@@ -268,10 +326,10 @@ describe('FND-API-87: в описании API только то, что серв
         `Пути не должны дублироваться между файлами, но найдены дубликаты: ${intersection.join(', ')}`,
       ).toEqual([]);
 
-      // Объединение должно в точности совпадать с 25 путями main
-      const union = [...new Set([...realPaths, ...plannedPaths])].sort();
-      expect(union.length).toBe(25);
-      expect(union).toEqual([...EXPECTED_MAIN_PATHS].sort());
+      // Объединение должно содержать все 25 путей main
+      const union = [...new Set([...realPaths, ...plannedPaths])];
+      const missingFromMain = EXPECTED_MAIN_PATHS.filter((p) => !union.includes(p));
+      expect(missingFromMain, 'Все 25 исходных путей main должны присутствовать').toEqual([]);
     });
 
     it('мутационная проверка К3: удаление пути из объединения роняет проверку и называет отсутствующий путь', () => {
