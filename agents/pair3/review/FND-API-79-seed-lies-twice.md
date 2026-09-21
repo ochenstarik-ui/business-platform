@@ -90,3 +90,25 @@ try {
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком. Проверки
 ограничения размера тела иногда падают под нагрузкой с `ECONNRESET`: если упали именно они,
 прогоните эти файлы отдельно и напишите в отчёте оба результата.
+
+## Отчёт кодера (agy3-codex)
+
+- **Ветка:** `pair3/seed-tells-truth`
+- **Что сделано:**
+  1. `apps/api/src/server.ts`:
+     - В определении типа `ApiServerOptions` убрана необязательность `seedBaseDirectories` (`& Partial<Pick<EntityTypesService, 'seedBaseDirectories'>>`). Метод `seedBaseDirectories` включён в обязательный набор `Pick` для `entityTypesService`.
+     - В обработчике маршрута `POST /entity-types/seed` устранена фиктивная ветка успеха с нулевыми счётчиками (`{ entityTypesCount: 0, fieldsCount: 0, entityTypes: [] }`). Теперь, если служба справочников отсутствует или у неё нет функции `seedBaseDirectories`, сервер честно возвращает `503` (`{ status: 'entity_types_unavailable' }`).
+     - При наличии службы и метода вызывается `requireTenantOwner(authenticated.context)` и выполняется реальный вызов `await entityTypes.seedBaseDirectories()`, возвращающий `200` с актуальными данными засева.
+  2. `apps/api/src/base-directories.ts`:
+     - В ветке обработки `SqlPool` для `clientOrPool` обеспечена настоящая транзакционность: соединение `transactionClient`, полученное из пула, выполняет `await transactionClient.query('BEGIN')`, затем `doSeedBaseDirectories(transactionClient, tenantId, options)` и `await transactionClient.query('COMMIT')`.
+     - В случае ошибки на любом этапе засева в блоке `catch` выполняется `await transactionClient.query('ROLLBACK')`, предотвращая сохранение частичных данных в базе при обрыве.
+     - Соединение всегда корректно освобождается в блоке `finally` (`transactionClient.release(destroy)`).
+     - Переменная названа `transactionClient`, что теперь полностью правдиво отражает её назначение и транзакционный режим работы соединения.
+- **Что спорно:**
+  - Ничего спорного. Поведение строго отвечает контракту К1-К4 задания FND-API-79.
+- **Результаты гейта:**
+  - `npm run lint`: пройден (0 ошибок, 0 предупреждений)
+  - `npm run typecheck`: пройден (0 ошибок)
+  - `npm test`: пройден (301 тестовый файл успешно, 13 984 теста успешно, 0 упало, 1 пропущен)
+  - `npm run build`: пройден (все 15 пакетов собраны успешно)
+
