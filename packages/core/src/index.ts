@@ -83,9 +83,6 @@ export {
   type TaxBreakdown,
 } from './money-ops.js';
 
-export {
-  splitMoney,
-} from './money-split.js';
 
 export {
   sumMoney,
