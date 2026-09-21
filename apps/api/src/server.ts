@@ -5,6 +5,7 @@ import {
   ConflictError,
   NotFoundError,
   ValidationError,
+  isUlid,
 } from '@krona/core';
 
 import { requirePermission } from './authorization.js';
@@ -92,7 +93,6 @@ import {
   trustedProxiesFromEnvironment,
 } from './trusted-proxy.js';
 
-const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const MAX_BODY_BYTES = 1_048_576;
 
@@ -203,7 +203,7 @@ function sendJson(response: ServerResponse, statusCode: number, body: unknown): 
 }
 
 export function resolveRequestId(header: string | string[] | undefined): string {
-  if (typeof header === 'string' && (ULID_PATTERN.test(header) || UUID_PATTERN.test(header))) {
+  if (typeof header === 'string' && (isUlid(header) || UUID_PATTERN.test(header))) {
     return header;
   }
   return randomUUID();

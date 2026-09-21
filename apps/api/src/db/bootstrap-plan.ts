@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   checkPasswordPolicy,
   err,
+  isUlid,
   normalizeLoginEmail,
   normalizeTenantDomain,
   ok,
@@ -42,7 +43,6 @@ export interface BootstrapPlan {
   readonly normalizedEmail: string;
 }
 
-const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 function deterministicUlid(seed: string): string {
@@ -205,25 +205,25 @@ export function buildBootstrapPlan(
 
   if (
     typeof tenantId !== 'string' ||
-    !ULID_RE.test(tenantId) ||
+    !isUlid(tenantId) ||
     typeof userId !== 'string' ||
-    !ULID_RE.test(userId) ||
+    !isUlid(userId) ||
     typeof roleId !== 'string' ||
-    !ULID_RE.test(roleId)
+    !isUlid(roleId)
   ) {
     return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
   }
 
   let adminRoleId: string;
   if (idsRecord.adminRoleId !== undefined) {
-    if (typeof idsRecord.adminRoleId !== 'string' || !ULID_RE.test(idsRecord.adminRoleId)) {
+    if (typeof idsRecord.adminRoleId !== 'string' || !isUlid(idsRecord.adminRoleId)) {
       return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
     }
     adminRoleId = idsRecord.adminRoleId;
   } else if (idsRecord.roleIds && typeof idsRecord.roleIds === 'object' && !Array.isArray(idsRecord.roleIds)) {
     const rIds = idsRecord.roleIds as Record<string, unknown>;
     if (rIds.admin !== undefined) {
-      if (typeof rIds.admin !== 'string' || !ULID_RE.test(rIds.admin)) {
+      if (typeof rIds.admin !== 'string' || !isUlid(rIds.admin)) {
         return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
       }
       adminRoleId = rIds.admin;
@@ -236,14 +236,14 @@ export function buildBootstrapPlan(
 
   let memberRoleId: string;
   if (idsRecord.memberRoleId !== undefined) {
-    if (typeof idsRecord.memberRoleId !== 'string' || !ULID_RE.test(idsRecord.memberRoleId)) {
+    if (typeof idsRecord.memberRoleId !== 'string' || !isUlid(idsRecord.memberRoleId)) {
       return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
     }
     memberRoleId = idsRecord.memberRoleId;
   } else if (idsRecord.roleIds && typeof idsRecord.roleIds === 'object' && !Array.isArray(idsRecord.roleIds)) {
     const rIds = idsRecord.roleIds as Record<string, unknown>;
     if (rIds.member !== undefined) {
-      if (typeof rIds.member !== 'string' || !ULID_RE.test(rIds.member)) {
+      if (typeof rIds.member !== 'string' || !isUlid(rIds.member)) {
         return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
       }
       memberRoleId = rIds.member;
@@ -256,14 +256,14 @@ export function buildBootstrapPlan(
 
   let guestRoleId: string;
   if (idsRecord.guestRoleId !== undefined) {
-    if (typeof idsRecord.guestRoleId !== 'string' || !ULID_RE.test(idsRecord.guestRoleId)) {
+    if (typeof idsRecord.guestRoleId !== 'string' || !isUlid(idsRecord.guestRoleId)) {
       return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
     }
     guestRoleId = idsRecord.guestRoleId;
   } else if (idsRecord.roleIds && typeof idsRecord.roleIds === 'object' && !Array.isArray(idsRecord.roleIds)) {
     const rIds = idsRecord.roleIds as Record<string, unknown>;
     if (rIds.guest !== undefined) {
-      if (typeof rIds.guest !== 'string' || !ULID_RE.test(rIds.guest)) {
+      if (typeof rIds.guest !== 'string' || !isUlid(rIds.guest)) {
         return err(new ValidationError(Object.freeze({ field: 'ids', reason: 'invalid_value' })));
       }
       guestRoleId = rIds.guest;

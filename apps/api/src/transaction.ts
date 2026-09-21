@@ -1,3 +1,4 @@
+import { isUlid } from '@krona/core';
 import { withTenantConnection, type DatabasePool } from '@krona/db';
 import { getRequestContext } from './request-context.js';
 
@@ -13,15 +14,13 @@ export interface SqlPool {
   connect(): Promise<TransactionClient>;
 }
 
-const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-
 /** Application-layer transaction boundary: one use case, one transaction. */
 export class ApplicationTransaction {
   public constructor(private readonly pool: SqlPool) {}
 
   public async execute<T>(useCase: (client: SqlClient) => Promise<T>): Promise<T> {
     const context = getRequestContext();
-    if (!ULID_PATTERN.test(context.tenantId) || !ULID_PATTERN.test(context.userId)) {
+    if (!isUlid(context.tenantId) || !isUlid(context.userId)) {
       throw new Error('tenantId and userId must be canonical ULIDs');
     }
 
