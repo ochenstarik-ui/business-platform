@@ -26,33 +26,30 @@ export async function findTenantLoginPrincipal(
     : (client as SqlClient);
 
   try {
+    let domain: string | null = null;
+    let email: string | null = null;
+    let tenantId: string | null = null;
+    let userId: string | null = null;
+
     if ('domain' in criteria) {
-      return rowsFrom<LoginPrincipalRow>(
-        await executor.query('SELECT * FROM find_tenant_login_principal($1, $2)', [
-          criteria.domain,
-          criteria.email.trim().toLocaleLowerCase('en-US'),
-        ]),
-      );
+      domain = criteria.domain;
+      email = criteria.email.trim().toLocaleLowerCase('en-US');
+    } else if ('tenantId' in criteria) {
+      tenantId = criteria.tenantId;
+      userId = criteria.userId;
+    } else if ('email' in criteria) {
+      email = criteria.email.trim().toLocaleLowerCase('en-US');
+    } else {
+      const _: never = criteria;
+      throw new Error('Unreachable criteria type');
     }
-    if ('tenantId' in criteria) {
-      return rowsFrom<LoginPrincipalRow>(
-        await executor.query('SELECT * FROM find_tenant_login_principal($1, $2, $3, $4)', [
-          null,
-          null,
-          criteria.tenantId,
-          criteria.userId,
-        ]),
-      );
-    }
-    if ('email' in criteria) {
-      return rowsFrom<LoginPrincipalRow>(
-        await executor.query('SELECT * FROM find_login_principals($1)', [
-          criteria.email.trim().toLocaleLowerCase('en-US'),
-        ]),
-      );
-    }
-    const _: never = criteria;
-    throw new Error('Unreachable criteria type');
+
+    return rowsFrom<LoginPrincipalRow>(
+      await executor.query(
+        'SELECT * FROM find_tenant_login_principal($1, $2, $3, $4)',
+        [domain, email, tenantId, userId],
+      ),
+    );
   } finally {
     if (needsRelease && 'release' in executor && typeof executor.release === 'function') {
       executor.release();
