@@ -52,3 +52,16 @@ export const REPEATS_REGISTRY = CONSOLIDATED_REGISTRY;
 3. Прогон зелёный.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex) по замечанию ревьюера
+
+- **Ветка:** `pair/guard-against-repeats`
+- **Что сделано:**
+  1. Удалены файлы-переадресации `tests/guard-against-repeats.ts` и `tests/repeats-registry.ts`.
+  2. Из `tests/repeat-guard.ts` полностью удалены псевдонимы `REPEATS_REGISTRY` и `DEDUP_REGISTRY`, а также альтернативная функция создания элемента `createConsolidatedItem` и синонимичные поля объекта `ConsolidatedItem` (`name`, `canonicalPath`, `file`). У реестра ровно одно имя (`CONSOLIDATED_REGISTRY`), у элемента — единая каноническая структура, у фабрики — один способ вызова (`makeConsolidatedItem`).
+  3. Символ `CONSOLIDATED_REGISTRY` (`tests/repeat-guard.ts`) внесён в `CONSOLIDATED_REGISTRY` — сторож теперь стережёт собственную единственность определения.
+  4. Двухмодельная оркестрация: Flash (high) провёл удаление псевдонимов и чистку интерфейса, затем Gemini Pro (high) в режиме архитектурного аудита подтвердил чистоту инвариантов, отсутствие ложных срабатываний и надёжность самоконтроля реестра.
+  5. Дисциплина ролей (PAIRED-TESTING.md, правило 8): кодер не трогал `tests/guard-against-repeats.test.ts`. Проверка `expect(REPEATS_REGISTRY).toBe(CONSOLIDATED_REGISTRY)` в чужом тесте противоречит требованию ревьюера об удалении псевдонима и передаётся тестировщику для актуализации.
+- **Коммит доработки:** `8b4f8080`
