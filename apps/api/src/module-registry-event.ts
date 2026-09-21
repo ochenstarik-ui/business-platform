@@ -88,10 +88,6 @@ function computeIdempotencyKey(
     .digest('hex');
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export function buildModuleRegistryEvent(
   input: unknown,
 ): Result<ModuleRegistryEvent, ValidationError> {
@@ -101,7 +97,7 @@ export function buildModuleRegistryEvent(
 
   const candidate = input as Record<string, unknown>;
 
-  if (!hasOwn(candidate, 'moduleId')) {
+  if (!Object.hasOwn(candidate, 'moduleId')) {
     return err(new ValidationError(Object.freeze({ field: 'moduleId', reason: 'invalid_id' })));
   }
   const rawModuleId = candidate.moduleId;
@@ -109,7 +105,7 @@ export function buildModuleRegistryEvent(
     return err(new ValidationError(Object.freeze({ field: 'moduleId', reason: 'invalid_id' })));
   }
 
-  if (!hasOwn(candidate, 'from')) {
+  if (!Object.hasOwn(candidate, 'from')) {
     return err(new ValidationError(Object.freeze({ field: 'from', reason: 'invalid_state' })));
   }
   const rawFrom = candidate.from;
@@ -117,7 +113,7 @@ export function buildModuleRegistryEvent(
     return err(new ValidationError(Object.freeze({ field: 'from', reason: 'invalid_state' })));
   }
 
-  if (!hasOwn(candidate, 'to')) {
+  if (!Object.hasOwn(candidate, 'to')) {
     return err(new ValidationError(Object.freeze({ field: 'to', reason: 'invalid_state' })));
   }
   const rawTo = candidate.to;
@@ -129,7 +125,7 @@ export function buildModuleRegistryEvent(
     return err(new ValidationError(Object.freeze({ field: 'to', reason: 'no_transition' })));
   }
 
-  if (!hasOwn(candidate, 'occurredAt')) {
+  if (!Object.hasOwn(candidate, 'occurredAt')) {
     return err(new ValidationError(Object.freeze({ field: 'occurredAt', reason: 'invalid_datetime' })));
   }
   const rawOccurredAt = candidate.occurredAt;

@@ -7,10 +7,6 @@ export interface ModuleMountTable {
   readonly modules: readonly MountedModule[]; // нормализованы, отсортированы по длине apiPrefix (специфичные раньше)
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, ValidationError> {
   try {
     if (!Array.isArray(input)) {
@@ -36,7 +32,7 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
       }
 
       // 1. Validate id format
-      if (!hasOwn(item, 'id')) {
+      if (!Object.hasOwn(item, 'id')) {
         return err(new ValidationError({ field: 'id', reason: 'invalid_id' }));
       }
       const rawId = (item as Record<string, unknown>).id;
@@ -50,7 +46,7 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
       }
 
       // 3. Validate apiPrefix format & normalize
-      if (!hasOwn(item, 'apiPrefix')) {
+      if (!Object.hasOwn(item, 'apiPrefix')) {
         return err(new ValidationError({ field: 'apiPrefix', reason: 'invalid_prefix' }));
       }
       const rawPrefix = (item as Record<string, unknown>).apiPrefix;
@@ -75,7 +71,7 @@ export function buildModuleMountTable(input: unknown): Result<ModuleMountTable, 
 
       // 5. Check state: ModuleState (defaults to 'installed' if omitted)
       let state: ModuleState = 'installed';
-      if (hasOwn(item, 'state')) {
+      if (Object.hasOwn(item, 'state')) {
         const rawState = (item as Record<string, unknown>).state;
         if (
           rawState !== 'installed' &&

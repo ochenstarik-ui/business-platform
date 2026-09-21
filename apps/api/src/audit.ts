@@ -41,11 +41,11 @@ export function auditFieldChanges(
   const changes: FieldChangeInput[] = [];
   for (const field of fields) {
     const from =
-      before !== undefined && Object.prototype.hasOwnProperty.call(before, field)
+      before !== undefined && Object.hasOwn(before, field)
         ? fieldValue(before[field])
         : FIELD_ABSENT;
     const to =
-      after !== undefined && Object.prototype.hasOwnProperty.call(after, field)
+      after !== undefined && Object.hasOwn(after, field)
         ? fieldValue(after[field])
         : FIELD_ABSENT;
     if (!fieldPresenceEquals(from, to)) changes.push({ field, from, to });

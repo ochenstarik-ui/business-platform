@@ -17,28 +17,24 @@ export type ModuleDecision =
   | { readonly kind: 'forbidden' } // нет права → закрываем
   | { readonly kind: 'not_found' };
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export function resolveModuleRequest(input: unknown): Result<ModuleDecision, ValidationError> {
   try {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {
       return err(new ValidationError({ field: 'input', reason: 'invalid_type' }));
     }
 
-    if (!hasOwn(input, 'table')) {
+    if (!Object.hasOwn(input, 'table')) {
       return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
     }
     const table = (input as Record<string, unknown>).table;
     if (typeof table !== 'object' || table === null || Array.isArray(table)) {
       return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
     }
-    if (!hasOwn(table, 'modules') || !Array.isArray((table as Record<string, unknown>).modules)) {
+    if (!Object.hasOwn(table, 'modules') || !Array.isArray((table as Record<string, unknown>).modules)) {
       return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
     }
 
-    if (!hasOwn(input, 'registry')) {
+    if (!Object.hasOwn(input, 'registry')) {
       return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
     }
     const registry = (input as Record<string, unknown>).registry;
@@ -46,13 +42,13 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
     }
     if (
-      !hasOwn(registry, 'permissions') ||
+      !Object.hasOwn(registry, 'permissions') ||
       !Array.isArray((registry as Record<string, unknown>).permissions)
     ) {
       return err(new ValidationError({ field: 'registry', reason: 'invalid_type' }));
     }
 
-    if (!hasOwn(input, 'grantedPermissions')) {
+    if (!Object.hasOwn(input, 'grantedPermissions')) {
       return err(new ValidationError({ field: 'grantedPermissions', reason: 'invalid_type' }));
     }
     const grantedPermissions = (input as Record<string, unknown>).grantedPermissions;
@@ -65,12 +61,12 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       }
     }
 
-    if (hasOwn(input, 'requiredPermission')) {
+    if (Object.hasOwn(input, 'requiredPermission')) {
       return err(new ValidationError({ field: 'requiredPermission', reason: 'invalid_type' }));
     }
 
     let requiredPermissions: readonly string[] | null | undefined;
-    if (hasOwn(input, 'requiredPermissions')) {
+    if (Object.hasOwn(input, 'requiredPermissions')) {
       const rawReq = (input as Record<string, unknown>).requiredPermissions;
       if (rawReq === undefined) {
         return err(new ValidationError({ field: 'requiredPermissions', reason: 'invalid_type' }));
@@ -89,7 +85,7 @@ export function resolveModuleRequest(input: unknown): Result<ModuleDecision, Val
       }
     }
 
-    const rawPathname = hasOwn(input, 'pathname')
+    const rawPathname = Object.hasOwn(input, 'pathname')
       ? (input as Record<string, unknown>).pathname
       : undefined;
 

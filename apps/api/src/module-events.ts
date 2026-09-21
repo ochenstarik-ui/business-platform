@@ -22,10 +22,6 @@ export interface ModuleEventRoutes {
 /** Event format: lowercase segments separated by dots, ≥2 segments */
 const EVENT_NAME_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 function compareAsc(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
@@ -61,7 +57,7 @@ export function buildModuleEventRoutes(
       }
 
       // 1. Validate moduleId
-      if (!hasOwn(item, 'moduleId')) {
+      if (!Object.hasOwn(item, 'moduleId')) {
         return err(new ValidationError({ field: 'moduleId', reason: 'invalid_id' }));
       }
       const rawModuleId = (item as Record<string, unknown>).moduleId;
@@ -76,7 +72,7 @@ export function buildModuleEventRoutes(
       seenModuleIds.add(rawModuleId);
 
       // 3. Validate eventsEmitted array
-      if (!hasOwn(item, 'eventsEmitted')) {
+      if (!Object.hasOwn(item, 'eventsEmitted')) {
         return err(new ValidationError({ field: 'eventsEmitted', reason: 'invalid_type' }));
       }
       const rawEventsEmitted = (item as Record<string, unknown>).eventsEmitted;
@@ -85,7 +81,7 @@ export function buildModuleEventRoutes(
       }
 
       // 4. Validate eventsConsumed array
-      if (!hasOwn(item, 'eventsConsumed')) {
+      if (!Object.hasOwn(item, 'eventsConsumed')) {
         return err(new ValidationError({ field: 'eventsConsumed', reason: 'invalid_type' }));
       }
       const rawEventsConsumed = (item as Record<string, unknown>).eventsConsumed;
