@@ -303,10 +303,21 @@ export async function seedBaseDirectories(
     typeof (clientOrPool as SqlPool).connect === 'function'
   ) {
     const transactionClient: TransactionClient = await (clientOrPool as SqlPool).connect();
+    let destroy = false;
     try {
-      return await doSeedBaseDirectories(transactionClient, tenantId, options);
+      await transactionClient.query('BEGIN');
+      const result = await doSeedBaseDirectories(transactionClient, tenantId, options);
+      await transactionClient.query('COMMIT');
+      return result;
+    } catch (error: unknown) {
+      try {
+        await transactionClient.query('ROLLBACK');
+      } catch {
+        destroy = true;
+      }
+      throw error;
     } finally {
-      transactionClient.release();
+      transactionClient.release(destroy);
     }
   }
 
