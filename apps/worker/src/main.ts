@@ -1,9 +1,6 @@
 import { createDatabasePool, type DatabasePool } from '@krona/db';
 import type { HttpDeliveryFetch } from './http-delivery.js';
-import type { InboxEventHandler } from './inbox-consumer.js';
-import { createInboxQueue, type InboxQueue } from './inbox-queue.js';
 import {
-  WORKER_APP_NAME,
   startWorker,
   type WorkerInstance,
   type WorkerLogger,
@@ -32,8 +29,6 @@ export interface WorkerRuntime {
 }
 
 export interface RunningWorker extends WorkerInstance {
-  /** очередь входящих этого процесса: что сюда положат, разберёт ближайший проход */
-  readonly inbox: InboxQueue;
   /** завершается, когда цикл остановлен и соединение с базой закрыто */
   readonly done: Promise<void>;
 }
@@ -50,21 +45,9 @@ function isSignalSource(value: unknown): value is ProcessSignalSource {
   return typeof candidate.on === 'function' || typeof candidate.addListener === 'function';
 }
 
-/** Принятое входящее событие пока только фиксируется в журнале — потребителей у входящих ещё нет. */
-function createInboxLogHandler(logger: WorkerLogger): InboxEventHandler {
-  return (event) => {
-    writeWorkerLog(logger, 'info', {
-      level: 'info',
-      message: 'inbox_event_accepted',
-      idempotencyKey: event.idempotencyKey,
-      eventType: event.eventType,
-    });
-  };
-}
-
 /**
  * Точка входа работника: настройки из окружения, соединение с базой,
- * проход (раздача исходящих + разбор входящих) и цикл с остановкой по сигналу.
+ * проход (раздача исходящих) и цикл с остановкой по сигналу.
  *
  * Порядок: сначала проверяются настройки и арендаторы — без базы; только
  * потом поднимается пул. Если цикл не запустился, пул закрывается тут же.
@@ -99,16 +82,12 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
       ? runtime.createPool
       : (url: string) => createDatabasePool(url, { driverLocation: WORKER_DRIVER_LOCATION });
   const pool = createPool(databaseUrl);
-  const inbox = createInboxQueue();
 
   const pass = createWorkerPass({
     pool,
     listTenantIds: runtime.listTenantIds ?? createTenantLister(pool),
     config: configResult.value,
     logger,
-    inboxSource: inbox,
-    inboxHandler: createInboxLogHandler(logger),
-    inboxConsumer: WORKER_APP_NAME,
     ...(runtime.fetch !== undefined ? { fetch: runtime.fetch } : {}),
     ...(runtime.deliveryTimeoutMs !== undefined ? { deliveryTimeoutMs: runtime.deliveryTimeoutMs } : {}),
   });
@@ -158,7 +137,7 @@ export async function runWorker(runtime: WorkerRuntime): Promise<RunningWorker> 
     config: worker.config,
     loopPromise,
     stop: worker.stop,
-    inbox,
     done,
   });
 }
+
