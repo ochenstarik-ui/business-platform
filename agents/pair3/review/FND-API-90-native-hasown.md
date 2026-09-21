@@ -44,3 +44,28 @@ function hasOwn(obj: object, prop: string): boolean {
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В ветке `pair3/native-hasown` первым коммитом опубликована поверхность (сигнал тестеру).
+2. Во всех 13 файлах (`module-events.ts`, `module-host-env.ts`, `module-host.ts`, `module-http.ts`, `module-install-plan.ts`, `module-mount.ts`, `module-permissions.ts`, `module-registry-event.ts`, `module-request.ts`, `module-snapshot.ts`, `module-uninstall-plan.ts`, `slot-contributions.ts`, `ui-extensions.ts`):
+   - Удалены локальные определения `hasOwn`.
+   - Все вызовы `hasOwn(...)` заменены на нативный `Object.hasOwn(...)`.
+3. Дополнительно в файлах `server.ts`, `audit.ts`, `paging-unwrap.ts` вызовы `Object.prototype.hasOwnProperty.call(...)` также переведены на `Object.hasOwn(...)` для полного удовлетворения критерия К2 во всём `apps/api/src`.
+4. Заглушек нет, все тела функций полностью рабочие. Файлы тестов не читались и не изменялись (работа строго в `apps/api/src/**`).
+5. Проведена оркестрация двумя моделями: черновик реализации — Flash (high), аудит чистоты кода, краевых случаев и инвариантов — Gemini Pro (high).
+6. Проверки качества:
+   - `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+   - `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+   - `npm test` (`vitest run`) — 35 test files passed, 600 tests passed, 0 failures (код 0).
+   - `npm run build` (`turbo run build`) — 15 пакетов собрано (код 0).
+   - `node scripts/check-docs.mjs` и `node scripts/tasks.mjs validate` — OK.
+
+### Ветка
+`pair3/native-hasown`
+
+### Что спорно / замечания
+- Спорных мест нет: `Object.hasOwn` входит в стандарт ES2022 (целевой для tsconfig.base.json) и полностью совместим по семантике с `hasOwnProperty.call`. Другие пакеты (`apps/worker`, `packages/*`) не затрагивались согласно заданию.
