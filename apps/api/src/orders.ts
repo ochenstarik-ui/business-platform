@@ -30,11 +30,11 @@ import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_ORDERS_READ, PERMISSION_ORDERS_WRITE } from './permissions.js';
+import { positiveLimit } from './pagination.js';
+import { isUniqueViolation } from './db-errors.js';
 
 const READ_ORDERS = PERMISSION_ORDERS_READ;
 const WRITE_ORDERS = PERMISSION_ORDERS_WRITE;
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
 
 export const ORDER_STATES = [
   'draft',
@@ -441,15 +441,6 @@ function orderFromRow(row: OrderRow, lines: readonly OrderLineRow[]): Order {
   };
 }
 
-function positiveLimit(raw: string | null): number {
-  if (raw === null || raw === '') return DEFAULT_LIMIT;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_LIMIT) {
-    throw validation('limit', 'invalid_limit');
-  }
-  return parsed;
-}
-
 export function parseOrderListOptions(parameters: URLSearchParams): OrderListOptions {
   if (parameters.has('page')) throw validation('page', 'offset_pagination_not_supported');
   const status = parameters.get('status');
@@ -471,12 +462,6 @@ export function parseOrderListOptions(parameters: URLSearchParams): OrderListOpt
     ...(customerId === null ? {} : { customer_id: requiredUlid(customerId, 'customer_id') }),
     ...(createdAtDate === undefined ? {} : { created_at_gte: createdAtDate }),
   };
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505'
-  );
 }
 
 export class OrdersService {

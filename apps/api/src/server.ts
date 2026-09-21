@@ -26,8 +26,8 @@ import {
   READ_ENTITY_TYPES,
   ENTITY_TYPE_SLUG_REGEX,
   SlugTakenError,
-  isUniqueViolation,
 } from './entity-types.js';
+import { isUniqueViolation } from './db-errors.js';
 import { PERMISSION_CONTEXT_READ } from './permissions.js';
 import {
   FieldDefinitionsService,

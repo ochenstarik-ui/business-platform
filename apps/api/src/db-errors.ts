@@ -1,4 +1,7 @@
 export function isUniqueViolation(error: unknown): boolean {
-  void error;
-  throw new Error('не реализовано');
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: unknown }).code === '23505'
+  );
 }

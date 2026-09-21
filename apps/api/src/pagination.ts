@@ -31,10 +31,33 @@ export function positiveLimit(
   field: string = 'limit',
   options?: PositiveLimitOptions,
 ): number {
-  void raw;
-  void field;
-  void options;
-  throw new Error('не реализовано');
+  const defaultLimit = options?.defaultLimit ?? DEFAULT_LIMIT;
+  const maxLimit = options?.maxLimit ?? MAX_LIMIT;
+
+  if (raw === null || raw === undefined || raw === '') {
+    return defaultLimit;
+  }
+
+  if (typeof raw === 'number') {
+    if (!Number.isSafeInteger(raw) || raw < 1 || raw > maxLimit) {
+      throw validation(field, 'invalid_limit');
+    }
+    return raw;
+  }
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed === '') {
+      throw validation(field, 'invalid_limit');
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maxLimit) {
+      throw validation(field, 'invalid_limit');
+    }
+    return parsed;
+  }
+
+  throw validation(field, 'invalid_limit');
 }
 
 export function parsePagination(
