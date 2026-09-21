@@ -583,7 +583,11 @@ export const BUILTIN_ROUTE_ROOTS = [
   '/field-definitions',
   '/module-settings',
   '/modules',
+  '/mfa',
+  '/api/v1',
 ] as const;
+
+export type BuiltinRouteRoot = (typeof BUILTIN_ROUTE_ROOTS)[number];
 
 export function isBuiltinRoute(pathname: string): boolean {
   for (const root of BUILTIN_ROUTE_ROOTS) {
