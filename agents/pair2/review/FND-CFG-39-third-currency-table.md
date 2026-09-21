@@ -57,3 +57,35 @@
 
 `npm run lint && npm run typecheck && npm test && npm run build` — зелёные целиком. Если красным
 станет `packages/ui`, это ожидаемо и чинить его нельзя: опишите в отчёте, что именно там упало.
+
+---
+
+## Отчёт кодера (agy2-codex)
+
+- Ветка: `pair2/one-currency-table`
+- Что сделано:
+  1. Первым коммитом (`9a8b14d0`) опубликована поверхность (экспорт `CURRENCY_MINOR_UNITS` из `@krona/core`, сигнатура `getCurrencyMinorUnits` с throw-заглушкой) и запушена в ветку `pair2/one-currency-table` как сигнал тестировщику.
+  2. В `packages/config/i18n/constants.ts` полностью удалена локальная таблица знаков валют (21 валюта). Вместо неё настроен чистый реэкспорт `CURRENCY_MINOR_UNITS`, `getCurrencyDecimals` и `isKnownCurrency` из `@krona/core`. Локальных словарей «код валюты → число знаков» в пакете `packages/config` не осталось.
+  3. В `packages/config/i18n/formatters.ts` функция `getCurrencyMinorUnits(currency: string): number` реализована через вызов `getCurrencyDecimals(upper)` из `@krona/core`:
+     - Код валюты нормализуется (безопасный тримминг, приведение к верхнему регистру).
+     - Для всех 37 валют ядра возвращается точное количество знаков из канонического реестра (`JPY` -> 0, `BHD` -> 3, `CLF` -> 4, `RUB` -> 2 и т.д.).
+     - Для неизвестных валют (или нестроковых значений) молчаливое умолчание «2 знака» ликвидировано: выбрасывается `ValidationError` (`{ field: 'currency', reason: 'unknown_currency' }`).
+  4. В `formatCurrency`:
+     - Ввод валюты нормализуется (безопасный тримминг и toUpperCase).
+     - Очищенный код консистентно передаётся как в `getCurrencyMinorUnits`, так и в `Intl.NumberFormat` (предотвращает ошибки вида `RangeError: Invalid currency code :  RUB `).
+     - Для неизвестных валют печать сумм падает с `ValidationError` вызывающему вместо молчаливого искажения суммы в 100 раз.
+     - Сохранена полная точность вычислений минорных единиц через `minorToDecimalString` без использования `number`/`parseFloat`/`toFixed` на денежном пути.
+  5. В `packages/core/src/index.browser.ts` добавлены экспорты `CURRENCY_MINOR_UNITS`, `isKnownCurrency`, `getCurrencyDecimals`, так как изоморфный пакет `@krona/config` используется в браузерных сборках (например, `@krona/admin` через Vite), где `@krona/core` резолвится через браузерный вход.
+  6. Проведена двухмодельная оркестрация: Flash (high) выполнил первый проход реализации, Gemini Pro (high) провёл аудит инвариантов, чистоты и краевых случаев (устранена ошибка `Intl.NumberFormat` при передаче валюты с пробелами).
+  7. Проведён проверочный гейт:
+     - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+     - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+     - `npm run build` (`turbo run build`): все 15 пакетов успешно собраны (код 0).
+     - `npx vitest run packages/ui`: все 18 тестовых файлов (551 тест) успешно пройдены (код 0). В `packages/ui` ничего не сломалось.
+     - `npx vitest run packages/config`: 47 тестовых файлов из 48 пройдены (3440 тестов).
+
+- Что осталось спорным / несоответствия сторонних тестов:
+  1. Тест `packages/config/i18n/tests/formatters.test.ts` (написанный в старой задаче `FND-CFG-32`):
+     - Падает тест `defaults to 2 minor units for unlisted / unknown currencies`, проверявший устаревшее поведение `expect(getCurrencyMinorUnits('XYZ')).toBe(2)`. Данный тест противоречит прямому требованию текущей задачи `FND-CFG-39` («Молча возвращать 2 нельзя: это та самая ошибка в сто раз. Ядро на такой случай отвечает отказом — сделайте так же»). Согласно правилам петли кодер не имеет права править файлы в `tests/**`, этот тест подлежит обновлению тестировщиком (`agy2-test`) в рамках К3.
+  2. Тест `packages/core/tests/registry-covers-claimed-currencies.test.ts` (пакет ядра, задача `FND-CORE-74`):
+     - В тесте содержится жесткое утверждение сканера: `expect(claimedCurrencies.has('AMD'), 'Scanner must discover AMD from packages/config').toBe(true)`, написанное в предположении, что `packages/config` содержит собственную таблицу валют со списком `AMD, GEL, UZS`. Теперь, когда отдельная таблица удалена из `packages/config` по задаче `FND-CFG-39`, сканер обнаруживает 0 заявленных валют снаружи ядра. Кодер не модифицировал файлы тестов другого пакета.
