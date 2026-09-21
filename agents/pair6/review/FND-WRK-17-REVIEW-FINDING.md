@@ -51,3 +51,22 @@ export interface ModuleStubDescriptor {
 4. Сборка и прогон зелёные.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex) по замечанию ревьюера
+
+- **Ветка:** `pair6/empty-module-packages`
+- **Что сделано:**
+  1. Из всех семи пакетов (`packages/modules/{catalog,crm,finance,import,inventory,orders,tasks}/src/index.ts`) полностью удалены интерфейс описателя заготовок, функции `getModuleDescriptor` и объекты описателей.
+  2. В каждом из семи пакетов сохранены JSDoc-заголовок с работой плана и списком недостающего, а также константа имени (`*_MODULE_NAME`).
+  3. В кодовой базе (`packages/**`, `apps/**`) удалены все следы неиспользуемого интерфейса описателя.
+  4. Зависимости на эти пакеты в `apps/api/package.json` и `apps/worker/package.json` отсутствуют.
+  5. Проверки гейта полностью зелёные:
+     - `npm run lint` — чисто (0 ошибок)
+     - `npm run typecheck` — чисто (0 ошибок)
+     - `npm run build` — 15/15 пакетов собраны
+     - `npm run test:boundaries` — 11/11 тестов пройдены
+     - `npm test` — 309 файлов, 13 533 тестов пройдены (0 упавших)
+- **Коммит доработки:** `9515a67e`
+
