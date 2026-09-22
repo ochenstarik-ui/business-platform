@@ -65,3 +65,26 @@ function validation(field: string, reason: string): ValidationError {
 
 ### Что спорно / замечания
 - В `apps/api/tests/sort-orphans.test.ts` (тест задачи FND-API-83 по инвентаризации файлов `apps/api/src`) зафиксирован список из 62 файлов, существовавших до создания `validation-error.ts`. Тестировщик актуализирует список / сторожа при написании тестов в `tests/**`.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+- **Ветка:** `pair3/one-validation-helper`
+- **Прогон гейта:**
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0)
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0)
+  - `npm test` (`vitest run`): 319 passed | 1 skipped, 13740 passed | 1 skipped, 0 failures (код 0)
+  - `npm run build` (`turbo run build`): 15 пакетов собраны успешно (код 0)
+- **Выполнение требований задания и критериев:**
+  - **К1:** Во всём `apps/api/src` ровно одно определение `validation` — в `validation-error.ts`. Все 12 целевых файлов (`companies.ts`, `contacts.ts`, `content-type.ts`, `dashboard.ts`, `date-range.ts`, `entity-records.ts`, `history.ts`, `invites.ts`, `members.ts`, `orders.ts`, `pagination.ts`, `roles.ts`) очищены от локальных определений `validation` и импортируют функцию из `./validation-error.js`. В `index.ts` функция не вынесена. Функции `timestamp` в 8 файлах не затрагивались.
+  - **К2:** `validation` занесён в реестр сторожа повторов `CONSOLIDATED_REGISTRY` в `tests/repeat-guard.ts` с каноническим домом `apps/api/src/validation-error.ts` и областью (scope) `apps/api/src`. Добавлены проверки и мутационные тесты в `tests/guard-against-repeats.test.ts` и `apps/api/tests/one-validation-helper.test.ts` (проверено обнаружение несанкционированного дубликата в `apps/api/src` и изоляция области).
+  - **К3:** Поведение `validation('limit', 'invalid_limit')` возвращает `ValidationError` с `{ field: 'limit', reason: 'invalid_limit' }`. Потребители проверены на сохранение точных текстов отказа (`details.field` и `details.reason`):
+    - `parsePagination` (`limit=-5` -> `field: 'limit', reason: 'invalid_limit'`; `offset=-10` -> `field: 'offset', reason: 'invalid_offset'`)
+    - `parseDateRange` (`from=not-a-date` -> `field: 'from', reason: 'invalid_date'`; перевёрнутый диапазон -> `field: 'from', reason: 'invalid_range'`; превышение интервала -> `field: 'dateRange', reason: 'max_span_exceeded'`)
+    - `requireJsonContentType` (`text/html` -> `field: 'content-type', reason: 'unsupported_media_type'`)
+  - Актуализирован инвентарь `LIVE_MODULES` в `apps/api/tests/sort-orphans.test.ts` с добавлением `validation-error.ts`.
+- **Дисциплина ролей (PAIRED-TESTING.md) и окружение:**
+  - Тестировщик изменял только файлы тестов (`tests/**`, `apps/api/tests/**`) и документацию полосы (`agents/pair3/**`). Файлы реализации `src/**` не читались и не изменялись.
+  - Соблюдено правило 5: единая функция нормализации путей `toPosix` с приведением всех разделителей к `/`.
+  - Соблюдено правило 6: проверки быстрые (выполнение нового тестового файла ~3.7 с при общем бюджете 20 с).
