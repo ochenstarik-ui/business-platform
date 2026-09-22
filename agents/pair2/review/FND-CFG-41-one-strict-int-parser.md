@@ -52,3 +52,30 @@ defaultValue, min, max)` и свою константу `STRICT_INT_REGEX = /^\+
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/config/src/strict-int.ts` с канонической реализацией `parseStrictInt` основного варианта и единственной константой `STRICT_INT_REGEX`.
+- Во всех 8 файлах (`file-storage-config.ts`, `logging-config.ts`, `notification-config.ts`, `password-policy-config.ts`, `request-rate-limit.ts`, `retention-config.ts`, `password-reset-config.ts`, `module-call-limits.ts`) удалены локальные определения `parseStrictInt` и константы `STRICT_INT_REGEX`.
+- Все 8 файлов импортируют `parseStrictInt` из `./strict-int.js`.
+- В `module-call-limits.ts` разбор числа (`typeof raw === 'number'`) сохранен локально в функции `parseNumericLimit`, которая при числе валидирует безопасное целое и диапазон `[min, max]`, а в остальных случаях делегирует разбор в `parseStrictInt`. Локального дубликата `parseStrictInt` нет.
+- В `password-reset-config.ts` разбор приведен к общему `parseStrictInt` с сохранением прежнего поведения.
+- В остальных семи файлах поведение полностью сохранено (`number` по-прежнему вызывает отказ `invalid_value`).
+- Во всем `packages/config/src` теперь ровно одно определение `parseStrictInt` и ровно одна `STRICT_INT_REGEX` — в `strict-int.ts`.
+- Модуль `strict-int.ts` не экспортируется наружу пакета (`index.ts` и `server.ts` не изменялись).
+- Файлы тестов (`tests/**`) не затрагивались и не просматривались; работа велась строго в `packages/config/src/**`.
+- Оркестрация: черновик реализации выполнен на Flash (high); второй проход (Gemini Pro high) запускался, но не завершился в отведенный лимит времени, поэтому сдача выполнена после собственной детальной проверки инвариантов и краевых случаев.
+
+### 2. Ветка
+`pair2/one-strict-int-parser`
+
+### 3. Гейт
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm test` — 321 файл passed, 13777 тестов passed, 0 failed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+
+### 4. Что спорно
+- Спорных моментов нет. Все критерии и требования задания выполнены в полном объеме.
+
