@@ -7,10 +7,11 @@
  */
 
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import type { CoreFieldType } from './field-coerce.js';
 
 import { validateFieldDefinition } from './field-definition.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME_RE =
@@ -18,10 +19,6 @@ const DATETIME_RE =
 const MONEY_STORAGE_RE = /^(?:0|-?[1-9]\d*)$/;
 const MIN_SAFE_INTEGER_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
 const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 function isValidFieldType(type: unknown): type is CoreFieldType {
   if (typeof type !== 'string') {

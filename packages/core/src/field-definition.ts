@@ -1,6 +1,7 @@
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { coerceFieldValue, type CoreFieldType } from './field-coerce.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 
 export interface FieldDefinition {
   readonly key: string;
@@ -30,10 +31,6 @@ const CORE_FIELD_TYPES: ReadonlySet<string> = new Set([
   'money',
   'json',
 ]);
-
-function fail(field: string, reason: string) {
-  return err(new ValidationError({ field, reason }));
-}
 
 export function validateFieldDefinition(
   input: unknown,

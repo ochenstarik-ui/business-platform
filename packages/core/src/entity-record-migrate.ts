@@ -1,6 +1,7 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
-import { err, ok, type Result } from './result.js';
+import { fail } from './fail.js';
+import { ok, type Result } from './result.js';
 import { type EntitySchema } from './entity-schema.js';
 import { diffEntitySchema } from './entity-schema-diff.js';
 import { isRecord } from './is-record.js';
@@ -26,10 +27,6 @@ export interface RecordMigration {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 
 
