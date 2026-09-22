@@ -12,10 +12,8 @@ import {
   formatDate,
   i18n,
 } from '@krona/config/i18n';
-import {
-  MockCRMService,
-  type CRMService,
-} from '@krona/contracts';
+import { type CRMService } from '@krona/contracts';
+import { MockCRMService } from '@krona/contracts/testing';
 import { createForm, validators } from '@krona/ui';
 
 import {

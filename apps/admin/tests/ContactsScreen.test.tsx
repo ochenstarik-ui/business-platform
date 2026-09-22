@@ -12,11 +12,8 @@ import {
   formatDate,
   i18n,
 } from '@krona/config/i18n';
-import {
-  MockCRMService,
-  type ContactDto,
-  type Cursor,
-} from '@krona/contracts';
+import { type ContactDto, type Cursor } from '@krona/contracts';
+import { MockCRMService } from '@krona/contracts/testing';
 
 import {
   ContactsScreen,
