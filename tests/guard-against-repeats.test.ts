@@ -785,6 +785,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
         });
       }).toThrow(/parseStrictInt/);
     });
+
+    it('Порча (м, FND-CFG-42): второе определение isUnsafeKey где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/config/src/rogue-unsafe-key.ts',
+        'export function isUnsafeKey(key: string): boolean { return false; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isUnsafeKey',
+            'packages/config/src/unsafe-key.ts',
+            'отсев опасных ключей в пакете настроек',
+            undefined,
+            'packages/config/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isUnsafeKey')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-unsafe-key.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isUnsafeKey',
+              'packages/config/src/unsafe-key.ts',
+              'отсев опасных ключей в пакете настроек',
+              undefined,
+              'packages/config/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isUnsafeKey/);
+    });
   });
 
   describe('Проверка живого состояния хранилища (боевой прогон сторожа)', () => {
