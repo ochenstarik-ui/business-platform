@@ -43,3 +43,25 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/core/src/valid-date.ts` с канонической реализацией `isValidDate` по варианту А (`value instanceof Date && !Number.isNaN(value.getTime())`).
+- Во всех 5 файлах ядра (`login-email-change.ts`, `organization-invite.ts`, `password-history.ts`, `session-revocation.ts`, `ownership-transfer.ts`) удалены локальные определения `isValidDate` и добавлен импорт `import { isValidDate } from './valid-date.js'`.
+- Во всём `packages/core/src` теперь ровно одно определение `isValidDate` — в `packages/core/src/valid-date.ts`.
+- В `ownership-transfer.ts` поддельная «дата» (объект с `Symbol.toStringTag: 'Date'` без валидного `Date`) теперь отвергается штатным отказом модуля (`ValidationError: { field: 'now', reason: 'invalid_type' }`), а не аварийным исключением `TypeError`.
+- Функция `isValidDate` намеренно не экспортируется из публичной точки входа ядра (`packages/core/src/index.ts`), оставлена внутренней утилитой ядра.
+- Проведена двухмодельная оркестрация: черновик реализации (Flash high) и доработка/верификация инвариантов и краевых случаев (Gemini Pro high).
+
+### 2. Ветка
+`pair/one-is-valid-date`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test -- packages/core` — 72 passed, 4048 passed, 0 failed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+
+### 4. Что спорно
+- Спорных моментов нет. Файлы тестов не модифицировались и не просматривались; изменения коснулись только `packages/core/src/**` и перемещения файла задачи в `agents/pair/review/`.
