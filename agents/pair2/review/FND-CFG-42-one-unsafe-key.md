@@ -37,3 +37,28 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/config/src/unsafe-key.ts` с канонической реализацией функции `isUnsafeKey(key: string): boolean`, отсеивающей опасные ключи прототипа (`__proto__`, `constructor`, `prototype`).
+- Во всех 6 файлах (`env-overrides.ts`, `get-path.ts`, `merge-layers.ts`, `set-path.ts`, `settings-defaults.ts`, `settings-storage.ts`) удалены локальные определения `isUnsafeKey`.
+- Все 6 файлов, а также `settings-migrate.ts`, импортируют `isUnsafeKey` из `./unsafe-key.js`.
+- В `settings-defaults.ts` сохранён вывоз наружу (`export { isUnsafeKey };`) для сохранения обратной совместимости с внешними потребителями.
+- В `packages/config/src/index.ts` и `packages/config/src/server.ts` добавлен экспорт `isUnsafeKey` из `./unsafe-key.js`.
+- Поведение полностью сохранено без изменений; `isPlainObject` не затрагивался (согласно заданию оставлен для У-14).
+- Во всём `packages/config/src` теперь ровно одно определение `isUnsafeKey` — в `packages/config/src/unsafe-key.ts`.
+- Файлы тестов (`tests/**`) не затрагивались и не просматривались; работа велась исключительно в `packages/config/src/**`.
+- Оркестрация двумя моделями: черновик Flash (high), доработка и аудит инвариантов — Gemini Pro (high).
+
+### 2. Ветка
+`pair2/one-unsafe-key`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test -- packages/config` — 47 файлов passed, 2851 тестов passed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+
+### 4. Что спорно
+- Спорных моментов нет. Сохранена обратная совместимость экспорта из `settings-defaults.ts`, и добавлены явные реэкспорты в основных точках входа `index.ts` и `server.ts`.
