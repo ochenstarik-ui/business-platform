@@ -59,3 +59,25 @@ const defaultService = useMemo<CRMService | ContactsApiClient>(() => {
 Готово — когда `npm test` без падений и `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+## Отчёт codex
+
+- Сделано: испытательные службы вынесены в отдельный публичный вход
+  `@krona/contracts/testing`; боевые входы пакета их больше не вывозят. Экран контактов без
+  токена и без явно внедрённой службы/данных показывает локализованное состояние отсутствия
+  доступа и не загружает выдуманные контакты. Добавлены проверки боевых экспортов, исходников,
+  состояния без токена, настоящего API-пути с токеном и парности ключей ru/en.
+- Ветка: `codex/no-fake-data-in-production`.
+- Проверка порчами: временный возврат `new MockCRMService()` в `ContactsScreen` уронил
+  `contains no mock service references under application or package source roots` и проверку
+  пустого состояния без доступа; временный возврат `export * from './mock/index.js'` уронил
+  `../src/index.ts does not export test doubles`.
+- Проверено: `npm test -- packages/contracts/tests/mock.test.ts
+  apps/admin/tests/ContactsScreen.test.tsx apps/admin/tests/BulkActions.test.tsx
+  apps/admin/tests/ContactCard.test.tsx apps/admin/tests/ContactsRealApi.test.tsx` — 87/87;
+  `npx eslint .` — чисто; TypeScript build пакетов — чисто; поиск запрещённых служб в
+  `apps/*/src` и `packages/*/src` — пусто.
+- Спорно: полный `npm test` дошёл до 13 875 успешных тестов, но завершился пятью не связанными
+  с задачей Docker/Caddy-сбоями (таймауты параллельных сборок/контейнеров и проверки Caddy).
+  Четыре найденные тем же прогоном регрессии экрана с явно переданными `initialContacts` были
+  исправлены и затем покрыты зелёным адресным прогоном выше.
