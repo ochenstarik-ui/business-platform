@@ -45,3 +45,16 @@ export * from '../testing/index.js';
 - Прогон зелёный, eslint чистый.
 
 — ревьюер
+
+## Отчёт codex по исправлению
+
+- Исправлено: `packages/contracts/tests/mock.test.ts` загружает оба боевых входа и проверяет
+  фактически вывезенные имена `Mock…`, поэтому результат не зависит от имени каталога или
+  синтаксиса реэкспорта.
+- Ветка: `codex/no-fake-data-in-production`.
+- Проверка порчей: временный `export * from '../testing/index.js';` в
+  `packages/contracts/src/index.ts` уронил тест `Node production entry does not export test
+  doubles`; проверка показала все четыре запрещённых имени служб. Порча удалена.
+- Финальная проверка: `npm test` — 326 файлов и 13 884 теста прошли, 1 файл и 1 тест пропущены
+  штатно; `npx eslint .` — чисто.
+- Спорного и незавершённого нет.
