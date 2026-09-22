@@ -1,6 +1,7 @@
 import { ValidationError } from './errors.js';
 import { KEY_RE, RESERVED_KEYS } from './field-definition.js';
 import { err, ok, type Result } from './result.js';
+import { isRecord } from './is-record.js';
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
@@ -9,9 +10,6 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
 }
 
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return val !== null && typeof val === 'object' && !Array.isArray(val);
-}
 
 export function entitySchemaAllowedFields(
   schema: unknown,
