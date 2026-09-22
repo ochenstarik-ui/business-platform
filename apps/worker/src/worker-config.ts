@@ -36,7 +36,7 @@ export function loadWorkerConfig(env: unknown): Result<WorkerConfig, ValidationE
 
   // 1. KRONA_WORKER_POLL_INTERVAL
   let rawPoll: unknown;
-  if (!Object.prototype.hasOwnProperty.call(envObj, 'KRONA_WORKER_POLL_INTERVAL')) {
+  if (!Object.hasOwn(envObj, 'KRONA_WORKER_POLL_INTERVAL')) {
     rawPoll = DEFAULT_POLL_INTERVAL;
   } else {
     rawPoll = envObj['KRONA_WORKER_POLL_INTERVAL'];
@@ -60,7 +60,7 @@ export function loadWorkerConfig(env: unknown): Result<WorkerConfig, ValidationE
 
   // 2. KRONA_WORKER_SHUTDOWN_GRACE
   let rawGrace: unknown;
-  if (!Object.prototype.hasOwnProperty.call(envObj, 'KRONA_WORKER_SHUTDOWN_GRACE')) {
+  if (!Object.hasOwn(envObj, 'KRONA_WORKER_SHUTDOWN_GRACE')) {
     rawGrace = DEFAULT_SHUTDOWN_GRACE;
   } else {
     rawGrace = envObj['KRONA_WORKER_SHUTDOWN_GRACE'];
@@ -84,7 +84,7 @@ export function loadWorkerConfig(env: unknown): Result<WorkerConfig, ValidationE
 
   // 3. KRONA_WORKER_BATCH_SIZE
   let rawBatch: unknown;
-  if (!Object.prototype.hasOwnProperty.call(envObj, 'KRONA_WORKER_BATCH_SIZE')) {
+  if (!Object.hasOwn(envObj, 'KRONA_WORKER_BATCH_SIZE')) {
     rawBatch = DEFAULT_BATCH_SIZE;
   } else {
     rawBatch = envObj['KRONA_WORKER_BATCH_SIZE'];
@@ -105,7 +105,7 @@ export function loadWorkerConfig(env: unknown): Result<WorkerConfig, ValidationE
 
   // 4. KRONA_WORKER_CONCURRENCY
   let rawConcurrency: unknown;
-  if (!Object.prototype.hasOwnProperty.call(envObj, 'KRONA_WORKER_CONCURRENCY')) {
+  if (!Object.hasOwn(envObj, 'KRONA_WORKER_CONCURRENCY')) {
     rawConcurrency = DEFAULT_CONCURRENCY;
   } else {
     rawConcurrency = envObj['KRONA_WORKER_CONCURRENCY'];
