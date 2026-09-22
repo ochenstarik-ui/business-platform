@@ -1,9 +1,4 @@
-/**
- * Checks if a property key could cause prototype pollution or access prototype properties.
- */
-function isUnsafeKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype';
-}
+import { isUnsafeKey } from './unsafe-key.js';
 
 /**
  * Safely reads a nested value from a configuration object using a dot-path.

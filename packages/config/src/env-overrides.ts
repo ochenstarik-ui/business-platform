@@ -1,3 +1,5 @@
+import { isUnsafeKey } from './unsafe-key.js';
+
 export interface ApplyEnvOverridesOptions {
   readonly prefix?: string;     // напр. 'APP'; по умолчанию нет
   readonly delimiter?: string;  // по умолчанию '__'
@@ -21,13 +23,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return true;
   }
   return Object.getPrototypeOf(proto) === null;
-}
-
-/**
- * Checks if a property key could cause prototype pollution.
- */
-function isUnsafeKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype';
 }
 
 /**
@@ -170,7 +165,6 @@ export function applyEnvOverrides(
 
       // Requirement 7: Prototype pollution protection for targetKey representations
       if (
-        isUnsafeKey(targetKeyLower) ||
         targetKeyLower.startsWith(`__proto__${delimiter}`) ||
         targetKeyLower.endsWith(`${delimiter}__proto__`) ||
         targetKeyLower.includes(`${delimiter}__proto__${delimiter}`)

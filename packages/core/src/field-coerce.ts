@@ -5,7 +5,8 @@
  */
 
 import { ValidationError } from './errors.js';
-import { err, ok, type Result } from './result.js';
+import { fail } from './fail.js';
+import { ok, type Result } from './result.js';
 
 /**
  * Единый реестр типов полей (docs/52-FIELD-TYPES-REFERENCE). И системные, и
@@ -65,13 +66,6 @@ const DATETIME_RE =
 
 const TRUE_SET = new Set(['true', '1', 'yes', 'on']);
 const FALSE_SET = new Set(['false', '0', 'no', 'off']);
-
-function fail(
-  field: string,
-  reason: string,
-): Result<string | bigint | boolean, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);

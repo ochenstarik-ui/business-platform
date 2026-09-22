@@ -111,6 +111,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('isRecord')).toBe('packages/core/src/is-record.ts');
       expect(canonicalMap.get('timestamp')).toBe('apps/api/src/iso-timestamp.ts');
       expect(canonicalMap.get('parseStrictInt')).toBe('packages/config/src/strict-int.ts');
+      expect(canonicalMap.get('fail')).toBe('packages/core/src/fail.ts');
       expect(canonicalMap.get('requiredText')).toBe('apps/api/src/required-text.ts');
     });
 
@@ -787,7 +788,95 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       }).toThrow(/parseStrictInt/);
     });
 
-    it('Порча (м, FND-API-93): второе определение requiredText где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
+    it('Порча (м, FND-CFG-42): второе определение isUnsafeKey где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/config/src/rogue-unsafe-key.ts',
+        'export function isUnsafeKey(key: string): boolean { return false; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isUnsafeKey',
+            'packages/config/src/unsafe-key.ts',
+            'отсев опасных ключей в пакете настроек',
+            undefined,
+            'packages/config/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isUnsafeKey')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-unsafe-key.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isUnsafeKey',
+              'packages/config/src/unsafe-key.ts',
+              'отсев опасных ключей в пакете настроек',
+              undefined,
+              'packages/config/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isUnsafeKey/);
+    });
+
+    it('Порча (н, FND-CORE-83): второе определение fail где-либо ещё в ядре обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/rogue-fail.ts',
+        'export function fail(field: string, reason: string) { return null; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'fail',
+            'packages/core/src/fail.ts',
+            'функция создания ошибки валидации в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'fail')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-fail.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'fail',
+              'packages/core/src/fail.ts',
+              'функция создания ошибки валидации в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/fail/);
+    });
+
+    it('Порча (я, FND-API-93): второе определение requiredText где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
       const repoFiles = getRepoFiles();
       const duplicate = createMockFile(
         'apps/api/src/rogue-required-text.ts',

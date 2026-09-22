@@ -1,7 +1,8 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { type FieldDefinition, validateFieldDefinition } from './field-definition.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 
 export interface EntitySchemaField {
   readonly key: string;
@@ -18,10 +19,6 @@ export interface EntitySchema {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 
 export function buildEntitySchema(
