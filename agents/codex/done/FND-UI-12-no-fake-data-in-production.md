@@ -77,6 +77,7 @@ const defaultService = useMemo<CRMService | ContactsApiClient>(() => {
   apps/admin/tests/ContactCard.test.tsx apps/admin/tests/ContactsRealApi.test.tsx` — 87/87;
   `npx eslint .` — чисто; TypeScript build пакетов — чисто; поиск запрещённых служб в
   `apps/*/src` и `packages/*/src` — пусто.
+<<<<<<<< HEAD:agents/codex/rework/FND-UI-12-no-fake-data-in-production.md
 - Повторная проверка после синхронизации с `origin/main`: полный `npm test` прошёл — 326 файлов,
   13 884 теста успешно, 1 файл и 1 тест пропущены штатно; `npx eslint .` завершился без
   замечаний. Четыре найденные первоначальным полным прогоном регрессии экрана с явно
@@ -91,3 +92,9 @@ const defaultService = useMemo<CRMService | ContactsApiClient>(() => {
   запуск этого прогона попал в кратковременную невалидность `locales/ru/common.json` во время
   параллельной порчи общей рабочей директории; файл не отличался от `HEAD`, сразу после сбоя
   снова разбирался как JSON, а чистый повторный запуск прошёл полностью.
+========
+- Спорно: полный `npm test` дошёл до 13 875 успешных тестов, но завершился пятью не связанными
+  с задачей Docker/Caddy-сбоями (таймауты параллельных сборок/контейнеров и проверки Caddy).
+  Четыре найденные тем же прогоном регрессии экрана с явно переданными `initialContacts` были
+  исправлены и затем покрыты зелёным адресным прогоном выше.
+>>>>>>>> 8f6929ed (FND-UI-12 report verified mock isolation):agents/codex/done/FND-UI-12-no-fake-data-in-production.md
