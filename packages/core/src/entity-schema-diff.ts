@@ -1,6 +1,7 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
-import { err, ok, type Result } from './result.js';
+import { fail } from './fail.js';
+import { ok, type Result } from './result.js';
 import { type EntitySchema, type EntitySchemaField } from './entity-schema.js';
 import { isRecord } from './is-record.js';
 
@@ -22,10 +23,6 @@ export interface EntitySchemaDiff {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 
 

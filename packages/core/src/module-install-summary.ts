@@ -1,5 +1,6 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import {
   type ExistingEntityType,
   type ModuleEntityPlan,
@@ -10,7 +11,7 @@ import {
   type ModuleFieldPlan,
   buildModuleFieldPlan,
 } from './module-field-plan.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 
 export type DeclaredEntityFields = {
   readonly entityType: string;
@@ -34,10 +35,6 @@ export type BuildModuleInstallSummaryInput = {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 const cmpString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

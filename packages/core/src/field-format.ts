@@ -7,18 +7,15 @@
  */
 
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { KNOWN_TYPES, type CoreFieldType } from './field-coerce.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** ISO-8601 / RFC-3339 absolute instant with timezone (Z or ±HH:MM). */
 const DATETIME_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-
-function fail(field: string, reason: string): Result<string, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 export function formatFieldValue(
   value: string | bigint | boolean,

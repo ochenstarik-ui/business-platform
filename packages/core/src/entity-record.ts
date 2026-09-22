@@ -1,7 +1,8 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { coerceFieldValue, type CoreFieldType } from './field-coerce.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 import { type EntitySchema as _EntitySchema } from './entity-schema.js';
 import { isRecord } from './is-record.js';
 
@@ -14,10 +15,6 @@ export interface ValidatedRecord {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 
 

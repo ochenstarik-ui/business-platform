@@ -1,14 +1,11 @@
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { KEY_RE, RESERVED_KEYS } from './field-definition.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 import { isRecord } from './is-record.js';
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 
 export function entitySchemaAllowedFields(

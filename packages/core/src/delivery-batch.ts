@@ -6,8 +6,9 @@
 
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { type DeliveryRecord } from './outbox.js';
-import { err, ok, type Result } from './result.js';
+import { ok, type Result } from './result.js';
 
 export interface DeliveryBatchInput {
   readonly records: readonly DeliveryRecord[];
@@ -22,10 +23,6 @@ export interface DeliveryBatch {
   readonly selected: readonly DeliveryRecord[];
   /** Partitions with a record already in `sending` — skipped entirely. */
   readonly blockedPartitions: readonly string[];
-}
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
 }
 
 
