@@ -3,6 +3,7 @@ import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import { type EntitySchema } from './entity-schema.js';
 import { diffEntitySchema } from './entity-schema-diff.js';
+import { isRecord } from './is-record.js';
 
 export interface RecordMigrationLoss {
   readonly key: string;
@@ -30,9 +31,6 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
 }
 
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return val !== null && typeof val === 'object' && !Array.isArray(val);
-}
 
 
 export function migrateEntityRecord(

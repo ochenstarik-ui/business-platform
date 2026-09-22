@@ -163,6 +163,20 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'apps/api/src',
   ),
+  makeConsolidatedItem(
+    'errorMessage',
+    'apps/worker/src/error-message.ts',
+    'извлечение текста ошибки в работнике',
+    undefined,
+    'apps/worker/src',
+  ),
+  makeConsolidatedItem(
+    'isRecord',
+    'packages/core/src/is-record.ts',
+    'проверка объекта-записи в ядре',
+    undefined,
+    'packages/core/src',
+  ),
 ]);
 
 /**
