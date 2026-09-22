@@ -62,3 +62,33 @@
 
 ### 4. Что спорно
 - Спорных моментов нет. Сохранена обратная совместимость экспорта из `settings-defaults.ts`, и добавлены явные реэкспорты в основных точках входа `index.ts` и `server.ts`.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/one-unsafe-key`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+  - `npm test` (`vitest run`): 327 passed | 1 skipped (328), 13896 passed | 1 skipped (13897), 0 failures (код 0).
+  - `npm run build` (`turbo run build`): 15 пакетов собраны успешно (код 0).
+
+- **Выполнение требований задания и критериев:**
+  - **К1:** Во всём `packages/config/src` ровно одно определение `isUnsafeKey` — в `packages/config/src/unsafe-key.ts`. Все 6 бывших файлов-владельцев (`env-overrides.ts`, `get-path.ts`, `merge-layers.ts`, `set-path.ts`, `settings-defaults.ts`, `settings-storage.ts`) очищены от локальных определений и импортируют `isUnsafeKey` из `./unsafe-key.js`. В `settings-defaults.ts` сохранён вывоз наружу (`export { isUnsafeKey };`) для сохранения обратной совместимости.
+  - **К2:** `isUnsafeKey` занесён в реестр сторожа на повторы `CONSOLIDATED_REGISTRY` в `tests/repeat-guard.ts` с каноническим домом `packages/config/src/unsafe-key.ts` и областью `packages/config/src`. В `tests/guard-against-repeats.test.ts` и `packages/config/tests/one-unsafe-key.test.ts` добавлены проверки наличия записи в реестре и мутационные порчи: появление второго определения `isUnsafeKey` в области `packages/config/src` роняет сторож с указанием обоих мест.
+  - **К3:** Поведение отсева опасных ключей проверено напрямую:
+    - опасные ключи prototype pollution (`__proto__`, `constructor`, `prototype`) отсеиваются (возвращают `true`);
+    - обычные и безопасные ключи (`site_title`, `theme`, `enabled`, `max_retries`, `quota`, `toString`, `valueOf`, `hasOwnProperty`, `""`, `proto`, `__proto`, `constructor_name`, `normal_field`, `host`, `port`, `user_id`, `api_key`, `databaseUrl`, `krona_env`) проходят (возвращают `false`);
+    - функции `isUnsafeKey` из `unsafe-key.js` и реэкспортированная из `settings-defaults.js` ведут себя идентично.
+  - **К4:** Защита жива у всех ключевых потребителей:
+    - `get-path` (`getConfigPath`): не даёт читать опасные ключи (`__proto__`, `constructor`, `prototype` на верхнем и вложенных уровнях) и возвращает `defaultValue`;
+    - `set-path` (`setConfigPath`): блокирует запись значений по опасным ключам, не мутирует объект и не загрязняет `Object.prototype`;
+    - `merge-layers` (`mergeConfigLayers`): игнорирует ключи prototype pollution на корневом и вложенных уровнях, не допуская утечки в объединённый результат или прототип;
+    - `env-overrides` (`applyEnvOverrides`): отсеивает опасные сегменты (`__PROTO__`, `CONSTRUCTOR`, `PROTOTYPE`) в любом регистре и не допускает загрязнения прототипа;
+    - прототип обычного объекта после всех проверок остаётся чистым (`Object.prototype` не изменён).
+
+- **Дисциплина ролей (PAIRED-TESTING.md) и окружение:**
+  - Тестировщик изменял исключительно файлы проверок (`packages/config/tests/one-unsafe-key.test.ts`, `tests/repeat-guard.ts`, `tests/guard-against-repeats.test.ts`) и документацию полосы (`agents/pair2/**`). Исходный код `src/**` не просматривался и не изменялся.
+  - Правило 5: пути в тестах нормализованы через единую функцию `toPosix` (`replace(/\\/g, "/")`).
+  - Правило 6: проверки быстрые (~2.8 с при бюджете 20 с).
