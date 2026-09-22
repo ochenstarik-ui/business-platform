@@ -29,6 +29,7 @@ import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
+import { timestamp } from './iso-timestamp.js';
 
 import {
   ALL_API_PERMISSIONS,
@@ -137,10 +138,6 @@ function isRoleField(value: string): value is RoleField {
 
 function nameTaken(name: string): ConflictError {
   return new ConflictError({ entity: 'role', field: 'name', reason: 'name_taken', name });
-}
-
-function timestamp(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function count(value: number | string | null | undefined): number {

@@ -179,28 +179,6 @@ describe('FND-API-91 — двенадцать копий validation(field, reaso
       expect(content).not.toMatch(/\bvalidation\b/);
       expect(content).not.toMatch(/validation-error/);
     });
-
-    it('восемь функций timestamp в файлах не затрагивались (отдельная задача согласно заданию)', () => {
-      const filesWithTimestamp = [
-        'companies.ts',
-        'contacts.ts',
-        'dashboard.ts',
-        'entity-records.ts',
-        'invites.ts',
-        'members.ts',
-        'orders.ts',
-        'roles.ts',
-      ];
-      expect(filesWithTimestamp).toHaveLength(8);
-      for (const file of filesWithTimestamp) {
-        const filePath = toPosix(path.join(API_SRC_DIR, file));
-        const content = fs.readFileSync(filePath, 'utf-8');
-        expect(
-          content.includes('function timestamp('),
-          `Функция timestamp в ${file} не должна быть удалена в рамках FND-API-91`,
-        ).toBe(true);
-      }
-    });
   });
 
   describe('К2: Сторож на повторы (tests/repeat-guard.ts, CONSOLIDATED_REGISTRY)', () => {

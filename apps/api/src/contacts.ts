@@ -26,6 +26,7 @@ import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissio
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
+import { timestamp } from './iso-timestamp.js';
 
 const READ_CONTACTS = PERMISSION_CONTACTS_READ;
 const WRITE_CONTACTS = PERMISSION_CONTACTS_WRITE;
@@ -176,10 +177,6 @@ function contactWriteFrom(value: unknown): ContactWrite {
       ? {}
       : { custom_fields: customFields as Readonly<Record<string, unknown>> }),
   };
-}
-
-function timestamp(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function contactFromRow(row: ContactRow): Contact {

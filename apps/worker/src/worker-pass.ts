@@ -5,6 +5,7 @@ import {
   type DatabasePool,
 } from '@krona/db';
 import type { HttpDeliveryFetch } from './http-delivery.js';
+import { errorMessage } from './error-message.js';
 import { dispatchOutboxPass } from './outbox-dispatcher.js';
 import { type WorkerLogger, writeWorkerLog } from './start-worker.js';
 import type { WorkerConfig } from './worker-config.js';
@@ -48,10 +49,6 @@ export class WorkerPassError extends Error {
     this.failures = failures;
     Object.setPrototypeOf(this, new.target.prototype);
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function validateOptions(options: unknown): asserts options is WorkerPassOptions {

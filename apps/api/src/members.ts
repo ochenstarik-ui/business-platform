@@ -32,6 +32,7 @@ import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { positiveLimit } from './pagination.js';
 import { validation } from './validation-error.js';
+import { timestamp } from './iso-timestamp.js';
 
 import {
   PERMISSION_MEMBERS_READ,
@@ -132,10 +133,6 @@ async function tenantRoles(
 
 function isMemberField(value: string): value is MemberField {
   return (MEMBER_FIELDS as readonly string[]).includes(value);
-}
-
-function timestamp(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function memberFromRow(row: {

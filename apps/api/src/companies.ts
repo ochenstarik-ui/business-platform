@@ -25,6 +25,7 @@ import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissio
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
+import { timestamp } from './iso-timestamp.js';
 
 const READ_COMPANIES = PERMISSION_CONTACTS_READ;
 const WRITE_COMPANIES = PERMISSION_CONTACTS_WRITE;
@@ -130,10 +131,6 @@ function companyWriteFrom(value: unknown): CompanyWrite {
       ? {}
       : { custom_fields: customFields as Readonly<Record<string, unknown>> }),
   };
-}
-
-function timestamp(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function companyFromRow(row: CompanyRow): Company {

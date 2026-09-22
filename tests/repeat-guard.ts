@@ -156,6 +156,27 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'apps/api/src',
   ),
+  makeConsolidatedItem(
+    'timestamp',
+    'apps/api/src/iso-timestamp.ts',
+    'преобразование даты в ISO-строку',
+    undefined,
+    'apps/api/src',
+  ),
+  makeConsolidatedItem(
+    'errorMessage',
+    'apps/worker/src/error-message.ts',
+    'извлечение текста ошибки в работнике',
+    undefined,
+    'apps/worker/src',
+  ),
+  makeConsolidatedItem(
+    'isRecord',
+    'packages/core/src/is-record.ts',
+    'проверка объекта-записи в ядре',
+    undefined,
+    'packages/core/src',
+  ),
 ]);
 
 /**
@@ -244,8 +265,16 @@ export function findDefinitionsInFile(
           });
         }
       }
-      // 3. VariableDeclaration
+      // 3. VariableDeclaration (только на уровне модуля или если значение — функция)
       else if (ts.isVariableDeclaration(node)) {
+        const stmt = node.parent?.parent;
+        const isTopLevel = stmt?.parent && (ts.isSourceFile(stmt.parent) || ts.isModuleBlock(stmt.parent));
+        const isFnInit = node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer));
+        if (!isTopLevel && !isFnInit) {
+          // Игнорируем локальные нефункциональные переменные внутри тел функций (например, const timestamp = now())
+          ts.forEachChild(node, visit);
+          return;
+        }
         if (ts.isIdentifier(node.name) && node.name.text === symbol) {
           const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
           if (!seenLines.has(line)) {
