@@ -1,4 +1,3 @@
 export function timestamp(value: Date | string): string {
-  void value;
-  throw new Error('не реализовано');
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }

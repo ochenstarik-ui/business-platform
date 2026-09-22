@@ -33,6 +33,7 @@ import { PERMISSION_ORDERS_READ, PERMISSION_ORDERS_WRITE } from './permissions.j
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
+import { timestamp } from './iso-timestamp.js';
 
 const READ_ORDERS = PERMISSION_ORDERS_READ;
 const WRITE_ORDERS = PERMISSION_ORDERS_WRITE;
@@ -368,10 +369,6 @@ function createFrom(value: unknown): ParsedCreate {
     taxMode: taxModeFrom(record.tax_mode),
     roundingMode: roundingModeFrom(record.rounding_mode),
   };
-}
-
-function timestamp(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function stateFrom(value: string): OrderState {

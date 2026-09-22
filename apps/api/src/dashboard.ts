@@ -26,6 +26,7 @@ import { ApplicationTransaction } from './transaction.js';
 import { PERMISSION_CONTACTS_READ, PERMISSION_ORDERS_READ } from './permissions.js';
 import { positiveLimit } from './pagination.js';
 import { validation } from './validation-error.js';
+import { timestamp } from './iso-timestamp.js';
 
 const READ_DASHBOARD = {
   allOf: [PERMISSION_ORDERS_READ, PERMISSION_CONTACTS_READ],
@@ -303,10 +304,6 @@ function moneyTransport(value: bigint, currencyCode: string): MoneyTransport {
 function average(value: bigint, orders: number): bigint {
   if (orders === 0) return 0n;
   return unwrap(roundDiv(value, BigInt(orders), 'half_even'));
-}
-
-function timestamp(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function emptySummary(): SummaryRow {
