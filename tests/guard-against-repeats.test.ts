@@ -109,6 +109,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('validation')).toBe('apps/api/src/validation-error.ts');
       expect(canonicalMap.get('errorMessage')).toBe('apps/worker/src/error-message.ts');
       expect(canonicalMap.get('isRecord')).toBe('packages/core/src/is-record.ts');
+      expect(canonicalMap.get('timestamp')).toBe('apps/api/src/iso-timestamp.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -698,6 +699,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/isRecord/);
+    });
+
+    it('Порча (к, FND-API-92): второе определение timestamp где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/rogue-timestamp.ts',
+        'export function timestamp(val: any) { return String(val); }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'timestamp',
+            'apps/api/src/iso-timestamp.ts',
+            'преобразование даты в ISO-строку',
+            undefined,
+            'apps/api/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'timestamp')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-timestamp.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'timestamp',
+              'apps/api/src/iso-timestamp.ts',
+              'преобразование даты в ISO-строку',
+              undefined,
+              'apps/api/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/timestamp/);
     });
   });
 
