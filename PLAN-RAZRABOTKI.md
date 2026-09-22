@@ -123,9 +123,9 @@
 - [x] У-20. Двенадцать копий `validation(field, reason)` в `apps/api/src` свести к одной. Сделано 2026-09-22 (FND-API-91, #828): `apps/api/src/validation-error.ts`, в реестре сторожа.
 - [x] У-21. Пять копий `isValidDate` в `packages/core/src` свести к одной; поддельная дата в передаче владения — отказ, а не `TypeError`. Сделано 2026-09-22 (FND-CORE-81, #826): `packages/core/src/valid-date.ts`, в реестре сторожа.
 - [x] У-22. Две копии `hasOwn` в `apps/worker/src` заменить встроенным `Object.hasOwn`. Сделано 2026-09-22 (FND-WRK-18, #827).
-- [ ] У-23. Восемь копий `timestamp` в `apps/api/src` свести к одной.
-- [ ] У-24. Четыре копии `isRecord` в `packages/core/src` свести к одной.
-- [ ] У-25. Две копии `errorMessage` в `apps/worker/src` свести к одной.
+- [x] У-23. Восемь копий `timestamp` в `apps/api/src` свести к одной. Сделано 2026-09-22 (FND-API-92, #833): `apps/api/src/iso-timestamp.ts`, в реестре сторожа.
+- [x] У-24. Четыре копии `isRecord` в `packages/core/src` свести к одной. Сделано 2026-09-22 (FND-CORE-82, #831): `packages/core/src/is-record.ts`, в реестре сторожа.
+- [x] У-25. Две копии `errorMessage` в `apps/worker/src` свести к одной. Сделано 2026-09-22 (FND-WRK-19, #832): `apps/worker/src/error-message.ts`, в реестре сторожа.
 
 ## Раздел 8. Эксплуатация
 
