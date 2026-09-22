@@ -111,6 +111,7 @@ export const LIVE_MODULES = [
   'transaction.ts',
   'trusted-proxy.ts',
   'ui-extensions.ts',
+  'validation-error.ts',
 ] as const;
 
 /**
