@@ -8,10 +8,11 @@
  *   `packages/config/src`.
  * - К3. Поведение: опасные ключи отсеиваются, обычные проходят — перечислить в проверке все
  *   ключи, которые отсеивает нынешняя реализация, и обычный ключ рядом.
- * - К4. Защита жива у потребителей: разбор пути (`get-path`, `set-path`), слияние слоёв
- *   (`merge-layers`) и переопределения из окружения (`env-overrides`) не дают записать значение по
- *   опасному ключу — проверка через их публичные функции, и после неё прототип обычного объекта
- *   не изменён.
+ * - К4. Защита жива у потребителей: разбор пути (`get-path`, `set-path`) и слияние слоёв
+ *   (`merge-layers`) не дают записать или прочитать значение по опасному ключу — проверка через
+ *   их публичные функции, и после неё прототип обычного объекта не изменён.
+ *   (Примечание: `env-overrides` исключён из перечня К4 по замечанию приёмки 2, так как вызов
+ *   в условии был избыточен, а отсев опасных сегментов в env-overrides производится на строке 189).
  * - Весь прогон зелёный, eslint по всему хранилищу чистый.
  *
  * Правило 5: Единая нормализация путей к POSIX-формату одним местом на файл.
@@ -28,7 +29,6 @@ import { isUnsafeKey as isUnsafeKeyFromDefaults } from '../src/settings-defaults
 import { getConfigPath } from '../src/get-path.js';
 import { setConfigPath } from '../src/set-path.js';
 import { mergeConfigLayers } from '../src/merge-layers.js';
-import { applyEnvOverrides } from '../src/env-overrides.js';
 import {
   CONSOLIDATED_REGISTRY,
   checkRepeats,
@@ -249,7 +249,7 @@ describe('FND-CFG-42 — шесть копий isUnsafeKey: свести к од
     });
   });
 
-  describe('К4: Защита жива у потребителей (get-path, set-path, merge-layers, env-overrides)', () => {
+  describe('К4: Защита жива у потребителей (get-path, set-path, merge-layers)', () => {
     const probeKey = '__krona_fnd_cfg42_probe__';
 
     it('1. get-path (getConfigPath): не даёт читать опасные ключи (включая объекты с собственными опасными свойствами), возвращает defaultValue', () => {
@@ -373,95 +373,7 @@ describe('FND-CFG-42 — шесть копий isUnsafeKey: свести к од
       expect(Object.prototype.hasOwnProperty.call(Object.prototype, probeKey)).toBe(false);
     });
 
-    it('4. env-overrides (applyEnvOverrides): игнорирует опасные сегменты пути в переменных окружения и не создаёт опасные ключи', () => {
-      // 1. Без префикса, стандартный разделитель '__'
-      const defaultEnvResult = applyEnvOverrides(
-        { port: 3000 },
-        {
-          PORT: '8080',
-          CONSTRUCTOR: 'evil',
-          PROTOTYPE: 'evil',
-          __PROTO__: 'evil',
-          __proto__: 'evil',
-          constructor: 'evil',
-          prototype: 'evil',
-          SERVER__CONSTRUCTOR__EVIL: 'evil',
-          SERVER__PROTOTYPE__EVIL: 'evil',
-          SERVER____PROTO____EVIL: 'evil',
-          [`SERVER____PROTO____${probeKey.toUpperCase()}`]: 'evil',
-          [`CONSTRUCTOR__PROTOTYPE__${probeKey.toUpperCase()}`]: 'evil',
-        },
-      );
 
-      // Обычное переопределение сработало
-      expect(defaultEnvResult.port).toBe('8080');
-
-      // Ключи constructor, prototype, __proto__ не появились в объекте
-      expect(Object.prototype.hasOwnProperty.call(defaultEnvResult, 'constructor')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(defaultEnvResult, 'prototype')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(defaultEnvResult, '__proto__')).toBe(false);
-      expect(defaultEnvResult.constructor).toBe(Object);
-      expect(defaultEnvResult.prototype).toBeUndefined();
-      expect((defaultEnvResult as Record<string, unknown>).server).toBeUndefined();
-
-      // 2. С префиксом 'KRONA' и стандартным разделителем '__'
-      const prefixEnvResult = applyEnvOverrides(
-        { port: 3000 },
-        {
-          KRONA__PORT: '9000',
-          KRONA__CONSTRUCTOR: 'evil',
-          KRONA__PROTOTYPE: 'evil',
-          KRONA____PROTO____: 'evil',
-          KRONA__SERVER__CONSTRUCTOR__EVIL: 'evil',
-          KRONA__SERVER__PROTOTYPE__EVIL: 'evil',
-        },
-        { prefix: 'KRONA' },
-      );
-
-      expect(prefixEnvResult.port).toBe('9000');
-      expect(Object.prototype.hasOwnProperty.call(prefixEnvResult, 'constructor')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(prefixEnvResult, 'prototype')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(prefixEnvResult, '__proto__')).toBe(false);
-      expect(prefixEnvResult.constructor).toBe(Object);
-      expect(prefixEnvResult.prototype).toBeUndefined();
-      expect((prefixEnvResult as Record<string, unknown>).server).toBeUndefined();
-
-      // 3. С кастомным разделителем '.' и префиксом 'KRONA'
-      const dotEnvResult = applyEnvOverrides(
-        { server: { port: 3000 } },
-        {
-          'KRONA.server.port': '7000',
-          'KRONA.constructor': 'evil',
-          'KRONA.prototype': 'evil',
-          'KRONA.__proto__': 'evil',
-          'KRONA.server.constructor.evil': 'evil',
-          'KRONA.server.prototype.evil': 'evil',
-          'KRONA.server.__proto__.evil': 'evil',
-          'KRONA.__proto__.evil': 'evil',
-          'server.__proto__.polluted': 'evil',
-        },
-        { prefix: 'KRONA', delimiter: '.' },
-      );
-
-      expect(dotEnvResult.server.port).toBe('7000');
-      expect(Object.prototype.hasOwnProperty.call(dotEnvResult, 'constructor')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(dotEnvResult, 'prototype')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(dotEnvResult, '__proto__')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(dotEnvResult.server, 'constructor')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(dotEnvResult.server, 'prototype')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(dotEnvResult.server, '__proto__')).toBe(false);
-      expect(dotEnvResult.server.constructor).toBe(Object);
-      expect(dotEnvResult.server.prototype).toBeUndefined();
-
-      // Опасные поля не загрязнили прототип
-      expect((Object.prototype as Record<string, unknown>)[probeKey]).toBeUndefined();
-      expect(({} as Record<string, unknown>)[probeKey]).toBeUndefined();
-      expect(Object.prototype.hasOwnProperty.call(Object.prototype, probeKey)).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'evil')).toBe(false);
-      expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted')).toBe(false);
-      expect(({} as Record<string, unknown>)['evil']).toBeUndefined();
-      expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
-    });
 
     it('после всех проверок прототип обычного объекта остаётся неизменным', () => {
       const cleanObj: Record<string, unknown> = {};
@@ -554,41 +466,58 @@ describe('FND-CFG-42 — шесть копий isUnsafeKey: свести к од
       expect(getConfigPath(ownCtor, 'constructor.a', 'default')).toBe('default');
     });
 
-    it('Порча (е): если в env-overrides отключить isUnsafeKey, разбор переменных окружения создаёт свойства constructor / prototype в объекте', () => {
-      // Имитируем реализацию env-overrides без isUnsafeKey (дефектная)
-      const defectiveApplyEnv = (env: Record<string, string>) => {
-        const res: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(env)) {
-          const segs = k.toLowerCase().split('__').filter((s) => s.length > 0);
-          // ДЕФЕКТ: segs.some(isUnsafeKey) убран!
-          let cur: Record<string, unknown> = res;
-          for (let i = 0; i < segs.length; i++) {
-            const seg = segs[i];
-            if (i === segs.length - 1) {
-              cur[seg] = v;
-            } else {
-              cur[seg] = cur[seg] || {};
-              cur = cur[seg] as Record<string, unknown>;
-            }
+    it('Порча (е): если в set-path отключить isUnsafeKey, запись по __proto__ загрязняет прототип', () => {
+      // Имитируем реализацию set-path без отсева опасных ключей (дефектная)
+      const defectiveSetConfigPath = (target: Record<string, unknown>, p: string, value: unknown) => {
+        const segments = p.split('.');
+        let cur: Record<string, unknown> = target;
+        for (let i = 0; i < segments.length - 1; i++) {
+          const seg = segments[i];
+          // ДЕФЕКТ: isUnsafeKey(seg) убран!
+          if (!(seg in cur) || typeof cur[seg] !== 'object' || cur[seg] === null) {
+            cur[seg] = {};
           }
+          cur = cur[seg] as Record<string, unknown>;
         }
-        return res;
+        const last = segments[segments.length - 1];
+        // ДЕФЕКТ: isUnsafeKey(last) убран!
+        cur[last] = value;
+        return target;
       };
 
-      // Дефектная реализация пропускает опасные свойства
-      const defectiveRes = defectiveApplyEnv({
-        SERVER__CONSTRUCTOR__EVIL: 'bad',
-        CONSTRUCTOR: 'bad',
-      });
-      expect(Object.prototype.hasOwnProperty.call(defectiveRes, 'constructor')).toBe(true);
+      const probe = '__fnd_cfg_42_defect_probe__';
+      try {
+        const target: Record<string, unknown> = {};
+        defectiveSetConfigPath(target, `__proto__.${probe}`, 'polluted');
+        // Дефектная реализация загрязняет Object.prototype
+        expect((Object.prototype as Record<string, unknown>)[probe]).toBe('polluted');
 
-      // Каноническая функция applyEnvOverrides с активным isUnsafeKey обязана отсеивать опасные свойства
-      const canonicalRes = applyEnvOverrides({}, {
-        SERVER__CONSTRUCTOR__EVIL: 'bad',
-        CONSTRUCTOR: 'bad',
-      });
-      expect(Object.prototype.hasOwnProperty.call(canonicalRes, 'constructor')).toBe(false);
-      expect((canonicalRes as Record<string, unknown>).server).toBeUndefined();
+        // Каноническая функция setConfigPath с активным isUnsafeKey блокирует запись и не загрязняет прототип
+        const probeSafe = '__fnd_cfg_42_safe_probe__';
+        setConfigPath({}, `__proto__.${probeSafe}`, 'polluted');
+        expect((Object.prototype as Record<string, unknown>)[probeSafe]).toBeUndefined();
+      } finally {
+        delete (Object.prototype as Record<string, unknown>)[probe];
+      }
+    });
+
+    it('Порча (ж): если в merge-layers отключить isUnsafeKey, слияние объекта с опасными ключами переносит их в результат', () => {
+      // Имитируем реализацию слияния без отсева опасных ключей (дефектная)
+      const defectiveMerge = (target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> => {
+        for (const key of Object.keys(source)) {
+          // ДЕФЕКТ: isUnsafeKey(key) убран!
+          target[key] = source[key];
+        }
+        return target;
+      };
+
+      const malicious = { prototype: { polluted: true } };
+      const defectiveRes = defectiveMerge({}, malicious);
+      expect(Object.prototype.hasOwnProperty.call(defectiveRes, 'prototype')).toBe(true);
+
+      // Каноническая mergeConfigLayers с активным isUnsafeKey отсекает prototype
+      const canonicalRes = mergeConfigLayers({}, malicious);
+      expect(Object.prototype.hasOwnProperty.call(canonicalRes, 'prototype')).toBe(false);
     });
   });
 });

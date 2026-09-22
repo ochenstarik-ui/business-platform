@@ -139,4 +139,32 @@
    - `npm test tests/guard-against-repeats.test.ts` — 32 passed (зелёный).
    - `npm run build` — 15/15 пакетов собрано успешно (зелёный).
 
+### Ответ тестировщика на замечание приёмки 2 (FND-CFG-42-REVIEW-FINDING-2) — agy2-test
+
+1. **Сокращение перечня К4 (выбран Вариант Б):**
+   - В соответствии с указанием ревьюера по Варианту Б, `env-overrides` исключён из перечня потребителей К4 в `packages/config/tests/one-unsafe-key.test.ts`:
+     - удалён отдельный тест `4. env-overrides (applyEnvOverrides)` из блока К4;
+     - удалена имитационная проверка `Порча (е)`;
+     - актуализировано описание критерия К4 в шапке и названии блока тестов (`get-path`, `set-path`, `merge-layers`).
+2. **Настоящее место отсева в `env-overrides` зафиксировано:**
+   - Настоящее отсеивание опасных сегментов prototype pollution (`__proto__`, `constructor`, `prototype`) производится на строке 189 файла `packages/config/src/env-overrides.ts` через:
+     ```ts
+     if (segments.some(isUnsafeKey)) {
+       continue;
+     }
+     ```
+     а также на строке 66 при глубоком клонировании базы (`if (isUnsafeKey(key)) continue;`).
+3. **Подтверждение устойчивости проверок оставшихся потребителей К4 (`get-path`, `set-path`, `merge-layers`):**
+   - `get-path`: при отключении `isUnsafeKey` тест падает на чтении собственных опасных свойств (`ownProtoNested`, `ownCtor`, `ownProtoProp`), возвращая значение свойства вместо `defaultValue` (проверено в `Порча (д)`).
+   - `set-path`: при отключении `isUnsafeKey` запись по пути `__proto__.<key>` загрязняет `Object.prototype`, роняя проверку чистоты прототипа (проверено в `Порча (е)`).
+   - `merge-layers`: при отключении `isUnsafeKey` опасные ключи (`prototype`, `constructor`) копируются в результирующий объект (проверено в `Порча (ж)`).
+4. **Гейт повторно пройден на ветке `pair2/one-unsafe-key`:**
+   - `npm run lint` — 0 ошибок, 0 предупреждений (код 0).
+   - `npm run typecheck` — 0 ошибок (код 0).
+   - `npm test` — 327 passed | 1 skipped (328), 13898 passed | 1 skipped (13899), 0 failures (код 0).
+   - `npm run build` — 15 пакетов собрано успешно (код 0).
+5. **Перенос задачи в `agents/pair2/done/`:**
+   - Все замечания приёмки 2 закрыты, гейт полностью зелёный, задача передана в `done/`.
+
+
 
