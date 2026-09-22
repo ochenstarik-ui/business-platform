@@ -106,6 +106,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('isUlid')).toBe('packages/core/src/ulid.ts');
       expect(canonicalMap.get('deepFreeze')).toBe('packages/core/src/deep-freeze.ts');
       expect(canonicalMap.get('isValidDate')).toBe('packages/core/src/valid-date.ts');
+      expect(canonicalMap.get('validation')).toBe('apps/api/src/validation-error.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -607,6 +608,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/isValidDate/);
+    });
+
+    it('Порча (з, FND-API-91): второе определение validation где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/rogue-validation.ts',
+        'export function validation(field: string, reason: string) { return null; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'validation',
+            'apps/api/src/validation-error.ts',
+            'создание ошибки валидации в api',
+            undefined,
+            'apps/api/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'validation')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-validation.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'validation',
+              'apps/api/src/validation-error.ts',
+              'создание ошибки валидации в api',
+              undefined,
+              'apps/api/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/validation/);
     });
   });
 

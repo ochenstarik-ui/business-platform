@@ -12,7 +12,6 @@ import {
   ORGANIZATION_ROLES,
   planMembershipRemoval,
   sortBy,
-  ValidationError,
   type Cursor,
   type FilterOperator,
   type FilterSpec,
@@ -32,6 +31,7 @@ import { getRequestContext, type RequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { positiveLimit } from './pagination.js';
+import { validation } from './validation-error.js';
 
 import {
   PERMISSION_MEMBERS_READ,
@@ -132,10 +132,6 @@ async function tenantRoles(
 
 function isMemberField(value: string): value is MemberField {
   return (MEMBER_FIELDS as readonly string[]).includes(value);
-}
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
 }
 
 function timestamp(value: Date | string): string {

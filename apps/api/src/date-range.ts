@@ -3,7 +3,9 @@
  * Безопасный разбор диапазона дат (?from=&to=) в UTC с ограничением maxSpanDays.
  * Задача плана: Д-8 / К-2 / С-9 / С-10 / С-11 (Дашборд, аналитика и фильтры списков по датам).
  */
-import { err, ok, type Result, ValidationError } from '@krona/core';
+import { err, ok, type Result, type ValidationError } from '@krona/core';
+
+import { validation } from './validation-error.js';
 
 export interface DateRange {
   from: Date;
@@ -20,10 +22,6 @@ export const DEFAULT_MAX_SPAN_DAYS = 366;
 export const DEFAULT_SPAN_DAYS = 30;
 
 const MS_PER_DAY = 86_400_000;
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
-}
 
 function isValidCivilDate(year: number, month: number, day: number): boolean {
   if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1) {

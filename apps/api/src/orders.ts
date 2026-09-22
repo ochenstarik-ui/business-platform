@@ -32,6 +32,7 @@ import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_ORDERS_READ, PERMISSION_ORDERS_WRITE } from './permissions.js';
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
+import { validation } from './validation-error.js';
 
 const READ_ORDERS = PERMISSION_ORDERS_READ;
 const WRITE_ORDERS = PERMISSION_ORDERS_WRITE;
@@ -192,10 +193,6 @@ const ORDER_SELECT = `id, customer_type, customer_id, deal_id, warehouse_id, ord
 const LINE_SELECT = `id, product_variant_id, name_snapshot, sku_snapshot, quantity,
   unit_price, gross_amount, discount_amount, base_amount, tax_amount, total_amount,
   currency_code, created_at, updated_at`;
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
-}
 
 function recordFrom(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {

@@ -7,7 +7,7 @@ import {
   money,
   roundDiv,
   toTransport,
-  ValidationError,
+  type ValidationError,
   zonedLocalToUtc,
   zonedParts,
   type Cursor,
@@ -25,6 +25,7 @@ import { ApplicationTransaction } from './transaction.js';
 
 import { PERMISSION_CONTACTS_READ, PERMISSION_ORDERS_READ } from './permissions.js';
 import { positiveLimit } from './pagination.js';
+import { validation } from './validation-error.js';
 
 const READ_DASHBOARD = {
   allOf: [PERMISSION_ORDERS_READ, PERMISSION_CONTACTS_READ],
@@ -157,10 +158,6 @@ type ResolvedPeriod = Readonly<{
   previousEnd: Date;
   bucketMs: number;
 }>;
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
-}
 
 function unwrap<T>(
   result:

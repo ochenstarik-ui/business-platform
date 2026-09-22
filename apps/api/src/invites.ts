@@ -19,7 +19,6 @@ import {
   resolveInviteState,
   revokeInvite,
   sortBy,
-  ValidationError,
   type Cursor,
   type FilterOperator,
   type FilterSpec,
@@ -42,6 +41,7 @@ import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
+import { validation } from './validation-error.js';
 
 import {
   PERMISSION_INVITES_READ,
@@ -161,10 +161,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
 
 function isInviteField(value: string): value is InviteField {
   return (INVITE_FIELDS as readonly string[]).includes(value);
-}
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
 }
 
 function timestamp(value: Date | string): string {

@@ -6,7 +6,6 @@ import {
   generateUlid,
   NotFoundError,
   sortBy,
-  ValidationError,
   type Cursor,
   type FilterOperator,
   type FilterSpec,
@@ -26,6 +25,7 @@ import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { PERMISSION_CONTACTS_READ, PERMISSION_CONTACTS_WRITE } from './permissions.js';
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
+import { validation } from './validation-error.js';
 
 const READ_CONTACTS = PERMISSION_CONTACTS_READ;
 const WRITE_CONTACTS = PERMISSION_CONTACTS_WRITE;
@@ -126,10 +126,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
 
 function isContactField(value: string): value is ContactField {
   return (CONTACT_FIELDS as readonly string[]).includes(value);
-}
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
 }
 
 function requiredText(value: unknown, field: string, maximum: number): string {

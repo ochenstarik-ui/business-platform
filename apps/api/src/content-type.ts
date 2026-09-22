@@ -1,8 +1,6 @@
-import { err, ok, type Result, ValidationError } from '@krona/core';
+import { err, ok, type Result, type ValidationError } from '@krona/core';
 
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
-}
+import { validation } from './validation-error.js';
 
 // RFC 9110 token characters: 1*tchar
 // tchar = "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~" / DIGIT / ALPHA

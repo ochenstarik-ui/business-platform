@@ -60,6 +60,7 @@ import { DEFAULT_LIMIT, positiveLimit } from './pagination.js';
 import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
+import { validation } from './validation-error.js';
 
 export const ENTITY_RECORD_CREATED_EVENT = 'entity.record.created.v1' as const;
 export const ENTITY_RECORD_UPDATED_EVENT = 'entity.record.updated.v1' as const;
@@ -353,10 +354,6 @@ type EntityRecordDbRow = Readonly<{
 
 function timestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
 }
 
 const ALLOWED_FILTER_OPERATORS = new Set<string>([

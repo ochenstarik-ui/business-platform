@@ -149,6 +149,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/core/src',
   ),
+  makeConsolidatedItem(
+    'validation',
+    'apps/api/src/validation-error.ts',
+    'функция создания ValidationError',
+    undefined,
+    'apps/api/src',
+  ),
 ]);
 
 /**

@@ -1,4 +1,6 @@
-import { err, ok, type Result, ValidationError } from '@krona/core';
+import { err, ok, type Result, type ValidationError } from '@krona/core';
+
+import { validation } from './validation-error.js';
 
 export interface PaginationOptions {
   defaultLimit?: number;
@@ -21,10 +23,6 @@ export const MAX_LIMIT = 200;
 const DEFAULT_OFFSET_PAGINATION_LIMIT = 20;
 const DEFAULT_OFFSET_PAGINATION_MAX_LIMIT = 100;
 const INTEGER_REGEX = /^[+-]?\d+$/;
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
-}
 
 export function positiveLimit(
   raw: unknown,
