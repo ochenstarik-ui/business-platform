@@ -58,3 +58,14 @@ export * from '../testing/index.js';
 - Финальная проверка: `npm test` — 326 файлов и 13 884 теста прошли, 1 файл и 1 тест пропущены
   штатно; `npx eslint .` — чисто.
 - Спорного и незавершённого нет.
+
+## Повторная проверка после замечания
+
+- Повторно добавил `export * from '../testing/index.js';` в Node-вход: упал `Node production
+  entry does not export test doubles`, в фактическом вывозе найдены все четыре имени `Mock…`.
+- Повторно вернул `MockCRMService` в `ContactsScreen`: упали сторож исходников и сценарий
+  пустого состояния без доступа (всего 3 теста в `ContactsScreen.test.tsx`).
+- Повторно удалил английский `contacts.noAccessTitle`: упал тест `defines the no-access message
+  in both supported locales`.
+- Все три порчи отменены. После отмены `npm test` — 326 файлов и 13 884 теста прошли, 1 файл
+  и 1 тест пропущены штатно; `npx eslint .` — чисто.
