@@ -65,3 +65,42 @@
 
 ### 4. Что спорно
 - Спорных моментов нет. Файлы тестов не модифицировались и не просматривались; изменения коснулись только `packages/core/src/**` и перемещения файла задачи в `agents/pair/review/`.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair/one-is-valid-date`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+
+### Результаты проверочного гейта
+- `npm run lint` (`eslint .`): чисто (0 ошибок, 0 предупреждений, код 0).
+- `npm run typecheck` (`tsc --build`): чисто (0 ошибок, код 0).
+- `npm test` (`vitest run`): 319 тестовых файлов пройдено, 1 пропущен, 13 733 теста пройдено, 0 упавших (код 0).
+- `npm run build` (`turbo run build`): все 15 пакетов монорепозитория успешно собраны (код 0).
+- `npx vitest run packages/core/tests/one-is-valid-date.test.ts`: 19 из 19 тестов пройдено за 213 мс (код 0).
+- `npx vitest run tests/guard-against-repeats.test.ts`: 27 из 27 тестов пройдено (код 0).
+
+### Проверка критериев приёмки (К1-К4)
+1. **К1. Во всём `packages/core/src` ровно одно определение `isValidDate` — в `valid-date.ts`:**
+   - Обход всех TypeScript-файлов в `packages/core/src` показал ровно одно определение `isValidDate` — в `packages/core/src/valid-date.ts`.
+   - Все 5 бывших владельцев копий (`login-email-change.ts`, `organization-invite.ts`, `password-history.ts`, `session-revocation.ts`, `ownership-transfer.ts`) берут `isValidDate` из `./valid-date.js` и не содержат собственных определений.
+   - В публичный вход ядра `packages/core/src/index.ts` функция `isValidDate` не экспортируется (внутреннее средство ядра).
+2. **К2. `isValidDate` занесён в реестр сторожа на повторы (`tests/repeat-guard.ts`, `CONSOLIDATED_REGISTRY`):**
+   - Символ `isValidDate` внесён в `CONSOLIDATED_REGISTRY` с домом `packages/core/src/valid-date.ts` и областью `packages/core/src`.
+   - В `tests/guard-against-repeats.test.ts` добавлена проверка наличия в реестре и мутационная порча (ж, FND-CORE-81): второе определение `isValidDate` роняет проверку сторожа с адресным сообщением.
+3. **К3. Поведение функции прямыми проверками:**
+   - Настоящие даты (`new Date()`, ISO-строки, timestamp 0, timestamp миллисекунд) возвращают `true`.
+   - `new Date('x')`, `new Date(NaN)` и пустые даты возвращают `false`.
+   - Примитивы (строки, числа, null, undefined, boolean, bigint, symbol) возвращают `false`.
+   - Обычные объекты, массивы и функции возвращают `false`.
+   - Поддельные объекты с `Symbol.toStringTag: 'Date'` (как с `getTime`, так и без `getTime`) возвращают `false`.
+   - Функция сужает тип (`value is Date`).
+4. **К4. Через публичную функцию `ownership-transfer`:**
+   - Поддельная дата с `Symbol.toStringTag` без `getTime` не бросает `TypeError`, а возвращает штатный отказ модуля (`ValidationError` с `{ field: 'now', reason: 'invalid_type' }` или `{ field: 'transfer', reason: 'invalid_type' }`).
+   - Проверено для `requestOwnershipTransfer`, `resolveOwnershipTransferState` и `applyOwnershipTransfer`.
+5. **Правила 5 и 6:**
+   - Пути приводятся к POSIX-формату через `toPosix` единым местом на файл.
+   - Тесты выполняются за ~213 мс, полностью укладываясь в бюджет vitest (< 20 с).
+
+- **Вердикт:** Все критерии выполнены, гейт полностью зелёный. Задача переносится в `done/`.
