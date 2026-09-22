@@ -79,3 +79,37 @@ defaultValue, min, max)` и свою константу `STRICT_INT_REGEX = /^\+
 ### 4. Что спорно
 - Спорных моментов нет. Все критерии и требования задания выполнены в полном объеме.
 
+---
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/one-strict-int-parser`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+  - `npm test` (`vitest run`): 325 passed | 1 skipped, 13868 passed | 1 skipped, 0 failures (код 0).
+  - `npm run build` (`turbo run build`): 15 пакетов собраны успешно (код 0).
+  - `node scripts/check-docs.mjs`: 793 Markdown-файлов, замечаний нет (код 0).
+  - `node scripts/tasks.mjs validate`: доска согласована, 118 задач в плане, 55 записей (код 0).
+
+- **Выполнение требований задания и критериев:**
+  - **К1:** Во всём `packages/config/src` ровно одно определение `parseStrictInt` и ровно одна константа `STRICT_INT_REGEX` — в `packages/config/src/strict-int.ts`. Все 8 бывших владельцев копий (`file-storage-config.ts`, `logging-config.ts`, `notification-config.ts`, `password-policy-config.ts`, `request-rate-limit.ts`, `retention-config.ts`, `password-reset-config.ts`, `module-call-limits.ts`) очищены от локальных определений и импортируют `parseStrictInt` из `./strict-int.js`. В `module-call-limits.ts` разбор числа не использует имя `parseStrictInt`. Публичные точки входа пакета `index.ts` и `server.ts` не экспортируют `parseStrictInt` и `STRICT_INT_REGEX`.
+  - **К2:** `parseStrictInt` занесён в реестр сторожа на повторы `CONSOLIDATED_REGISTRY` в `tests/repeat-guard.ts` с каноническим домом `packages/config/src/strict-int.ts`. В `tests/guard-against-repeats.test.ts` и `packages/config/tests/one-strict-int-parser.test.ts` добавлены проверки наличия записи в реестре и мутационные порчи: любое появление второго определения `parseStrictInt` где-либо в хранилище роняет сторож с указанием обоих мест.
+  - **К3:** Поведение общего разбора покрыто прямыми проверками:
+    - `'  42 '` с внешними пробелами обрезается и возвращает 42;
+    - `'+7'` со знаком `+` возвращает 7;
+    - `''`, `'   '`, `undefined`, `null` возвращают значение по умолчанию;
+    - `'4.2'`, `'-1'`, `'1e3'`, `'0x10'`, мусор в строке (`'42abc'`) вызывают отказ `ValidationError({ field, reason: "invalid_value" })`;
+    - `max + 1` и `min - 1` вызывают отказ, точные границы `min` и `max` принимаются;
+    - `42` числом (`typeof raw === "number"`) вызывает отказ `invalid_value`;
+    - `'9007199254740993'` (больше `Number.MAX_SAFE_INTEGER`) вызывает отказ `invalid_value`;
+    - не-строковые типы (boolean, object, array, symbol, function) вызывают отказ `invalid_value`.
+  - **К4:**
+    - `module-call-limits`: число в пределах [min, max] принимается (`timeoutMs`, `maxResponseBytes`, `maxAttempts`); число вне пределов и дробное число вызывают отказ `invalid_value`; нечисла (NaN, Infinity) вызывают отказ; строка разбирается по правилам общего разбора.
+    - остальные семь потребителей (`file-storage-config`, `logging-config`, `notification-config`, `password-policy-config`, `request-rate-limit`, `retention-config`, `password-reset-config`) по-прежнему отвергают тип `number` с ошибкой `invalid_value`.
+
+- **Дисциплина ролей (PAIRED-TESTING.md) и окружение:**
+  - Тестировщик изменял исключительно файлы проверок (`packages/config/tests/one-strict-int-parser.test.ts`, `tests/repeat-guard.ts`, `tests/guard-against-repeats.test.ts`) и документацию полосы (`agents/pair2/**`). Файлы реализации `src/**` не читались и не изменялись.
+  - Правило 5: все пути в тестах нормализованы через единую функцию `toPosix` (`replace(/\\/g, "/")`).
+  - Правило 6: проверки быстрые (~3.5 с при бюджете 20 с).
+
