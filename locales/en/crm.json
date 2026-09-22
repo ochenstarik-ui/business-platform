@@ -115,6 +115,8 @@
     "searchLabel": "Search contacts",
     "filterAll": "All",
     "loading": "Loading contacts...",
+    "noAccessTitle": "No access to contacts",
+    "noAccessDescription": "Sign in to view contacts.",
     "emptyDescription": "No contacts found",
     "errorTitle": "Error loading contacts",
     "errorDescription": "Failed to load contacts. Please try again.",

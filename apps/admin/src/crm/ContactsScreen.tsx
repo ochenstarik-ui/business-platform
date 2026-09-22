@@ -23,7 +23,6 @@ import {
   type TabItem,
 } from '@krona/ui';
 import {
-  MockCRMService,
   type CRMService,
   type Cursor,
   type CursorPaginationParams,
@@ -296,16 +295,18 @@ export function ContactsScreen({
   const auth = useAuthSafe();
   const accessToken = auth?.tokens?.accessToken;
 
-  const defaultService = useMemo<CRMService | ContactsApiClient>(() => {
-    if (accessToken) {
-      return new ContactsApiClient({
-        getAccessToken: () => accessToken,
-      });
-    }
-    return new MockCRMService();
-  }, [accessToken]);
+  const defaultService = useMemo<ContactsApiClient | undefined>(
+    () =>
+      accessToken
+        ? new ContactsApiClient({
+            getAccessToken: () => accessToken,
+          })
+        : undefined,
+    [accessToken],
+  );
 
   const service = crmService ?? defaultService;
+  const hasAccess = service !== undefined || initialContacts !== undefined;
 
   const initialFromHash = useMemo(() => {
     if (typeof window !== 'undefined') {
@@ -334,7 +335,7 @@ export function ContactsScreen({
   const [nextCursor, setNextCursor] = useState<Cursor | null>(() => (initialCursor ? (initialCursor as Cursor) : null));
   const [hasMore, setHasMore] = useState<boolean>(() => initialHasMore ?? false);
   const [isLoading, setIsLoading] = useState<boolean>(
-    () => initialLoading ?? (initialContacts === undefined),
+    () => initialLoading ?? (initialContacts === undefined && hasAccess),
   );
   const [isFetchingNextPage, setIsFetchingNextPage] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(() => initialError ?? null);
@@ -388,6 +389,7 @@ export function ContactsScreen({
         const id = context.selectedIds[i]!;
         try {
           if (
+            service &&
             typeof (service as unknown as Record<string, unknown>)['deleteContact'] === 'function'
           ) {
             await (
@@ -490,6 +492,12 @@ export function ContactsScreen({
   // Initial and param-driven data loading
   useEffect(() => {
     if (initialContacts !== undefined) return;
+    if (!service) {
+      setContacts([]);
+      setIsLoading(false);
+      return;
+    }
+    const activeService = service;
 
     let isCancelled = false;
 
@@ -499,7 +507,7 @@ export function ContactsScreen({
       setIsSortError(false);
       setPaginationError(null);
       try {
-        const page = await fetchContacts(service, buildListParams(searchQuery, sort));
+        const page = await fetchContacts(activeService, buildListParams(searchQuery, sort));
         if (!isCancelled) {
           const { skippedCount: pageSkippedCount, skippedReasons: pageSkippedReasons } =
             extractSkippedInfo(page);
@@ -541,6 +549,7 @@ export function ContactsScreen({
   }, [service, initialContacts, searchQuery, sort, t]);
 
   const handleRetry = useCallback(() => {
+    if (!service) return;
     setIsLoading(true);
     setError(null);
     setIsSortError(false);
@@ -578,7 +587,7 @@ export function ContactsScreen({
 
   const handleLoadMore = useCallback(
     async (cursor: Cursor | string) => {
-      if (isFetchingNextPage || !cursor) return;
+      if (isFetchingNextPage || !cursor || !service) return;
       setIsFetchingNextPage(true);
       setPaginationError(null);
       try {
@@ -642,7 +651,7 @@ export function ContactsScreen({
   }, [searchQuery, sort]);
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!contactToDelete) return;
+    if (!contactToDelete || !service) return;
     setIsDeleting(true);
     try {
       if (
@@ -791,7 +800,7 @@ export function ContactsScreen({
   );
 
   // If a contact ID is selected, display the contact card
-  if (selectedContactId) {
+  if (selectedContactId && hasAccess) {
     const foundContact = contacts.find((c) => c.id === selectedContactId);
     return (
       <ContactCard
@@ -992,7 +1001,14 @@ export function ContactsScreen({
       />
 
       <Card>
-        {isSortError ? (
+        {!hasAccess ? (
+          <div style={{ padding: '32px 20px' }} data-testid="contacts-no-access-state">
+            <EmptyState
+              title={t('contacts.noAccessTitle')}
+              description={t('contacts.noAccessDescription')}
+            />
+          </div>
+        ) : isSortError ? (
           <div style={{ padding: '32px 20px' }} data-testid="contacts-sort-error-state">
             <ErrorState
               title={t('contacts.invalidSortTitle')}
