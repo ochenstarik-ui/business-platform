@@ -110,6 +110,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('errorMessage')).toBe('apps/worker/src/error-message.ts');
       expect(canonicalMap.get('isRecord')).toBe('packages/core/src/is-record.ts');
       expect(canonicalMap.get('timestamp')).toBe('apps/api/src/iso-timestamp.ts');
+      expect(canonicalMap.get('parseStrictInt')).toBe('packages/config/src/strict-int.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -743,6 +744,46 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/timestamp/);
+    });
+
+    it('Порча (л, FND-CFG-41): второе определение parseStrictInt где-либо ещё обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/config/src/rogue-strict-int.ts',
+        'export function parseStrictInt(raw: unknown) { return 42; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'parseStrictInt',
+            'packages/config/src/strict-int.ts',
+            'разбор целого из окружения в пакете настроек',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'parseStrictInt')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-strict-int.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'parseStrictInt',
+              'packages/config/src/strict-int.ts',
+              'разбор целого из окружения в пакете настроек',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/parseStrictInt/);
     });
   });
 
