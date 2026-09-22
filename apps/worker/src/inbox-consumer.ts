@@ -68,9 +68,6 @@ export interface InboxProcessResult {
   readonly errorKind?: 'handler_error' | 'conflict' | 'db_error' | 'validation_error' | string;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
 
 function deepFreeze<T>(obj: T): T {
   if (obj === null || typeof obj !== 'object' || Object.isFrozen(obj)) {
@@ -99,20 +96,20 @@ export async function consumeInboxEvent<TPayload = unknown>(
     throw new ValidationError({ field: 'db', reason: 'invalid_type' });
   }
 
-  const rawTenantId = hasOwn(options, 'tenantId')
+  const rawTenantId = Object.hasOwn(options, 'tenantId')
     ? options.tenantId
-    : (hasOwn(options, 'tenant_id') ? options.tenant_id : undefined);
+    : (Object.hasOwn(options, 'tenant_id') ? options.tenant_id : undefined);
 
   if (typeof rawTenantId !== 'string' || rawTenantId.length === 0 || rawTenantId !== rawTenantId.trim()) {
     throw new ValidationError({ field: 'tenantId', reason: 'invalid_type' });
   }
   const tenantId = rawTenantId;
 
-  const rawConsumer = hasOwn(options, 'consumer')
+  const rawConsumer = Object.hasOwn(options, 'consumer')
     ? options.consumer
-    : (hasOwn(options, 'consumerName')
+    : (Object.hasOwn(options, 'consumerName')
         ? options.consumerName
-        : (hasOwn(options, 'consumer_name') ? options.consumer_name : undefined));
+        : (Object.hasOwn(options, 'consumer_name') ? options.consumer_name : undefined));
 
   if (typeof rawConsumer !== 'string' || rawConsumer.length === 0 || rawConsumer !== rawConsumer.trim()) {
     throw new ValidationError({ field: 'consumer', reason: 'invalid_type' });
@@ -131,32 +128,32 @@ export async function consumeInboxEvent<TPayload = unknown>(
 
   const ev = rawEvent as Record<string, unknown>;
 
-  const rawKey = hasOwn(ev, 'idempotencyKey')
+  const rawKey = Object.hasOwn(ev, 'idempotencyKey')
     ? ev.idempotencyKey
-    : (hasOwn(ev, 'idempotency_key')
+    : (Object.hasOwn(ev, 'idempotency_key')
         ? ev.idempotency_key
-        : (hasOwn(ev, 'key') ? ev.key : undefined));
+        : (Object.hasOwn(ev, 'key') ? ev.key : undefined));
 
   if (typeof rawKey !== 'string' || rawKey.length === 0 || rawKey !== rawKey.trim()) {
     throw new ValidationError({ field: 'idempotencyKey', reason: 'invalid_type' });
   }
   const idempotencyKey = rawKey;
 
-  const rawType = hasOwn(ev, 'eventType')
+  const rawType = Object.hasOwn(ev, 'eventType')
     ? ev.eventType
-    : (hasOwn(ev, 'event_type')
+    : (Object.hasOwn(ev, 'event_type')
         ? ev.event_type
-        : (hasOwn(ev, 'type') ? ev.type : undefined));
+        : (Object.hasOwn(ev, 'type') ? ev.type : undefined));
   const eventType = typeof rawType === 'string' ? rawType : '';
 
   let payload: unknown;
-  if (hasOwn(ev, 'payload')) {
+  if (Object.hasOwn(ev, 'payload')) {
     payload = ev.payload;
-  } else if (hasOwn(ev, 'content')) {
+  } else if (Object.hasOwn(ev, 'content')) {
     payload = ev.content;
-  } else if (hasOwn(ev, 'data')) {
+  } else if (Object.hasOwn(ev, 'data')) {
     payload = ev.data;
-  } else if (hasOwn(ev, 'body')) {
+  } else if (Object.hasOwn(ev, 'body')) {
     payload = ev.body;
   } else if (event !== undefined || options.event !== undefined) {
     payload = ev;
@@ -183,7 +180,7 @@ export async function consumeInboxEvent<TPayload = unknown>(
     payload = Object.keys(filtered).length > 0 ? filtered : undefined;
   }
 
-  const rawId = hasOwn(ev, 'id') ? ev.id : (hasOwn(ev, 'recordId') ? ev.recordId : undefined);
+  const rawId = Object.hasOwn(ev, 'id') ? ev.id : (Object.hasOwn(ev, 'recordId') ? ev.recordId : undefined);
   const id = typeof rawId === 'string' && rawId.length > 0 ? rawId : undefined;
 
   // 1. Transaction BEGIN
