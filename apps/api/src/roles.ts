@@ -28,6 +28,7 @@ import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction, type SqlClient } from './transaction.js';
 import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
+import { validation } from './validation-error.js';
 
 import {
   ALL_API_PERMISSIONS,
@@ -132,10 +133,6 @@ const USAGE_COLUMNS = `
 
 function isRoleField(value: string): value is RoleField {
   return (ROLE_FIELDS as readonly string[]).includes(value);
-}
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
 }
 
 function nameTaken(name: string): ConflictError {

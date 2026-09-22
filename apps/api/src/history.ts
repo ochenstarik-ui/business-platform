@@ -3,7 +3,6 @@ import {
   buildFieldHistory,
   createDomainEvent,
   encodeCursor,
-  ValidationError,
   type Cursor,
   type FieldHistoryEntry,
   type Page,
@@ -16,6 +15,7 @@ import { mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { PERMISSION_CONTACTS_READ } from './permissions.js';
 import { positiveLimit } from './pagination.js';
+import { validation } from './validation-error.js';
 
 const READ_HISTORY = PERMISSION_CONTACTS_READ;
 
@@ -42,10 +42,6 @@ const SENSITIVE_FIELDS: Readonly<Record<HistoryEntityType, readonly string[]>> =
   contact: ['email', 'phone', 'custom_fields'],
   company: ['tax_number', 'custom_fields'],
 };
-
-function validation(field: string, reason: string): ValidationError {
-  return new ValidationError({ field, reason });
-}
 
 function eventPayload(value: unknown): Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
