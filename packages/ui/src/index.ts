@@ -243,12 +243,12 @@ export type {
 export type { NavigationItemDef, RecentItemDef } from './command/sources.js';
 
 // Dashboard Widgets (KRONA-DEV-45)
-export { MetricTile } from './components/MetricTile.js';
-export { RevenueOrdersChart } from './components/RevenueOrdersChart.js';
-export { DonutChart } from './components/DonutChart.js';
-export { RecentActivityList } from './components/RecentActivityList.js';
-export { QuickActionTile } from './components/QuickActionTile.js';
-export { QuickActionsGrid } from './components/QuickActionsGrid.js';
+export { MetricTile } from './dashboard/MetricTile.js';
+export { RevenueOrdersChart } from './dashboard/RevenueOrdersChart.js';
+export { DonutChart } from './dashboard/DonutChart.js';
+export { RecentActivityList } from './dashboard/RecentActivityList.js';
+export { QuickActionTile } from './dashboard/QuickActionTile.js';
+export { QuickActionsGrid } from './dashboard/QuickActionsGrid.js';
 export type {
   MetricChangeType,
   MetricChange,
@@ -266,7 +266,7 @@ export type {
 } from './dashboard/types.js';
 
 // History Timeline (KRONA-DEV-50 / W-50)
-export { HistoryTimeline } from './components/HistoryTimeline.js';
+export { HistoryTimeline } from './history/HistoryTimeline.js';
 export { HistoryTimelineItem } from './history/HistoryTimelineItem.js';
 export {
   groupTimelineEntriesByDay,
@@ -290,5 +290,3 @@ export type {
 export { ResponsiveSidebar } from './components/ResponsiveSidebar.js';
 export type { ResponsiveSidebarProps, ResponsiveNavItem } from './components/ResponsiveSidebar.js';
 export { useIsMobile } from './hooks/useIsMobile.js';
-
-
