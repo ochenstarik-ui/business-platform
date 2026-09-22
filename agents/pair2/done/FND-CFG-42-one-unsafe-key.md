@@ -92,3 +92,25 @@
   - Тестировщик изменял исключительно файлы проверок (`packages/config/tests/one-unsafe-key.test.ts`, `tests/repeat-guard.ts`, `tests/guard-against-repeats.test.ts`) и документацию полосы (`agents/pair2/**`). Исходный код `src/**` не просматривался и не изменялся.
   - Правило 5: пути в тестах нормализованы через единую функцию `toPosix` (`replace(/\\/g, "/")`).
   - Правило 6: проверки быстрые (~2.8 с при бюджете 20 с).
+
+### Ответ на замечание приёмки FND-CFG-42-REVIEW-FINDING (agy2-test)
+
+1. **`get-path` — наблюдаемость доказана и строго покрыта:**
+   - Для объектов без собственных свойств (`{}`) проверка действительно проходила бы и без `isUnsafeKey`, поскольку требование 5 (`hasOwnProperty`) отсекает свойства из цепочки прототипов.
+   - Однако для объектов с **собственными** свойствами (`JSON.parse('{"__proto__": ...}')`, `{ constructor: ... }`, `{ prototype: ... }`) значение `hasOwnProperty` равно `true`.
+   - В `packages/config/tests/one-unsafe-key.test.ts` добавлены тесты чтения опасных ключей на объектах с собственными опасными свойствами (`ownProtoNested`, `ownProtoScalar`, `ownCtor`, `ownCtorScalar`, `ownProtoProp`, `ownProtoPropScalar`, а также вложенных).
+   - Мутационная проверка: при отключении `isUnsafeKey(segment)` в `get-path.ts` проверка немедленно падает (`AssertionError: expected { a: 42, polluted: true } to be 'safe'`), подтверждая чувствительность теста.
+   - Место сохранено в К4 с доказанной наблюдаемостью.
+
+2. **`env-overrides` — отсев опасных имён полностью покрыт во всех конфигурациях:**
+   - Добавлены проверки разбора переменных окружения: без префикса (стандартный `__`), с префиксом `KRONA` (`KRONA__CONSTRUCTOR`, `KRONA__PROTOTYPE`, `KRONA____PROTO____`, `KRONA__SERVER__CONSTRUCTOR__EVIL`), а также с кастомным разделителем `.` (`KRONA.constructor`, `KRONA.prototype`, `KRONA.__proto__`, `KRONA.server.__proto__.evil`).
+   - Проверено, что ключи `constructor`, `prototype`, `__proto__` не появляются в объекте и во вложенных узлах (`hasOwnProperty === false`, `result.constructor === Object`, `result.prototype === undefined`, ветка `server` отклоняется).
+   - Мутационная проверка: при отключении `isUnsafeKey` в `env-overrides.ts` проверка падает (`AssertionError: expected true to be false` на проверке `hasOwnProperty(result, 'constructor')`).
+   - Прототип обычного объекта остаётся неизменным (`Object.prototype` чист).
+
+3. **Гейт повторно пройден:**
+   - `npm run lint` — 0 ошибок (код 0)
+   - `npm run typecheck` — 0 ошибок (код 0)
+   - `npm test` — 327 passed, 1 skipped (328), 13898 passed, 0 failures (код 0)
+   - `npm run build` — 15 пакетов успешно собрано (код 0)
+
