@@ -165,7 +165,6 @@ export function applyEnvOverrides(
 
       // Requirement 7: Prototype pollution protection for targetKey representations
       if (
-        isUnsafeKey(targetKeyLower) ||
         targetKeyLower.startsWith(`__proto__${delimiter}`) ||
         targetKeyLower.endsWith(`${delimiter}__proto__`) ||
         targetKeyLower.includes(`${delimiter}__proto__${delimiter}`)
