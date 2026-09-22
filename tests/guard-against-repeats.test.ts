@@ -111,6 +111,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('isRecord')).toBe('packages/core/src/is-record.ts');
       expect(canonicalMap.get('timestamp')).toBe('apps/api/src/iso-timestamp.ts');
       expect(canonicalMap.get('parseStrictInt')).toBe('packages/config/src/strict-int.ts');
+      expect(canonicalMap.get('fail')).toBe('packages/core/src/fail.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -784,6 +785,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/parseStrictInt/);
+    });
+
+    it('Порча (м, FND-CORE-83): второе определение fail где-либо ещё в ядре обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/rogue-fail.ts',
+        'export function fail(field: string, reason: string) { return null; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'fail',
+            'packages/core/src/fail.ts',
+            'функция создания ошибки валидации в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'fail')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-fail.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'fail',
+              'packages/core/src/fail.ts',
+              'функция создания ошибки валидации в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/fail/);
     });
   });
 

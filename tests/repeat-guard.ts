@@ -182,6 +182,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     'packages/config/src/strict-int.ts',
     'разбор целого из окружения в пакете настроек',
   ),
+  makeConsolidatedItem(
+    'fail',
+    'packages/core/src/fail.ts',
+    'функция создания ошибки валидации в ядре',
+    undefined,
+    'packages/core/src',
+  ),
 ]);
 
 /**
