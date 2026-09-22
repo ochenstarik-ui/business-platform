@@ -91,3 +91,19 @@ const defaultService = useMemo<CRMService | ContactsApiClient>(() => {
   запуск этого прогона попал в кратковременную невалидность `locales/ru/common.json` во время
   параллельной порчи общей рабочей директории; файл не отличался от `HEAD`, сразу после сбоя
   снова разбирался как JSON, а чистый повторный запуск прошёл полностью.
+
+## Дополнение codex по возврату
+
+- Замечание принято: сторож в `packages/contracts/tests/mock.test.ts` теперь загружает Node- и
+  browser-входы и проверяет фактически вывезенные имена, начинающиеся с `Mock`; имя каталога и
+  синтаксис реэкспорта на результат не влияют.
+- Порча: временно добавил в `packages/contracts/src/index.ts` строку
+  `export * from '../testing/index.js';`. Упал тест `Node production entry does not export test
+  doubles`, показав четыре вывезенных имени: `MockProjectsService`, `MockCRMService`,
+  `MockSettingsService`, `MockUpdateService`. После удаления порчи целевой файл — 3/3 зелёных.
+- Ветка: `codex/no-fake-data-in-production`, исправление опубликовано.
+- `npx eslint .` чист. Полный `npm test`: 325 файлов и 13 883 теста прошли, 1 файл и 1 тест
+  пропущены; единственное падение — общий сторож `tests/locale-keys-used-in-code.test.ts` из-за
+  отсутствующего в ru ключа `orders:title`, запрошенного чужим
+  `apps/admin/src/orders/OrdersScreen.tsx:610`. Эта правка вне пакета возврата, поэтому файл
+  задачи оставлен в `rework`, а не выдан за готовый в `done`.
