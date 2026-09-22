@@ -131,4 +131,35 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
 После исправления `fail.ts` в строгом соответствии с требованием ревьюера (`message === 'VALIDATION_ERROR'`, а `field` и `reason` в `details`), эти две проверки в тесте тестировщика падают, так как ожидают детали внутри `error.message`.
 Согласно регламенту PAIRED-TESTING кодер не имеет права править или ослаблять чужие тесты в `tests/**`. Поэтому реализация в `src/**` сдана в строгом соответствии с замечанием ревьюера, а расхождение теста с контрактом ядра вынесено в данный отчёт для корректировки тестировщиком.
 
+## Отчёт тестировщика (agy-test) по rework
+
+Ветка: `pair/one-fail-helper`
+
+### 1. Актуализация тестов по решению ревьюера (PAIRED-TESTING.md, п. 5)
+1. В `packages/core/tests/one-fail-helper.test.ts` проверки скорректированы в строгом соответствии с контрактом ядра и критериями замечания приёмки ревьюера (`FND-CORE-83-REVIEW-FINDING.md`):
+   - `expect(res.error.message).toBe('VALIDATION_ERROR')` вместо ошибочных ожиданий имени поля и причины в техническом идентификаторе ошибки;
+   - `field` и `reason` строго проверяются в `res.error.details`;
+   - Добавлен тест на отсутствие присваивания `message` в `packages/core/src/fail.ts` (`.message =` и `message:` отсутствуют в модуле);
+   - Добавлен тест на сохранение третьего необязательного аргумента `extra?: Readonly<Record<string, unknown>>` и строгий приоритет явных параметров `field` и `reason` (`{ ...extra, field, reason }`).
+2. Границы файлов строго соблюдены: тестировщик вносил правки исключительно в `packages/core/tests/**`, файлы реализации `packages/core/src/**` не затрагивались.
+
+### 2. Прогон полного гейта на ветке `pair/one-fail-helper`
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test` — 327 test files passed | 1 skipped (всего 328), 13893 passed, 1 skipped, 0 failed (зелёный, 0 фейлов).
+- `npm run build` — 15/15 пакетов успешно собрано turbo (зелёный).
+- `node scripts/check-docs.mjs` — 798 Markdown-файлов, замечаний нет (зелёный).
+- `node scripts/tasks.mjs validate` — доска согласована (зелёный).
+- `npm run test:boundaries` — 11/11 тестов пройдено (зелёный).
+
+### 3. Проверка критериев ревьюера и мутаций
+- В `packages/core/src/fail.ts` нет присваивания `message`.
+- `new ValidationError` через `fail` даёт `message === 'VALIDATION_ERROR'`, а поле и причина лежат в `details`.
+- Порчи сторожа (`tests/guard-against-repeats.test.ts`): вторая копия `fail` в ядре, удаление из `CONSOLIDATED_REGISTRY` — устойчиво роняют проверки с адресным сообщением.
+- Правила 5 и 6: пути приводятся через `toPosix` единым местом на файл; проверки выполняются быстро (~400 мс) и укладываются в лимит vitest.
+
+### 4. Вердикт
+Замечание приёмки полностью закрыто, доработка принята, гейт зелёный (0 фейлов). Переношу задачу в `agents/pair/done/`.
+
+
 

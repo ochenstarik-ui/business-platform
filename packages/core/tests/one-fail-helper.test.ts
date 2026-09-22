@@ -202,8 +202,7 @@ describe('FND-CORE-83 — сведение шестнадцати копий fai
           reason: 'required',
         });
         expect(typeof res.error.message).toBe('string');
-        expect(res.error.message).toContain('name');
-        expect(res.error.message).toContain('required');
+        expect(res.error.message).toBe('VALIDATION_ERROR');
       }
     });
 
@@ -224,9 +223,42 @@ describe('FND-CORE-83 — сведение шестнадцати копий fai
             field: tc.field,
             reason: tc.reason,
           });
-          expect(res.error.message).toContain(tc.field);
-          expect(res.error.message).toContain(tc.reason);
+          expect(res.error.message).toBe('VALIDATION_ERROR');
         }
+      }
+    });
+
+    it('fail не присваивает и не подменяет message (остаётся технический VALIDATION_ERROR по контракту ядра)', () => {
+      const failFilePath = toPosix(path.join(CORE_SRC_DIR, 'fail.ts'));
+      const failContent = fs.readFileSync(failFilePath, 'utf-8');
+
+      // Проверка критерия ревьюера: в fail.ts нет присваивания message
+      expect(failContent.includes('.message =')).toBe(false);
+      expect(failContent.includes('message:')).toBe(false);
+
+      const res = fail('test_field', 'test_reason');
+      expect(isErr(res)).toBe(true);
+      if (isErr(res)) {
+        expect(res.error.message).toBe('VALIDATION_ERROR');
+        expect(res.error.code).toBe('VALIDATION_ERROR');
+      }
+    });
+
+    it('fail поддерживает третий необязательный параметр extra и сохраняет приоритет явных field и reason', () => {
+      const resWithExtra = fail('value', 'rule_violated', {
+        rule: 'min_length',
+        field: 'should_be_overridden_by_arg',
+        reason: 'should_be_overridden_by_arg',
+      });
+      expect(isErr(resWithExtra)).toBe(true);
+      if (isErr(resWithExtra)) {
+        expect(resWithExtra.error).toBeInstanceOf(ValidationError);
+        expect(resWithExtra.error.message).toBe('VALIDATION_ERROR');
+        expect(resWithExtra.error.details).toEqual({
+          rule: 'min_length',
+          field: 'value',
+          reason: 'rule_violated',
+        });
       }
     });
   });
