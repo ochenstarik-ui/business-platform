@@ -1,4 +1,5 @@
 import { createDatabasePool, type DatabasePool } from '@krona/db';
+import { errorMessage } from './error-message.js';
 import type { HttpDeliveryFetch } from './http-delivery.js';
 import {
   startWorker,
@@ -31,10 +32,6 @@ export interface WorkerRuntime {
 export interface RunningWorker extends WorkerInstance {
   /** завершается, когда цикл остановлен и соединение с базой закрыто */
   readonly done: Promise<void>;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function isSignalSource(value: unknown): value is ProcessSignalSource {
