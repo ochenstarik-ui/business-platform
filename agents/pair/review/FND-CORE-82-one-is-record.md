@@ -34,3 +34,24 @@ function isRecord(val: unknown): val is Record<string, unknown> {
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/core/src/is-record.ts` с канонической реализацией `isRecord` (`return val !== null && typeof val === 'object' && !Array.isArray(val);`).
+- Во всех четырёх файлах ядра (`entity-record.ts`, `entity-record-migrate.ts`, `entity-schema-allowed-fields.ts`, `entity-schema-diff.ts`) удалены локальные определения `isRecord` и добавлен импорт `import { isRecord } from './is-record.js'`.
+- Во всём `packages/core/src` теперь ровно одно определение `isRecord` — в `packages/core/src/is-record.ts`.
+- Функция `isRecord` не экспортируется из публичной точки входа ядра (`packages/core/src/index.ts`), оставлена внутренней утилитой ядра.
+- Проведена двухмодельная оркестрация: черновик реализации (Flash high) и доработка/верификация инвариантов и краевых случаев (Gemini Pro high).
+
+### 2. Ветка
+`pair/one-is-record`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test -- packages/core` — 73 test files passed, 4067 passed, 0 failed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+
+### 4. Что спорно
+- Спорных моментов нет. Файлы тестов не модифицировались и не просматривались; изменения коснулись только `packages/core/src/**` и перемещения файла задачи в `agents/pair/review/`.
