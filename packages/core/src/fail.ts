@@ -12,8 +12,7 @@ export function fail(
   extra?: Readonly<Record<string, unknown>>,
 ): Result<never, ValidationError> {
   const error = new ValidationError(
-    extra !== undefined ? { field, reason, ...extra } : { field, reason },
+    extra !== undefined ? { ...extra, field, reason } : { field, reason },
   );
-  error.message = `VALIDATION_ERROR: ${field}: ${reason}`;
   return err(error);
 }
