@@ -290,4 +290,3 @@ export type {
 export { ResponsiveSidebar } from './components/ResponsiveSidebar.js';
 export type { ResponsiveSidebarProps, ResponsiveNavItem } from './components/ResponsiveSidebar.js';
 export { useIsMobile } from './hooks/useIsMobile.js';
-
