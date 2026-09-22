@@ -4,6 +4,7 @@ import {
   err,
   ok,
 } from '@krona/core';
+import { parseStrictInt } from './strict-int.js';
 
 export const PASSWORD_RESET_ENV: Readonly<{
   linkTtlMinutes: 'PASSWORD_RESET_LINK_TTL_MINUTES';
@@ -20,36 +21,6 @@ export type PasswordResetConfig = Readonly<{
   resendCooldownMs: number;
   maxActiveLinks: number;
 }>;
-
-const STRICT_INT_REGEX = /^\+?\d+$/;
-
-function parseStrictInt(
-  raw: unknown,
-  fieldName: string,
-  defaultValue: number,
-  min: number,
-  max: number,
-): Result<number, ValidationError> {
-  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
-    return ok(defaultValue);
-  }
-
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const trimmed = raw.trim();
-  if (!STRICT_INT_REGEX.test(trimmed)) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < min || num > max) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  return ok(num);
-}
 
 export function readPasswordResetConfig(
   env: Readonly<Record<string, string | undefined>>,

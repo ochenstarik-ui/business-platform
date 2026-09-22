@@ -4,6 +4,7 @@ import {
   err,
   ok,
 } from '@krona/core';
+import { parseStrictInt } from './strict-int.js';
 
 export const RETENTION_ENV: Readonly<{
   retentionDays: 'ATTACHMENT_RETENTION_DAYS';
@@ -61,40 +62,6 @@ export const DEFAULT_RETENTION_CONFIG: RetentionConfig = Object.freeze({
   trashRetentionMs: DEFAULT_TRASH_RETENTION_MS,
   orphanGraceMs: DEFAULT_ORPHAN_GRACE_MS,
 });
-
-const STRICT_INT_REGEX = /^\+?\d+$/;
-
-function parseStrictInt(
-  raw: unknown,
-  fieldName: string,
-  defaultValue: number,
-  min: number,
-  max: number,
-): Result<number, ValidationError> {
-  if (raw === undefined || raw === null) {
-    return ok(defaultValue);
-  }
-
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return ok(defaultValue);
-  }
-
-  if (!STRICT_INT_REGEX.test(trimmed)) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < min || num > max) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  return ok(num);
-}
 
 export function readRetentionConfig(
   env?: Readonly<Record<string, string | undefined>>,
