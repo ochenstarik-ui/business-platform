@@ -68,8 +68,8 @@ export interface InboxProcessResult {
   readonly errorKind?: 'handler_error' | 'conflict' | 'db_error' | 'validation_error' | string;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
+function hasOwn(_obj: object, _prop: string): boolean {
+  throw new Error('не реализовано');
 }
 
 function deepFreeze<T>(obj: T): T {
