@@ -107,6 +107,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('deepFreeze')).toBe('packages/core/src/deep-freeze.ts');
       expect(canonicalMap.get('isValidDate')).toBe('packages/core/src/valid-date.ts');
       expect(canonicalMap.get('validation')).toBe('apps/api/src/validation-error.ts');
+      expect(canonicalMap.get('errorMessage')).toBe('apps/worker/src/error-message.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {

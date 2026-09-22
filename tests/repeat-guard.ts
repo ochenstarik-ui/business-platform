@@ -156,6 +156,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'apps/api/src',
   ),
+  makeConsolidatedItem(
+    'errorMessage',
+    'apps/worker/src/error-message.ts',
+    'извлечение текста ошибки в работнике',
+    undefined,
+    'apps/worker/src',
+  ),
 ]);
 
 /**
