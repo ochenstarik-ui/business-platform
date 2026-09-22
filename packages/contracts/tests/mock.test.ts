@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from 'vitest';
-import { MockCRMService } from '../src/mock/index.js';
+import { MockCRMService } from '../testing/index.js';
 
 describe('KRONA-DEV-06 Mock Services', () => {
   it('CRMService.listContacts() returns typed data with a delay', async () => {
@@ -12,4 +12,3 @@ describe('KRONA-DEV-06 Mock Services', () => {
     expect(result.items[0].name).toBe('John Doe');
   });
 });
-

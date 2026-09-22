@@ -11,4 +11,3 @@ export * from './ProjectsService.js';
 export * from './CRMService.js';
 export * from './SettingsService.js';
 export * from './UpdateService.js';
-export * from './mock/index.js';
