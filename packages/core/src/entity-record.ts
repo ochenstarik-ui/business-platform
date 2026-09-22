@@ -3,6 +3,7 @@ import { ValidationError } from './errors.js';
 import { coerceFieldValue, type CoreFieldType } from './field-coerce.js';
 import { err, ok, type Result } from './result.js';
 import { type EntitySchema as _EntitySchema } from './entity-schema.js';
+import { isRecord } from './is-record.js';
 
 export interface ValidatedRecord {
   /** Приведённые значения по ключам полей схемы. */
@@ -18,9 +19,6 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
   return err(new ValidationError({ field, reason }));
 }
 
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return val !== null && typeof val === 'object' && !Array.isArray(val);
-}
 
 
 interface ParsedField {

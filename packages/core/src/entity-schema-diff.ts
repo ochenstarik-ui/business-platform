@@ -2,6 +2,7 @@ import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import { type EntitySchema, type EntitySchemaField } from './entity-schema.js';
+import { isRecord } from './is-record.js';
 
 export interface FieldChange {
   readonly key: string;
@@ -27,9 +28,6 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
 }
 
 
-function isRecord(val: unknown): val is Record<string, unknown> {
-  return val !== null && typeof val === 'object' && !Array.isArray(val);
-}
 
 function isSchemaObject(val: unknown): val is EntitySchema {
   if (!isRecord(val)) {
