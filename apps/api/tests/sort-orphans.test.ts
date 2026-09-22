@@ -75,6 +75,7 @@ export const LIVE_MODULES = [
   'history.ts',
   'index.ts',
   'invites.ts',
+  'iso-timestamp.ts',
   'json-accept.ts',
   'login-challenge.ts',
   'login-principal.ts',
