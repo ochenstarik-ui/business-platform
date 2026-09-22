@@ -88,3 +88,8 @@ function validation(field: string, reason: string): ValidationError {
   - Тестировщик изменял только файлы тестов (`tests/**`, `apps/api/tests/**`) и документацию полосы (`agents/pair3/**`). Файлы реализации `src/**` не читались и не изменялись.
   - Соблюдено правило 5: единая функция нормализации путей `toPosix` с приведением всех разделителей к `/`.
   - Соблюдено правило 6: проверки быстрые (выполнение нового тестового файла ~3.7 с при общем бюджете 20 с).
+
+### Дополнение по замечанию приёмки (слияние с main)
+- Слит `origin/main` в ветку `pair3/one-validation-helper`.
+- Разрешён конфликт в `tests/repeat-guard.ts` и `tests/guard-against-repeats.test.ts` с сохранением обеих записей (`isValidDate` и `validation`). Мутационный тест `validation` переименован в «Порча (з, FND-API-91)».
+- Полный гейт (`npm run lint && npm run typecheck && npm test && npm run build`) пройден с 0 ошибок. Файл задачи перенесён в `agents/pair3/done/`.
