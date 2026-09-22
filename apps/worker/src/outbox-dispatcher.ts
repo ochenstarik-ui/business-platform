@@ -117,9 +117,6 @@ type PreparedClaimItem = PartitionSortItem & {
   readonly skipSending: boolean;
 };
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
 
 export async function dispatchOutboxPass(
   options: OutboxDispatcherOptions,
@@ -307,7 +304,7 @@ export async function dispatchOutboxPass(
 
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    if (!hasOwn(row, 'state')) {
+    if (!Object.hasOwn(row, 'state')) {
       if (logger) {
         writeWorkerLog(logger, 'error', {
           level: 'error',
@@ -339,7 +336,7 @@ export async function dispatchOutboxPass(
 
   for (const row of eligibleRows) {
     if (
-      !hasOwn(row, 'partition_key') ||
+      !Object.hasOwn(row, 'partition_key') ||
       typeof row['partition_key'] !== 'string' ||
       row['partition_key'].trim().length === 0
     ) {
@@ -355,7 +352,7 @@ export async function dispatchOutboxPass(
     }
     const pKey = row['partition_key'].trim();
 
-    if (!hasOwn(row, 'id') || typeof row['id'] !== 'string') {
+    if (!Object.hasOwn(row, 'id') || typeof row['id'] !== 'string') {
       if (logger) {
         writeWorkerLog(logger, 'error', {
           level: 'error',
@@ -425,7 +422,7 @@ export async function dispatchOutboxPass(
       continue;
     }
 
-    if (!hasOwn(row, 'attempt_count')) {
+    if (!Object.hasOwn(row, 'attempt_count')) {
       if (logger) {
         writeWorkerLog(logger, 'error', {
           level: 'error',
@@ -450,7 +447,7 @@ export async function dispatchOutboxPass(
     }
     const attemptCount = rawAttempt;
 
-    const rawNextAttempt = hasOwn(row, 'next_attempt_at') ? row['next_attempt_at'] : null;
+    const rawNextAttempt = Object.hasOwn(row, 'next_attempt_at') ? row['next_attempt_at'] : null;
     let nextAttemptAtMs: number | null = null;
     if (rawNextAttempt !== null && rawNextAttempt !== undefined) {
       if (rawNextAttempt instanceof Date) {
@@ -495,7 +492,7 @@ export async function dispatchOutboxPass(
       }
     }
 
-    const lastErrorKind = (hasOwn(row, 'last_error_kind') ? row['last_error_kind'] : null) as DeliveryErrorKind | null;
+    const lastErrorKind = (Object.hasOwn(row, 'last_error_kind') ? row['last_error_kind'] : null) as DeliveryErrorKind | null;
 
     const deliveryRecord: DeliveryRecord = {
       id: idStr as Ulid,
@@ -602,15 +599,15 @@ export async function dispatchOutboxPass(
       const sendingRecord = item.sendingRecord;
 
 
-      const rawEventType = hasOwn(row, 'event_type') ? row['event_type'] : '';
+      const rawEventType = Object.hasOwn(row, 'event_type') ? row['event_type'] : '';
       const eventTypeStr = typeof rawEventType === 'string' ? rawEventType : '';
 
-      const rawIdempotencyKey = hasOwn(row, 'idempotency_key') ? row['idempotency_key'] : '';
+      const rawIdempotencyKey = Object.hasOwn(row, 'idempotency_key') ? row['idempotency_key'] : '';
       const idempotencyKeyStr = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey : '';
 
-      const payload = hasOwn(row, 'payload') ? row['payload'] : undefined;
+      const payload = Object.hasOwn(row, 'payload') ? row['payload'] : undefined;
 
-      const rawCreatedAt = hasOwn(row, 'created_at') ? row['created_at'] : new Date(effectiveNowMs).toISOString();
+      const rawCreatedAt = Object.hasOwn(row, 'created_at') ? row['created_at'] : new Date(effectiveNowMs).toISOString();
       const createdAtVal = (rawCreatedAt ?? new Date(effectiveNowMs).toISOString()) as string | Date;
 
       const dispatchedEvent: OutboxDispatchedEvent = Object.freeze({

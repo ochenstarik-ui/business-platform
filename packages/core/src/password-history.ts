@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { isValidDate } from './valid-date.js';
 
 export const PASSWORD_HISTORY_DEPTH = 5;
 export const PASSWORD_MIN_AGE_MS = 24 * 60 * 60 * 1000;
@@ -22,10 +23,6 @@ export type PasswordChangeRejection =
   | { readonly reason: 'too_soon'; readonly retryAfterMs: number };
 
 const HASH_64_REGEX = /^[0-9a-fA-F]{64}$/;
-
-function isValidDate(value: unknown): value is Date {
-  return value instanceof Date && !Number.isNaN(value.getTime());
-}
 
 function isValidPasswordHistoryEntry(value: unknown): value is PasswordHistoryEntry {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {

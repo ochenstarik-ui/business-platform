@@ -105,6 +105,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('generateUlid')).toBe('packages/core/src/ulid.ts');
       expect(canonicalMap.get('isUlid')).toBe('packages/core/src/ulid.ts');
       expect(canonicalMap.get('deepFreeze')).toBe('packages/core/src/deep-freeze.ts');
+      expect(canonicalMap.get('isValidDate')).toBe('packages/core/src/valid-date.ts');
       expect(canonicalMap.get('validation')).toBe('apps/api/src/validation-error.ts');
     });
 
@@ -565,7 +566,51 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       }).toThrow(/deepFreeze/);
     });
 
-    it('Порча (ж, FND-API-91): второе определение validation где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
+    it('Порча (ж, FND-CORE-81): второе определение isValidDate где-либо ещё в ядре обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/rogue-valid-date.ts',
+        'export function isValidDate(val: unknown): val is Date { return val instanceof Date; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isValidDate',
+            'packages/core/src/valid-date.ts',
+            'проверка валидности даты в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isValidDate')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-valid-date.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isValidDate',
+              'packages/core/src/valid-date.ts',
+              'проверка валидности даты в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isValidDate/);
+    });
+
+    it('Порча (з, FND-API-91): второе определение validation где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
       const repoFiles = getRepoFiles();
       const duplicate = createMockFile(
         'apps/api/src/rogue-validation.ts',

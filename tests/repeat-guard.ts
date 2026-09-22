@@ -143,6 +143,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     'packages/core/src',
   ),
   makeConsolidatedItem(
+    'isValidDate',
+    'packages/core/src/valid-date.ts',
+    'проверка валидности даты в ядре',
+    undefined,
+    'packages/core/src',
+  ),
+  makeConsolidatedItem(
     'validation',
     'apps/api/src/validation-error.ts',
     'функция создания ValidationError',

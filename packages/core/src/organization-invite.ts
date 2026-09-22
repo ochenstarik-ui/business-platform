@@ -10,6 +10,7 @@ import { ValidationError } from './errors.js';
 import { normalizeLoginEmail } from './login-email.js';
 import { err, isErr, isOk, ok, type Result } from './result.js';
 import { type OrganizationRole, isOrganizationRole, roleRank } from './role-assignment.js';
+import { isValidDate } from './valid-date.js';
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const INVITE_MAX_PENDING_PER_EMAIL = 3;
@@ -29,10 +30,6 @@ export type InviteRecord = Readonly<{
 export type InviteState = 'pending' | 'accepted' | 'revoked' | 'expired';
 
 const SECRET_HASH_REGEX = /^[0-9a-f]{64}$/;
-
-function isValidDate(value: unknown): value is Date {
-  return value instanceof Date && !Number.isNaN(value.getTime());
-}
 
 function isValidInviteRecord(record: unknown): record is InviteRecord {
   if (record === null || typeof record !== 'object' || Array.isArray(record)) {
