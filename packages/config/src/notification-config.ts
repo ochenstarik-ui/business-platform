@@ -4,6 +4,7 @@ import {
   err,
   ok,
 } from '@krona/core';
+import { parseStrictInt } from './strict-int.js';
 
 export const NOTIFICATION_ENV: Readonly<{
   mode: 'NOTIFICATION_MODE';
@@ -57,7 +58,6 @@ export const DEFAULT_NOTIFICATION_CONFIG: NotificationConfig = Object.freeze({
   mutedEvents: DEFAULT_NOTIFICATION_MUTED_EVENTS,
 });
 
-const STRICT_INT_REGEX = /^\+?\d+$/;
 const TIME_FORMAT_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MUTED_EVENT_NAME_REGEX = /^[a-z0-9._]+$/;
 
@@ -110,38 +110,6 @@ function parseTime(
   }
 
   return ok(trimmed);
-}
-
-function parseStrictInt(
-  raw: unknown,
-  fieldName: string,
-  defaultValue: number,
-  min: number,
-  max: number,
-): Result<number, ValidationError> {
-  if (raw === undefined || raw === null) {
-    return ok(defaultValue);
-  }
-
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return ok(defaultValue);
-  }
-
-  if (!STRICT_INT_REGEX.test(trimmed)) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < min || num > max) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  return ok(num);
 }
 
 function parseMutedEvents(

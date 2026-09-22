@@ -4,6 +4,7 @@ import {
   err,
   ok,
 } from '@krona/core';
+import { parseStrictInt } from './strict-int.js';
 
 export const FILE_STORAGE_ENV: Readonly<{
   driver: 'FILE_STORAGE_DRIVER';
@@ -56,7 +57,6 @@ export const DEFAULT_FILE_STORAGE_CONFIG: FileStorageConfig = Object.freeze({
   allowedTypes: DEFAULT_FILE_STORAGE_ALLOWED_TYPES,
 });
 
-const STRICT_INT_REGEX = /^\+?\d+$/;
 const BUCKET_NAME_REGEX = /^[a-z0-9-]+$/;
 
 function parseDriver(
@@ -204,38 +204,6 @@ function parseBucket(
   }
 
   return ok(trimmed);
-}
-
-function parseStrictInt(
-  raw: unknown,
-  fieldName: string,
-  defaultValue: number,
-  min: number,
-  max: number,
-): Result<number, ValidationError> {
-  if (raw === undefined || raw === null) {
-    return ok(defaultValue);
-  }
-
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return ok(defaultValue);
-  }
-
-  if (!STRICT_INT_REGEX.test(trimmed)) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < min || num > max) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  return ok(num);
 }
 
 function parseAllowedTypes(

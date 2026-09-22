@@ -177,6 +177,11 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/core/src',
   ),
+  makeConsolidatedItem(
+    'parseStrictInt',
+    'packages/config/src/strict-int.ts',
+    'разбор целого из окружения в пакете настроек',
+  ),
 ]);
 
 /**

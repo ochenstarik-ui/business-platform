@@ -4,6 +4,7 @@ import {
   err,
   ok,
 } from '@krona/core';
+import { parseStrictInt } from './strict-int.js';
 
 export const LOGGING_ENV: Readonly<{
   level: 'LOG_LEVEL';
@@ -66,8 +67,6 @@ export const DEFAULT_LOGGING_CONFIG: LoggingConfig = Object.freeze({
   maxFieldLength: DEFAULT_LOG_MAX_FIELD_LENGTH,
   redactFields: DEFAULT_LOG_REDACT_FIELDS,
 });
-
-const STRICT_INT_REGEX = /^\+?\d+$/;
 
 function parseLogLevel(
   raw: unknown,
@@ -154,38 +153,6 @@ function parseBoolean(
   }
 
   return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-}
-
-function parseStrictInt(
-  raw: unknown,
-  fieldName: string,
-  defaultValue: number,
-  min: number,
-  max: number,
-): Result<number, ValidationError> {
-  if (raw === undefined || raw === null) {
-    return ok(defaultValue);
-  }
-
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return ok(defaultValue);
-  }
-
-  if (!STRICT_INT_REGEX.test(trimmed)) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < min || num > max) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  return ok(num);
 }
 
 function parseRedactFields(

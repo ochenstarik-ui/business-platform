@@ -4,6 +4,7 @@ import {
   err,
   ok,
 } from '@krona/core';
+import { parseStrictInt } from './strict-int.js';
 
 export interface ModuleCallLimits {
   readonly timeoutMs: number;
@@ -23,19 +24,13 @@ const DEFAULT_MAX_ATTEMPTS = 5;
 const MAX_ATTEMPTS_MIN = 1;
 const MAX_ATTEMPTS_MAX = 20;
 
-const STRICT_INT_REGEX = /^\+?\d+$/;
-
-function parseStrictInt(
+function parseNumericLimit(
   raw: unknown,
   fieldName: string,
   defaultValue: number,
   min: number,
   max: number,
 ): Result<number, ValidationError> {
-  if (raw === undefined || raw === null) {
-    return ok(defaultValue);
-  }
-
   if (typeof raw === 'number') {
     if (!Number.isSafeInteger(raw) || raw < min || raw > max) {
       return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
@@ -43,25 +38,7 @@ function parseStrictInt(
     return ok(raw);
   }
 
-  if (typeof raw !== 'string') {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return ok(defaultValue);
-  }
-
-  if (!STRICT_INT_REGEX.test(trimmed)) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < min || num > max) {
-    return err(new ValidationError({ field: fieldName, reason: 'invalid_value' }));
-  }
-
-  return ok(num);
+  return parseStrictInt(raw, fieldName, defaultValue, min, max);
 }
 
 /**
@@ -81,7 +58,7 @@ export function parseModuleCallLimits(env?: unknown): Result<ModuleCallLimits, V
       ? (env as Record<string, unknown>)
       : undefined;
 
-  const timeoutMsResult = parseStrictInt(
+  const timeoutMsResult = parseNumericLimit(
     envObj?.['KRONA_MODULE_TIMEOUT_MS'],
     'KRONA_MODULE_TIMEOUT_MS',
     DEFAULT_TIMEOUT_MS,
@@ -92,7 +69,7 @@ export function parseModuleCallLimits(env?: unknown): Result<ModuleCallLimits, V
     return timeoutMsResult;
   }
 
-  const maxResponseBytesResult = parseStrictInt(
+  const maxResponseBytesResult = parseNumericLimit(
     envObj?.['KRONA_MODULE_MAX_RESPONSE_BYTES'],
     'KRONA_MODULE_MAX_RESPONSE_BYTES',
     DEFAULT_MAX_RESPONSE_BYTES,
@@ -103,7 +80,7 @@ export function parseModuleCallLimits(env?: unknown): Result<ModuleCallLimits, V
     return maxResponseBytesResult;
   }
 
-  const maxAttemptsResult = parseStrictInt(
+  const maxAttemptsResult = parseNumericLimit(
     envObj?.['KRONA_MODULE_MAX_ATTEMPTS'],
     'KRONA_MODULE_MAX_ATTEMPTS',
     DEFAULT_MAX_ATTEMPTS,
