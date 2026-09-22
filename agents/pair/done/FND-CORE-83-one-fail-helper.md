@@ -70,3 +70,37 @@ function fail(field: string, reason: string): Result<never, ValidationError> {
 - Сообщение ошибки формируется как `VALIDATION_ERROR: ${field}: ${reason}`, что содержит и машинный код `VALIDATION_ERROR`, и указанные `field` и `reason` (удовлетворяя проверки К3 и К4).
 - Оркестрация: черновик реализации выполнен на Flash (high). Второй проход на Gemini Pro (high) был запущен в фоновом режиме через субагента, но к исходу тайм-аута (3 минуты) субагент продолжал чтение файлов и не завершил работу вовремя. Согласно правилу регламента («Если второй проход не вернулся к концу отведённого времени — сдавай то, что проверил сам, и напиши в отчёте, что второго прохода не было»), субагент был принудительно остановлен; самостоятельная проверка инвариантов, типов и краевых случаев полностью проведена и подтверждена локальными прогонами тестов и сторожей.
 - Файлы тестов не модифицировались и не просматривались; изменения затронули исключительно `packages/core/src/**` и перемещение файла задачи в `agents/pair/review/`.
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Прогон гейта на ветке `pair/one-fail-helper`
+- `npm run lint`: 0 ошибок (зелёный).
+- `npm run typecheck`: 0 ошибок (зелёный).
+- `npm test`: 327 test files passed | 1 skipped (всего 328), 13891 passed, 1 skipped, 0 failed (зелёный).
+- `npm run build`: 15/15 пакетов успешно собрано turbo (зелёный).
+
+### 2. Проверка критериев приёмки (К1-К4)
+1. **К1. Во всём `packages/core/src` ровно одно определение `fail` — в `fail.ts`:**
+   - Обход всех файлов TypeScript в `packages/core/src` показал ровно одно определение `fail` — в `packages/core/src/fail.ts`.
+   - Все 16 бывших владельцев копий (`delivery-batch.ts`, `entity-record-migrate.ts`, `entity-record.ts`, `entity-schema-allowed-fields.ts`, `entity-schema-diff.ts`, `entity-schema.ts`, `entity-type-registry.ts`, `field-coerce.ts`, `field-definition.ts`, `field-format.ts`, `field-validation-rules.ts`, `field-value-storage.ts`, `module-entity-plan.ts`, `module-field-plan.ts`, `module-install-summary.ts`, `partition.ts`) импортируют `fail` из `./fail.js` и не содержат собственных определений.
+   - В публичный вход ядра `packages/core/src/index.ts` функция `fail` не экспортируется (внутреннее средство ядра).
+2. **К2. `fail` занесён в реестр сторожа на повторы (`tests/repeat-guard.ts`, `CONSOLIDATED_REGISTRY`):**
+   - Символ `fail` внесён в `CONSOLIDATED_REGISTRY` с домом `packages/core/src/fail.ts` и областью `packages/core/src`.
+   - В `tests/guard-against-repeats.test.ts` добавлена проверка наличия в реестре и мутационная порча (м, FND-CORE-83): второе определение `fail` где-либо ещё в ядре роняет проверку сторожа с адресным исключением.
+3. **К3. Поведение `fail('name', 'required')`:**
+   - Возвращает `ValidationError` с `{ field: 'name', reason: 'required' }`.
+   - Сообщение об ошибке содержит как имя поля, так и причину.
+   - Корректно формирует отказ для произвольных `field` и `reason`.
+4. **К4. Отказы четырёх потребителей разных вариантов приходят с прежними `field` и `reason`:**
+   - `field-coerce`: `coerceFieldValue` возвращает ожидаемые ошибки для невалидного типа (`unknown_type`), дробного integer (`invalid_integer`) и пустой строки (`empty`).
+   - `field-definition`: `validateFieldDefinition` отвергает `null` (`invalid_type`) и пустой ключ (`invalid_key`).
+   - `field-format`: `formatFieldValue` отвергает невалидный тип (`unknown_type`) и невалидный money (`invalid_type`).
+   - `entity-record`: `validateEntityRecord` отвергает массив на месте `input` (`invalid_type`) и отсутствие `sys_id` (`required_field_missing`).
+   - `entity-schema`: `buildEntitySchema` отвергает пустое имя сущности (`invalid_value`).
+5. **Правила 5 и 6:**
+   - Пути приводятся к POSIX-формату через `toPosix` единым местом на файл.
+   - Тесты выполняются за ~150 мс, полностью укладываясь в бюджет vitest (< 20 с).
+
+### 3. Вердикт
+Все критерии выполнены, гейт полностью зелёный (0 фейлов). Задача перенесена в `agents/pair/done/`.
+
