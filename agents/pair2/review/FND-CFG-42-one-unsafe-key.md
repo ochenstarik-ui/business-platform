@@ -114,3 +114,29 @@
    - `npm test` — 327 passed, 1 skipped (328), 13898 passed, 0 failures (код 0)
    - `npm run build` — 15 пакетов успешно собрано (код 0)
 
+### Ответ кодера на замечание приёмки 2 (FND-CFG-42-REVIEW-FINDING-2) — agy2-codex
+
+1. **Выбран Вариант Б (признать вызов избыточным):**
+   - Вызов `isUnsafeKey(targetKeyLower)` в условии на строке 168 в `packages/config/src/env-overrides.ts` являлся мёртвой защитой: он дублировал отсев, который в действительности производит код ниже.
+   - Этот вызов удалён из условия `if` в `packages/config/src/env-overrides.ts`.
+2. **Настоящее место отсева опасных ключей:**
+   - Настоящее место, которое отсекает опасные сегменты (`__proto__`, `constructor`, `prototype`), находится в `packages/config/src/env-overrides.ts:189`:
+     ```ts
+     // Requirement 7: Prototype pollution protection on segments
+     if (segments.some(isUnsafeKey)) {
+       continue;
+     }
+     ```
+   - Любой ключ переменной окружения после разбиения по `delimiter` проверяется через `segments.some(isUnsafeKey)`. Если ключ одиночный (например, `CONSTRUCTOR=1` или `PROTOTYPE=1`), массив `segments` содержит ровно этот сегмент, и условие `segments.some(isUnsafeKey)` надёжно его отбрасывает.
+   - Также в `deepClone(base)` на строке 66 действует вызов `if (isUnsafeKey(key)) continue;`, очищающий базовый объект от опасных ключей.
+3. **Оркестрация двумя моделями:**
+   - Черновик: Flash (high) — удаление избыточного вызова и аудит логики `env-overrides.ts`.
+   - Второй проход: Gemini Pro (high) — независимый аудит инвариантов prototype pollution, типизации и подтверждение корректности варианта Б.
+4. **Гейт:**
+   - `npm run lint` — 0 ошибок (зелёный).
+   - `npm run typecheck` — 0 ошибок (зелёный).
+   - `npm test packages/config` — 48 файлов passed, 2870 тестов passed (зелёный).
+   - `npm test tests/guard-against-repeats.test.ts` — 32 passed (зелёный).
+   - `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+
+
