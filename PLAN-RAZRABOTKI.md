@@ -126,6 +126,8 @@
 - [x] У-23. Восемь копий `timestamp` в `apps/api/src` свести к одной. Сделано 2026-09-22 (FND-API-92, #833): `apps/api/src/iso-timestamp.ts`, в реестре сторожа.
 - [x] У-24. Четыре копии `isRecord` в `packages/core/src` свести к одной. Сделано 2026-09-22 (FND-CORE-82, #831): `packages/core/src/is-record.ts`, в реестре сторожа.
 - [x] У-25. Две копии `errorMessage` в `apps/worker/src` свести к одной. Сделано 2026-09-22 (FND-WRK-19, #832): `apps/worker/src/error-message.ts`, в реестре сторожа.
+- [ ] У-26. Шестнадцать копий `fail(field, reason)` в `packages/core/src` свести к одной.
+- [ ] У-27. Три копии `requiredText` в `apps/api/src` свести к одной.
 
 ## Раздел 8. Эксплуатация
 
