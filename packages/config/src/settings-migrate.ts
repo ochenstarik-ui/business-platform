@@ -1,6 +1,7 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
 import { type NormalizedSettingsSchema, type SettingsField } from './settings-schema.js';
-import { extractSettingsDefaults, isUnsafeKey } from './settings-defaults.js';
+import { extractSettingsDefaults } from './settings-defaults.js';
+import { isUnsafeKey } from './unsafe-key.js';
 import { freezeDeep } from './freeze-deep.js';
 
 export interface SettingsMigrationConflict {

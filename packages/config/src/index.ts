@@ -42,3 +42,4 @@ export * from './notification-config.js';
 export * from './retention-config.js';
 export * from './module-service-url.js';
 export * from './module-call-limits.js';
+export { isUnsafeKey } from './unsafe-key.js';
