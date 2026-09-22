@@ -1,6 +1,7 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
-import { err, ok, type Result } from './result.js';
+import { fail } from './fail.js';
+import { ok, type Result } from './result.js';
 
 export type ExistingEntityType = {
   readonly qualified: string;
@@ -33,10 +34,6 @@ export type BuildModuleEntityPlanInput = {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 const cmpString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

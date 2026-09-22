@@ -3,16 +3,17 @@
  * FND-CORE-83
  */
 
-import type { ValidationError } from './errors.js';
-import type { Result } from './result.js';
+import { ValidationError } from './errors.js';
+import { err, type Result } from './result.js';
 
 export function fail(
   field: string,
   reason: string,
   extra?: Readonly<Record<string, unknown>>,
 ): Result<never, ValidationError> {
-  void field;
-  void reason;
-  void extra;
-  throw new Error('не реализовано');
+  const error = new ValidationError(
+    extra !== undefined ? { field, reason, ...extra } : { field, reason },
+  );
+  error.message = `VALIDATION_ERROR: ${field}: ${reason}`;
+  return err(error);
 }

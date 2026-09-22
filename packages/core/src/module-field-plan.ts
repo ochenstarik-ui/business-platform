@@ -1,6 +1,7 @@
 import { deepFreeze } from './deep-freeze.js';
 import { ValidationError } from './errors.js';
-import { err, ok, type Result } from './result.js';
+import { fail } from './fail.js';
+import { ok, type Result } from './result.js';
 
 export type DeclaredField = {
   readonly key: string;
@@ -46,10 +47,6 @@ const KEY_RE = /^[a-z][a-z0-9_]*$/;
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 const cmpString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

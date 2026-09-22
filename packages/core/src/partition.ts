@@ -7,6 +7,7 @@
  */
 
 import { ValidationError } from './errors.js';
+import { fail } from './fail.js';
 import { err, ok, type Result } from './result.js';
 import { partitionKey, type PartitionKey } from './outbox.js';
 
@@ -23,10 +24,6 @@ const PART_MAX_LEN = 128;
 const PART_CHARSET = /^[A-Za-z0-9_.-]+$/;
 
 type PartField = 'tenantId' | 'aggregateType' | 'aggregateId';
-
-function fail(field: string, reason: string): Result<never, ValidationError> {
-  return err(new ValidationError({ field, reason }));
-}
 
 /**
  * A part is valid when it is a non-empty string with no leading/trailing
