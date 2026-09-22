@@ -5,6 +5,7 @@
 
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { isValidDate } from './valid-date.js';
 
 export type RevocationCause =
   | 'password_changed'
@@ -33,10 +34,6 @@ const VALID_CAUSES: readonly RevocationCause[] = Object.freeze([
   'user_request',
   'account_locked',
 ]);
-
-function isValidDate(value: unknown): value is Date {
-  return value instanceof Date && !Number.isNaN(value.getTime());
-}
 
 function isValidRevocableSession(value: unknown): value is RevocableSession {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
