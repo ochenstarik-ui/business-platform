@@ -9,6 +9,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { ValidationError } from './errors.js';
 import { normalizeLoginEmail } from './login-email.js';
 import { err, isErr, ok, type Result } from './result.js';
+import { isValidDate } from './valid-date.js';
 
 export const LOGIN_EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -23,10 +24,6 @@ export type LoginEmailChangeRequest = Readonly<{
 export type LoginEmailChangeState = 'pending' | 'confirmed' | 'expired';
 
 const SECRET_HASH_REGEX = /^[0-9a-f]{64}$/;
-
-function isValidDate(value: unknown): value is Date {
-  return value instanceof Date && !Number.isNaN(value.getTime());
-}
 
 function mapEmailError(error: ValidationError, field: 'currentEmail' | 'newEmail'): ValidationError {
   const rawReason = error.details?.reason;

@@ -6,6 +6,7 @@
 import { ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
 import { type OrganizationRole, isOrganizationRole } from './role-assignment.js';
+import { isValidDate } from './valid-date.js';
 
 export const OWNERSHIP_TRANSFER_TTL_MS = 72 * 60 * 60 * 1000;
 
@@ -38,13 +39,6 @@ function isValidOrganizationMember(value: unknown): value is OrganizationMember 
   if (typeof active !== 'boolean') return false;
   if (typeof mfaEnabled !== 'boolean') return false;
   return true;
-}
-
-function isValidDate(value: unknown): value is Date {
-  return (
-    (value instanceof Date || Object.prototype.toString.call(value) === '[object Date]') &&
-    !Number.isNaN((value as Date).getTime())
-  );
 }
 
 function isValidOwnershipTransfer(value: unknown): value is OwnershipTransfer {
