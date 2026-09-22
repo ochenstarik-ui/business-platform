@@ -1,3 +1,5 @@
+import { isUnsafeKey } from './unsafe-key.js';
+
 /**
  * Checks if a value is a plain JavaScript object.
  * Returns true for objects with Object.prototype or null prototype,
@@ -16,13 +18,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return true;
   }
   return Object.getPrototypeOf(proto) === null;
-}
-
-/**
- * Checks if a property key could cause prototype pollution.
- */
-function isUnsafeKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype';
 }
 
 /**

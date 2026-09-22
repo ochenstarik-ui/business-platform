@@ -787,31 +787,54 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       }).toThrow(/parseStrictInt/);
     });
 
+<<<<<<< HEAD
     it('Порча (м, FND-CORE-83): второе определение fail где-либо ещё в ядре обязано ронять прогон (К2)', () => {
       const repoFiles = getRepoFiles();
       const duplicate = createMockFile(
         'packages/core/src/rogue-fail.ts',
         'export function fail(field: string, reason: string) { return null; }\n',
+=======
+    it('Порча (м, FND-CFG-42): второе определение isUnsafeKey где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/config/src/rogue-unsafe-key.ts',
+        'export function isUnsafeKey(key: string): boolean { return false; }\n',
+>>>>>>> origin/main
       );
 
       const result = checkRepeats({
         registry: [
           makeConsolidatedItem(
+<<<<<<< HEAD
             'fail',
             'packages/core/src/fail.ts',
             'функция создания ошибки валидации в ядре',
             undefined,
             'packages/core/src',
+=======
+            'isUnsafeKey',
+            'packages/config/src/unsafe-key.ts',
+            'отсев опасных ключей в пакете настроек',
+            undefined,
+            'packages/config/src',
+>>>>>>> origin/main
           ),
         ],
         files: [...repoFiles, duplicate],
       });
 
       expect(result.ok).toBe(false);
+<<<<<<< HEAD
       expect(result.violations.some((v) => v.symbol === 'fail')).toBe(true);
       expect(
         result.violations.some(
           (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-fail.ts',
+=======
+      expect(result.violations.some((v) => v.symbol === 'isUnsafeKey')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-unsafe-key.ts',
+>>>>>>> origin/main
         ),
       ).toBe(true);
 
@@ -819,16 +842,28 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
         guardAgainstRepeats({
           registry: [
             makeConsolidatedItem(
+<<<<<<< HEAD
               'fail',
               'packages/core/src/fail.ts',
               'функция создания ошибки валидации в ядре',
               undefined,
               'packages/core/src',
+=======
+              'isUnsafeKey',
+              'packages/config/src/unsafe-key.ts',
+              'отсев опасных ключей в пакете настроек',
+              undefined,
+              'packages/config/src',
+>>>>>>> origin/main
             ),
           ],
           files: [...repoFiles, duplicate],
         });
+<<<<<<< HEAD
       }).toThrow(/fail/);
+=======
+      }).toThrow(/isUnsafeKey/);
+>>>>>>> origin/main
     });
   });
 

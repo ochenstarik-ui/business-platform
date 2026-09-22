@@ -1,9 +1,4 @@
-/**
- * Checks if a property key could cause prototype pollution.
- */
-function isUnsafeKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype';
-}
+import { isUnsafeKey } from './unsafe-key.js';
 
 /**
  * Checks if a value is a plain JavaScript object suitable for config traversal.

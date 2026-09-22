@@ -189,6 +189,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/core/src',
   ),
+  makeConsolidatedItem(
+    'isUnsafeKey',
+    'packages/config/src/unsafe-key.ts',
+    'отсев опасных ключей в пакете настроек',
+    undefined,
+    'packages/config/src',
+  ),
 ]);
 
 /**

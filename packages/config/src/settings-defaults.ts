@@ -1,5 +1,8 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
+import { isUnsafeKey } from './unsafe-key.js';
 export type { NormalizedSettingsSchema } from './settings-schema.js';
+export { isUnsafeKey };
+
 
 export type SettingsValue = string | boolean | readonly string[];
 
@@ -14,10 +17,6 @@ function isPlainObject(val: unknown): val is Record<string, unknown> {
     !Array.isArray(val) &&
     Object.prototype.toString.call(val) === '[object Object]'
   );
-}
-
-export function isUnsafeKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype';
 }
 
 function compareKeys(a: string, b: string): number {
