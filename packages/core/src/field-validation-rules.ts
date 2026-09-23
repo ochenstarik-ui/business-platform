@@ -1,7 +1,6 @@
 import { ValidationError } from './errors.js';
 import { fail } from './fail.js';
-import type { CoreFieldType } from './field-coerce.js';
-import { validateFieldDefinition } from './field-definition.js';
+import { isValidFieldType } from './valid-field-type.js';
 import { ok, type Result } from './result.js';
 
 /** Maximum allowed regular expression pattern length to protect against ReDoS / AST attacks. */
@@ -14,18 +13,6 @@ const DATETIME_RE =
 const TEXT_ALLOWED_RULES = new Set(['min_length', 'max_length', 'pattern']);
 const NUMERIC_ALLOWED_RULES = new Set(['min', 'max']);
 const TEMPORAL_ALLOWED_RULES = new Set(['min', 'max']);
-
-function isValidFieldType(type: unknown): type is CoreFieldType {
-  if (typeof type !== 'string') {
-    return false;
-  }
-  const testRes = validateFieldDefinition({
-    key: 'type_probe',
-    type,
-    label: 'Probe',
-  });
-  return testRes.ok;
-}
 
 function isValidDateString(val: unknown): val is string {
   if (typeof val !== 'string') {

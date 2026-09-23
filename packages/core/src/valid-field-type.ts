@@ -4,8 +4,16 @@
  */
 
 import type { CoreFieldType } from './field-coerce.js';
+import { validateFieldDefinition } from './field-definition.js';
 
 export function isValidFieldType(type: unknown): type is CoreFieldType {
-  void type;
-  throw new Error('не реализовано');
+  if (typeof type !== 'string') {
+    return false;
+  }
+  const testRes = validateFieldDefinition({
+    key: 'dummy',
+    type,
+    label: 'dummy',
+  });
+  return testRes.ok;
 }
