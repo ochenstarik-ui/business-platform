@@ -42,3 +42,27 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/core/src/valid-field-type.ts`, экспортирующий функцию `isValidFieldType(type: unknown): type is CoreFieldType`.
+- В трёх файлах ядра (`packages/core/src/entity-type-registry.ts`, `packages/core/src/field-validation-rules.ts`, `packages/core/src/field-value-storage.ts`) удалены собственные копии `isValidFieldType` и добавлен импорт `import { isValidFieldType } from './valid-field-type.js'`. Неиспользуемые импорты почищены.
+- Во всём `packages/core/src` теперь ровно одно определение `isValidFieldType` — в `packages/core/src/valid-field-type.ts`.
+- Функция `isValidFieldType` не экспортируется в публичный вход ядра (`packages/core/src/index.ts`), оставаясь внутренним средством пакета `@krona/core`.
+- Первым коммитом была опубликована поверхность с заглушкой (`throw new Error('не реализовано')`) и запушена ветка `pair/one-valid-field-type` — сигнал тестировщику.
+- Вторым коммитом реализовано рабочее тело функции по условию задачи и подключено во всех трёх потребителях.
+- Двухмодельная оркестрация: черновик реализован на Flash (high), затем проведён аудит краевых случаев и инвариантов на Gemini Pro (high).
+
+### 2. Ветка
+`pair/one-valid-field-type`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test` — 329 passed, 1 skipped, 13939 passed, 0 failed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+
+### 4. Что спорно / предложение по способу проверки
+- Как и отмечено в задании, текущий способ проверки вида поля через вызов `validateFieldDefinition({ key: 'dummy', type, label: 'dummy' })` хрупок: если когда-нибудь изменятся требования к валидации `FieldDefinition` (например, появятся новые обязательные поля или изменится валидатор ключей), это может непреднамеренно сломать проверку вида.
+- **Предложение для отдельной задачи:** вынести перечень `CORE_FIELD_TYPES` (или сделать его экспортируемым из `field-definition.ts` / отдельного модуля) и реализовать `isValidFieldType` напрямую: `typeof type === 'string' && CORE_FIELD_TYPES.has(type)`. Это будет O(1), без создания временных объектов валидации и без неявной связанности с полным описанием поля.
