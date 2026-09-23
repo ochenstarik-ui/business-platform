@@ -79,10 +79,6 @@ export interface EntityRecordSelect {
   readonly values: readonly unknown[];
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export function buildEntityRecordSelect(
   spec: unknown,
 ): Result<EntityRecordSelect, ValidationError> {
@@ -92,12 +88,12 @@ export function buildEntityRecordSelect(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId') ? s.tenantId : undefined;
+  const tenantId = Object.hasOwn(s, 'tenantId') ? s.tenantId : undefined;
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const entityTypeId = hasOwn(s, 'entityTypeId') ? s.entityTypeId : undefined;
+  const entityTypeId = Object.hasOwn(s, 'entityTypeId') ? s.entityTypeId : undefined;
   if (
     typeof entityTypeId !== 'string' ||
     entityTypeId.length === 0 ||
@@ -106,13 +102,13 @@ export function buildEntityRecordSelect(
     return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns')
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns')
     ? s.systemColumns
-    : (hasOwn(s, 'columns') ? s.columns : undefined);
+    : (Object.hasOwn(s, 'columns') ? s.columns : undefined);
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys')
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys')
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') ? s.fieldKeys : undefined);
+    : (Object.hasOwn(s, 'fieldKeys') ? s.fieldKeys : undefined);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -129,7 +125,7 @@ export function buildEntityRecordSelect(
 
   const normalizedFilters: NormalizedFilter[] = [];
 
-  if (hasOwn(s, 'filters') && s.filters !== undefined) {
+  if (Object.hasOwn(s, 'filters') && s.filters !== undefined) {
     const rawFilters = s.filters;
     if (!Array.isArray(rawFilters)) {
       return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
@@ -143,21 +139,21 @@ export function buildEntityRecordSelect(
 
       const fRecord = f as Record<string, unknown>;
 
-      const rawKey = hasOwn(fRecord, 'key')
+      const rawKey = Object.hasOwn(fRecord, 'key')
         ? fRecord.key
-        : (hasOwn(fRecord, 'field')
+        : (Object.hasOwn(fRecord, 'field')
             ? fRecord.field
-            : (hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
+            : (Object.hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
 
       if (typeof rawKey !== 'string' || !allowedCustomFieldKeys.has(rawKey)) {
         return err(new ValidationError({ field: 'filters', reason: 'field_not_allowed' }));
       }
 
-      const rawOp = hasOwn(fRecord, 'operator')
+      const rawOp = Object.hasOwn(fRecord, 'operator')
         ? fRecord.operator
-        : (hasOwn(fRecord, 'op')
+        : (Object.hasOwn(fRecord, 'op')
             ? fRecord.op
-            : (hasOwn(fRecord, 'action') ? fRecord.action : undefined));
+            : (Object.hasOwn(fRecord, 'action') ? fRecord.action : undefined));
 
       if (typeof rawOp !== 'string') {
         return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
@@ -166,9 +162,9 @@ export function buildEntityRecordSelect(
       const trimmedOp = rawOp.trim();
       const lowerOp = trimmedOp.toLowerCase();
       let sqlOp: string | undefined;
-      if (hasOwn(ENTITY_RECORD_OPERATORS, trimmedOp)) {
+      if (Object.hasOwn(ENTITY_RECORD_OPERATORS, trimmedOp)) {
         sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[trimmedOp];
-      } else if (hasOwn(ENTITY_RECORD_OPERATORS, lowerOp)) {
+      } else if (Object.hasOwn(ENTITY_RECORD_OPERATORS, lowerOp)) {
         sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[lowerOp];
       }
 
@@ -176,7 +172,7 @@ export function buildEntityRecordSelect(
         return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
       }
 
-      if (!hasOwn(fRecord, 'value') || fRecord.value === undefined) {
+      if (!Object.hasOwn(fRecord, 'value') || fRecord.value === undefined) {
         return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
       }
 
@@ -189,9 +185,9 @@ export function buildEntityRecordSelect(
   }
 
   const allowedColumns = (
-    hasOwn(s, 'allowedColumns')
+    Object.hasOwn(s, 'allowedColumns')
       ? s.allowedColumns
-      : (hasOwn(s, 'allowedSystemColumns')
+      : (Object.hasOwn(s, 'allowedSystemColumns')
           ? s.allowedSystemColumns
           : ENTITY_RECORDS_SYSTEM_COLUMNS)
   ) as readonly string[];
@@ -256,7 +252,7 @@ export function buildEntityRecordSelect(
     }
   }
 
-  if (hasOwn(s, 'cursorValues') && Array.isArray(s.cursorValues)) {
+  if (Object.hasOwn(s, 'cursorValues') && Array.isArray(s.cursorValues)) {
     values.push(...s.cursorValues);
   }
 

@@ -64,10 +64,6 @@ export interface ModuleSettingsDeleteSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 function snakeToCamel(str: string): string {
   return str.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
@@ -109,9 +105,9 @@ const SPEC_CONTROL_FIELDS = new Set([
 ]);
 
 function extractTenantId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
@@ -121,15 +117,15 @@ function extractTenantId(s: Record<string, unknown>): Result<string, ValidationE
 }
 
 function extractModuleId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawModuleId = hasOwn(s, 'moduleId')
+  const rawModuleId = Object.hasOwn(s, 'moduleId')
     ? s.moduleId
-    : hasOwn(s, 'module_id')
+    : Object.hasOwn(s, 'module_id')
       ? s.module_id
-      : hasOwn(s, 'module')
+      : Object.hasOwn(s, 'module')
         ? s.module
-        : hasOwn(s, 'moduleName')
+        : Object.hasOwn(s, 'moduleName')
           ? s.moduleName
-          : hasOwn(s, 'module_name')
+          : Object.hasOwn(s, 'module_name')
             ? s.module_name
             : undefined;
 
@@ -151,30 +147,30 @@ function extractModuleId(s: Record<string, unknown>): Result<string, ValidationE
 function resolveAllowedColumns(
   s: Record<string, unknown>,
 ): Result<readonly string[], ValidationError> {
-  if (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined && !Array.isArray(s.allowedColumns)) {
+  if (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined && !Array.isArray(s.allowedColumns)) {
     return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
   }
-  if (hasOwn(s, 'systemColumns') && s.systemColumns !== undefined && !Array.isArray(s.systemColumns)) {
+  if (Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined && !Array.isArray(s.systemColumns)) {
     return err(new ValidationError({ field: 'systemColumns', reason: 'invalid_type' }));
   }
-  if (hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined && !Array.isArray(s.customFieldKeys)) {
+  if (Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined && !Array.isArray(s.customFieldKeys)) {
     return err(new ValidationError({ field: 'customFieldKeys', reason: 'invalid_type' }));
   }
-  if (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined && !Array.isArray(s.fieldKeys)) {
+  if (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined && !Array.isArray(s.fieldKeys)) {
     return err(new ValidationError({ field: 'fieldKeys', reason: 'invalid_type' }));
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
-        : (hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
+        : (Object.hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
             ? s.allowedSystemColumns
             : MODULE_SETTINGS_SYSTEM_COLUMNS));
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
+    : (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -205,7 +201,7 @@ export function buildModuleSettingsSelect(
   }
   const moduleId = moduleRes.value;
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'module_settings';
@@ -217,7 +213,7 @@ export function buildModuleSettingsSelect(
   const allowedColumns = allowedColsRes.value;
 
   let selectColumns: readonly string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -235,7 +231,7 @@ export function buildModuleSettingsSelect(
   const values: unknown[] = [tenantId, moduleId];
 
   const seenWhere = new Set<string>();
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -250,16 +246,16 @@ export function buildModuleSettingsSelect(
       seenWhere.add(col);
       if (!whereCols.includes(col)) {
         whereCols.push(col);
-        const val = hasOwn(s, col)
+        const val = Object.hasOwn(s, col)
           ? s[col]
-          : (hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
+          : (Object.hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
         values.push(val);
       }
     }
   }
 
   let limit: number | undefined;
-  if (hasOwn(s, 'limit') && s.limit !== undefined) {
+  if (Object.hasOwn(s, 'limit') && s.limit !== undefined) {
     if (typeof s.limit !== 'number' || !Number.isSafeInteger(s.limit) || s.limit < 0) {
       return err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }));
     }
@@ -311,13 +307,13 @@ export function buildModuleSettingsUpsert(
   }
   const moduleId = moduleRes.value;
 
-  const rawValues = hasOwn(s, 'values')
+  const rawValues = Object.hasOwn(s, 'values')
     ? s.values
-    : hasOwn(s, 'settings')
+    : Object.hasOwn(s, 'settings')
       ? s.settings
-      : hasOwn(s, 'settingsValues')
+      : Object.hasOwn(s, 'settingsValues')
         ? s.settingsValues
-        : hasOwn(s, 'settings_values')
+        : Object.hasOwn(s, 'settings_values')
           ? s.settings_values
           : undefined;
 
@@ -339,7 +335,7 @@ export function buildModuleSettingsUpsert(
   }
   const frozenValues = Object.freeze({ ...cleanValues });
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'module_settings';
@@ -350,9 +346,9 @@ export function buildModuleSettingsUpsert(
   }
   const allowedColumns = allowedColsRes.value;
 
-  const rawId = hasOwn(s, 'id')
+  const rawId = Object.hasOwn(s, 'id')
     ? s.id
-    : hasOwn(s, 'recordId')
+    : Object.hasOwn(s, 'recordId')
       ? s.recordId
       : undefined;
 
@@ -362,15 +358,15 @@ export function buildModuleSettingsUpsert(
     }
   }
 
-  const rawCreatedAt = hasOwn(s, 'createdAt')
+  const rawCreatedAt = Object.hasOwn(s, 'createdAt')
     ? s.createdAt
-    : hasOwn(s, 'created_at')
+    : Object.hasOwn(s, 'created_at')
       ? s.created_at
       : undefined;
 
-  const rawUpdatedAt = hasOwn(s, 'updatedAt')
+  const rawUpdatedAt = Object.hasOwn(s, 'updatedAt')
     ? s.updatedAt
-    : hasOwn(s, 'updated_at')
+    : Object.hasOwn(s, 'updated_at')
       ? s.updated_at
       : undefined;
 
@@ -410,7 +406,7 @@ export function buildModuleSettingsUpsert(
   }
 
   let finalColumnsList: string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -425,16 +421,16 @@ export function buildModuleSettingsUpsert(
   }
 
   for (const col of finalColumnsList) {
-    if (!hasOwn(valuesMap, col)) {
-      const val = hasOwn(s, col)
+    if (!Object.hasOwn(valuesMap, col)) {
+      const val = Object.hasOwn(s, col)
         ? s[col]
-        : (hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
+        : (Object.hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
       valuesMap[col] = val;
     }
   }
 
   let conflictColumns: readonly string[];
-  if (hasOwn(s, 'conflictColumns') && s.conflictColumns !== undefined) {
+  if (Object.hasOwn(s, 'conflictColumns') && s.conflictColumns !== undefined) {
     if (!Array.isArray(s.conflictColumns)) {
       return err(new ValidationError({ field: 'conflictColumns', reason: 'invalid_type' }));
     }
@@ -444,7 +440,7 @@ export function buildModuleSettingsUpsert(
   }
 
   let updateColumns: readonly string[];
-  if (hasOwn(s, 'updateColumns') && s.updateColumns !== undefined) {
+  if (Object.hasOwn(s, 'updateColumns') && s.updateColumns !== undefined) {
     if (!Array.isArray(s.updateColumns)) {
       return err(new ValidationError({ field: 'updateColumns', reason: 'invalid_type' }));
     }
@@ -457,7 +453,7 @@ export function buildModuleSettingsUpsert(
   }
 
   let returning: readonly string[] | undefined;
-  if (hasOwn(s, 'returning') && s.returning !== undefined) {
+  if (Object.hasOwn(s, 'returning') && s.returning !== undefined) {
     if (!Array.isArray(s.returning)) {
       return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
     }
@@ -517,7 +513,7 @@ export function buildModuleSettingsDelete(
   }
   const moduleId = moduleRes.value;
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'module_settings';
@@ -535,7 +531,7 @@ export function buildModuleSettingsDelete(
   };
 
   const seenWhere = new Set<string>();
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -550,16 +546,16 @@ export function buildModuleSettingsDelete(
       seenWhere.add(col);
       if (col !== 'tenant_id' && !deleteWhereEquals.includes(col)) {
         deleteWhereEquals.push(col);
-        const val = hasOwn(s, col)
+        const val = Object.hasOwn(s, col)
           ? s[col]
-          : (hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
+          : (Object.hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
         valuesMap[col] = val;
       }
     }
   }
 
   let returning: readonly string[] | undefined;
-  if (hasOwn(s, 'returning') && s.returning !== undefined) {
+  if (Object.hasOwn(s, 'returning') && s.returning !== undefined) {
     if (!Array.isArray(s.returning)) {
       return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
     }

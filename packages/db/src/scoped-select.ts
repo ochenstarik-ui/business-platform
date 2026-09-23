@@ -69,10 +69,6 @@ export interface ScopedSelect {
   readonly parameterOrder: readonly string[];
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 export interface ScopedWhere {
   readonly whereClause: string;
   /**
@@ -99,11 +95,11 @@ export function buildScopedWhere(
 
   const s = spec as Record<string, unknown>;
 
-  const allowedColumns = hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
-  const tenantColumn = hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
-  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? s.deletedAtColumn : undefined;
-  const includeDeleted = hasOwn(s, 'includeDeleted') ? s.includeDeleted : undefined;
-  const whereEquals = hasOwn(s, 'whereEquals') ? s.whereEquals : undefined;
+  const allowedColumns = Object.hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
+  const tenantColumn = Object.hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
+  const deletedAtColumn = Object.hasOwn(s, 'deletedAtColumn') ? s.deletedAtColumn : undefined;
+  const includeDeleted = Object.hasOwn(s, 'includeDeleted') ? s.includeDeleted : undefined;
+  const whereEquals = Object.hasOwn(s, 'whereEquals') ? s.whereEquals : undefined;
 
   if (allowedColumns === undefined || !Array.isArray(allowedColumns)) {
     return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
@@ -241,7 +237,7 @@ export function buildScopedTable(specOrTable: unknown): Result<string, Validatio
   if (typeof specOrTable === 'string') {
     table = specOrTable;
   } else if (specOrTable && typeof specOrTable === 'object' && !Array.isArray(specOrTable)) {
-    table = hasOwn(specOrTable, 'table') ? (specOrTable as Record<string, unknown>).table : undefined;
+    table = Object.hasOwn(specOrTable, 'table') ? (specOrTable as Record<string, unknown>).table : undefined;
   } else {
     return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
   }
@@ -264,16 +260,16 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
 
   const s = spec as Record<string, unknown>;
 
-  const columns = hasOwn(s, 'columns') ? s.columns : undefined;
-  const allowedColumns = hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
-  const tenantColumn = hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
-  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? s.deletedAtColumn : undefined;
-  const orderBy = hasOwn(s, 'orderBy') ? s.orderBy : undefined;
-  const limit = hasOwn(s, 'limit') ? s.limit : undefined;
-  const offset = hasOwn(s, 'offset') ? s.offset : undefined;
-  const after = hasOwn(s, 'after') ? s.after : undefined;
-  const uniqueKey = hasOwn(s, 'uniqueKey') ? s.uniqueKey : undefined;
-  const nonNullColumns = hasOwn(s, 'nonNullColumns') ? s.nonNullColumns : undefined;
+  const columns = Object.hasOwn(s, 'columns') ? s.columns : undefined;
+  const allowedColumns = Object.hasOwn(s, 'allowedColumns') ? s.allowedColumns : undefined;
+  const tenantColumn = Object.hasOwn(s, 'tenantColumn') ? s.tenantColumn : undefined;
+  const deletedAtColumn = Object.hasOwn(s, 'deletedAtColumn') ? s.deletedAtColumn : undefined;
+  const orderBy = Object.hasOwn(s, 'orderBy') ? s.orderBy : undefined;
+  const limit = Object.hasOwn(s, 'limit') ? s.limit : undefined;
+  const offset = Object.hasOwn(s, 'offset') ? s.offset : undefined;
+  const after = Object.hasOwn(s, 'after') ? s.after : undefined;
+  const uniqueKey = Object.hasOwn(s, 'uniqueKey') ? s.uniqueKey : undefined;
+  const nonNullColumns = Object.hasOwn(s, 'nonNullColumns') ? s.nonNullColumns : undefined;
 
   if (after !== undefined && typeof after !== 'boolean') {
     return err(new ValidationError({ field: 'after', reason: 'invalid_type' }));
@@ -365,7 +361,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
         return err(new ValidationError({ field: 'orderBy', reason: 'required' }));
       }
 
-      if (!hasOwn(specItem, 'field')) {
+      if (!Object.hasOwn(specItem, 'field')) {
         return err(new ValidationError({ field: 'orderBy', reason: 'required' }));
       }
 
@@ -379,7 +375,7 @@ export function buildScopedSelectQuery(spec: unknown): Result<ScopedSelect, Vali
       }
 
       let direction: 'ASC' | 'DESC' = 'ASC';
-      if (hasOwn(specItem, 'direction')) {
+      if (Object.hasOwn(specItem, 'direction')) {
         const rawDir = (specItem as Record<string, unknown>).direction;
         if (rawDir !== undefined) {
           if (typeof rawDir !== 'string') {
