@@ -203,6 +203,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/config/src',
   ),
+  makeConsolidatedItem(
+    'isValidFieldType',
+    'packages/core/src/valid-field-type.ts',
+    'проверка допустимости вида поля в ядре',
+    undefined,
+    'packages/core/src',
+  ),
 ]);
 
 /**
