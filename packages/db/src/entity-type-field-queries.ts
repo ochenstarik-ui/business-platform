@@ -14,6 +14,7 @@ import {
 } from './scoped-write.js';
 import { type EntityRecordWrite, validatePlaceholders } from './entity-record-write.js';
 import { type SortSpec } from './order-by.js';
+import { snakeToCamel, camelToSnake } from './name-case.js';
 
 export const ENTITY_TYPES_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -152,14 +153,6 @@ function isValidCoreFieldType(type: unknown): boolean {
     return false;
   }
   return validateFieldDefinition({ key: 'dummy', type, label: 'dummy' }).ok;
-}
-
-function snakeToCamel(str: string): string {
-  return str.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-}
-
-function camelToSnake(str: string): string {
-  return str.replace(/([A-Z])/g, '_$1').toLowerCase();
 }
 
 const SPEC_CONTROL_FIELDS = new Set([

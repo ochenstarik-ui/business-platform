@@ -224,6 +224,20 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/config/src',
   ),
+  makeConsolidatedItem(
+    'snakeToCamel',
+    'packages/db/src/name-case.ts',
+    'преобразование змеиного регистра в верблюжий в базе',
+    undefined,
+    'packages/db/src',
+  ),
+  makeConsolidatedItem(
+    'camelToSnake',
+    'packages/db/src/name-case.ts',
+    'преобразование верблюжьего регистра в змеиный в базе',
+    undefined,
+    'packages/db/src',
+  ),
 ]);
 
 /**
