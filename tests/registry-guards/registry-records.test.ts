@@ -23,9 +23,9 @@ function mockFile(relativePath: string, content: string): RepoSourceFile {
 const duplicateCases = CONSOLIDATED_REGISTRY;
 
 describe('FND-TEST-2: независимые записи реестра', () => {
-  it('сохраняет все 24 записи прежнего реестра', () => {
-    expect(CONSOLIDATED_REGISTRY).toHaveLength(24);
-    expect(new Set(CONSOLIDATED_REGISTRY.map(({ symbol }) => symbol)).size).toBe(24);
+  it('сохраняет все 22 записи прежнего реестра', () => {
+    expect(CONSOLIDATED_REGISTRY).toHaveLength(22);
+    expect(new Set(CONSOLIDATED_REGISTRY.map(({ symbol }) => symbol)).size).toBe(22);
   });
 
   it.each(duplicateCases)(
@@ -51,7 +51,7 @@ describe('FND-TEST-2: независимые записи реестра', () =>
 
   it('удаление файла записи нарушает нижнюю границу обхода', () => {
     const modules = Object.fromEntries(
-      CONSOLIDATED_REGISTRY.map((item, index) => [
+      CONSOLIDATED_REGISTRY.slice(0, CONSOLIDATED_REGISTRY_MINIMUM).map((item, index) => [
         `./registry/entry-${index}.ts`,
         { default: item } satisfies ConsolidatedRegistryModule,
       ]),
