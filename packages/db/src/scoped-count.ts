@@ -11,10 +11,6 @@ export interface ScopedCount {
   readonly parameterOrder: readonly string[];
 }
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
-
 /**
  * Builds a safe dynamic SELECT COUNT(*) query using the same ScopedSelectSpec as buildScopedSelectQuery.
  *
@@ -22,7 +18,7 @@ function hasOwn(_obj: object, _prop: string): boolean {
  *
  * Validation / Errors:
  * - spec is not an object or is an array -> { field: 'spec', reason: 'invalid_type' }
- * - spec properties on prototype (e.g. Object.create) -> rejected via hasOwnProperty checks
+ * - spec properties on prototype (e.g. Object.create) -> rejected via Object.hasOwn checks
  * - tenantColumn missing, empty, or not in allowedColumns -> { field: 'tenantColumn', reason: 'required' | 'column_not_allowed' }
  * - deletedAtColumn missing, empty, or not in allowedColumns -> { field: 'deletedAtColumn', reason: 'required' | 'column_not_allowed' }
  * - includeDeleted not boolean -> { field: 'includeDeleted', reason: 'invalid_type' }
@@ -38,7 +34,7 @@ export function buildScopedCountQuery(spec: unknown): Result<ScopedCount, Valida
 
   const s = spec as Record<string, unknown>;
 
-  const after = hasOwn(s, 'after') ? s.after : undefined;
+  const after = Object.hasOwn(s, 'after') ? s.after : undefined;
   if (after !== undefined) {
     if (typeof after !== 'boolean') {
       return err(new ValidationError({ field: 'after', reason: 'invalid_type' }));

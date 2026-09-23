@@ -49,10 +49,6 @@ export interface EntityRecordDeleteSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
-
 export function buildEntityRecordCount(
   spec: unknown,
 ): Result<EntityRecordWrite, ValidationError> {
@@ -62,16 +58,16 @@ export function buildEntityRecordCount(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const entityTypeId = hasOwn(s, 'entityTypeId')
+  const entityTypeId = Object.hasOwn(s, 'entityTypeId')
     ? s.entityTypeId
-    : (hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
+    : (Object.hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
   if (
     typeof entityTypeId !== 'string' ||
     entityTypeId.length === 0 ||
@@ -80,23 +76,23 @@ export function buildEntityRecordCount(
     return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'columns') && s.columns !== undefined
+    : (Object.hasOwn(s, 'columns') && s.columns !== undefined
         ? s.columns
         : ENTITY_RECORDS_SYSTEM_COLUMNS);
 
-  const hasCustomFieldKeys = hasOwn(s, 'customFieldKeys') || hasOwn(s, 'fieldKeys');
+  const hasCustomFieldKeys = Object.hasOwn(s, 'customFieldKeys') || Object.hasOwn(s, 'fieldKeys');
   let allowedCustomFieldKeys: Set<string> | null = null;
 
   if (hasCustomFieldKeys) {
-    const rawFieldKeys = hasOwn(s, 'customFieldKeys') ? s.customFieldKeys : s.fieldKeys;
+    const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') ? s.customFieldKeys : s.fieldKeys;
     const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
     if (!customColsRes.ok) {
       return customColsRes;
     }
     allowedCustomFieldKeys = new Set(customColsRes.value.mapping.map((m) => m.key));
-  } else if (hasOwn(s, 'systemColumns') || hasOwn(s, 'columns')) {
+  } else if (Object.hasOwn(s, 'systemColumns') || Object.hasOwn(s, 'columns')) {
     const customColsRes = buildCustomFieldColumns(rawSystemCols, []);
     if (!customColsRes.ok) {
       return customColsRes;
@@ -111,7 +107,7 @@ export function buildEntityRecordCount(
 
   const normalizedFilters: NormalizedFilter[] = [];
 
-  if (hasOwn(s, 'filters') && s.filters !== undefined) {
+  if (Object.hasOwn(s, 'filters') && s.filters !== undefined) {
     const rawFilters = s.filters;
     if (!Array.isArray(rawFilters)) {
       return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
@@ -125,11 +121,11 @@ export function buildEntityRecordCount(
 
       const fRecord = f as Record<string, unknown>;
 
-      const rawKey = hasOwn(fRecord, 'key')
+      const rawKey = Object.hasOwn(fRecord, 'key')
         ? fRecord.key
-        : (hasOwn(fRecord, 'field')
+        : (Object.hasOwn(fRecord, 'field')
             ? fRecord.field
-            : (hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
+            : (Object.hasOwn(fRecord, 'fieldKey') ? fRecord.fieldKey : undefined));
 
       if (typeof rawKey !== 'string') {
         return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
@@ -139,11 +135,11 @@ export function buildEntityRecordCount(
         return err(new ValidationError({ field: 'filters', reason: 'field_not_allowed' }));
       }
 
-      const rawOp = hasOwn(fRecord, 'operator')
+      const rawOp = Object.hasOwn(fRecord, 'operator')
         ? fRecord.operator
-        : (hasOwn(fRecord, 'op')
+        : (Object.hasOwn(fRecord, 'op')
             ? fRecord.op
-            : (hasOwn(fRecord, 'action') ? fRecord.action : undefined));
+            : (Object.hasOwn(fRecord, 'action') ? fRecord.action : undefined));
 
       if (typeof rawOp !== 'string') {
         return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
@@ -152,9 +148,9 @@ export function buildEntityRecordCount(
       const trimmedOp = rawOp.trim();
       const lowerOp = trimmedOp.toLowerCase();
       let sqlOp: string | undefined;
-      if (hasOwn(ENTITY_RECORD_OPERATORS, trimmedOp)) {
+      if (Object.hasOwn(ENTITY_RECORD_OPERATORS, trimmedOp)) {
         sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[trimmedOp];
-      } else if (hasOwn(ENTITY_RECORD_OPERATORS, lowerOp)) {
+      } else if (Object.hasOwn(ENTITY_RECORD_OPERATORS, lowerOp)) {
         sqlOp = (ENTITY_RECORD_OPERATORS as Record<string, string>)[lowerOp];
       }
 
@@ -162,7 +158,7 @@ export function buildEntityRecordCount(
         return err(new ValidationError({ field: 'filters', reason: 'invalid_operator' }));
       }
 
-      if (!hasOwn(fRecord, 'value') || fRecord.value === undefined) {
+      if (!Object.hasOwn(fRecord, 'value') || fRecord.value === undefined) {
         return err(new ValidationError({ field: 'filters', reason: 'invalid_type' }));
       }
 
@@ -175,17 +171,17 @@ export function buildEntityRecordCount(
   }
 
   const allowedColumns = (
-    hasOwn(s, 'allowedColumns')
+    Object.hasOwn(s, 'allowedColumns')
       ? s.allowedColumns
-      : (hasOwn(s, 'allowedSystemColumns')
+      : (Object.hasOwn(s, 'allowedSystemColumns')
           ? s.allowedSystemColumns
           : ENTITY_RECORDS_SYSTEM_COLUMNS)
   ) as readonly string[];
 
-  const table = hasOwn(s, 'table') ? (s.table as string) : 'entity_records';
-  const tenantColumn = hasOwn(s, 'tenantColumn') ? (s.tenantColumn as string) : 'tenant_id';
-  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? (s.deletedAtColumn as string) : 'deleted_at';
-  const whereEquals = hasOwn(s, 'whereEquals') ? (s.whereEquals as readonly string[]) : ['entity_type_id'];
+  const table = Object.hasOwn(s, 'table') ? (s.table as string) : 'entity_records';
+  const tenantColumn = Object.hasOwn(s, 'tenantColumn') ? (s.tenantColumn as string) : 'tenant_id';
+  const deletedAtColumn = Object.hasOwn(s, 'deletedAtColumn') ? (s.deletedAtColumn as string) : 'deleted_at';
+  const whereEquals = Object.hasOwn(s, 'whereEquals') ? (s.whereEquals as readonly string[]) : ['entity_type_id'];
 
   const scopedCountResult = buildScopedCountQuery({
     table,
@@ -194,7 +190,7 @@ export function buildEntityRecordCount(
     deletedAtColumn,
     includeDeleted: s.includeDeleted as boolean | undefined,
     whereEquals,
-    ...(hasOwn(s, 'after') && { after: s.after }),
+    ...(Object.hasOwn(s, 'after') && { after: s.after }),
   });
 
   if (!scopedCountResult.ok) {
@@ -262,16 +258,16 @@ export function buildEntityRecordDelete(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const entityTypeId = hasOwn(s, 'entityTypeId')
+  const entityTypeId = Object.hasOwn(s, 'entityTypeId')
     ? s.entityTypeId
-    : (hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
+    : (Object.hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
   if (
     typeof entityTypeId !== 'string' ||
     entityTypeId.length === 0 ||
@@ -280,31 +276,31 @@ export function buildEntityRecordDelete(
     return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
   }
 
-  const recordId = hasOwn(s, 'id')
+  const recordId = Object.hasOwn(s, 'id')
     ? s.id
-    : (hasOwn(s, 'recordId') ? s.recordId : undefined);
+    : (Object.hasOwn(s, 'recordId') ? s.recordId : undefined);
   if (typeof recordId !== 'string' || recordId.length === 0 || recordId !== recordId.trim()) {
     return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
   }
 
-  const rawDeletedAt = hasOwn(s, 'deletedAt')
+  const rawDeletedAt = Object.hasOwn(s, 'deletedAt')
     ? s.deletedAt
-    : (hasOwn(s, 'deleted_at') ? s.deleted_at : undefined);
+    : (Object.hasOwn(s, 'deleted_at') ? s.deleted_at : undefined);
   const deletedAt = rawDeletedAt !== undefined ? rawDeletedAt : new Date().toISOString();
 
   const allowedColumns = (
-    hasOwn(s, 'allowedColumns')
+    Object.hasOwn(s, 'allowedColumns')
       ? s.allowedColumns
-      : (hasOwn(s, 'allowedSystemColumns')
+      : (Object.hasOwn(s, 'allowedSystemColumns')
           ? s.allowedSystemColumns
           : ENTITY_RECORDS_SYSTEM_COLUMNS)
   ) as readonly string[];
 
-  const returning = hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
+  const returning = Object.hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
 
-  const table = hasOwn(s, 'table') ? (s.table as string) : 'entity_records';
-  const tenantColumn = hasOwn(s, 'tenantColumn') ? (s.tenantColumn as string) : 'tenant_id';
-  const deletedAtColumn = hasOwn(s, 'deletedAtColumn') ? (s.deletedAtColumn as string) : 'deleted_at';
+  const table = Object.hasOwn(s, 'table') ? (s.table as string) : 'entity_records';
+  const tenantColumn = Object.hasOwn(s, 'tenantColumn') ? (s.tenantColumn as string) : 'tenant_id';
+  const deletedAtColumn = Object.hasOwn(s, 'deletedAtColumn') ? (s.deletedAtColumn as string) : 'deleted_at';
 
   const softDeleteRes = buildSoftDeleteQuery({
     table,

@@ -94,10 +94,6 @@ export interface OutboxUpdateSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
-
 function snakeToCamel(str: string): string {
   return str.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
@@ -170,17 +166,17 @@ export function buildOutboxInsert(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const rawIdempotencyKey = hasOwn(s, 'idempotencyKey')
+  const rawIdempotencyKey = Object.hasOwn(s, 'idempotencyKey')
     ? s.idempotencyKey
-    : (hasOwn(s, 'idempotency_key') ? s.idempotency_key : undefined);
+    : (Object.hasOwn(s, 'idempotency_key') ? s.idempotency_key : undefined);
 
   if (rawIdempotencyKey === undefined || rawIdempotencyKey === null) {
     return err(new ValidationError({ field: 'idempotencyKey', reason: 'required' }));
@@ -200,11 +196,11 @@ export function buildOutboxInsert(
 
   const idempotencyKey = rawIdempotencyKey;
 
-  const rawPayload = hasOwn(s, 'payload')
+  const rawPayload = Object.hasOwn(s, 'payload')
     ? s.payload
-    : (hasOwn(s, 'content')
+    : (Object.hasOwn(s, 'content')
         ? s.content
-        : (hasOwn(s, 'data') ? s.data : (hasOwn(s, 'fields') ? s.fields : undefined)));
+        : (Object.hasOwn(s, 'data') ? s.data : (Object.hasOwn(s, 'fields') ? s.fields : undefined)));
 
   let payloadObject: Readonly<Record<string, unknown>> = Object.freeze({});
 
@@ -215,9 +211,9 @@ export function buildOutboxInsert(
     payloadObject = Object.freeze({ ...(rawPayload as Record<string, unknown>) });
   }
 
-  const rawEventType = hasOwn(s, 'eventType')
+  const rawEventType = Object.hasOwn(s, 'eventType')
     ? s.eventType
-    : (hasOwn(s, 'event_type') ? s.event_type : (hasOwn(s, 'type') ? s.type : undefined));
+    : (Object.hasOwn(s, 'event_type') ? s.event_type : (Object.hasOwn(s, 'type') ? s.type : undefined));
 
   if (rawEventType !== undefined) {
     if (
@@ -229,9 +225,9 @@ export function buildOutboxInsert(
     }
   }
 
-  const rawPartitionKey = hasOwn(s, 'partitionKey')
+  const rawPartitionKey = Object.hasOwn(s, 'partitionKey')
     ? s.partitionKey
-    : (hasOwn(s, 'partition_key') ? s.partition_key : undefined);
+    : (Object.hasOwn(s, 'partition_key') ? s.partition_key : undefined);
 
   if (rawPartitionKey !== undefined) {
     if (
@@ -243,11 +239,11 @@ export function buildOutboxInsert(
     }
   }
 
-  const rawState = hasOwn(s, 'state')
+  const rawState = Object.hasOwn(s, 'state')
     ? s.state
-    : (hasOwn(s, 'deliveryState')
+    : (Object.hasOwn(s, 'deliveryState')
         ? s.deliveryState
-        : (hasOwn(s, 'status') ? s.status : undefined));
+        : (Object.hasOwn(s, 'status') ? s.status : undefined));
 
   if (rawState !== undefined) {
     if (typeof rawState !== 'string' || rawState.length === 0 || rawState !== rawState.trim()) {
@@ -255,11 +251,11 @@ export function buildOutboxInsert(
     }
   }
 
-  const rawAttemptCount = hasOwn(s, 'attemptCount')
+  const rawAttemptCount = Object.hasOwn(s, 'attemptCount')
     ? s.attemptCount
-    : (hasOwn(s, 'attempt_count')
+    : (Object.hasOwn(s, 'attempt_count')
         ? s.attempt_count
-        : (hasOwn(s, 'attempts') ? s.attempts : undefined));
+        : (Object.hasOwn(s, 'attempts') ? s.attempts : undefined));
 
   if (rawAttemptCount !== undefined) {
     if (
@@ -271,9 +267,9 @@ export function buildOutboxInsert(
     }
   }
 
-  const rawId = hasOwn(s, 'id')
+  const rawId = Object.hasOwn(s, 'id')
     ? s.id
-    : (hasOwn(s, 'recordId') ? s.recordId : (hasOwn(s, 'eventId') ? s.eventId : undefined));
+    : (Object.hasOwn(s, 'recordId') ? s.recordId : (Object.hasOwn(s, 'eventId') ? s.eventId : undefined));
 
   if (rawId !== undefined) {
     if (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim()) {
@@ -281,17 +277,17 @@ export function buildOutboxInsert(
     }
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
-        : (hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
+        : (Object.hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
             ? s.allowedSystemColumns
             : OUTBOX_SYSTEM_COLUMNS));
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
+    : (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -335,33 +331,33 @@ export function buildOutboxInsert(
     valuesMap.id = rawId;
   }
 
-  const rawNextAttemptAt = hasOwn(s, 'nextAttemptAt')
+  const rawNextAttemptAt = Object.hasOwn(s, 'nextAttemptAt')
     ? s.nextAttemptAt
-    : (hasOwn(s, 'next_attempt_at') ? s.next_attempt_at : undefined);
+    : (Object.hasOwn(s, 'next_attempt_at') ? s.next_attempt_at : undefined);
   if (rawNextAttemptAt !== undefined) {
     columnsList.push('next_attempt_at');
     valuesMap.next_attempt_at = rawNextAttemptAt;
   }
 
-  const rawLastErrorKind = hasOwn(s, 'lastErrorKind')
+  const rawLastErrorKind = Object.hasOwn(s, 'lastErrorKind')
     ? s.lastErrorKind
-    : (hasOwn(s, 'last_error_kind') ? s.last_error_kind : undefined);
+    : (Object.hasOwn(s, 'last_error_kind') ? s.last_error_kind : undefined);
   if (rawLastErrorKind !== undefined) {
     columnsList.push('last_error_kind');
     valuesMap.last_error_kind = rawLastErrorKind;
   }
 
-  const rawCreatedAt = hasOwn(s, 'createdAt')
+  const rawCreatedAt = Object.hasOwn(s, 'createdAt')
     ? s.createdAt
-    : (hasOwn(s, 'created_at') ? s.created_at : undefined);
+    : (Object.hasOwn(s, 'created_at') ? s.created_at : undefined);
   if (rawCreatedAt !== undefined) {
     columnsList.push('created_at');
     valuesMap.created_at = rawCreatedAt;
   }
 
-  const rawUpdatedAt = hasOwn(s, 'updatedAt')
+  const rawUpdatedAt = Object.hasOwn(s, 'updatedAt')
     ? s.updatedAt
-    : (hasOwn(s, 'updated_at') ? s.updated_at : undefined);
+    : (Object.hasOwn(s, 'updated_at') ? s.updated_at : undefined);
   if (rawUpdatedAt !== undefined) {
     columnsList.push('updated_at');
     valuesMap.updated_at = rawUpdatedAt;
@@ -380,7 +376,7 @@ export function buildOutboxInsert(
   }
 
   let finalColumnsList: string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -394,8 +390,8 @@ export function buildOutboxInsert(
     finalColumnsList = columnsList;
   }
 
-  const table = hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'outbox';
-  const returning = hasOwn(s, 'returning') && Array.isArray(s.returning)
+  const table = Object.hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'outbox';
+  const returning = Object.hasOwn(s, 'returning') && Array.isArray(s.returning)
     ? (s.returning as readonly string[])
     : undefined;
 
@@ -438,25 +434,25 @@ export function buildOutboxClaim(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
-        : (hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
+        : (Object.hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
             ? s.allowedSystemColumns
             : OUTBOX_SYSTEM_COLUMNS));
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
+    : (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -466,7 +462,7 @@ export function buildOutboxClaim(
   const allowedColumns = customColsRes.value.allowedColumns;
 
   let selectColumns: readonly string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -480,7 +476,7 @@ export function buildOutboxClaim(
     selectColumns = allowedColumns;
   }
 
-  const table = hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'outbox';
+  const table = Object.hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'outbox';
   const tableRes = quoteQualifiedIdentifier(table);
   if (!tableRes.ok) {
     return tableRes;
@@ -493,9 +489,9 @@ export function buildOutboxClaim(
     quotedSelectCols.push(qRes.value);
   }
 
-  const rawLimit = hasOwn(s, 'limit')
+  const rawLimit = Object.hasOwn(s, 'limit')
     ? s.limit
-    : (hasOwn(s, 'batchSize') ? s.batchSize : (hasOwn(s, 'batch_size') ? s.batch_size : undefined));
+    : (Object.hasOwn(s, 'batchSize') ? s.batchSize : (Object.hasOwn(s, 'batch_size') ? s.batch_size : undefined));
 
   if (rawLimit !== undefined) {
     if (typeof rawLimit !== 'number' || !Number.isSafeInteger(rawLimit) || rawLimit <= 0) {
@@ -504,21 +500,21 @@ export function buildOutboxClaim(
   }
   const limitValue = rawLimit !== undefined ? rawLimit : 10;
 
-  const rawState = hasOwn(s, 'state')
+  const rawState = Object.hasOwn(s, 'state')
     ? s.state
-    : (hasOwn(s, 'deliveryState')
+    : (Object.hasOwn(s, 'deliveryState')
         ? s.deliveryState
-        : (hasOwn(s, 'status') ? s.status : undefined));
+        : (Object.hasOwn(s, 'status') ? s.status : undefined));
 
   const stateValue = rawState !== undefined ? rawState : 'pending';
 
-  const rawNow = hasOwn(s, 'now')
+  const rawNow = Object.hasOwn(s, 'now')
     ? s.now
-    : (hasOwn(s, 'nowMs')
+    : (Object.hasOwn(s, 'nowMs')
         ? s.nowMs
-        : (hasOwn(s, 'currentTime')
+        : (Object.hasOwn(s, 'currentTime')
             ? s.currentTime
-            : (hasOwn(s, 'nextAttemptAt') ? s.nextAttemptAt : undefined)));
+            : (Object.hasOwn(s, 'nextAttemptAt') ? s.nextAttemptAt : undefined)));
 
   const nowValue = rawNow !== undefined ? rawNow : new Date().toISOString();
 
@@ -539,7 +535,7 @@ export function buildOutboxClaim(
     `(${nextAttemptColRes.value} IS NULL OR ${nextAttemptColRes.value} <= $3)`,
   ];
 
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -553,16 +549,16 @@ export function buildOutboxClaim(
         if (!qCol.ok) return qCol;
         const paramIdx = values.length + 1;
         whereParts.push(`${qCol.value} = $${paramIdx}`);
-        const val = hasOwn(s, col)
+        const val = Object.hasOwn(s, col)
           ? s[col]
-          : (hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
+          : (Object.hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
         values.push(val);
       }
     }
   }
 
   let orderBySql: string;
-  if (hasOwn(s, 'orderBy') && s.orderBy !== undefined) {
+  if (Object.hasOwn(s, 'orderBy') && s.orderBy !== undefined) {
     const orderRes = buildOrderByClause(s.orderBy as readonly SortSpec[], allowedColumns);
     if (!orderRes.ok) return orderRes;
     orderBySql = orderRes.value;
@@ -600,17 +596,17 @@ export function buildOutboxUpdate(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const rawId = hasOwn(s, 'id')
+  const rawId = Object.hasOwn(s, 'id')
     ? s.id
-    : (hasOwn(s, 'recordId') ? s.recordId : (hasOwn(s, 'outboxId') ? s.outboxId : undefined));
+    : (Object.hasOwn(s, 'recordId') ? s.recordId : (Object.hasOwn(s, 'outboxId') ? s.outboxId : undefined));
 
   if (
     rawId === undefined ||
@@ -622,17 +618,17 @@ export function buildOutboxUpdate(
     return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
-        : (hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
+        : (Object.hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
             ? s.allowedSystemColumns
             : OUTBOX_SYSTEM_COLUMNS));
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
+    : (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -641,7 +637,7 @@ export function buildOutboxUpdate(
 
   const allowedColumns = customColsRes.value.allowedColumns;
 
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -658,11 +654,11 @@ export function buildOutboxUpdate(
     id: rawId,
   };
 
-  const rawState = hasOwn(s, 'state')
+  const rawState = Object.hasOwn(s, 'state')
     ? s.state
-    : (hasOwn(s, 'toState')
+    : (Object.hasOwn(s, 'toState')
         ? s.toState
-        : (hasOwn(s, 'to') ? s.to : (hasOwn(s, 'status') ? s.status : undefined)));
+        : (Object.hasOwn(s, 'to') ? s.to : (Object.hasOwn(s, 'status') ? s.status : undefined)));
 
   if (rawState !== undefined) {
     if (typeof rawState !== 'string' || rawState.length === 0 || rawState !== rawState.trim()) {
@@ -672,11 +668,11 @@ export function buildOutboxUpdate(
     valuesMap.state = rawState;
   }
 
-  const rawAttemptCount = hasOwn(s, 'attemptCount')
+  const rawAttemptCount = Object.hasOwn(s, 'attemptCount')
     ? s.attemptCount
-    : (hasOwn(s, 'attempt_count')
+    : (Object.hasOwn(s, 'attempt_count')
         ? s.attempt_count
-        : (hasOwn(s, 'attempts') ? s.attempts : undefined));
+        : (Object.hasOwn(s, 'attempts') ? s.attempts : undefined));
 
   if (rawAttemptCount !== undefined) {
     if (
@@ -690,34 +686,34 @@ export function buildOutboxUpdate(
     valuesMap.attempt_count = rawAttemptCount;
   }
 
-  const rawNextAttemptAt = hasOwn(s, 'nextAttemptAt')
+  const rawNextAttemptAt = Object.hasOwn(s, 'nextAttemptAt')
     ? s.nextAttemptAt
-    : (hasOwn(s, 'next_attempt_at') ? s.next_attempt_at : undefined);
+    : (Object.hasOwn(s, 'next_attempt_at') ? s.next_attempt_at : undefined);
 
   if (rawNextAttemptAt !== undefined) {
     setColumns.push('next_attempt_at');
     valuesMap.next_attempt_at = rawNextAttemptAt;
   }
 
-  const rawLastErrorKind = hasOwn(s, 'lastErrorKind')
+  const rawLastErrorKind = Object.hasOwn(s, 'lastErrorKind')
     ? s.lastErrorKind
-    : (hasOwn(s, 'last_error_kind') ? s.last_error_kind : undefined);
+    : (Object.hasOwn(s, 'last_error_kind') ? s.last_error_kind : undefined);
 
   if (rawLastErrorKind !== undefined) {
     setColumns.push('last_error_kind');
     valuesMap.last_error_kind = rawLastErrorKind;
   }
 
-  const rawUpdatedAt = hasOwn(s, 'updatedAt')
+  const rawUpdatedAt = Object.hasOwn(s, 'updatedAt')
     ? s.updatedAt
-    : (hasOwn(s, 'updated_at') ? s.updated_at : undefined);
+    : (Object.hasOwn(s, 'updated_at') ? s.updated_at : undefined);
 
   if (rawUpdatedAt !== undefined) {
     setColumns.push('updated_at');
     valuesMap.updated_at = rawUpdatedAt;
   }
 
-  if (hasOwn(s, 'setColumns') && s.setColumns !== undefined) {
+  if (Object.hasOwn(s, 'setColumns') && s.setColumns !== undefined) {
     if (!Array.isArray(s.setColumns)) {
       return err(new ValidationError({ field: 'setColumns', reason: 'invalid_type' }));
     }
@@ -729,9 +725,9 @@ export function buildOutboxUpdate(
       if (!setColumns.includes(col) && col !== 'tenant_id') {
         setColumns.push(col);
       }
-      if (hasOwn(s, col)) {
+      if (Object.hasOwn(s, col)) {
         valuesMap[col] = s[col];
-      } else if (hasOwn(s, snakeToCamel(col))) {
+      } else if (Object.hasOwn(s, snakeToCamel(col))) {
         valuesMap[col] = s[snakeToCamel(col)];
       }
     }
@@ -760,7 +756,7 @@ export function buildOutboxUpdate(
   }
 
   let whereEquals: readonly string[];
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -775,16 +771,16 @@ export function buildOutboxUpdate(
   }
 
   for (const col of whereEquals) {
-    if (!hasOwn(valuesMap, col)) {
-      const val = hasOwn(s, col)
+    if (!Object.hasOwn(valuesMap, col)) {
+      const val = Object.hasOwn(s, col)
         ? s[col]
-        : (hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
+        : (Object.hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
       valuesMap[col] = val;
     }
   }
 
-  const table = hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'outbox';
-  const returning = hasOwn(s, 'returning') && Array.isArray(s.returning)
+  const table = Object.hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'outbox';
+  const returning = Object.hasOwn(s, 'returning') && Array.isArray(s.returning)
     ? (s.returning as readonly string[])
     : undefined;
 

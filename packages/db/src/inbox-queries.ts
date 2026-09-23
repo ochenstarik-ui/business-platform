@@ -52,10 +52,6 @@ export interface InboxLookupSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
-
 function snakeToCamel(str: string): string {
   return str.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
@@ -107,19 +103,19 @@ export function buildInboxClaim(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const rawConsumer = hasOwn(s, 'consumer')
+  const rawConsumer = Object.hasOwn(s, 'consumer')
     ? s.consumer
-    : (hasOwn(s, 'consumer_name')
+    : (Object.hasOwn(s, 'consumer_name')
         ? s.consumer_name
-        : (hasOwn(s, 'consumerName') ? s.consumerName : undefined));
+        : (Object.hasOwn(s, 'consumerName') ? s.consumerName : undefined));
 
   if (rawConsumer === undefined || rawConsumer === null) {
     return err(new ValidationError({ field: 'consumer', reason: 'required' }));
@@ -139,11 +135,11 @@ export function buildInboxClaim(
 
   const consumer = rawConsumer;
 
-  const rawIdempotencyKey = hasOwn(s, 'idempotencyKey')
+  const rawIdempotencyKey = Object.hasOwn(s, 'idempotencyKey')
     ? s.idempotencyKey
-    : (hasOwn(s, 'idempotency_key')
+    : (Object.hasOwn(s, 'idempotency_key')
         ? s.idempotency_key
-        : (hasOwn(s, 'key') ? s.key : undefined));
+        : (Object.hasOwn(s, 'key') ? s.key : undefined));
 
   if (rawIdempotencyKey === undefined || rawIdempotencyKey === null) {
     return err(new ValidationError({ field: 'idempotencyKey', reason: 'required' }));
@@ -163,11 +159,11 @@ export function buildInboxClaim(
 
   const idempotencyKey = rawIdempotencyKey;
 
-  const rawContentFingerprint = hasOwn(s, 'contentFingerprint')
+  const rawContentFingerprint = Object.hasOwn(s, 'contentFingerprint')
     ? s.contentFingerprint
-    : (hasOwn(s, 'content_fingerprint')
+    : (Object.hasOwn(s, 'content_fingerprint')
         ? s.content_fingerprint
-        : (hasOwn(s, 'fingerprint') ? s.fingerprint : undefined));
+        : (Object.hasOwn(s, 'fingerprint') ? s.fingerprint : undefined));
 
   if (rawContentFingerprint !== undefined) {
     if (
@@ -179,9 +175,9 @@ export function buildInboxClaim(
     }
   }
 
-  const rawEventType = hasOwn(s, 'eventType')
+  const rawEventType = Object.hasOwn(s, 'eventType')
     ? s.eventType
-    : (hasOwn(s, 'event_type') ? s.event_type : (hasOwn(s, 'type') ? s.type : undefined));
+    : (Object.hasOwn(s, 'event_type') ? s.event_type : (Object.hasOwn(s, 'type') ? s.type : undefined));
 
   if (rawEventType !== undefined) {
     if (
@@ -193,9 +189,9 @@ export function buildInboxClaim(
     }
   }
 
-  const rawId = hasOwn(s, 'id')
+  const rawId = Object.hasOwn(s, 'id')
     ? s.id
-    : (hasOwn(s, 'recordId') ? s.recordId : (hasOwn(s, 'inboxId') ? s.inboxId : undefined));
+    : (Object.hasOwn(s, 'recordId') ? s.recordId : (Object.hasOwn(s, 'inboxId') ? s.inboxId : undefined));
 
   if (rawId !== undefined) {
     if (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim()) {
@@ -203,23 +199,23 @@ export function buildInboxClaim(
     }
   }
 
-  const rawProcessedAt = hasOwn(s, 'processedAt')
+  const rawProcessedAt = Object.hasOwn(s, 'processedAt')
     ? s.processedAt
-    : (hasOwn(s, 'processed_at')
+    : (Object.hasOwn(s, 'processed_at')
         ? s.processed_at
-        : (hasOwn(s, 'createdAt') ? s.createdAt : (hasOwn(s, 'created_at') ? s.created_at : undefined)));
+        : (Object.hasOwn(s, 'createdAt') ? s.createdAt : (Object.hasOwn(s, 'created_at') ? s.created_at : undefined)));
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
-        : (hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
+        : (Object.hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
             ? s.allowedSystemColumns
             : INBOX_SYSTEM_COLUMNS));
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
+    : (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -269,7 +265,7 @@ export function buildInboxClaim(
   }
 
   let finalColumnsList: string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -284,7 +280,7 @@ export function buildInboxClaim(
   }
 
   let returningList: readonly string[] | undefined;
-  if (hasOwn(s, 'returning') && s.returning !== undefined) {
+  if (Object.hasOwn(s, 'returning') && s.returning !== undefined) {
     if (!Array.isArray(s.returning)) {
       return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
     }
@@ -298,7 +294,7 @@ export function buildInboxClaim(
     returningList = allowedColumns;
   }
 
-  const table = hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'inbox';
+  const table = Object.hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'inbox';
 
   const scopedUpsertRes = buildScopedUpsertQuery({
     table,
@@ -341,19 +337,19 @@ export function buildInboxLookup(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const rawConsumer = hasOwn(s, 'consumer')
+  const rawConsumer = Object.hasOwn(s, 'consumer')
     ? s.consumer
-    : (hasOwn(s, 'consumer_name')
+    : (Object.hasOwn(s, 'consumer_name')
         ? s.consumer_name
-        : (hasOwn(s, 'consumerName') ? s.consumerName : undefined));
+        : (Object.hasOwn(s, 'consumerName') ? s.consumerName : undefined));
 
   if (rawConsumer === undefined || rawConsumer === null) {
     return err(new ValidationError({ field: 'consumer', reason: 'required' }));
@@ -373,11 +369,11 @@ export function buildInboxLookup(
 
   const consumer = rawConsumer;
 
-  const rawIdempotencyKey = hasOwn(s, 'idempotencyKey')
+  const rawIdempotencyKey = Object.hasOwn(s, 'idempotencyKey')
     ? s.idempotencyKey
-    : (hasOwn(s, 'idempotency_key')
+    : (Object.hasOwn(s, 'idempotency_key')
         ? s.idempotency_key
-        : (hasOwn(s, 'key') ? s.key : undefined));
+        : (Object.hasOwn(s, 'key') ? s.key : undefined));
 
   if (rawIdempotencyKey === undefined || rawIdempotencyKey === null) {
     return err(new ValidationError({ field: 'idempotencyKey', reason: 'required' }));
@@ -397,17 +393,17 @@ export function buildInboxLookup(
 
   const idempotencyKey = rawIdempotencyKey;
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
-        : (hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
+        : (Object.hasOwn(s, 'allowedSystemColumns') && s.allowedSystemColumns !== undefined
             ? s.allowedSystemColumns
             : INBOX_SYSTEM_COLUMNS));
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
-    : (hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
+    : (Object.hasOwn(s, 'fieldKeys') && s.fieldKeys !== undefined ? s.fieldKeys : []);
 
   const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
   if (!customColsRes.ok) {
@@ -417,7 +413,7 @@ export function buildInboxLookup(
   const allowedColumns = customColsRes.value.allowedColumns;
 
   let selectColumns: readonly string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -431,12 +427,12 @@ export function buildInboxLookup(
     selectColumns = allowedColumns;
   }
 
-  const table = hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'inbox';
+  const table = Object.hasOwn(s, 'table') && typeof s.table === 'string' ? s.table : 'inbox';
 
   const whereCols: string[] = ['tenant_id', 'consumer', 'idempotency_key'];
   const values: unknown[] = [tenantId, consumer, idempotencyKey];
 
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -447,9 +443,9 @@ export function buildInboxLookup(
       }
       if (!whereCols.includes(col)) {
         whereCols.push(col);
-        const val = hasOwn(s, col)
+        const val = Object.hasOwn(s, col)
           ? s[col]
-          : (hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
+          : (Object.hasOwn(s, snakeToCamel(col)) ? s[snakeToCamel(col)] : undefined);
         values.push(val);
       }
     }
