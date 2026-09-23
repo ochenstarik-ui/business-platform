@@ -48,9 +48,36 @@ export function loadConsolidatedRegistry(
   modules: Readonly<Record<string, ConsolidatedRegistryModule>>,
   minimum: number = CONSOLIDATED_REGISTRY_MINIMUM,
 ): readonly ConsolidatedItem[] {
-  void modules;
-  void minimum;
-  throw new Error('FND-TEST-2: loadConsolidatedRegistry не реализован');
+  const moduleEntries = Object.entries(modules).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  if (moduleEntries.length < minimum) {
+    throw new Error(
+      `Реестр сведённого: ожидалось не менее ${minimum} файлов записей, найдено ${moduleEntries.length}`,
+    );
+  }
+
+  const seenSymbols = new Map<string, string>();
+  const items = moduleEntries.map(([modulePath, module]) => {
+    const item = module.default;
+    const previousPath = seenSymbols.get(item.symbol);
+    if (previousPath) {
+      throw new Error(
+        `Запись \`${item.symbol}\` повторяется в \`${previousPath}\` и \`${modulePath}\``,
+      );
+    }
+    seenSymbols.set(item.symbol, modulePath);
+    return makeConsolidatedItem(
+      item.symbol,
+      item.canonicalFile,
+      item.description,
+      item.patterns,
+      item.scope,
+      item.taskId,
+    );
+  });
+
+  return Object.freeze(items);
 }
 
 export interface RepeatViolation {
