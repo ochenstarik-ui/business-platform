@@ -32,6 +32,17 @@ export interface RepoWalkOptions {
   readonly force?: boolean;
 }
 
+/** Проверяет, что обход вернул не меньше ожидаемого числа файлов. */
+export function assertRepoFileCountAtLeast(
+  files: readonly RepoSourceFile[],
+  minimum: number,
+  label: string,
+): void {
+  if (files.length < minimum) {
+    throw new Error(`${label}: ожидалось не менее ${minimum} файлов, найдено ${files.length}`);
+  }
+}
+
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = resolve(currentDir, '..');
 

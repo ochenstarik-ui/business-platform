@@ -36,6 +36,13 @@ function normalizeProblem(problem: DocProblem): DocProblem {
   };
 }
 
+function expectTraversalCountAtLeast(actual: number, minimum: number, label: string): void {
+  expect(
+    actual,
+    `${label}: ожидалось не менее ${minimum}, найдено ${actual}`,
+  ).toBeGreaterThanOrEqual(minimum);
+}
+
 describe('FND-DOC-1: doc-stats dynamic computation and validation gates', () => {
   const rootDir = normalizePath(resolve('.'));
 
@@ -52,14 +59,14 @@ describe('FND-DOC-1: doc-stats dynamic computation and validation gates', () => 
     const res = (await checkDocs()) as CheckDocsResult;
     expect(res.ok).toBe(true);
     expect(res.problems).toEqual([]);
-    expect(res.stats.markdown).toBeGreaterThan(0);
-    expect(res.stats.docs).toBeGreaterThan(0);
-    expect(res.stats.adr).toBeGreaterThan(0);
-    expect(res.stats.erd).toBeGreaterThan(0);
-    expect(res.stats.pilot).toBeGreaterThan(0);
-    expect(res.stats.root).toBeGreaterThan(0);
+    expectTraversalCountAtLeast(res.stats.markdown!, 401, 'Markdown-файлы');
+    expectTraversalCountAtLeast(res.stats.docs!, 83, 'документы в docs');
+    expectTraversalCountAtLeast(res.stats.adr!, 9, 'ADR');
+    expectTraversalCountAtLeast(res.stats.erd!, 5, 'ERD');
+    expectTraversalCountAtLeast(res.stats.pilot!, 6, 'документы Pilot 1');
+    expectTraversalCountAtLeast(res.stats.root!, 6, 'документы в корне');
     expect(res.stats.openapi).toBe(1);
-    expect(res.stats.requirements).toBeGreaterThan(0);
+    expectTraversalCountAtLeast(res.stats.requirements!, 11, 'требования');
   });
 
   it('formats stats block containing all indicators', () => {
