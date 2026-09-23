@@ -114,6 +114,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('fail')).toBe('packages/core/src/fail.ts');
       expect(canonicalMap.get('requiredText')).toBe('apps/api/src/required-text.ts');
       expect(canonicalMap.get('compareAsc')).toBe('apps/api/src/compare-asc.ts');
+      expect(canonicalMap.get('isValidFieldType')).toBe('packages/core/src/valid-field-type.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -919,6 +920,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/requiredText/);
+    });
+
+    it('Порча (FND-CORE-84): второе определение isValidFieldType где-либо ещё в ядре обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/rogue-valid-field-type.ts',
+        'export function isValidFieldType(type: unknown): boolean { return false; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isValidFieldType',
+            'packages/core/src/valid-field-type.ts',
+            'проверка допустимости вида поля в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isValidFieldType')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-valid-field-type.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isValidFieldType',
+              'packages/core/src/valid-field-type.ts',
+              'проверка допустимости вида поля в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isValidFieldType/);
     });
 
     it('Порча (FND-API-94): второе определение compareAsc где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {

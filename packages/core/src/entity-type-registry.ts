@@ -2,8 +2,9 @@ import { buildEntitySchema, type EntitySchema } from './entity-schema.js';
 import { ValidationError } from './errors.js';
 import { fail } from './fail.js';
 import type { CoreFieldType } from './field-coerce.js';
-import { KEY_RE, validateFieldDefinition } from './field-definition.js';
+import { KEY_RE } from './field-definition.js';
 import { type Result } from './result.js';
+import { isValidFieldType } from './valid-field-type.js';
 
 export interface FieldDefinitionRow {
   readonly key: string;
@@ -14,18 +15,6 @@ export interface FieldDefinitionRow {
 
 const hasOwn = (target: object, prop: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(target, prop);
-
-function isValidFieldType(fieldType: unknown): boolean {
-  if (typeof fieldType !== 'string') {
-    return false;
-  }
-  const testRes = validateFieldDefinition({
-    key: 'dummy',
-    type: fieldType,
-    label: 'dummy',
-  });
-  return testRes.ok;
-}
 
 export function buildSchemaFromFieldRows(
   entity: unknown,
