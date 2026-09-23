@@ -7,8 +7,6 @@
 import ts from 'typescript';
 import { getRepoFiles, type RepoSourceFile } from './repo-walk.js';
 
-export const CONSOLIDATED_REGISTRY_MIN_COUNT = 22;
-
 export interface DefinitionOccurrence {
   /** Имя символа / идентификатора */
   readonly symbol: string;
