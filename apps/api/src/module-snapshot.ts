@@ -9,6 +9,7 @@ import { type ModulePermissionRegistry } from './module-permissions.js';
 import { type ModuleEventRoutes } from './module-events.js';
 import { type ModuleState } from './module-lifecycle.js';
 import { type UiExtensionIndex } from './ui-extensions.js';
+import { compareAsc } from './compare-asc.js';
 
 export interface ModuleSnapshotEntry {
   readonly moduleId: string;
@@ -40,11 +41,6 @@ function isValidModuleState(state: unknown): state is ModuleState {
   );
 }
 
-function compareAsc(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
 
 export function buildModuleSnapshot(input: unknown): Result<ModuleSnapshot, ValidationError> {
   try {

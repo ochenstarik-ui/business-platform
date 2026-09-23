@@ -1,5 +1,6 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { MODULE_ID_RE } from './module-permissions.js';
+import { compareAsc } from './compare-asc.js';
 
 export interface ModuleEventDeclaration {
   readonly moduleId: string;
@@ -22,11 +23,6 @@ export interface ModuleEventRoutes {
 /** Event format: lowercase segments separated by dots, ≥2 segments */
 const EVENT_NAME_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;
 
-function compareAsc(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
 
 export function buildModuleEventRoutes(
   input: unknown,

@@ -62,6 +62,7 @@ export const LIVE_MODULES = [
   'base-directories.ts',
   'caddy.ts',
   'companies.ts',
+  'compare-asc.ts',
   'compose-env.ts',
   'contacts.ts',
   'content-type.ts',

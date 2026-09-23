@@ -1,5 +1,6 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { MODULE_ID_RE } from './module-permissions.js';
+import { compareAsc } from './compare-asc.js';
 
 export interface UiExtensionDeclaration {
   readonly moduleId: string;
@@ -21,11 +22,6 @@ export interface UiExtensionIndex {
 /** slot format: lowercase segments separated by dots, ≥2 segments: ^[a-z0-9]+(?:\.[a-z0-9_]+)+$ */
 const SLOT_RE = /^[a-z0-9]+(?:\.[a-z0-9_]+)+$/;
 
-function compareAsc(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
 
 export function buildUiExtensionIndex(input: unknown): Result<UiExtensionIndex, ValidationError> {
   try {

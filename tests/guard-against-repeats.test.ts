@@ -113,6 +113,8 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('parseStrictInt')).toBe('packages/config/src/strict-int.ts');
       expect(canonicalMap.get('fail')).toBe('packages/core/src/fail.ts');
       expect(canonicalMap.get('requiredText')).toBe('apps/api/src/required-text.ts');
+      expect(canonicalMap.get('compareAsc')).toBe('apps/api/src/compare-asc.ts');
+      expect(canonicalMap.get('isValidFieldType')).toBe('packages/core/src/valid-field-type.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -962,6 +964,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/isValidFieldType/);
+    });
+
+    it('Порча (FND-API-94): второе определение compareAsc где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/rogue-compare-asc.ts',
+        'export function compareAsc(a: string, b: string): number { return a < b ? -1 : 1; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'compareAsc',
+            'apps/api/src/compare-asc.ts',
+            'сравнение строк по возрастанию без localeCompare',
+            undefined,
+            'apps/api/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'compareAsc')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-compare-asc.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'compareAsc',
+              'apps/api/src/compare-asc.ts',
+              'сравнение строк по возрастанию без localeCompare',
+              undefined,
+              'apps/api/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/compareAsc/);
     });
   });
 
