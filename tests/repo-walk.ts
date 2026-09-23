@@ -34,11 +34,13 @@ export interface RepoWalkOptions {
 
 /** Проверяет, что обход вернул не меньше ожидаемого числа файлов. */
 export function assertRepoFileCountAtLeast(
-  _files: readonly RepoSourceFile[],
-  _minimum: number,
-  _label: string,
+  files: readonly RepoSourceFile[],
+  minimum: number,
+  label: string,
 ): void {
-  throw new Error('не реализовано');
+  if (files.length < minimum) {
+    throw new Error(`${label}: ожидалось не менее ${minimum} файлов, найдено ${files.length}`);
+  }
 }
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
