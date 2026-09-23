@@ -38,10 +38,6 @@ export interface EntityRecordUpdateSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 const CAMEL_TO_SNAKE_SYSTEM_COLUMNS: Readonly<Record<string, string>> = Object.freeze({
   ownerId: 'owner_id',
   createdAt: 'created_at',
@@ -86,16 +82,16 @@ export function buildEntityRecordInsert(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const entityTypeId = hasOwn(s, 'entityTypeId')
+  const entityTypeId = Object.hasOwn(s, 'entityTypeId')
     ? s.entityTypeId
-    : (hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
+    : (Object.hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
   if (
     typeof entityTypeId !== 'string' ||
     entityTypeId.length === 0 ||
@@ -104,9 +100,9 @@ export function buildEntityRecordInsert(
     return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
   }
 
-  const rawFields = hasOwn(s, 'fields')
+  const rawFields = Object.hasOwn(s, 'fields')
     ? s.fields
-    : (hasOwn(s, 'customFields') ? s.customFields : undefined);
+    : (Object.hasOwn(s, 'customFields') ? s.customFields : undefined);
 
   let fieldsObject: Record<string, unknown> = {};
 
@@ -132,9 +128,9 @@ export function buildEntityRecordInsert(
   const systemValuesMap: Record<string, unknown> = {};
   const columnsList: string[] = ['entity_type_id', 'fields'];
 
-  const rawSystemColumns = hasOwn(s, 'systemColumns')
+  const rawSystemColumns = Object.hasOwn(s, 'systemColumns')
     ? s.systemColumns
-    : (hasOwn(s, 'columns') ? s.columns : undefined);
+    : (Object.hasOwn(s, 'columns') ? s.columns : undefined);
 
   if (rawSystemColumns !== undefined) {
     if (
@@ -147,7 +143,7 @@ export function buildEntityRecordInsert(
     const sysKeys = Object.keys(rawSystemColumns);
     for (let i = 0; i < sysKeys.length; i++) {
       const key = sysKeys[i]!;
-      const normalizedKey = hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
+      const normalizedKey = Object.hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
         ? CAMEL_TO_SNAKE_SYSTEM_COLUMNS[key]!
         : key;
       if (
@@ -179,11 +175,11 @@ export function buildEntityRecordInsert(
   ];
   for (let i = 0; i < candidateCols.length; i++) {
     const key = candidateCols[i]!;
-    if (hasOwn(s, key) && s[key] !== undefined) {
-      const normalizedKey = hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
+    if (Object.hasOwn(s, key) && s[key] !== undefined) {
+      const normalizedKey = Object.hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
         ? CAMEL_TO_SNAKE_SYSTEM_COLUMNS[key]!
         : key;
-      if (!hasOwn(systemValuesMap, normalizedKey)) {
+      if (!Object.hasOwn(systemValuesMap, normalizedKey)) {
         systemValuesMap[normalizedKey] = s[key];
         if (!columnsList.includes(normalizedKey)) {
           columnsList.push(normalizedKey);
@@ -193,14 +189,14 @@ export function buildEntityRecordInsert(
   }
 
   const allowedColumns = (
-    hasOwn(s, 'allowedColumns')
+    Object.hasOwn(s, 'allowedColumns')
       ? s.allowedColumns
-      : (hasOwn(s, 'allowedSystemColumns')
+      : (Object.hasOwn(s, 'allowedSystemColumns')
           ? s.allowedSystemColumns
           : ENTITY_RECORDS_SYSTEM_COLUMNS)
   ) as readonly string[];
 
-  const returning = hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
+  const returning = Object.hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
 
   const scopedInsertRes = buildScopedInsertQuery({
     table: 'entity_records',
@@ -248,23 +244,23 @@ export function buildEntityRecordUpdate(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantId = hasOwn(s, 'tenantId')
+  const tenantId = Object.hasOwn(s, 'tenantId')
     ? s.tenantId
-    : (hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
   }
 
-  const recordId = hasOwn(s, 'id')
+  const recordId = Object.hasOwn(s, 'id')
     ? s.id
-    : (hasOwn(s, 'recordId') ? s.recordId : undefined);
+    : (Object.hasOwn(s, 'recordId') ? s.recordId : undefined);
   if (typeof recordId !== 'string' || recordId.length === 0 || recordId !== recordId.trim()) {
     return err(new ValidationError({ field: 'id', reason: 'invalid_type' }));
   }
 
-  const entityTypeId = hasOwn(s, 'entityTypeId')
+  const entityTypeId = Object.hasOwn(s, 'entityTypeId')
     ? s.entityTypeId
-    : (hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
+    : (Object.hasOwn(s, 'entity_type_id') ? s.entity_type_id : undefined);
   if (
     typeof entityTypeId !== 'string' ||
     entityTypeId.length === 0 ||
@@ -273,9 +269,9 @@ export function buildEntityRecordUpdate(
     return err(new ValidationError({ field: 'entityTypeId', reason: 'invalid_type' }));
   }
 
-  const rawFields = hasOwn(s, 'fields')
+  const rawFields = Object.hasOwn(s, 'fields')
     ? s.fields
-    : (hasOwn(s, 'customFields') ? s.customFields : undefined);
+    : (Object.hasOwn(s, 'customFields') ? s.customFields : undefined);
 
   let fieldsObject: Record<string, unknown> | undefined;
 
@@ -305,9 +301,9 @@ export function buildEntityRecordUpdate(
     setColumns.push('fields');
   }
 
-  const rawSystemColumns = hasOwn(s, 'systemColumns')
+  const rawSystemColumns = Object.hasOwn(s, 'systemColumns')
     ? s.systemColumns
-    : (hasOwn(s, 'columns') ? s.columns : undefined);
+    : (Object.hasOwn(s, 'columns') ? s.columns : undefined);
 
   if (rawSystemColumns !== undefined) {
     if (
@@ -320,7 +316,7 @@ export function buildEntityRecordUpdate(
     const sysKeys = Object.keys(rawSystemColumns);
     for (let i = 0; i < sysKeys.length; i++) {
       const key = sysKeys[i]!;
-      const normalizedKey = hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
+      const normalizedKey = Object.hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
         ? CAMEL_TO_SNAKE_SYSTEM_COLUMNS[key]!
         : key;
       if (normalizedKey !== 'fields') {
@@ -344,11 +340,11 @@ export function buildEntityRecordUpdate(
   ];
   for (let i = 0; i < candidateCols.length; i++) {
     const key = candidateCols[i]!;
-    if (hasOwn(s, key) && s[key] !== undefined) {
-      const normalizedKey = hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
+    if (Object.hasOwn(s, key) && s[key] !== undefined) {
+      const normalizedKey = Object.hasOwn(CAMEL_TO_SNAKE_SYSTEM_COLUMNS, key)
         ? CAMEL_TO_SNAKE_SYSTEM_COLUMNS[key]!
         : key;
-      if (!hasOwn(systemValuesMap, normalizedKey)) {
+      if (!Object.hasOwn(systemValuesMap, normalizedKey)) {
         systemValuesMap[normalizedKey] = s[key];
         if (!setColumns.includes(normalizedKey)) {
           setColumns.push(normalizedKey);
@@ -358,19 +354,19 @@ export function buildEntityRecordUpdate(
   }
 
   const allowedColumns = (
-    hasOwn(s, 'allowedColumns')
+    Object.hasOwn(s, 'allowedColumns')
       ? s.allowedColumns
-      : (hasOwn(s, 'allowedSystemColumns')
+      : (Object.hasOwn(s, 'allowedSystemColumns')
           ? s.allowedSystemColumns
           : ENTITY_RECORDS_SYSTEM_COLUMNS)
   ) as readonly string[];
 
   const whereEquals =
-    hasOwn(s, 'whereEquals') && Array.isArray(s.whereEquals)
+    Object.hasOwn(s, 'whereEquals') && Array.isArray(s.whereEquals)
       ? (s.whereEquals as readonly string[])
       : ['id'];
 
-  const returning = hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
+  const returning = Object.hasOwn(s, 'returning') ? (s.returning as readonly string[]) : undefined;
 
   const scopedUpdateRes = buildScopedUpdateQuery({
     table: 'entity_records',

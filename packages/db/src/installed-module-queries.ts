@@ -93,10 +93,6 @@ export interface InstalledModuleDeleteSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
 const SPEC_CONTROL_FIELDS = new Set([
   'tenant_id',
   'module_id',
@@ -122,7 +118,7 @@ const SPEC_CONTROL_FIELDS = new Set([
 ]);
 
 function extractTenantId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const tenantId = hasOwn(s, 'tenant_id') ? s.tenant_id : undefined;
+  const tenantId = Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined;
 
   if (
     tenantId === undefined ||
@@ -140,7 +136,7 @@ function extractTenantId(s: Record<string, unknown>): Result<string, ValidationE
 }
 
 function extractModuleId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawModuleId = hasOwn(s, 'module_id') ? s.module_id : undefined;
+  const rawModuleId = Object.hasOwn(s, 'module_id') ? s.module_id : undefined;
 
   if (
     rawModuleId === undefined ||
@@ -158,7 +154,7 @@ function extractModuleId(s: Record<string, unknown>): Result<string, ValidationE
 }
 
 function extractServiceUrl(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawServiceUrl = hasOwn(s, 'service_url') ? s.service_url : undefined;
+  const rawServiceUrl = Object.hasOwn(s, 'service_url') ? s.service_url : undefined;
 
   if (
     rawServiceUrl === undefined ||
@@ -176,7 +172,7 @@ function extractServiceUrl(s: Record<string, unknown>): Result<string, Validatio
 }
 
 function extractState(s: Record<string, unknown>): Result<InstalledModuleState, ValidationError> {
-  const rawState = hasOwn(s, 'state') ? s.state : undefined;
+  const rawState = Object.hasOwn(s, 'state') ? s.state : undefined;
 
   if (rawState === undefined || rawState === null) {
     return ok('installed');
@@ -194,7 +190,7 @@ function extractState(s: Record<string, unknown>): Result<InstalledModuleState, 
 }
 
 function extractInstalledVersion(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawVersion = hasOwn(s, 'installed_version') ? s.installed_version : undefined;
+  const rawVersion = Object.hasOwn(s, 'installed_version') ? s.installed_version : undefined;
 
   if (rawVersion === undefined || rawVersion === null) {
     return ok('');
@@ -208,7 +204,7 @@ function extractInstalledVersion(s: Record<string, unknown>): Result<string, Val
 }
 
 function extractApiPrefix(s: Record<string, unknown>): Result<string | null, ValidationError> {
-  const rawPrefix = hasOwn(s, 'api_prefix') ? s.api_prefix : undefined;
+  const rawPrefix = Object.hasOwn(s, 'api_prefix') ? s.api_prefix : undefined;
 
   if (rawPrefix === undefined || rawPrefix === null) {
     return ok(null);
@@ -224,7 +220,7 @@ function extractApiPrefix(s: Record<string, unknown>): Result<string | null, Val
 function extractManifest(
   s: Record<string, unknown>,
 ): Result<Readonly<Record<string, unknown>>, ValidationError> {
-  const rawManifest = hasOwn(s, 'manifest') ? s.manifest : undefined;
+  const rawManifest = Object.hasOwn(s, 'manifest') ? s.manifest : undefined;
 
   if (rawManifest === undefined || rawManifest === null) {
     return ok(Object.freeze(Object.create(null)));
@@ -248,23 +244,23 @@ function extractManifest(
 function resolveAllowedColumns(
   s: Record<string, unknown>,
 ): Result<readonly string[], ValidationError> {
-  if (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined && !Array.isArray(s.allowedColumns)) {
+  if (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined && !Array.isArray(s.allowedColumns)) {
     return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
   }
-  if (hasOwn(s, 'systemColumns') && s.systemColumns !== undefined && !Array.isArray(s.systemColumns)) {
+  if (Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined && !Array.isArray(s.systemColumns)) {
     return err(new ValidationError({ field: 'systemColumns', reason: 'invalid_type' }));
   }
-  if (hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined && !Array.isArray(s.customFieldKeys)) {
+  if (Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined && !Array.isArray(s.customFieldKeys)) {
     return err(new ValidationError({ field: 'customFieldKeys', reason: 'invalid_type' }));
   }
 
-  const rawSystemCols = hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
     ? s.systemColumns
-    : (hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
+    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
         ? s.allowedColumns
         : INSTALLED_MODULES_SYSTEM_COLUMNS);
 
-  const rawFieldKeys = hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
     ? s.customFieldKeys
     : [];
 
@@ -297,7 +293,7 @@ export function buildInstalledModuleSelect(
   }
   const moduleId = moduleRes.value;
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
@@ -309,7 +305,7 @@ export function buildInstalledModuleSelect(
   const allowedColumns = allowedColsRes.value;
 
   let selectColumns: readonly string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -327,7 +323,7 @@ export function buildInstalledModuleSelect(
   const values: unknown[] = [tenantId, moduleId];
 
   const seenWhere = new Set<string>();
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -342,14 +338,14 @@ export function buildInstalledModuleSelect(
       seenWhere.add(col);
       if (!whereCols.includes(col)) {
         whereCols.push(col);
-        const val = hasOwn(s, col) ? s[col] : undefined;
+        const val = Object.hasOwn(s, col) ? s[col] : undefined;
         values.push(val);
       }
     }
   }
 
   let limit: number | undefined;
-  if (hasOwn(s, 'limit') && s.limit !== undefined) {
+  if (Object.hasOwn(s, 'limit') && s.limit !== undefined) {
     if (typeof s.limit !== 'number' || !Number.isSafeInteger(s.limit) || s.limit < 0) {
       return err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }));
     }
@@ -395,7 +391,7 @@ export function buildInstalledModulesSelect(
   }
   const tenantId = tenantRes.value;
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
@@ -407,7 +403,7 @@ export function buildInstalledModulesSelect(
   const allowedColumns = allowedColsRes.value;
 
   let selectColumns: readonly string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -424,7 +420,7 @@ export function buildInstalledModulesSelect(
   const whereCols: string[] = ['tenant_id'];
   const values: unknown[] = [tenantId];
 
-  const rawState = hasOwn(s, 'state') ? s.state : undefined;
+  const rawState = Object.hasOwn(s, 'state') ? s.state : undefined;
 
   if (rawState !== undefined && rawState !== null) {
     if (typeof rawState !== 'string') {
@@ -438,7 +434,7 @@ export function buildInstalledModulesSelect(
   }
 
   const seenWhere = new Set<string>();
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -453,14 +449,14 @@ export function buildInstalledModulesSelect(
       seenWhere.add(col);
       if (!whereCols.includes(col)) {
         whereCols.push(col);
-        const val = hasOwn(s, col) ? s[col] : undefined;
+        const val = Object.hasOwn(s, col) ? s[col] : undefined;
         values.push(val);
       }
     }
   }
 
   let limit: number | undefined;
-  if (hasOwn(s, 'limit') && s.limit !== undefined) {
+  if (Object.hasOwn(s, 'limit') && s.limit !== undefined) {
     if (typeof s.limit !== 'number' || !Number.isSafeInteger(s.limit) || s.limit < 0) {
       return err(new ValidationError({ field: 'limit', reason: 'invalid_limit' }));
     }
@@ -468,7 +464,7 @@ export function buildInstalledModulesSelect(
   }
 
   let offset: number | undefined;
-  if (hasOwn(s, 'offset') && s.offset !== undefined) {
+  if (Object.hasOwn(s, 'offset') && s.offset !== undefined) {
     if (typeof s.offset !== 'number' || !Number.isSafeInteger(s.offset) || s.offset < 0) {
       return err(new ValidationError({ field: 'offset', reason: 'invalid_offset' }));
     }
@@ -551,7 +547,7 @@ export function buildInstalledModuleUpsert(
   }
   const manifest = manifestRes.value;
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
@@ -562,7 +558,7 @@ export function buildInstalledModuleUpsert(
   }
   const allowedColumns = allowedColsRes.value;
 
-  const rawId = hasOwn(s, 'id') ? s.id : undefined;
+  const rawId = Object.hasOwn(s, 'id') ? s.id : undefined;
 
   if (rawId !== undefined) {
     if (typeof rawId !== 'string' || rawId.length === 0 || rawId !== rawId.trim()) {
@@ -570,8 +566,8 @@ export function buildInstalledModuleUpsert(
     }
   }
 
-  const rawCreatedAt = hasOwn(s, 'created_at') ? s.created_at : undefined;
-  const rawUpdatedAt = hasOwn(s, 'updated_at') ? s.updated_at : undefined;
+  const rawCreatedAt = Object.hasOwn(s, 'created_at') ? s.created_at : undefined;
+  const rawUpdatedAt = Object.hasOwn(s, 'updated_at') ? s.updated_at : undefined;
 
   const valuesMap: Record<string, unknown> = {
     tenant_id: tenantId,
@@ -619,7 +615,7 @@ export function buildInstalledModuleUpsert(
   }
 
   let finalColumnsList: string[];
-  if (hasOwn(s, 'columns') && s.columns !== undefined) {
+  if (Object.hasOwn(s, 'columns') && s.columns !== undefined) {
     if (!Array.isArray(s.columns)) {
       return err(new ValidationError({ field: 'columns', reason: 'invalid_type' }));
     }
@@ -634,14 +630,14 @@ export function buildInstalledModuleUpsert(
   }
 
   for (const col of finalColumnsList) {
-    if (!hasOwn(valuesMap, col)) {
-      const val = hasOwn(s, col) ? s[col] : undefined;
+    if (!Object.hasOwn(valuesMap, col)) {
+      const val = Object.hasOwn(s, col) ? s[col] : undefined;
       valuesMap[col] = val;
     }
   }
 
   let conflictColumns: readonly string[];
-  if (hasOwn(s, 'conflictColumns') && s.conflictColumns !== undefined) {
+  if (Object.hasOwn(s, 'conflictColumns') && s.conflictColumns !== undefined) {
     if (!Array.isArray(s.conflictColumns)) {
       return err(new ValidationError({ field: 'conflictColumns', reason: 'invalid_type' }));
     }
@@ -651,7 +647,7 @@ export function buildInstalledModuleUpsert(
   }
 
   let updateColumns: readonly string[];
-  if (hasOwn(s, 'updateColumns') && s.updateColumns !== undefined) {
+  if (Object.hasOwn(s, 'updateColumns') && s.updateColumns !== undefined) {
     if (!Array.isArray(s.updateColumns)) {
       return err(new ValidationError({ field: 'updateColumns', reason: 'invalid_type' }));
     }
@@ -664,7 +660,7 @@ export function buildInstalledModuleUpsert(
   }
 
   let returning: readonly string[] | undefined;
-  if (hasOwn(s, 'returning') && s.returning !== undefined) {
+  if (Object.hasOwn(s, 'returning') && s.returning !== undefined) {
     if (!Array.isArray(s.returning)) {
       return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
     }
@@ -724,7 +720,7 @@ export function buildInstalledModuleDelete(
   }
   const moduleId = moduleRes.value;
 
-  if (hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
+  if (Object.hasOwn(s, 'table') && s.table !== undefined && typeof s.table !== 'string') {
     return err(new ValidationError({ field: 'table', reason: 'invalid_type' }));
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
@@ -742,7 +738,7 @@ export function buildInstalledModuleDelete(
   };
 
   const seenWhere = new Set<string>();
-  if (hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
+  if (Object.hasOwn(s, 'whereEquals') && s.whereEquals !== undefined) {
     if (!Array.isArray(s.whereEquals)) {
       return err(new ValidationError({ field: 'whereEquals', reason: 'invalid_type' }));
     }
@@ -757,14 +753,14 @@ export function buildInstalledModuleDelete(
       seenWhere.add(col);
       if (col !== 'tenant_id' && !deleteWhereEquals.includes(col)) {
         deleteWhereEquals.push(col);
-        const val = hasOwn(s, col) ? s[col] : undefined;
+        const val = Object.hasOwn(s, col) ? s[col] : undefined;
         valuesMap[col] = val;
       }
     }
   }
 
   let returning: readonly string[] | undefined;
-  if (hasOwn(s, 'returning') && s.returning !== undefined) {
+  if (Object.hasOwn(s, 'returning') && s.returning !== undefined) {
     if (!Array.isArray(s.returning)) {
       return err(new ValidationError({ field: 'returning', reason: 'invalid_type' }));
     }
