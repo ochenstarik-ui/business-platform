@@ -35,6 +35,24 @@ export interface ConsolidatedItem {
   readonly scope?: string;
 }
 
+/** Модуль одной записи реестра из tests/registry. */
+export interface ConsolidatedRegistryModule {
+  readonly default: ConsolidatedItem;
+}
+
+/** Нижняя граница записей, защищающая обход каталога от молчаливой потери файлов. */
+export const CONSOLIDATED_REGISTRY_MINIMUM = 20;
+
+/** Собирает и проверяет реестр из отдельных модулей записей. */
+export function loadConsolidatedRegistry(
+  modules: Readonly<Record<string, ConsolidatedRegistryModule>>,
+  minimum: number = CONSOLIDATED_REGISTRY_MINIMUM,
+): readonly ConsolidatedItem[] {
+  void modules;
+  void minimum;
+  throw new Error('FND-TEST-2: loadConsolidatedRegistry не реализован');
+}
+
 export interface RepeatViolation {
   /** Имя символа */
   readonly symbol: string;
