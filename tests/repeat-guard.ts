@@ -7,6 +7,8 @@
 import ts from 'typescript';
 import { getRepoFiles, type RepoSourceFile } from './repo-walk.js';
 
+export const CONSOLIDATED_REGISTRY_MIN_COUNT = 22;
+
 export interface DefinitionOccurrence {
   /** Имя символа / идентификатора */
   readonly symbol: string;
@@ -122,6 +124,11 @@ export function makeConsolidatedItem(
     patterns: pats,
     ...(scope ? { scope: normalizeRepoPath(scope) } : {}),
   };
+}
+
+/** Собирает записи реестра из отдельных модулей каталога tests/registry. */
+export async function loadConsolidatedRegistry(): Promise<readonly ConsolidatedItem[]> {
+  throw new Error('не реализовано');
 }
 
 export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze([
