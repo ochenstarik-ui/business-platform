@@ -1,8 +1,8 @@
-﻿import { ProjectsService, ProjectDto, ProjectCreateParams, ProjectUpdateParams, ProjectFilters } from '../ProjectsService.js';
-import { CRMService, DealDto, DealCreateParams, DealUpdateParams, DealFilters, ContactDto } from '../CRMService.js';
-import { SettingsService, SettingDto, SettingCreateParams, SettingUpdateParams, SettingFilters } from '../SettingsService.js';
-import { UpdateService, UpdateDto, UpdateCreateParams, UpdateUpdateParams, UpdateFilters } from '../UpdateService.js';
-import { Page, CursorPaginationParams } from '../types.js';
+﻿import { ProjectsService, ProjectDto, ProjectCreateParams, ProjectUpdateParams, ProjectFilters } from '../src/ProjectsService.js';
+import { CRMService, DealDto, DealCreateParams, DealUpdateParams, DealFilters, ContactDto } from '../src/CRMService.js';
+import { SettingsService, SettingDto, SettingCreateParams, SettingUpdateParams, SettingFilters } from '../src/SettingsService.js';
+import { UpdateService, UpdateDto, UpdateCreateParams, UpdateUpdateParams, UpdateFilters } from '../src/UpdateService.js';
+import { Page, CursorPaginationParams } from '../src/types.js';
 
 const delay = <T>(ms: number, value: T | (() => T)): Promise<T> =>
   new Promise((resolve) => setTimeout(() => {
@@ -145,4 +145,3 @@ export class MockUpdateService implements UpdateService {
     return delay(400, u);
   }
 }
-

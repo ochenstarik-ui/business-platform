@@ -12,11 +12,9 @@ import {
   formatDate,
   i18n,
 } from '@krona/config/i18n';
-import {
-  MockCRMService,
-  type ContactDto,
-  type Cursor,
-} from '@krona/contracts';
+import { type ContactDto, type Cursor } from '@krona/contracts';
+import { MockCRMService } from '@krona/contracts/testing';
+import { AuthProvider } from '../src/auth/index.js';
 
 import {
   ContactsScreen,
@@ -49,11 +47,35 @@ const mockContacts: readonly ContactDto[] = [
   },
 ];
 
+function getSourceFiles(dir: string): string[] {
+  const files: string[] = [];
+  const entries = readdirSync(dir);
+  for (const entry of entries) {
+    const fullPath = join(dir, entry);
+    const stat = statSync(fullPath);
+    if (stat.isDirectory()) {
+      files.push(...getSourceFiles(fullPath));
+    } else if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
 function renderContactsScreen(props: React.ComponentProps<typeof ContactsScreen> = {}) {
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <ThemeProvider>
-        <ContactsScreen {...props} />
+        <AuthProvider
+          initialTokens={{
+            accessToken: 'test-access-token',
+            refreshToken: 'test-refresh-token',
+            accessExpiresAt: 4_102_444_800_000,
+            refreshExpiresAt: 4_102_444_800_000,
+          }}
+        >
+          <ContactsScreen {...props} />
+        </AuthProvider>
       </ThemeProvider>
     </I18nextProvider>,
   );
@@ -117,21 +139,6 @@ describe('KRONA-DEV-25 Contacts Screen (W-25)', () => {
   // CRITICAL INVARIANT 2: Filters and sort never stored in localStorage
   // =========================================================================
   describe('Critical Invariant 2: Filters and sort survive strictly via URL hash, never in localStorage/sessionStorage', () => {
-    function getSourceFiles(dir: string): string[] {
-      const files: string[] = [];
-      const entries = readdirSync(dir);
-      for (const entry of entries) {
-        const fullPath = join(dir, entry);
-        const stat = statSync(fullPath);
-        if (stat.isDirectory()) {
-          files.push(...getSourceFiles(fullPath));
-        } else if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
-          files.push(fullPath);
-        }
-      }
-      return files;
-    }
-
     it('ensures contacts filter and sort do not touch localStorage or sessionStorage', () => {
       const crmFile = fileURLToPath(new URL('../src/crm/ContactsScreen.tsx', import.meta.url));
       const content = readFileSync(crmFile, 'utf8');
@@ -147,6 +154,61 @@ describe('KRONA-DEV-25 Contacts Screen (W-25)', () => {
         expect(fileContent).not.toMatch(/localStorage\.setItem\(['"](contacts|filter|sort|crm)/i);
         expect(fileContent).not.toMatch(/sessionStorage\.setItem\(['"](contacts|filter|sort|crm)/i);
       }
+    });
+  });
+
+  describe('Critical Invariant 3: production code never falls back to test doubles', () => {
+    it('contains no mock service references under application or package source roots', () => {
+      const sourceRoots = [
+        fileURLToPath(new URL('../src', import.meta.url)),
+        fileURLToPath(new URL('../../../packages/contracts/src', import.meta.url)),
+      ];
+      const forbiddenMocks = /Mock(?:Projects|CRM|Settings|Update)Service/;
+
+      for (const sourceRoot of sourceRoots) {
+        for (const file of getSourceFiles(sourceRoot)) {
+          expect(readFileSync(file, 'utf8'), file).not.toMatch(forbiddenMocks);
+        }
+      }
+    });
+
+    it('shows an empty access-denied state without a token or invented contacts', () => {
+      const html = renderToStaticMarkup(
+        <I18nextProvider i18n={i18n}>
+          <ThemeProvider>
+            <ContactsScreen />
+          </ThemeProvider>
+        </I18nextProvider>,
+      );
+
+      expect(html).toContain('data-testid="contacts-no-access-state"');
+      expect(html).toContain('Нет доступа к контактам');
+      expect(html).not.toContain('John Doe');
+      expect(html).not.toContain('john@example.com');
+    });
+
+    it('uses the real API state when an access token is present', () => {
+      const html = renderContactsScreen();
+
+      expect(html).not.toContain('data-testid="contacts-no-access-state"');
+      expect(html).toContain('data-testid="contacts-loading-badge"');
+      expect(html).not.toContain('John Doe');
+    });
+
+    it('defines the no-access message in both supported locales', () => {
+      const en = readFileSync(
+        fileURLToPath(new URL('../../../locales/en/crm.json', import.meta.url)),
+        'utf8',
+      );
+      const ru = readFileSync(
+        fileURLToPath(new URL('../../../locales/ru/crm.json', import.meta.url)),
+        'utf8',
+      );
+
+      expect(JSON.parse(en).contacts.noAccessTitle).toBeTruthy();
+      expect(JSON.parse(en).contacts.noAccessDescription).toBeTruthy();
+      expect(JSON.parse(ru).contacts.noAccessTitle).toBeTruthy();
+      expect(JSON.parse(ru).contacts.noAccessDescription).toBeTruthy();
     });
   });
 
@@ -521,7 +583,7 @@ describe('KRONA-DEV-25 Contacts Screen (W-25)', () => {
       expect(html).toContain('data-testid="contacts-screen-container"');
     });
 
-    it('renders contact stub via RouteView when hash has contact ID', () => {
+    it('does not expose a contact route without authentication', () => {
       vi.stubGlobal('window', {
         location: { hash: '#/crm/01JCONTACT00000000000000003' },
         addEventListener: vi.fn(),
@@ -536,8 +598,9 @@ describe('KRONA-DEV-25 Contacts Screen (W-25)', () => {
           </I18nextProvider>,
         );
 
-        expect(html).toContain('data-testid="contact-card-stub"');
-        expect(html).toContain('ID: 01JCONTACT00000000000000003');
+        expect(html).toContain('data-testid="contacts-no-access-state"');
+        expect(html).toContain('Нет доступа к контактам');
+        expect(html).not.toContain('ID: 01JCONTACT00000000000000003');
       } finally {
         vi.unstubAllGlobals();
       }
