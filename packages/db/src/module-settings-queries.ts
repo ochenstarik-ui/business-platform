@@ -8,6 +8,7 @@ import { type EntityRecordWrite, validatePlaceholders } from './entity-record-wr
 import { buildCustomFieldColumns } from './custom-field-columns.js';
 import { buildSelectQuery } from './select-query.js';
 import { buildScopedUpsertQuery, buildScopedDeleteQuery } from './scoped-write.js';
+import { snakeToCamel, camelToSnake } from './name-case.js';
 
 export const MODULE_SETTINGS_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -62,14 +63,6 @@ export interface ModuleSettingsDeleteSpec {
   readonly whereEquals?: readonly string[];
   readonly returning?: readonly string[];
   readonly [key: string]: unknown;
-}
-
-function snakeToCamel(str: string): string {
-  return str.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-}
-
-function camelToSnake(str: string): string {
-  return str.replace(/([A-Z])/g, '_$1').toLowerCase();
 }
 
 const SPEC_CONTROL_FIELDS = new Set([
