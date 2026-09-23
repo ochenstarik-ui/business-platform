@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -10,6 +11,7 @@ import {
   getWalkCount,
   resetRepoCache,
   clearRepoCache,
+  assertRepoFileCountAtLeast,
   type RepoSourceFile,
 } from './repo-walk.js';
 
@@ -25,6 +27,26 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = toPosix(resolve(__dirname, '..'));
 
+const REPO_FILE_MINIMUM = 418;
+const PRODUCTION_FILE_MINIMUM = 220;
+const TYPESCRIPT_FILE_MINIMUM = 324;
+const API_PRODUCTION_FILE_MINIMUM = 36;
+
+function findWeakRepoWalkAssertions(content: string): readonly string[] {
+  const scannerNames = new Set<string>();
+  const assignmentPattern = /\b(?:const|let|var)\s+(\w+)\s*=\s*(?:await\s+)?(?:getRepoFiles|getRepoSourceFiles|getProductionSourceFiles|getSourceFiles)\s*\(/g;
+  for (const match of content.matchAll(assignmentPattern)) {
+    scannerNames.add(match[1]!);
+  }
+
+  return [...scannerNames].filter((name) => {
+    const weakAssertion = new RegExp(
+      `expect\\s*\\(\\s*${name}\\.length\\s*\\)\\s*\\.toBeGreaterThan\\s*\\(\\s*0\\s*\\)`,
+    );
+    return weakAssertion.test(content);
+  });
+}
+
 describe('FND-CORE-77: Общий обход хранилища для проверок-сторожей и бюджеты', () => {
   beforeEach(() => {
     resetRepoCache();
@@ -37,7 +59,7 @@ describe('FND-CORE-77: Общий обход хранилища для пров�
 
     it('первый вызов getRepoFiles выполняет ровно один обход (getWalkCount === 1)', () => {
       const files = getRepoFiles();
-      expect(files.length).toBeGreaterThan(0);
+      assertRepoFileCountAtLeast(files, REPO_FILE_MINIMUM, 'полный обход хранилища');
       expect(getWalkCount()).toBe(1);
     });
 
@@ -57,15 +79,19 @@ describe('FND-CORE-77: Общий обход хранилища для пров�
     it('вспомогательные выборки getProductionSourceFiles и getSourceFiles используют тот же кеш', () => {
       const prodFiles = getProductionSourceFiles();
       expect(getWalkCount()).toBe(1);
-      expect(prodFiles.length).toBeGreaterThan(0);
+      assertRepoFileCountAtLeast(prodFiles, PRODUCTION_FILE_MINIMUM, 'боевые исходники');
 
       const filtered = getSourceFiles((f) => f.extension === '.ts');
       expect(getWalkCount()).toBe(1);
-      expect(filtered.length).toBeGreaterThan(0);
+      assertRepoFileCountAtLeast(filtered, TYPESCRIPT_FILE_MINIMUM, 'TypeScript-файлы');
 
       const subFiles = getProductionSourceFiles('apps/api/src');
       expect(getWalkCount()).toBe(1);
-      expect(subFiles.length).toBeGreaterThan(0);
+      assertRepoFileCountAtLeast(
+        subFiles,
+        API_PRODUCTION_FILE_MINIMUM,
+        'боевые исходники apps/api/src',
+      );
       for (const f of subFiles) {
         expect(f.relativePath.startsWith('apps/api/src/')).toBe(true);
       }
@@ -271,7 +297,7 @@ describe('FND-CORE-77: Общий обход хранилища для пров�
   describe('Правило 5: Единый формат путей для Windows и Linux', () => {
     it('все файлы имеют правильные свойства RepoSourceFile с POSIX-путями', () => {
       const files: readonly RepoSourceFile[] = getRepoFiles();
-      expect(files.length).toBeGreaterThan(0);
+      assertRepoFileCountAtLeast(files, REPO_FILE_MINIMUM, 'файлы с POSIX-путями');
 
       for (const file of files) {
         expect(file.relativePath).not.toContain('\\');
@@ -289,6 +315,47 @@ describe('FND-CORE-77: Общий обход хранилища для пров�
         expect(file.fullPath).toBeDefined();
         expect(toPosix(file.fullPath)).toContain(file.relativePath);
       }
+    });
+  });
+
+  describe('FND-TEST-1: осмысленные нижние границы обхода', () => {
+    it('малый обход падает с ожидаемым и фактическим числом', () => {
+      const fixtureRoot = mkdtempSync(resolve(tmpdir(), 'krona-repo-walk-'));
+      try {
+        writeFileSync(resolve(fixtureRoot, 'only.ts'), 'export const only = true;\n', 'utf8');
+        const files = getRepoFiles({ rootDir: fixtureRoot, force: true });
+        expect(() => assertRepoFileCountAtLeast(files, REPO_FILE_MINIMUM, 'порча обхода')).toThrow(
+          `ожидалось не менее ${REPO_FILE_MINIMUM} файлов, найдено 1`,
+        );
+      } finally {
+        rmSync(fixtureRoot, { recursive: true, force: true });
+        resetRepoCache();
+      }
+    });
+
+    it('сторож называет файл с возвращённой слабой проверкой обхода', () => {
+      const testFiles = getRepoFiles().filter(
+        (file) => file.relativePath.startsWith('tests/') && file.relativePath.endsWith('.test.ts'),
+      );
+      const offenders = testFiles
+        .filter((file) => findWeakRepoWalkAssertions(file.content).length > 0)
+        .map((file) => file.relativePath);
+
+      expect(offenders, `Слабая граница обхода в: ${offenders.join(', ')}`).toEqual([]);
+
+      const broken = [
+        'const files = getRepoFiles();',
+        'expect(files.length).toBeGreater' + 'Than(0);',
+      ].join('\n');
+      expect(findWeakRepoWalkAssertions(broken)).toEqual(['files']);
+    });
+
+    it('законная проверка непустой строки не считается обходом', () => {
+      const validSingleValueCheck = [
+        "const label = 'repo';",
+        'expect(label.length).toBeGreater' + 'Than(0);',
+      ].join('\n');
+      expect(findWeakRepoWalkAssertions(validSingleValueCheck)).toEqual([]);
     });
   });
 });
