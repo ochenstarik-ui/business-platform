@@ -919,6 +919,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
         });
       }).toThrow(/requiredText/);
     });
+
+    it('Порча (FND-CORE-84): второе определение isValidFieldType где-либо ещё в ядре обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/rogue-valid-field-type.ts',
+        'export function isValidFieldType(type: unknown): boolean { return false; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isValidFieldType',
+            'packages/core/src/valid-field-type.ts',
+            'проверка допустимости вида поля в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isValidFieldType')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-valid-field-type.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isValidFieldType',
+              'packages/core/src/valid-field-type.ts',
+              'проверка допустимости вида поля в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isValidFieldType/);
+    });
   });
 
   describe('Проверка живого состояния хранилища (боевой прогон сторожа)', () => {
