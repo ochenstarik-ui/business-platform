@@ -65,3 +65,10 @@
 - `npx vitest run tests/registry-guards/registry-records.test.ts tests/guard-against-repeats.test.ts` — 2 файла и 47 тестов прошли.
 - `npx eslint .` — код 0, замечаний нет.
 - Полный `npm test` — 333 файла прошли, 1 пропущен, 1 упал вне пакета задачи: `tests/locale-keys-used-in-code.test.ts` обнаружил отсутствующий русский ключ `orders:title` в `apps/admin/src/orders/OrdersScreen.tsx:610`. По ограничению задачи чужой пакет не исправлялся.
+
+### Финальный гейт после обновления `origin/main`
+
+- Сохранённую локальную и опубликованную историю ветки объединено обычным merge без переписывания удалённых коммитов; актуальный `origin/main` уже входил в историю ветки.
+- `npx vitest run tests/registry-guards/registry-records.test.ts tests/guard-against-repeats.test.ts` — 2 файла и 47 тестов прошли.
+- `npx eslint .` — код 0, замечаний нет.
+- `npm test` — 334 файла прошли, 1 пропущен; 14 076 тестов прошли, 1 пропущен. Ранее мешавший чужой locale-дефект устранён в актуальном `main`; правок за границей задачи Codex не вносил.
