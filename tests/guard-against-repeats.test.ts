@@ -112,6 +112,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('timestamp')).toBe('apps/api/src/iso-timestamp.ts');
       expect(canonicalMap.get('parseStrictInt')).toBe('packages/config/src/strict-int.ts');
       expect(canonicalMap.get('fail')).toBe('packages/core/src/fail.ts');
+      expect(canonicalMap.get('requiredText')).toBe('apps/api/src/required-text.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -873,6 +874,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/fail/);
+    });
+
+    it('Порча (я, FND-API-93): второе определение requiredText где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/rogue-required-text.ts',
+        'export function requiredText(val: any, field: string, max: number) { return String(val); }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'requiredText',
+            'apps/api/src/required-text.ts',
+            'проверка обязательного текстового поля в api',
+            undefined,
+            'apps/api/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'requiredText')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-required-text.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'requiredText',
+              'apps/api/src/required-text.ts',
+              'проверка обязательного текстового поля в api',
+              undefined,
+              'apps/api/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/requiredText/);
     });
   });
 

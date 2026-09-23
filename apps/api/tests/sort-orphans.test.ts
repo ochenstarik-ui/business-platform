@@ -103,6 +103,7 @@ export const LIVE_MODULES = [
   'permissions.ts',
   'readiness.ts',
   'request-context.ts',
+  'required-text.ts',
   'roles.ts',
   'row-mapper.ts',
   'security-headers.ts',

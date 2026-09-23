@@ -27,6 +27,7 @@ import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
 import { timestamp } from './iso-timestamp.js';
+import { requiredText } from './required-text.js';
 
 const READ_CONTACTS = PERMISSION_CONTACTS_READ;
 const WRITE_CONTACTS = PERMISSION_CONTACTS_WRITE;
@@ -127,15 +128,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
 
 function isContactField(value: string): value is ContactField {
   return (CONTACT_FIELDS as readonly string[]).includes(value);
-}
-
-function requiredText(value: unknown, field: string, maximum: number): string {
-  if (typeof value !== 'string') throw validation(field, 'required');
-  const normalized = value.trim();
-  if (normalized.length === 0 || normalized.length > maximum) {
-    throw validation(field, 'invalid_length');
-  }
-  return normalized;
 }
 
 function optionalText(value: unknown, field: string, maximum: number): string | null | undefined {

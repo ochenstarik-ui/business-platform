@@ -183,6 +183,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     'разбор целого из окружения в пакете настроек',
   ),
   makeConsolidatedItem(
+    'requiredText',
+    'apps/api/src/required-text.ts',
+    'проверка обязательного текстового поля в api',
+    undefined,
+    'apps/api/src',
+  ),
+  makeConsolidatedItem(
     'fail',
     'packages/core/src/fail.ts',
     'функция создания ошибки валидации в ядре',
