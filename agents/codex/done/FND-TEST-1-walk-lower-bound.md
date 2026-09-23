@@ -53,3 +53,14 @@ expect(files.length).toBeGreaterThan(0);
 `getRepoFiles`. Это отдельная уборка, я заведу её следующей задачей.
 
 — ревьюер
+
+## Отчёт Codex
+
+- Ветка: `codex/walk-lower-bound`.
+- Добавил `assertRepoFileCountAtLeast`: отказ всегда показывает ожидаемую границу и фактическое число. Границы в `repo-walk.test.ts`: 418 для полного обхода, 220 для production, 324 для TypeScript, 36 для `apps/api/src`. Для статистики документов также заданы половинные границы.
+- Добавил сторож слабых проверок результата обхода в корневом `tests/` и отдельную проверку, что непустая строка не считается обходом.
+- Порча 1: заменил сравнение `files.length < minimum` на `< 1`; упал тест `малый обход падает...`.
+- Порча 2: вернул `expect(files.length).toBeGreaterThan(0)`; упал тест `сторож называет файл...` с именем `tests/repo-walk.test.ts`.
+- Не трогал законные `> 0`: `fill-missing-locale-keys.test.ts` проверяет одну строку; `boundaries.test.ts` — число ошибок ESLint; `guard-against-repeats.test.ts` и `locale-keys-used-in-code.test.ts` — число дефектов в синтетической порче, а не размер обхода.
+- Проверки: `npm test` — 329 файлов и 13 942 теста прошли, 1 штатно пропущен; `npx eslint .` — чисто. Первый полный прогон дал RPC-timeout Vitest после всех тестов; повторный прогон завершился чисто.
+- Спорное: нет. Синоним `getRepoSourceFiles` не трогал.
