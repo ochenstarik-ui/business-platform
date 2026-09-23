@@ -72,3 +72,10 @@
 - `npx vitest run tests/registry-guards/registry-records.test.ts tests/guard-against-repeats.test.ts` — 2 файла и 47 тестов прошли.
 - `npx eslint .` — код 0, замечаний нет.
 - `npm test` — 334 файла прошли, 1 пропущен; 14 076 тестов прошли, 1 пропущен. Ранее мешавший чужой locale-дефект устранён в актуальном `main`; правок за границей задачи Codex не вносил.
+
+### Контрольный прогон текущего хода
+
+- Повторно подтверждены адресные проверки: `tests/registry-guards/registry-records.test.ts` и `tests/guard-against-repeats.test.ts` — 47 тестов прошли.
+- Повторно подтверждены полные гейты: `npm test` — 334 файла прошли, 1 пропущен; 14 076 тестов прошли, 1 пропущен. `npx eslint .` завершился с кодом 0.
+- Повторная порча нижней границы: условие отказа в `loadConsolidatedRegistry` временно отключено; тест `удаление файла записи нарушает нижнюю границу обхода` упал с `expected [Function] to throw an error`.
+- Повторная порча домена: запись `compareAsc` временно направлена в `apps/api/src/wrong-domain.ts`; боевой сторож упал и назвал обе точки — фактическую `apps/api/src/compare-asc.ts:1` и записанную `apps/api/src/wrong-domain.ts`. Обе порчи отменены.
