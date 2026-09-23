@@ -1,5 +1,5 @@
 export function compareAsc(a: string, b: string): number {
-  void a;
-  void b;
-  throw new Error('не реализовано');
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
