@@ -199,18 +199,7 @@ describe('FND-API-93 — три копии requiredText: свести к одн�
       expect(content).not.toMatch(/required-text/);
     });
 
-    it('compareAsc и appendFilter не затрагивались в рамках данной задачи (отдельные разборы)', () => {
-      const compareAscFiles = ['module-events.ts', 'ui-extensions.ts', 'module-snapshot.ts'];
-      expect(compareAscFiles).toHaveLength(3);
-      for (const file of compareAscFiles) {
-        const filePath = toPosix(path.join(API_SRC_DIR, file));
-        const content = fs.readFileSync(filePath, 'utf-8');
-        expect(
-          content.includes('function compareAsc('),
-          `Функция compareAsc в ${file} не должна быть тронута по заданию`,
-        ).toBe(true);
-      }
-
+    it('appendFilter не затрагивался в рамках FND-API-93 (отдельный разбор)', () => {
       const appendFilterFiles = ['roles.ts', 'members.ts', 'contacts.ts', 'invites.ts', 'companies.ts'];
       expect(appendFilterFiles).toHaveLength(5);
       for (const file of appendFilterFiles) {

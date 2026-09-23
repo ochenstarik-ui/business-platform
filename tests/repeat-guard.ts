@@ -190,6 +190,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     'apps/api/src',
   ),
   makeConsolidatedItem(
+    'compareAsc',
+    'apps/api/src/compare-asc.ts',
+    'сравнение строк по возрастанию без localeCompare',
+    undefined,
+    'apps/api/src',
+  ),
+  makeConsolidatedItem(
     'fail',
     'packages/core/src/fail.ts',
     'функция создания ошибки валидации в ядре',
