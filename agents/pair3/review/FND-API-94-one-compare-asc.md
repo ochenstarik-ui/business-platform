@@ -34,3 +34,36 @@
 - Весь прогон зелёный, eslint по всему хранилищу чистый.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В ветке `pair3/one-compare-asc` первым коммитом опубликована поверхность `apps/api/src/compare-asc.ts` с сигнатурой функции-заглушки (сигнал тестеру).
+2. Реализован единый модуль `apps/api/src/compare-asc.ts` с рабочей функцией:
+   ```ts
+   export function compareAsc(a: string, b: string): number {
+     if (a < b) return -1;
+     if (a > b) return 1;
+     return 0;
+   }
+   ```
+3. Во всех трёх целевых файлах (`apps/api/src/module-events.ts`, `apps/api/src/module-snapshot.ts`, `apps/api/src/ui-extensions.ts`):
+   - Удалены локальные копии `function compareAsc(...)`.
+   - Добавлен импорт `import { compareAsc } from './compare-asc.js';`.
+4. Во всём `apps/api/src` ровно одно определение `compareAsc` — в `compare-asc.ts`. Вызовов `localeCompare` нет.
+5. Поведение: строгий порядок по коду символов (`<` / `>`), `'Z' < 'a'`, равные строки дают `0`, цифры сравниваются посимвольно.
+6. Файлы тестов не читались и не изменялись (работа велась строго в `apps/api/src/**`).
+7. Оркестрация: черновик реализации — Flash (high); второй проход Gemini Pro не вернулся к концу отведённого времени (таймаут), аудит чистоты и инвариантов проведён самостоятельно.
+8. Локальные проверки:
+   - `npm run typecheck` (`tsc --build`): 0 ошибок.
+   - `npm run lint` (`eslint .`): 0 ошибок.
+   - Тесты затронутых потребителей (`module-events.test.ts`, `module-snapshot.test.ts`, `ui-extensions.test.ts`): все 346 тестов зелёные, 0 фейлов по реализации.
+
+### Ветка
+`pair3/one-compare-asc`
+
+### Что спорно / замечания
+- Тестировщик актуализирует список файлов в `apps/api/tests/sort-orphans.test.ts` (`compare-asc.ts`) и внесёт `compareAsc` в `CONSOLIDATED_REGISTRY` (`tests/repeat-guard.ts`) согласно критериям К1–К2.
+
