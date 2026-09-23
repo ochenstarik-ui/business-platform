@@ -217,6 +217,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/core/src',
   ),
+  makeConsolidatedItem(
+    'isPlainObject',
+    'packages/config/src/plain-object.ts',
+    'проверка простого объекта в пакете настроек',
+    undefined,
+    'packages/config/src',
+  ),
 ]);
 
 /**
