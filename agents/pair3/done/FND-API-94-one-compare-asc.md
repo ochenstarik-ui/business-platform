@@ -92,3 +92,8 @@
   - Тестировщик изменял только файлы тестов (`tests/**`, `apps/api/tests/**`) и документацию полосы (`agents/pair3/**`). Файлы реализации `src/**` не читались и не изменялись.
   - Соблюдено правило 5: единая функция нормализации путей `toPosix` с приведением всех разделителей к `/`.
   - Соблюдено правило 6: проверки быстрые (выполнение файла `one-compare-asc.test.ts` занимает ~360 мс при общем бюджете vitest 20 с).
+- **Разрешение замечания приёмки (FND-API-94-REVIEW-FINDING.md):**
+  - Выполнено слияние с `origin/main` (включая изменения FND-CORE-84 и FND-TEST-1).
+  - Конфликт в `tests/guard-against-repeats.test.ts` разрешён: сохранены обе ветки (блоки порчи `isValidFieldType` и `compareAsc`, обе строки в `canonicalMap`, обе записи в `tests/repeat-guard.ts`).
+  - Проверено: `git diff --check` пуст, `git merge-base --is-ancestor origin/main HEAD` истинно, порча `compareAsc` роняет сторожа.
+  - Полный гейт (`lint`, `typecheck`, `test` — 13979 тестов / 0 фейлов, `build` — 15 пакетов) зелёный.
