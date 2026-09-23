@@ -38,8 +38,8 @@ export interface EntityRecordUpdateSpec {
   readonly [key: string]: unknown;
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
+function hasOwn(_obj: object, _prop: string): boolean {
+  throw new Error('не реализовано');
 }
 
 const CAMEL_TO_SNAKE_SYSTEM_COLUMNS: Readonly<Record<string, string>> = Object.freeze({

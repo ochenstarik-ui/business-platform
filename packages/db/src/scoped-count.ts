@@ -11,8 +11,8 @@ export interface ScopedCount {
   readonly parameterOrder: readonly string[];
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
+function hasOwn(_obj: object, _prop: string): boolean {
+  throw new Error('не реализовано');
 }
 
 /**
