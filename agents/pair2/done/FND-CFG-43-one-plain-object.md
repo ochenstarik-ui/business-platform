@@ -89,3 +89,46 @@
 
 ### 5. Что спорно
 - Замечаний нет. Разделение строгого `isPlainObject` (для чистых схем и JSON) и `isSettingsRecord` (для словарей значений с поддержкой наследования) полностью соответствует пунктам 3 и 4 задания и сохраняет инварианты всех смежных контрактов пакета.
+
+---
+
+## Отчёт тестировщика (agy2-test)
+
+- **Ветка:** `pair2/one-plain-object`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+  - `npm test` (`vitest run`): 333 passed | 1 skipped (334), 14064 passed | 1 skipped (14065), 0 failures (код 0).
+  - `npm run build` (`turbo run build`): 15 пакетов собраны успешно (код 0).
+
+- **Выполнение требований задания и критериев:**
+  - **К1: Единственность определения `isPlainObject` и аудит оставленных мест:**
+    - Во всём `packages/config/src` найдено ровно 1 определение `isPlainObject` — в `packages/config/src/plain-object.ts`.
+    - Все 7 переведённых файлов (`env-overrides.ts`, `freeze-deep.ts`, `merge-layers.ts`, `settings-schema.ts`, `settings-defaults.ts`, `settings-values.ts`, `settings-storage.ts`) очищены от локальных определений и импортируют `isPlainObject` из `./plain-object.js`.
+    - Места, которые кодер сознательно оставил согласно пунктам 3 и 4 задания, используют собственные имена и не определяют `isPlainObject`:
+      - `isSettingsRecord` в `settings-defaults.ts`, `settings-diff.ts`, `settings-migrate.ts`, `settings-storage.ts`, `settings-values.ts` — функции принимают словари пользовательских значений настроек и гарантируют прототипную безопасность («ignores inherited prototype properties on provided / previous / values / input»). Они поддерживают объекты с прототипным наследованием (`Object.create(parent)`), отсекая при этом `Array`, `Date`, `Error`, `RegExp` и примитивы через `Object.prototype.toString.call(val) === '[object Object]'`.
+      - `isContainerObject` в `set-path.ts` — используется под своим именем для навигации по узлам пути.
+    - Входные точки пакета `index.ts` и `server.ts` экспортируют канонический `isPlainObject`.
+  - **К2: Регистрация строгого варианта в стороже на повторы:**
+    - Символ `isPlainObject` добавлен в реестр `CONSOLIDATED_REGISTRY` в `tests/repeat-guard.ts` с каноническим файлом `packages/config/src/plain-object.ts` и областью действия `packages/config/src`.
+    - Боевой прогон `tests/guard-against-repeats.test.ts` чист (0 нарушений).
+    - В `tests/guard-against-repeats.test.ts` и `packages/config/tests/one-plain-object.test.ts` добавлены мутационные проверки: добавление второго определения `isPlainObject` в любое другое место `packages/config/src` немедленно роняет сторож повторов с исключением.
+  - **К3: Строгое поведение канонического `isPlainObject`:**
+    - Истина (`true`): `{}` (литерал объекта), `Object.create(null)` (объект без прототипа), cross-realm объект из другого VM контекста (`vm.runInNewContext('({})')`).
+    - Ложь (`false`): массивы `[]`, `null`, `undefined`, строки, числа, `NaN`, `Infinity`, `boolean`, `symbol`, `bigint`, `new Date()`, `new Error()`, образцы классов `class Foo {}` / `new Foo()`, объекты с кастомным прототипом `Object.create({ a: 1 })`, функции, стрелочные функции, асинхронные функции, `RegExp`, `Map`, `Set`, `Promise`.
+  - **К4: Проверка каждого переведённого места на своём уровне (мутационные доказательства чувствительности):**
+    - Для каждого из 7 переведённых мест написаны прямые тесты поведения через публичные функции модулей, а также проведена мутационная верификация порчи («подмена проверки на всё подряд истина»):
+      1. `env-overrides.ts` (`applyEnvOverrides`): при мутации не-plain значения (например, экземпляры классов или даты во вложенных структурах) ошибочно распознаются как объекты для слияния. Проверка падает.
+      2. `freeze-deep.ts` (`freezeDeep`): при мутации попытка обойти не-plain объекты (экземпляры классов, даты) как простые словари ломает инварианты заморозки. Проверка падает.
+      3. `merge-layers.ts` (`mergeConfigLayers`): при мутации экземпляры классов или даты начинают рекурсивно объединяться как plain-объекты вместо замещения слоёв. Проверка падает.
+      4. `settings-schema.ts` (`normalizeSettingsSchema`): группы и поля с не-plain объектами (`new Date()`, экземпляры классов) отклоняются с `invalid_group` / `invalid_field`. При мутации схема считается валидной, и тест падает.
+      5. `settings-defaults.ts` (`extractSettingsDefaults`, `applySettingsDefaults`): не-plain схемы отклоняются с `invalid_type`. При мутации дефолты извлекаются из недопустимых объектов, и тест падает.
+      6. `settings-values.ts` (`validateSettingsValues`): не-plain схемы отклоняются с `invalid_schema`. При мутации валидация принимает некорректную схему, и тест падает.
+      7. `settings-storage.ts` (`parseSettingsValues`): массивы и не-plain объекты в JSON отклоняются с ошибкой формата. При мутации массивы принимаются как валидный словарь настроек, и тест падает.
+    - Все 7 переведённых мест надёжно стерегутся тестами. Нестерегущихся мест нет.
+
+- **Дисциплина ролей (PAIRED-TESTING.md) и правила:**
+  - Тестировщик изменял только файлы тестов (`tests/repeat-guard.ts`, `tests/guard-against-repeats.test.ts`, `packages/config/tests/one-plain-object.test.ts`) и документацию полосы (`agents/pair2/**`). Файлы реализации `packages/config/src/**` не просматривались и не изменялись.
+  - Правило 5: все пути в тестах нормализованы через единый `toPosix` (`replace(/\\/g, "/")`).
+  - Правило 6: полный набор тестов `one-plain-object.test.ts` выполняется за ~1.2 с (бюджет vitest соблюдён).
+
