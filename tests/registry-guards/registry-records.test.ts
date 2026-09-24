@@ -67,6 +67,7 @@ describe('FND-TEST-2: независимые записи реестра', () =>
     const original = CONSOLIDATED_REGISTRY.find(({ symbol }) => symbol === 'compareAsc');
     expect(original).toBeDefined();
     if (!original) return;
+    expect(original.canonicalFile).toBe('apps/api/src/compare-asc.ts');
 
     const changed = makeConsolidatedItem(
       original.symbol,
