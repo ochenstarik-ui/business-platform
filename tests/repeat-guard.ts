@@ -117,22 +117,6 @@ export interface RepeatGuardOptions {
   readonly throwOnError?: boolean;
 }
 
-/** Модуль одной записи распределённого реестра. */
-export interface ConsolidatedRegistryModule {
-  readonly default: ConsolidatedItem;
-}
-
-/**
- * Собирает распределённые записи реестра и проверяет нижнюю границу их числа.
- * Реализация публикуется следующим коммитом после контрактной поверхности.
- */
-export function loadConsolidatedRegistry(
-  _modules: Readonly<Record<string, ConsolidatedRegistryModule>>,
-  _minimumCount: number,
-): readonly ConsolidatedItem[] {
-  throw new Error('не реализовано');
-}
-
 /**
  * Нормализация пути к единому POSIX-формату (косые черты, без начального слеша).
  */
