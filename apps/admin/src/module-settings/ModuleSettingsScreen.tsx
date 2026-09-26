@@ -4,7 +4,7 @@ import { Button, Card, ConfirmDialog, Input, Switch, Textarea, useNotifications 
 import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
-import { describeHumanError, ErrorBanner } from '../errors/index.js';
+import { describeHumanError, ErrorBanner, isUnavailable } from '../errors/index.js';
 import { ModulesApiClient, type ModuleDto } from '../modules/modules-api-client.js';
 import {
   ModuleSettingsApiClient,
@@ -18,10 +18,6 @@ function useSafeNotifications() {
   } catch {
     return null;
   }
-}
-
-function isUnavailable(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
 }
 
 function isNotFound(err: unknown): boolean {

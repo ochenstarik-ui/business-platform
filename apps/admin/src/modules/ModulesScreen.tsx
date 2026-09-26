@@ -14,11 +14,11 @@ import {
 } from '@krona/ui';
 import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
-import { ApiError } from '../crm/contacts-api-client.js';
 import {
   describeHumanError,
   extractSkippedInfo,
   formatSkippedNotice,
+  isUnavailable,
   type SkippedRowInfo,
 } from '../errors/index.js';
 import {
@@ -35,10 +35,6 @@ function useSafeNotifications() {
   } catch {
     return null;
   }
-}
-
-function isUnavailable(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
 }
 
 // The manifest is pasted as the module author shipped it. The screen only reads

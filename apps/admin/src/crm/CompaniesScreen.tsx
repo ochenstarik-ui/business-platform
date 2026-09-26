@@ -30,7 +30,6 @@ import {
   type TabItem,
 } from '@krona/ui';
 import type { Cursor } from '@krona/contracts';
-import { formatDate } from '@krona/config/i18n';
 import {
   CompaniesApiClient,
   CompanyHasContactsError,
@@ -39,6 +38,7 @@ import {
   type ListCompaniesParams,
 } from './companies-api-client.js';
 import { CompanyCard } from './CompanyCard.js';
+import { formatSafeDate } from './format-safe-date.js';
 import { useAuthSafe } from '../auth/index.js';
 import {
   describeHumanError,
@@ -114,15 +114,6 @@ export function buildCompaniesHash(options: {
 
   const qStr = params.toString();
   return qStr ? `${basePath}?${qStr}` : basePath;
-}
-
-function formatSafeDate(dateString: string): string {
-  try {
-    const d = new Date(dateString);
-    return isNaN(d.getTime()) ? dateString : formatDate(d);
-  } catch {
-    return dateString;
-  }
 }
 
 function useSafeNotifications() {

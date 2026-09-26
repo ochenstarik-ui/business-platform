@@ -9,6 +9,7 @@ import { NotificationProvider } from '@krona/ui';
 import { MembersScreen } from '../src/team/MembersScreen.js';
 import { MembersApiClient, type InviteDto, type MemberDto } from '../src/team/members-api-client.js';
 import { teamRu } from '../src/team/i18n.js';
+import { errorsRu } from '../src/errors/i18n.js';
 import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
 
 const BASE_URL = 'http://api.test';
@@ -293,10 +294,10 @@ describe('ADM-1 Members and invites screen', () => {
     expect(screen.queryByTestId('revoke-invite-btn-01JINVITE0000000000000001')).toBeNull();
   });
 
-  it('6. a 503 answer shows the unavailability message, not an empty list', async () => {
+  it('6. an unavailable answer shows the unavailability message, not an empty list', async () => {
     const { fetchFn } = createStubFetch({
-      'GET /members': () => jsonResponse(503, { status: 'members_unavailable' }),
-      'GET /invites': () => jsonResponse(503, { status: 'invites_unavailable' }),
+      'GET /members': () => jsonResponse(500, { status: 'members_unavailable' }),
+      'GET /invites': () => jsonResponse(500, { status: 'invites_unavailable' }),
     });
     renderScreen(createClient(fetchFn));
 
@@ -310,6 +311,23 @@ describe('ADM-1 Members and invites screen', () => {
     expect(screen.queryByText(teamRu.members.empty)).toBeNull();
     expect(document.querySelectorAll('.krona-empty-state')).toHaveLength(0);
     expect(screen.queryByTestId('members-loading-badge')).toBeNull();
+  });
+
+  it('6a. an ordinary server failure keeps the ordinary error message', async () => {
+    const { fetchFn } = createStubFetch({
+      'GET /members': () => jsonResponse(500, { status: 'internal_error' }),
+      'GET /invites': () => jsonResponse(500, { status: 'internal_error' }),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('members-error-banner')).toBeDefined();
+      expect(screen.getByTestId('invites-error-banner')).toBeDefined();
+    });
+
+    expect(screen.getByTestId('members-error-banner').textContent).toContain(errorsRu.reasons.HTTP_500);
+    expect(screen.getByTestId('invites-error-banner').textContent).toContain(errorsRu.reasons.HTTP_500);
+    expect(screen.getByTestId('members-error-banner').textContent).not.toContain(teamRu.unavailable);
   });
 
   it('7. an empty list shows a visible "nobody yet", not a blank screen', async () => {

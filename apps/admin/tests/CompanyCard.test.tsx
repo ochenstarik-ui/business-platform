@@ -167,6 +167,21 @@ describe('KRONA-DEV-49 Company Card (W-49)', () => {
       expect(html).toContain('Привязать контакт');
     });
 
+    it('keeps unreadable audit dates visible without crashing', async () => {
+      await changeLanguage('ru');
+      const invalidDate = 'not-a-company-card-date';
+      const html = renderCompanyCard({
+        companyId: mockCompanyWithContacts.id,
+        initialCompany: {
+          ...mockCompanyWithContacts,
+          created_at: invalidDate,
+          updated_at: invalidDate,
+        },
+      });
+
+      expect(html).toContain(invalidDate);
+    });
+
     it('renders company fields in English view mode', async () => {
       await changeLanguage('en');
       const html = renderCompanyCard({
