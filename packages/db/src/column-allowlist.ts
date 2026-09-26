@@ -1,5 +1,6 @@
 import { type Result, ok, err, ValidationError } from '@krona/core';
 import { quoteIdentifier } from './quote-identifier.js';
+import { buildCustomFieldColumns } from './custom-field-columns.js';
 
 export interface ParsedAllowedSet {
   readonly allowedSet: Set<string>;
@@ -60,8 +61,38 @@ export function validateReturning(
 }
 
 export function resolveAllowedColumns(
-  _spec: unknown,
-  _defaultSystemColumns: readonly string[],
+  spec: unknown,
+  defaultSystemColumns: readonly string[] = [],
 ): Result<readonly string[], ValidationError> {
-  throw new Error('не реализовано');
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    return err(new ValidationError({ field: 'spec', reason: 'invalid_type' }));
+  }
+
+  const s = spec as Record<string, unknown>;
+
+  if (Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined && !Array.isArray(s.systemColumns)) {
+    return err(new ValidationError({ field: 'systemColumns', reason: 'invalid_type' }));
+  }
+
+  if (Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined && !Array.isArray(s.customFieldKeys)) {
+    return err(new ValidationError({ field: 'customFieldKeys', reason: 'invalid_type' }));
+  }
+
+  const rawSystemCols =
+    Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
+      ? s.systemColumns
+      : defaultSystemColumns;
+
+  const rawFieldKeys =
+    Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
+      ? s.customFieldKeys
+      : [];
+
+  const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
+  if (!customColsRes.ok) {
+    return customColsRes;
+  }
+
+  return ok(customColsRes.value.allowedColumns);
 }
+
