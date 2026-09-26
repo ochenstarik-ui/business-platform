@@ -58,8 +58,8 @@ export interface NormalizedSettingsSchema {
   groups: SettingsGroup[];
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
+function hasOwn(_obj: object, _prop: string): boolean {
+  throw new Error('не реализовано');
 }
 
 function isNonEmptyString(val: unknown): val is string {
