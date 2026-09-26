@@ -17,7 +17,7 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
+function isSettingsRecord(val: unknown): val is Record<string, unknown> {
   return (
     typeof val === 'object' &&
     val !== null &&
@@ -79,10 +79,10 @@ export function diffSettingsValues(
   next: unknown,
 ): Result<SettingsDiff, ValidationError> {
   try {
-    if (!isPlainObject(previous)) {
+    if (!isSettingsRecord(previous)) {
       return err(new ValidationError({ field: 'previous', reason: 'invalid_type' }));
     }
-    if (!isPlainObject(next)) {
+    if (!isSettingsRecord(next)) {
       return err(new ValidationError({ field: 'next', reason: 'invalid_type' }));
     }
 

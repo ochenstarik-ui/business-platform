@@ -23,9 +23,13 @@ function mockFile(relativePath: string, content: string): RepoSourceFile {
 const duplicateCases = CONSOLIDATED_REGISTRY;
 
 describe('FND-TEST-2: независимые записи реестра', () => {
-  it('сохраняет все 24 записи прежнего реестра', () => {
-    expect(CONSOLIDATED_REGISTRY).toHaveLength(24);
-    expect(new Set(CONSOLIDATED_REGISTRY.map(({ symbol }) => symbol)).size).toBe(24);
+  // Точное число записей здесь не записывается: иначе эту строку правила бы каждая новая
+  // запись, и файл снова стал бы общим для всех полос. Потерю файла ловит нижняя граница.
+  it('записей не меньше нижней границы, имена не повторяются', () => {
+    expect(CONSOLIDATED_REGISTRY.length).toBeGreaterThanOrEqual(CONSOLIDATED_REGISTRY_MINIMUM);
+    expect(new Set(CONSOLIDATED_REGISTRY.map(({ symbol }) => symbol)).size).toBe(
+      CONSOLIDATED_REGISTRY.length,
+    );
   });
 
   it.each(duplicateCases)(
