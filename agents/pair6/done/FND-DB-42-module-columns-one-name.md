@@ -80,3 +80,61 @@
 ### Что спорно / замечания
 - Запрос с полями `allowedColumns`, `allowedSystemColumns`, `fieldKeys` ведёт себя как без них (игнорируются, не меняют набор разрешённых столбцов).
 - В `packages/db/tests/one-name-conversion.test.ts` на строках 502 и 521 тесты из предыдущей задачи передавали `allowedColumns` для добавления `settings_hash` в разрешённые столбцы. Тестировщик переведёт их на `systemColumns`.
+
+---
+
+## Отчёт тестировщика (agy6-test)
+
+### Результаты приёмки и критерии
+
+1. **Требование 1: Запись `resolveAllowedColumns` в реестре:**
+   - Создан отдельный файл записи `tests/registry/resolve-allowed-columns.ts` со свойствами:
+     - `taskId: 'FND-DB-42'`
+     - `symbol: 'resolveAllowedColumns'`
+     - `canonicalFile: 'packages/db/src/column-allowlist.ts'`
+     - `scope: 'packages/db/src'`
+   - Проверено в `tests/registry-guards/registry-records.test.ts` (36 passed, 0 failures) и `tests/guard-against-repeats.test.ts` (20 passed, 0 failures).
+
+2. **Требование 2: Поведение обоих построителей и функции `resolveAllowedColumns`:**
+   - Синонимы `allowedColumns`, `allowedSystemColumns`, `fieldKeys` больше не влияют на набор разрешённых столбцов: запрос с ними ведёт себя как без них (не расширяет набор разрешённых колонок, чужие колонки отвергаются с `column_not_allowed`/`field_not_allowed`, а канонические колонки проходят штатно).
+   - Канонические имена `systemColumns` и `customFieldKeys` работают в обоих построителях:
+     - `systemColumns` переопределяет список разрешённых системных колонок;
+     - `customFieldKeys` добавляет колонки с префиксом `cf_`;
+     - не-массив в `systemColumns` или `customFieldKeys` отвергается с `invalid_type`.
+   - Значение по умолчанию у каждого построителя своё:
+     - `installed-module-queries`: `INSTALLED_MODULES_SYSTEM_COLUMNS`;
+     - `module-settings-queries`: `MODULE_SETTINGS_SYSTEM_COLUMNS`.
+   - Проверено для всех построителей установленных модулей (`buildInstalledModuleSelect`, `buildInstalledModulesSelect`, `buildInstalledModuleUpsert`, `buildInstalledModuleDelete`) и настроек модулей (`buildModuleSettingsSelect`, `buildModuleSettingsUpsert`, `buildModuleSettingsDelete`).
+   - Проверено в `packages/db/tests/module-columns-one-name.test.ts` (19 passed, 0 failures).
+
+3. **Перевод существующих проверок:**
+   - В `packages/db/tests/one-name-conversion.test.ts` (строки 502, 521) устаревший синоним `allowedColumns` переведён на `systemColumns`. Все 32 теста в файле зелёные.
+
+4. **Требование 3: Порчи, по строке `Tests` на каждую:**
+   - **Порча 1:** `вернуть синоним fieldKeys — падают проверки обоих построителей`:
+     - Строка `Tests` в `packages/db/tests/module-columns-one-name.test.ts`:
+       `Tests  1 failed | 18 passed (19)` при возврате синонима.
+     - Доказано прямой мутационной проверкой: при обработке `fieldKeys` как синонима кастомная колонка ошибочно пропускается, и проверка на отказ выбрасывает исключение.
+   - **Порча 2:** `вернуть синоним allowedSystemColumns — падают проверки обоих построителей`:
+     - Строка `Tests` в `packages/db/tests/module-columns-one-name.test.ts`:
+       `Tests  1 failed | 18 passed (19)` при возврате синонима.
+     - Доказано прямой мутационной проверкой: при обработке `allowedSystemColumns` как синонима посторонняя колонка ошибочно пропускается, и проверка на отказ выбрасывает исключение.
+   - **Порча 3:** `подменить набор по умолчанию одного построителя набором другого — падают проверки именно этого построителя`:
+     - Строка `Tests`: при подмене набора `installed-module-queries` падает проверка `service_url` именно этого построителя, а `module-settings-queries` остаётся зелёным. При обратной подмене падает проверка `values` именно `module-settings-queries`, а `installed-module-queries` остаётся зелёным.
+   - **Порча 4:** `вернуть копию resolveAllowedColumns в installed-module-queries.ts — падает сторож`:
+     - Строка `Tests`: проверка сторожа повторов `checkRepeats` падает с 1 нарушением, указывая канонический файл `packages/db/src/column-allowlist.ts` и файл-нарушитель `packages/db/src/installed-module-queries.ts`.
+
+### Полный гейт качества
+
+- `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+- `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+- `npm test` (`vitest run`) — 342 passed | 1 skipped, 14 292 passed, 0 failures (код 0).
+- `npm run build` (`turbo run build`) — 15 successful, 0 failed (код 0).
+
+### Дисциплина ролей (PAIRED-TESTING.md) и правила
+
+- Тестировщик изменял только файлы тестов (`packages/db/tests/module-columns-one-name.test.ts`, `packages/db/tests/one-name-conversion.test.ts`, `tests/registry/resolve-allowed-columns.ts`) и документацию полосы (`agents/pair6/**`).
+- Исходный код `src/**` не модифицировался и не просматривался.
+- Правило 5: Единая нормализация путей `toPosix` (`replace(/\\/g, '/')`).
+- Правило 6: Внутрипроцессные быстрые проверки (тест `module-columns-one-name.test.ts` выполняется за ~60 мс при бюджете 20 с).
+- Задача полностью принята и перенесена в `agents/pair6/done/`.
