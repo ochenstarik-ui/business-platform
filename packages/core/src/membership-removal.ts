@@ -4,6 +4,7 @@
  */
 
 import { ValidationError } from './errors.js';
+import { isRecord } from './is-record.js';
 import { type OrganizationMember } from './ownership-transfer.js';
 import { err, ok, type Result } from './result.js';
 import { roleRank } from './role-assignment.js';
@@ -17,15 +18,11 @@ export type MembershipRemoval = Readonly<{
   reassignedOwnerId: string | null;
 }>;
 
-function isObj(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isValidOrganizationMember(
   value: unknown,
   tenantRoleNames: readonly string[],
 ): value is OrganizationMember {
-  if (!isObj(value)) return false;
+  if (!isRecord(value)) return false;
   const { userId, role, active, mfaEnabled } = value;
   if (typeof userId !== 'string' || userId === '') return false;
   // The rung of the role is the single place that knows which names exist: the four built-in
@@ -55,7 +52,7 @@ function validateInput(
   },
   tenantRoleNames: readonly string[],
 ): Result<ValidatedInput, ValidationError> {
-  if (!isObj(input)) {
+  if (!isRecord(input)) {
     return err(new ValidationError({ field: 'members', reason: 'invalid_type' }));
   }
 
