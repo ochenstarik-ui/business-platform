@@ -225,6 +225,13 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     'packages/config/src',
   ),
   makeConsolidatedItem(
+    'isSettingsRecord',
+    'packages/config/src/settings-record.ts',
+    'проверка словаря настроек с поддержкой прототипного наследования',
+    undefined,
+    'packages/config/src',
+  ),
+  makeConsolidatedItem(
     'snakeToCamel',
     'packages/db/src/name-case.ts',
     'преобразование змеиного регистра в верблюжий в базе',

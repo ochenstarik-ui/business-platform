@@ -116,6 +116,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('compareAsc')).toBe('apps/api/src/compare-asc.ts');
       expect(canonicalMap.get('isValidFieldType')).toBe('packages/core/src/valid-field-type.ts');
       expect(canonicalMap.get('isPlainObject')).toBe('packages/config/src/plain-object.ts');
+      expect(canonicalMap.get('isSettingsRecord')).toBe('packages/config/src/settings-record.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -1053,6 +1054,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/isPlainObject/);
+    });
+
+    it('Порча (FND-CFG-44): второе определение isSettingsRecord где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/config/src/settings-diff.ts',
+        'export function isSettingsRecord(value: unknown): boolean { return true; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isSettingsRecord',
+            'packages/config/src/settings-record.ts',
+            'проверка словаря настроек с поддержкой прототипного наследования',
+            undefined,
+            'packages/config/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isSettingsRecord')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/config/src/settings-diff.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isSettingsRecord',
+              'packages/config/src/settings-record.ts',
+              'проверка словаря настроек с поддержкой прототипного наследования',
+              undefined,
+              'packages/config/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isSettingsRecord/);
     });
   });
 
