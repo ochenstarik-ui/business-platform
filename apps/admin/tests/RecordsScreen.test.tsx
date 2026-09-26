@@ -591,10 +591,10 @@ describe('ADM-4 Records screen', () => {
     expect(screen.getByTestId(`record-cell-${BOOKING_RECORD_C}-deposit`).textContent).toBe('1500.10');
   });
 
-  it('7. a 503 from the records list shows the unavailability text, not an empty table', async () => {
+  it('7. an unavailable response from records shows the unavailability text, not an empty table', async () => {
     const { fetchFn, calls } = createStubFetch({
       ...defaultHandlers(),
-      'GET /entity-records': () => jsonResponse(503, { status: 'entity_records_unavailable' }),
+      'GET /entity-records': () => jsonResponse(500, { status: 'entity_records_unavailable' }),
     });
     renderScreen(createClient(fetchFn));
 
@@ -616,6 +616,24 @@ describe('ADM-4 Records screen', () => {
     expect(screen.queryByTestId('add-record-form')).toBeNull();
     expect(screen.queryByText(recordsRu.records.empty)).toBeNull();
     expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+  });
+
+  it('7a. an ordinary records failure keeps the ordinary error message', async () => {
+    const { fetchFn } = createStubFetch({
+      ...defaultHandlers(),
+      'GET /entity-records': () => jsonResponse(500, { status: 'internal_error' }),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await selectEntityType(CONTACT_ID);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('records-error-banner')).toBeDefined();
+    });
+
+    expect(screen.getByTestId('records-error-banner').textContent).toContain(errorsRu.reasons.HTTP_500);
+    expect(screen.getByTestId('records-error-banner').textContent).not.toContain(
+      errorsRu.reasons.unavailable,
+    );
   });
 
   it('7a. a 503 from the entity types list shows the unavailability text', async () => {

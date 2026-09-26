@@ -23,7 +23,6 @@ import {
   type TimelineEntry,
 } from '@krona/ui';
 import type { Cursor } from '@krona/contracts';
-import { formatDate } from '@krona/config/i18n';
 import {
   CompaniesApiClient,
   CompanyHasContactsError,
@@ -31,6 +30,7 @@ import {
   type CompanyWrite,
 } from './companies-api-client.js';
 import { ContactsApiClient, type ContactDto } from './contacts-api-client.js';
+import { formatSafeDate } from './format-safe-date.js';
 import { useAuthSafe } from '../auth/index.js';
 import { describeHumanError } from '../errors/index.js';
 
@@ -56,15 +56,6 @@ export interface CompanyCardProps {
 export interface CompanyFormValues extends Record<string, unknown> {
   name: string;
   tax_number: string;
-}
-
-function formatSafeDate(dateString: string): string {
-  try {
-    const d = new Date(dateString);
-    return isNaN(d.getTime()) ? dateString : formatDate(d);
-  } catch {
-    return dateString;
-  }
 }
 
 function useSafeNotifications() {

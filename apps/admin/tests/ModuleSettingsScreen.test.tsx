@@ -451,13 +451,13 @@ describe('ADM-7 Module settings screen', () => {
     expect(screen.queryByTestId('settings-none')).toBeNull();
   });
 
-  it('7. a 503 answer shows the unavailability text', async () => {
+  it('7. an unavailable answer shows the unavailability text', async () => {
     const { fetchFn, calls } = createStubFetch({
       'GET /modules': () => listResponse(mockModules),
       [`GET /module-settings/${STAFF_ID}/schema`]: () =>
-        jsonResponse(503, { status: 'module_settings_unavailable' }),
+        jsonResponse(500, { status: 'module_settings_unavailable' }),
       [`GET /module-settings/${STAFF_ID}/values`]: () =>
-        jsonResponse(503, { status: 'module_settings_unavailable' }),
+        jsonResponse(500, { status: 'module_settings_unavailable' }),
     });
     renderScreen(fetchFn);
 

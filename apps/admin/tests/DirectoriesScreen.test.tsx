@@ -636,9 +636,9 @@ describe('ADM-5 Directories screen', () => {
     expect(screen.getByTestId('directories-table').querySelectorAll('tbody tr')).toHaveLength(2);
   });
 
-  it('6. a 503 from the list shows the unavailability text, not an empty list', async () => {
+  it('6. an unavailable response from the list shows the unavailability text, not an empty list', async () => {
     const { fetchFn, calls } = createStubFetch({
-      'GET /entity-types': () => jsonResponse(503, { status: 'entity_types_unavailable' }),
+      'GET /entity-types': () => jsonResponse(500, { status: 'entity_types_unavailable' }),
     });
     renderScreen(createClient(fetchFn));
 

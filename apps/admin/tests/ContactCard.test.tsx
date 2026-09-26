@@ -193,6 +193,21 @@ describe('KRONA-DEV-28 Contact Card (W-28)', () => {
       expect(html).toContain(formattedUpdated);
     });
 
+    it('keeps unreadable audit dates visible without crashing', async () => {
+      await changeLanguage('ru');
+      const invalidDate = 'not-a-contact-card-date';
+      const html = renderContactCard({
+        contactId: mockContactWithAllFields.id,
+        initialContact: {
+          ...mockContactWithAllFields,
+          created_at: invalidDate,
+          updated_at: invalidDate,
+        },
+      });
+
+      expect(html).toContain(invalidDate);
+    });
+
     it('renders all contact fields in English view mode', async () => {
       await changeLanguage('en');
       const html = renderContactCard({

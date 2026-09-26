@@ -195,13 +195,12 @@ export function getHumanError(err: unknown, contextAction?: string): HumanErrorD
   if (code) {
     candidates.push(code, code.toLowerCase());
   }
-  if (status !== undefined) {
-    candidates.push(`HTTP_${status}`);
-  }
   if (isUnavailable(err)) {
     candidates.push('unavailable');
   }
-
+  if (status !== undefined) {
+    candidates.push(`HTTP_${status}`);
+  }
   let foundTemplate: string | undefined;
   let matchedReason: string | undefined;
 
