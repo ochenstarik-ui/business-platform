@@ -9,6 +9,7 @@ import { NotificationProvider } from '@krona/ui';
 import { ModulesScreen } from '../src/modules/ModulesScreen.js';
 import { ModulesApiClient, type ModuleDto } from '../src/modules/modules-api-client.js';
 import { modulesRu } from '../src/modules/i18n.js';
+import { errorsRu } from '../src/errors/i18n.js';
 import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
 import {
   ModulesScreen as ExportedModulesScreen,
@@ -487,9 +488,9 @@ describe('ADM-2 Modules screen', () => {
     expect(sentBody.api_prefix).toBe('/api/v1/staff');
   });
 
-  it('7. a 503 answer shows the unavailability message, not an empty list', async () => {
+  it('7. an unavailable answer shows the unavailability message, not an empty list', async () => {
     const { fetchFn } = createStubFetch({
-      'GET /modules': () => jsonResponse(503, { status: 'modules_unavailable' }),
+      'GET /modules': () => jsonResponse(500, { status: 'catalog_unavailable' }),
     });
     renderScreen(createClient(fetchFn));
 
@@ -501,6 +502,20 @@ describe('ADM-2 Modules screen', () => {
     expect(screen.queryByText(modulesRu.list.empty)).toBeNull();
     expect(document.querySelectorAll('.krona-empty-state')).toHaveLength(0);
     expect(screen.queryByTestId('modules-loading-badge')).toBeNull();
+  });
+
+  it('7a. an ordinary server failure keeps the ordinary error message', async () => {
+    const { fetchFn } = createStubFetch({
+      'GET /modules': () => jsonResponse(500, { status: 'internal_error' }),
+    });
+    renderScreen(createClient(fetchFn));
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('modules-error-banner')).toBeDefined();
+    });
+
+    expect(screen.getByTestId('modules-error-banner').textContent).toContain(errorsRu.reasons.HTTP_500);
+    expect(screen.getByTestId('modules-error-banner').textContent).not.toContain(modulesRu.unavailable);
   });
 
   it('8. an empty list shows a visible "nothing yet", not a blank screen', async () => {

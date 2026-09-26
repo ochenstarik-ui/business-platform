@@ -1,6 +1,7 @@
 import { i18n } from '@krona/config/i18n';
 import { ApiError } from '../crm/contacts-api-client.js';
 import { errorsRu, errorsEn } from './i18n.js';
+import { isUnavailable } from './is-unavailable.js';
 import type { HumanErrorDetails, SkippedNoticeParams, SkippedRowInfo } from './types.js';
 
 export const KNOWN_API_ERROR_REASONS = [
@@ -180,17 +181,6 @@ export function extractErrorDetails(err: unknown): {
   return { code: 'UNKNOWN_ERROR' };
 }
 
-export function isUnavailableError(err: unknown): boolean {
-  if (err instanceof ApiError) {
-    return err.status === 503 || err.code.endsWith('_unavailable') || err.code === 'unavailable';
-  }
-  if (typeof err === 'object' && err !== null) {
-    const rec = err as Record<string, unknown>;
-    return rec['status'] === 503 || String(rec['code'] ?? '').endsWith('_unavailable');
-  }
-  return false;
-}
-
 export function getHumanError(err: unknown, contextAction?: string): HumanErrorDetails {
   const extracted = extractErrorDetails(err);
   const code = extracted.code;
@@ -205,13 +195,12 @@ export function getHumanError(err: unknown, contextAction?: string): HumanErrorD
   if (code) {
     candidates.push(code, code.toLowerCase());
   }
+  if (isUnavailable(err)) {
+    candidates.push('unavailable');
+  }
   if (status !== undefined) {
     candidates.push(`HTTP_${status}`);
   }
-  if (isUnavailableError(err)) {
-    candidates.push('unavailable');
-  }
-
   let foundTemplate: string | undefined;
   let matchedReason: string | undefined;
 

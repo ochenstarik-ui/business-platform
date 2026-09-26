@@ -8,6 +8,7 @@ import {
   ErrorBanner,
   extractSkippedInfo,
   formatSkippedNotice,
+  isUnavailable,
   type SkippedRowInfo,
 } from '../errors/index.js';
 import { FieldsScreen } from '../fields/FieldsScreen.js';
@@ -30,10 +31,6 @@ function useSafeNotifications() {
   } catch {
     return null;
   }
-}
-
-function isUnavailable(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 503 || err.code.endsWith('_unavailable'));
 }
 
 // The identifier the directory will be stored under: the name turned into latin letters,
