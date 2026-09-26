@@ -92,7 +92,7 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
       });
     }
 
-    it('отвергает спецификацию с синонимом tenant_id вместо tenantId с причиной invalid_type', () => {
+    it('отвергает спецификацию с синонимом tenant_id вместо tenantId с причиной required', () => {
       const spec = {
         tenant_id: validTenantId,
         moduleId: validModuleId,
@@ -100,7 +100,7 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
       const result = buildModuleSettingsSelect(spec as unknown as ModuleSettingsSelectSpec);
       assertValidationError(result, {
         field: 'tenantId',
-        reason: 'invalid_type',
+        reason: 'required',
       });
     });
 
@@ -131,7 +131,7 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
       });
     }
 
-    it('отвергает спецификацию с синонимом tenant_id вместо tenantId с причиной invalid_type', () => {
+    it('отвергает спецификацию с синонимом tenant_id вместо tenantId с причиной required', () => {
       const spec = {
         tenant_id: validTenantId,
         moduleId: validModuleId,
@@ -140,7 +140,7 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
       const result = buildModuleSettingsUpsert(spec as unknown as ModuleSettingsUpsertSpec);
       assertValidationError(result, {
         field: 'tenantId',
-        reason: 'invalid_type',
+        reason: 'required',
       });
     });
 
@@ -171,7 +171,7 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
       });
     }
 
-    it('отвергает спецификацию с синонимом tenant_id вместо tenantId с причиной invalid_type', () => {
+    it('отвергает спецификацию с синонимом tenant_id вместо tenantId с причиной required', () => {
       const spec = {
         tenant_id: validTenantId,
         moduleId: validModuleId,
@@ -179,7 +179,7 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
       const result = buildModuleSettingsDelete(spec as unknown as ModuleSettingsDeleteSpec);
       assertValidationError(result, {
         field: 'tenantId',
-        reason: 'invalid_type',
+        reason: 'required',
       });
     });
 
@@ -276,14 +276,14 @@ describe('FND-DB-41 — настройки модуля: у поля одно и
         moduleId: validModuleId,
       };
 
-      // 1. Каноническое поведение: все три построителя отвергают синоним с invalid_type для tenantId
+      // 1. Каноническое поведение: все три построителя отвергают синоним с required для tenantId
       const canonicalSelect = buildModuleSettingsSelect(selectSpec as unknown as ModuleSettingsSelectSpec);
       const canonicalUpsert = buildModuleSettingsUpsert(upsertSpec as unknown as ModuleSettingsUpsertSpec);
       const canonicalDelete = buildModuleSettingsDelete(deleteSpec as unknown as ModuleSettingsDeleteSpec);
 
-      assertValidationError(canonicalSelect, { field: 'tenantId', reason: 'invalid_type' });
-      assertValidationError(canonicalUpsert, { field: 'tenantId', reason: 'invalid_type' });
-      assertValidationError(canonicalDelete, { field: 'tenantId', reason: 'invalid_type' });
+      assertValidationError(canonicalSelect, { field: 'tenantId', reason: 'required' });
+      assertValidationError(canonicalUpsert, { field: 'tenantId', reason: 'required' });
+      assertValidationError(canonicalDelete, { field: 'tenantId', reason: 'required' });
 
       // 2. Имитация дефекта (мутация: extractTenantId снова принимает 'tenant_id')
       // Если бы экстрактор принимал 'tenant_id', то объект трансформировался бы в канонический

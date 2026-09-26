@@ -36,6 +36,10 @@ export {
 export {
   resolveAllowedColumns,
 } from './column-allowlist.js';
+export {
+  extractTenantId,
+  extractModuleId,
+} from './spec-identifiers.js';
 
 export {
   buildCountQuery,

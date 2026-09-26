@@ -6,6 +6,7 @@ import {
 } from '@krona/core';
 import { type EntityRecordWrite, validatePlaceholders } from './entity-record-write.js';
 import { resolveAllowedColumns } from './column-allowlist.js';
+import { extractTenantId, extractModuleId } from './spec-identifiers.js';
 import { buildSelectQuery } from './select-query.js';
 import { buildScopedUpsertQuery, buildScopedDeleteQuery } from './scoped-write.js';
 import { snakeToCamel, camelToSnake } from './name-case.js';
@@ -91,33 +92,6 @@ const SPEC_CONTROL_FIELDS = new Set([
   'limit',
 ]);
 
-function extractTenantId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const tenantId = Object.hasOwn(s, 'tenantId') ? s.tenantId : undefined;
-
-  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
-    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
-  }
-
-  return ok(tenantId);
-}
-
-function extractModuleId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawModuleId = Object.hasOwn(s, 'moduleId') ? s.moduleId : undefined;
-
-  if (
-    rawModuleId === undefined ||
-    rawModuleId === null ||
-    (typeof rawModuleId === 'string' && rawModuleId.trim() === '')
-  ) {
-    return err(new ValidationError({ field: 'moduleId', reason: 'required' }));
-  }
-
-  if (typeof rawModuleId !== 'string' || rawModuleId !== rawModuleId.trim()) {
-    return err(new ValidationError({ field: 'moduleId', reason: 'invalid_type' }));
-  }
-
-  return ok(rawModuleId);
-}
 
 export function buildModuleSettingsSelect(
   spec: unknown,
@@ -128,13 +102,13 @@ export function buildModuleSettingsSelect(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantRes = extractTenantId(s);
+  const tenantRes = extractTenantId(s, 'tenantId');
   if (!tenantRes.ok) {
     return tenantRes;
   }
   const tenantId = tenantRes.value;
 
-  const moduleRes = extractModuleId(s);
+  const moduleRes = extractModuleId(s, 'moduleId');
   if (!moduleRes.ok) {
     return moduleRes;
   }
@@ -234,13 +208,13 @@ export function buildModuleSettingsUpsert(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantRes = extractTenantId(s);
+  const tenantRes = extractTenantId(s, 'tenantId');
   if (!tenantRes.ok) {
     return tenantRes;
   }
   const tenantId = tenantRes.value;
 
-  const moduleRes = extractModuleId(s);
+  const moduleRes = extractModuleId(s, 'moduleId');
   if (!moduleRes.ok) {
     return moduleRes;
   }
@@ -440,13 +414,13 @@ export function buildModuleSettingsDelete(
 
   const s = spec as Record<string, unknown>;
 
-  const tenantRes = extractTenantId(s);
+  const tenantRes = extractTenantId(s, 'tenantId');
   if (!tenantRes.ok) {
     return tenantRes;
   }
   const tenantId = tenantRes.value;
 
-  const moduleRes = extractModuleId(s);
+  const moduleRes = extractModuleId(s, 'moduleId');
   if (!moduleRes.ok) {
     return moduleRes;
   }
