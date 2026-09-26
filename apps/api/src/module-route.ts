@@ -1,6 +1,7 @@
 import { err, ok, type Result, ValidationError } from '@krona/core';
 import { type ModuleState } from './module-lifecycle.js';
 import { resolveModuleAvailability } from './module-availability.js';
+import { cleanPrefix } from './module-prefix.js';
 
 export interface MountedModule {
   readonly id: string; // 'ru.krona.staff'
@@ -18,25 +19,14 @@ export type ModuleRouteMatch =
     }
   | { readonly kind: 'none' };
 
-function cleanPrefix(raw: string): string {
-  if (typeof raw !== 'string') {
-    return '';
-  }
-  let p = raw.trim();
-  if (!p.startsWith('/')) {
-    p = '/' + p;
-  }
-  p = p.replace(/\/+$/, '');
-  if (p === '') {
-    p = '/';
-  }
-  return p;
-}
-
 function matchPrefix(
   path: string,
   prefix: string,
 ): { readonly matched: boolean; readonly rest: string } {
+  if (prefix === '' || !prefix.startsWith('/')) {
+    return { matched: false, rest: '' };
+  }
+
   if (prefix === '/') {
     if (path === '/') {
       return { matched: true, rest: '' };
@@ -77,6 +67,9 @@ export function matchModuleRoute(
         continue;
       }
       const clean = cleanPrefix(mod.apiPrefix);
+      if (clean === '') {
+        continue;
+      }
       if (seenRawPrefixes.has(mod.apiPrefix) || seenCleanPrefixes.has(clean)) {
         return err(new ValidationError(Object.freeze({ reason: 'duplicate_prefix' })));
       }
@@ -99,6 +92,9 @@ export function matchModuleRoute(
         continue;
       }
       const prefix = cleanPrefix(mod.apiPrefix);
+      if (prefix === '') {
+        continue;
+      }
       const match = matchPrefix(path, prefix);
       if (match.matched) {
         const prefixLength = prefix.length;
