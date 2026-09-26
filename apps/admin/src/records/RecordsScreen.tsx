@@ -4,6 +4,7 @@ import { Button, Card, Checkbox, Input, Select, useNotifications } from '@krona/
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  ErrorBanner,
   describeHumanError,
   extractSkippedInfo,
   formatSkippedNotice,
@@ -183,18 +184,6 @@ function inputTypeFor(fieldType: string): string {
   return 'text';
 }
 
-const ERROR_BANNER_STYLE: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: '6px',
-  backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
-  border: '1px solid var(--krona-border-error, #F8B4B4)',
-  color: 'var(--krona-text-error, #9B1C1C)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
-};
-
 const SECTION_TITLE_STYLE: React.CSSProperties = {
   margin: '0 0 12px',
   fontSize: '16px',
@@ -248,28 +237,6 @@ const INLINE_ERROR_STYLE: React.CSSProperties = {
   fontSize: '13px',
   color: 'var(--krona-text-error, #9B1C1C)',
 };
-
-interface ErrorBannerProps {
-  testId: string;
-  title: string;
-  text: string;
-  retryLabel: string;
-  onRetry: () => void;
-}
-
-function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerProps): React.JSX.Element {
-  return (
-    <div data-testid={testId} role="alert" style={ERROR_BANNER_STYLE}>
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>{title}</strong>
-        <span style={{ fontSize: '13px' }}>{text}</span>
-      </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    </div>
-  );
-}
 
 interface RecordRowProps {
   record: EntityRecordDto;
@@ -730,7 +697,7 @@ export function RecordsScreen({
             <ErrorBanner
               testId="entity-types-error-banner"
               title={t('errorTitle')}
-              text={entityTypes.error}
+              error={entityTypes.error}
               retryLabel={t('retry')}
               onRetry={() => void loadEntityTypes()}
             />
@@ -839,7 +806,7 @@ export function RecordsScreen({
           <ErrorBanner
             testId="records-error-banner"
             title={t('errorTitle')}
-            text={records.error}
+            error={records.error}
             retryLabel={t('retry')}
             onRetry={() => void loadRecords(selectedId)}
           />

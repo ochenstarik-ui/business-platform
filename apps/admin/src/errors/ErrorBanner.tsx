@@ -46,53 +46,13 @@ export function ErrorBanner({
   retryLabel,
   className = '',
 }: ErrorBannerProps): React.JSX.Element {
-  const { t } = useTranslation('errors');
-  const details = typeof error === 'string'
-    ? { message: error, code: undefined, suggestion: undefined }
-    : getHumanError(error);
-
-  const displayTitle = title || t('errorTitle');
-  const displayRetry = retryLabel || t('retry');
-  const codeLabel = t('codeLabel');
-
-  return (
-    <div
-      data-testid={testId}
-      role="alert"
-      className={`krona-error-banner ${className}`.trim()}
-      style={ERROR_BANNER_STYLE}
-    >
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>
-          {displayTitle}
-        </strong>
-        <span style={{ fontSize: '13px' }}>{details.message}</span>
-        {details.code && (
-          <span
-            data-testid="error-code"
-            style={{
-              display: 'inline-block',
-              marginLeft: '8px',
-              fontSize: '11px',
-              color: 'var(--krona-text-muted, #8A8D86)',
-            }}
-          >
-            ({codeLabel} {details.code})
-          </span>
-        )}
-        {details.suggestion && (
-          <div style={{ fontSize: '12px', marginTop: '2px', color: 'var(--krona-text-muted, #8A8D86)' }}>
-            {details.suggestion}
-          </div>
-        )}
-      </div>
-      {onRetry && (
-        <Button variant="secondary" size="sm" onClick={onRetry}>
-          {displayRetry}
-        </Button>
-      )}
-    </div>
-  );
+  void testId;
+  void title;
+  void error;
+  void onRetry;
+  void retryLabel;
+  void className;
+  throw new Error('Not implemented');
 }
 
 export interface SkippedRecordsNoticeProps {

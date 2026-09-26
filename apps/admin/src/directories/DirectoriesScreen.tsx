@@ -5,6 +5,7 @@ import { Button, Card, Input, useNotifications } from '@krona/ui';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  ErrorBanner,
   describeHumanError,
   extractSkippedInfo,
   formatSkippedNotice,
@@ -80,18 +81,6 @@ function readDirectoryHash(): ParsedDirectoryHash {
   return typeof window === 'undefined' ? DIRECTORY_LIST : parseDirectoryHash(window.location.hash);
 }
 
-const ERROR_BANNER_STYLE: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: '6px',
-  backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
-  border: '1px solid var(--krona-border-error, #F8B4B4)',
-  color: 'var(--krona-text-error, #9B1C1C)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
-};
-
 const SECTION_TITLE_STYLE: React.CSSProperties = {
   margin: '0 0 12px',
   fontSize: '16px',
@@ -159,28 +148,6 @@ const PAGE_TITLE_STYLE: React.CSSProperties = {
   fontWeight: 600,
   color: 'var(--krona-text-primary, #252824)',
 };
-
-interface ErrorBannerProps {
-  testId: string;
-  title: string;
-  text: string;
-  retryLabel: string;
-  onRetry: () => void;
-}
-
-function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerProps): React.JSX.Element {
-  return (
-    <div data-testid={testId} role="alert" style={ERROR_BANNER_STYLE}>
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>{title}</strong>
-        <span style={{ fontSize: '13px' }}>{text}</span>
-      </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    </div>
-  );
-}
 
 interface BackButtonProps {
   onBack: () => void;
@@ -525,7 +492,7 @@ export function DirectoriesScreen({
             <ErrorBanner
               testId="directories-error-banner"
               title={t('errorTitle')}
-              text={directories.error}
+              error={directories.error}
               retryLabel={t('retry')}
               onRetry={() => void loadDirectories()}
             />
@@ -591,7 +558,7 @@ export function DirectoriesScreen({
           <ErrorBanner
             testId="directories-error-banner"
             title={t('errorTitle')}
-            text={directories.error}
+            error={directories.error}
             retryLabel={t('retry')}
             onRetry={() => void loadDirectories()}
           />
