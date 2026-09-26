@@ -499,7 +499,7 @@ describe('FND-DB-2: перевод имён столбцов написан че
         const spec: ModuleSettingsSelectSpec = {
           tenantId: 'tenant_01j7abc',
           moduleId: 'ru.krona.billing',
-          allowedColumns: ['tenant_id', 'module_id', 'settings_hash'],
+          systemColumns: ['tenant_id', 'module_id', 'settings_hash'],
           whereEquals: ['settings_hash'],
           settingsHash: 'hash_mock_123',
         };
@@ -518,7 +518,7 @@ describe('FND-DB-2: перевод имён столбцов написан че
           tenantId: 'tenant_01j7abc',
           moduleId: 'ru.krona.billing',
           values: { rate: '20' },
-          allowedColumns: ['tenant_id', 'module_id', 'values', 'settings_hash', 'updated_at', 'created_at'],
+          systemColumns: ['tenant_id', 'module_id', 'values', 'settings_hash', 'updated_at', 'created_at'],
           settingsHash: 'hash_abc123',
         };
         const result = buildModuleSettingsUpsert(spec);
