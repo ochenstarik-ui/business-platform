@@ -10,6 +10,7 @@ import {
   canFire,
   fireTransition,
   isTerminal,
+  transitionKey,
   type StateMachine,
   type TransitionEffect,
   type TransitionOutcome,
@@ -69,9 +70,6 @@ type CompiledTransition<S extends string, E extends string, C> = {
   readonly effects: readonly TransitionEffect[];
 };
 
-function transitionKey(from: string, event: string): string {
-  return `${from}\0${event}`;
-}
 
 function buildLoginFlowMachine(): StateMachine<LoginFlowState, LoginFlowEvent, LoginFlowContext> {
   const transitions = new Map<

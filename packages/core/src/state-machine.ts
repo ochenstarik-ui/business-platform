@@ -62,9 +62,7 @@ export type StateMachine<S extends string, E extends string, C = unknown> = {
 };
 
 export function transitionKey(from: string, event: string): string {
-  void from;
-  void event;
-  throw new Error('не реализовано');
+  return `${from}\0${event}`;
 }
 
 function asStringList(values: readonly string[], field: string): Result<readonly string[], ValidationError> {
