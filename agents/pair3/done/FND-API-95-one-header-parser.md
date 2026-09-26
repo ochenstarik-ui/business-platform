@@ -98,9 +98,21 @@
 ### Результаты прогона гейта
 - `npm run lint` — **ОК** (0 ошибок по всему хранилищу).
 - `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок во всех 15 пакетах).
-- `npm test` (`vitest run`) — **ОК** (334 test files passed, 1 skipped, 14094 passed, **0 failed**).
+- `npm test` (`vitest run`) — **ОК** (335 test files passed, 1 skipped, 14134 passed, **0 failed**).
 - `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны).
 
+### Разрешение замечания приёмки (FND-API-95-REVIEW-FINDING.md)
+1. В `apps/api/tests/json-accept.test.ts` проверки кавычек переведены на вход `text/html;foo="x, application/json;q=1"`. При корректном разборе это единый media range `text/html`, отвергаемый с `ValidationError` (`{ field: 'accept', reason: 'not_acceptable' }`). Без учёта кавычек строка режется по запятой внутри кавычек, из-за чего возникает ложный элемент `application/json;q=1"` и заголовок ошибочно принимается.
+2. Проверена причина отказа: валидируется `ValidationError` с `field: 'accept', reason: 'not_acceptable'`.
+3. Комментарии к проверкам порчи приведены в соответствие с фактическим поведением разбора.
+4. Проверена мутационная порча `inQuotes = false`:
+   - В `apps/api/tests/json-accept.test.ts` падают обе проверки кавычек:
+     - `параметр в кавычках с запятой у не-json типа не раскрывает ложный application/json (отказ not_acceptable)`
+     - `Tests: в splitRespectingQuotes перестать учитывать кавычки — падает проверка Accept`
+   - Итоговая строка: `Tests  2 failed | 44 passed (46)`.
+5. Файлы реализации `src/**` не изменялись (после мутационной проверки файл восстановлен, git diff чист). Соблюдены правила 5 (нормализация путей) и 6 (бюджет времени).
+
 ### Статус
-Всё зелёное (0 фейлов, реальный прогон гейта подтверждён, заглушек нет). Файл задачи перенесён в `agents/pair3/done/`.
+Всё зелёное (0 фейлов, реальный полный прогон гейта подтверждён, заглушек нет). Файлы задачи и замечания перенесены в `agents/pair3/done/`.
+
 

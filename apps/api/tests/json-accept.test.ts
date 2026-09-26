@@ -608,6 +608,19 @@ describe('requireJsonAccept guard unit tests (API-11)', () => {
         expect(isOk(result)).toBe(true);
       });
 
+      it('параметр в кавычках с запятой у не-json типа не раскрывает ложный application/json (отказ not_acceptable)', () => {
+        const result = requireJsonAccept('text/html;foo="x, application/json;q=1"');
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.code).toBe('VALIDATION_ERROR');
+          expect(result.error.details).toEqual({
+            field: 'accept',
+            reason: 'not_acceptable',
+          });
+        }
+      });
+
       it('параметр в кавычках с запятой у другого типа не ломает поиск application/json', () => {
         const result = requireJsonAccept('text/html;profile="a,b", application/json');
         expect(isOk(result)).toBe(true);
@@ -630,10 +643,18 @@ describe('requireJsonAccept guard unit tests (API-11)', () => {
       });
 
       it('Tests: в splitRespectingQuotes перестать учитывать кавычки — падает проверка Accept', () => {
-        // При учёте кавычек: application/json;profile="a,b" разбирается как единый элемент с типом application/json -> принимается
-        // Если кавычки игнорируются: разрезается на application/json;profile="a и b", ни один не совпадает с application/json -> отказ!
-        const result = requireJsonAccept('application/json;profile="a,b"');
-        expect(isOk(result)).toBe(true);
+        // При учёте кавычек: text/html;foo="x, application/json;q=1" разбирается как единый элемент text/html -> отказ not_acceptable
+        // Если кавычки игнорируются (например inQuotes = false): строка режется по запятой внутри кавычек, появляется элемент application/json;q=1", и ответ ошибочно становится "принять" -> проверка падает!
+        const result = requireJsonAccept('text/html;foo="x, application/json;q=1"');
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.code).toBe('VALIDATION_ERROR');
+          expect(result.error.details).toEqual({
+            field: 'accept',
+            reason: 'not_acceptable',
+          });
+        }
       });
     });
   });
