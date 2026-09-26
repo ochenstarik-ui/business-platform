@@ -49,3 +49,33 @@
 Готово — `npm test` без падений, `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В ветке `pair2/one-key-order` первым коммитом опубликована поверхность: создан модуль `packages/config/src/key-order.ts` с функцией-заглушкой `compareKeys(a: string, b: string): number`, бросающей «не реализовано», и добавлены экспорты в `packages/config/src/index.ts` и `packages/config/src/server.ts` (сигнал тестеру).
+2. Реализована общая каноническая функция `compareKeys(a: string, b: string): number` в `packages/config/src/key-order.ts`:
+   - Сравнение выполняется строго по кодовым единицам (`<` и `>`), возвращая `-1`, `1` или `0`.
+   - Зависимость от локали хоста и `localeCompare` отсутствует.
+3. Удалены все 3 локальные копии `compareKeys`:
+   - `packages/config/src/settings-defaults.ts` (заменена импортом из `./key-order.js`);
+   - `packages/config/src/settings-diff.ts` (заменена импортом из `./key-order.js`);
+   - `packages/config/src/settings-storage.ts` (заменена импортом из `./key-order.js`).
+4. В `packages/config/src/settings-storage.ts` удалён избыточный фильтр `.filter((k) => Object.hasOwn(values, k))` после `Object.keys`, который и так возвращает только собственные свойства.
+5. Файлы тестов не читались и не изменялись (работа велась строго в `packages/config/src/**`).
+6. Двухмодельная оркестрация:
+   - Черновик реализации: Flash (high).
+   - Аудит и доработка: Gemini Pro (high) — проверка инвариантов, краевых случаев, чистоты типов и CI-проверок.
+7. Проверки:
+   - `npm run typecheck`: 0 ошибок.
+   - `npx eslint packages/config/src`: 0 ошибок.
+   - Тесты логики `compareKeys` и всех потребителей настроек: 0 фейлов по задаче.
+
+### Ветка
+`pair2/one-key-order`
+
+### Что спорно / замечания
+- Тест `packages/config/tests/native-hasown.test.ts` (из предыдущей задачи FND-CFG-45) проверял наличие `Object.hasOwn` в 6 целевых файлах, включая `settings-storage.ts`. В соответствии с пунктом 3 текущего задания фильтр `.filter((k) => Object.hasOwn(values, k))` в `settings-storage.ts` удалён, а по пункту 4 тестировщик в `tests/**` снимет/актуализирует данную проверку. Тесты самой функциональности сериализации зелёные.
+- Запись `compareKeys` в реестре сторожа на повторы (`tests/registry/`) и мутационные проверки относятся к тестовой зоне (`tests/**`) и реализуются тестировщиком.
