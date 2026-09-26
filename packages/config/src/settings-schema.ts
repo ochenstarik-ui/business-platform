@@ -6,6 +6,7 @@ import {
   KRONA_FIELD_TYPES,
   type FieldType,
 } from '@krona/core';
+import { isPlainObject } from './plain-object.js';
 
 const NON_SETTINGS_FIELD_TYPES = new Set<string>([
   'relation',
@@ -59,10 +60,6 @@ export interface NormalizedSettingsSchema {
 
 function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
-function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
 function isNonEmptyString(val: unknown): val is string {
