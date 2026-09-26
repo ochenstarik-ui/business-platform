@@ -45,3 +45,29 @@
 Готово — `npm test` без падений, `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+---
+
+## Отчёт кодера (agy-codex)
+
+### Что сделано
+1. В ветке `pair3/one-header-parser` первым коммитом опубликована поверхность `apps/api/src/header-params.ts` с сигнатурами функций-заглушек `parseQValue` и `splitRespectingQuotes` (сигнал тестеру).
+2. Реализован единый модуль `apps/api/src/header-params.ts` с рабочими телами функций:
+   - `parseQValue(raw: string): number`: реализован строгий вариант с повторным `.trim()` после снятия кавычек и валидацией через `!Number.isFinite(num)` (отсекает `NaN`, `Infinity`, `-Infinity`, возвращая `1`), с нормализацией диапазона `0..1`.
+   - `splitRespectingQuotes(input: string, delimiter: string): string[]`: корректный разбор элементов заголовков с сохранением разделителей внутри кавычек и поддержкой экранирования.
+3. В потребителях `apps/api/src/accept-language.ts` и `apps/api/src/json-accept.ts`:
+   - Удалены локальные копии `parseQValue` и `splitRespectingQuotes`.
+   - Добавлен импорт `import { parseQValue, splitRespectingQuotes } from './header-params.js';`.
+4. Во всём `apps/api/src` теперь ровно по одному определению `parseQValue` и `splitRespectingQuotes` — в `header-params.ts`.
+5. Файлы тестов не читались и не изменялись (работа велась строго в `apps/api/src/**`).
+6. Оркестрация: черновик реализации — Flash (high); аудит и проверка инвариантов/краевых случаев — Gemini Pro (high).
+7. Локальные проверки:
+   - `npm run typecheck` (`tsc --build`): 0 ошибок.
+   - `npx eslint .`: 0 ошибок по всему хранилищу.
+   - Тесты затронутых потребителей (`json-accept.test.ts`, `accept-language.test.ts`, `json-accept-wiring.test.ts`): 112 passed, 0 фейлов по реализации.
+
+### Ветка
+`pair3/one-header-parser`
+
+### Что спорно / замечания
+- Сторож повторов (`tests/repeat-guard.ts`) и реестр инвентаря модулей (`apps/api/tests/sort-orphans.test.ts`) находятся в тестовой зоне (`tests/**`, `apps/api/tests/**`) и актуализируются тестировщиком согласно разделению зон ответственности.
