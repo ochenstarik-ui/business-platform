@@ -27,6 +27,7 @@ import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
 import { timestamp } from './iso-timestamp.js';
 import { requiredText } from './required-text.js';
+import { appendFilter, sortExpression } from './list-filter-sql.js';
 
 const READ_COMPANIES = PERMISSION_CONTACTS_READ;
 const WRITE_COMPANIES = PERMISSION_CONTACTS_WRITE;
@@ -182,39 +183,6 @@ export function parseCompanyListOptions(parameters: URLSearchParams): CompanyLis
   };
 }
 
-function sortExpression(field: CompanyField): string {
-  const column = SQL_FIELDS[field];
-  return NULLABLE_FIELDS.has(field) ? `COALESCE(${column}, '')` : column;
-}
-
-function appendFilter(
-  clauses: string[],
-  parameters: unknown[],
-  filter: FilterSpec<CompanyField>,
-): void {
-  const column = SQL_FIELDS[filter.field];
-  const add = (value: unknown): string => {
-    parameters.push(value);
-    return `$${parameters.length}`;
-  };
-  if (filter.op === 'in') {
-    const values = String(filter.value)
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    if (values.length === 0) throw validation('filter_value', 'invalid_list');
-    clauses.push(`${column}::text = ANY(${add(values)}::text[])`);
-    return;
-  }
-  if (filter.op === 'contains') {
-    const escaped = String(filter.value).replace(/[\\%_]/g, '\\$&');
-    clauses.push(`${column} ILIKE ${add(`%${escaped}%`)} ESCAPE '\\'`);
-    return;
-  }
-  const operators = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
-  clauses.push(`${column}::text ${operators[filter.op]} ${add(String(filter.value))}`);
-}
-
 /** Tenant-scoped company use cases protected by the CRM contact permissions. */
 export class CompaniesService {
   private readonly audited: AuthorizedActionExecutor;
@@ -245,8 +213,10 @@ export class CompaniesService {
           `(name ILIKE $${parameters.length} ESCAPE '\\' OR tax_number ILIKE $${parameters.length} ESCAPE '\\')`,
         );
       }
-      if (options.filter !== undefined) appendFilter(clauses, parameters, options.filter);
-      const expression = sortExpression(options.sort.field);
+      if (options.filter !== undefined) {
+        appendFilter(clauses, parameters, options.filter, SQL_FIELDS);
+      }
+      const expression = sortExpression(options.sort.field, SQL_FIELDS, NULLABLE_FIELDS);
       if (cursorId !== undefined) {
         const anchorRows = rowsFrom<CompanyRow>(
           await client.query(
