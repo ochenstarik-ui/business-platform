@@ -95,6 +95,8 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'minorToDecimalString',
   'serializeFilterValues',
   'toFilterSpecs',
+  'toIsoDate',
+  'toIsoInstant',
   'useBulkSelection',
   'useCommandPalette',
   'useForm',
@@ -130,7 +132,10 @@ describe('FND-UI-11 canonical public entry', () => {
   });
 
   it.each([
-    ['CommandPalette', <ui.CommandPalette key="command" open={false} onClose={vi.fn()} sources={[]} />],
+    [
+      'CommandPalette',
+      <ui.CommandPalette key="command" open={false} onClose={vi.fn()} sources={[]} />,
+    ],
     ['DonutChart', <ui.DonutChart key="donut" data={[]} />],
     ['HistoryTimeline', <ui.HistoryTimeline key="history" entries={[]} />],
     ['MetricTile', <ui.MetricTile key="metric" title="Orders" value="0" />],
