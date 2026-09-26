@@ -79,3 +79,51 @@
 ### Что спорно / замечания
 - Тест `packages/config/tests/native-hasown.test.ts` (из предыдущей задачи FND-CFG-45) проверял наличие `Object.hasOwn` в 6 целевых файлах, включая `settings-storage.ts`. В соответствии с пунктом 3 текущего задания фильтр `.filter((k) => Object.hasOwn(values, k))` в `settings-storage.ts` удалён, а по пункту 4 тестировщик в `tests/**` снимет/актуализирует данную проверку. Тесты самой функциональности сериализации зелёные.
 - Запись `compareKeys` в реестре сторожа на повторы (`tests/registry/`) и мутационные проверки относятся к тестовой зоне (`tests/**`) и реализуются тестировщиком.
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair2/one-key-order`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+  - `npm test` (`vitest run`): 347 passed | 1 skipped (348), 14420 passed | 1 skipped (14421), 0 failures (код 0).
+  - `npm run build` (`turbo run build`): 15/15 пакетов собраны успешно (код 0).
+  - `node scripts/check-docs.mjs` и `node scripts/tasks.mjs validate`: OK (831 файл, доска согласована).
+
+- **Выполнение требований задания и критериев:**
+  1. **Запись `compareKeys` в реестре сторожа (`tests/registry/compare-keys.ts`):**
+     - Создан файл `tests/registry/compare-keys.ts` со структурой `ConsolidatedItem` (`taskId: 'FND-CFG-46'`, `symbol: 'compareKeys'`, `canonicalFile: 'packages/config/src/key-order.ts'`, `scope: 'packages/config/src'`).
+     - Запись автоматически подключена в `CONSOLIDATED_REGISTRY`. Сторож повторов `tests/guard-against-repeats.test.ts` и `tests/registry-guards/` проходят без нарушений.
+  2. **Единое определение в `packages/config/src`:**
+     - Ровно одно определение `compareKeys` — в `packages/config/src/key-order.ts`.
+     - Все три бывших владельца (`settings-defaults.ts`, `settings-diff.ts`, `settings-storage.ts`) импортируют функцию из `./key-order.js` и не содержат локальных определений.
+     - Функция экспортируется через публичные точки входа пакета `index.ts` и `server.ts`.
+  3. **Поведение канонической функции `compareKeys`:**
+     - Сравнение выполняется строго по UTF-16 кодовым единицам (`<` / `>`), возвращая `-1`, `1` или `0`.
+     - Зависимость от локали хоста и вызовы `localeCompare` отсутствуют.
+     - Проверен набор расходящихся ключей `['Z', '_', 'a', 'z', 'ё']`, сортируемый строго в порядке возрастания кодовых единиц (`Z` (65) < `_` (95) < `a` (97) < `z` (122) < `ё` (1105)).
+  4. **Поведенческие проверки через каждого из трёх потребителей:**
+     - **Потребитель 1 (`applySettingsDefaults`, `settings-defaults.ts`):** раскладывает ключи строго по кодовым единицам `[Z, _, a, z, ё]` независимо от порядка ключей в схеме и во входных объектах; устойчиво сохраняет порядок при различных перестановках.
+     - **Потребитель 2 (`diffSettingsValues`, `settings-diff.ts`):** список изменений `changes` раскладывается строго по кодовым единицам `[Z, _, a, z, ё]` независимо от порядка вставки свойств в объектах `prev` и `next`.
+     - **Потребитель 3 (`serializeSettingsValues`, `settings-storage.ts`):** ключи сериализуются в порядке кодовых единиц; полученный текст сериализации для одного и того же набора побайтно одинаков при любом исходном порядке подачи ключей.
+  5. **Порчи (мутационное тестирование чувствительности, по строке `Tests` на каждую):**
+     - **Порча 1:** в общем модуле замена сравнения на `a.localeCompare(b)`:
+       - Падают проверки всех трёх потребителей (`applySettingsDefaults`, `diffSettingsValues`, `serializeSettingsValues`).
+       - Строка `Tests`:
+         `Tests  9 failed | 14 passed (23)`
+     - **Порча 2:** в общем модуле возврат `0` всегда:
+       - Падают проверки всех трёх потребителей (`applySettingsDefaults`, `diffSettingsValues`, `serializeSettingsValues`).
+       - Строка `Tests`:
+         `Tests  12 failed | 11 passed (23)`
+     - **Порча 3:** возврат копии `compareKeys` в `settings-diff.ts`:
+       - Падает сторож повторов `tests/guard-against-repeats.test.ts`. Ошибка: `Второе определение compareKeys в packages/config/src/settings-diff.ts:147, единственное место — packages/config/src/key-order.ts`.
+       - Строка `Tests`:
+         `Tests  1 failed | 19 passed (20)`
+  6. **Снятие фильтра `.filter((k) => Object.hasOwn(values, k))` в `settings-storage.ts`:**
+     - Подтверждено, что фильтр был избыточен (стоял после `Object.keys`, отдающего только собственные перечислимые свойства). В тестах сериализации безопасность и отсечение прототипных свойств сохранены, актуализирована проверка в `packages/config/tests/native-hasown.test.ts` (5 целевых файлов с `Object.hasOwn`).
+
+- **Дисциплина ролей (PAIRED-TESTING.md) и правила:**
+  - Тестировщик изменял только файлы тестов (`tests/**`, `packages/config/tests/**`) и документацию полосы (`agents/pair2/**`). Файлы реализации `packages/config/src/**` не коммитились (временные мутации проверялись и сразу откатывались через `git checkout`).
+  - Правило 5: Все пути в проверках приводятся к POSIX-виду через функцию `toPosix` (замена обратных слэшей на прямые).
+  - Правило 6: Полный тестовый файл `one-key-order.test.ts` выполняется за ~5.8 с (бюджет 20 секунд соблюдён с запасом).
