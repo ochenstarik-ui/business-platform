@@ -71,3 +71,36 @@
 
 ### Что спорно / замечания
 - Сторож повторов (`tests/repeat-guard.ts`) и реестр инвентаря модулей (`apps/api/tests/sort-orphans.test.ts`) находятся в тестовой зоне (`tests/**`, `apps/api/tests/**`) и актуализируются тестировщиком согласно разделению зон ответственности.
+
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### Что сделано
+1. Тесты написаны строго по тексту задания в тестовой зоне `tests/**` (`apps/api/tests/**`, `tests/**`), файлы реализации `src/**` не просматривались и не модифицировались (PAIRED-TESTING соблюдён).
+2. Для обоих заголовков (`Accept` и `Accept-Language`):
+   - Покрыты `q=Infinity` и `q=-Infinity`: нечисловые/неконечные значения отвергаются и получают дефолт `1`.
+   - Покрыты кавычки с пробелами внутри `q="  0.5 "`: пробелы внутри кавычек не мешают разбору веса.
+   - Покрыт явный отказ `q="  0  "`: сверяется причина отказа `ValidationError { field: 'accept', reason: 'not_acceptable' }`, а не голый отказ. В `Accept-Language` такие элементы исключаются из результирующего списка.
+3. Разделение с кавычками (`splitRespectingQuotes`):
+   - Запятая внутри кавычек не режет элемент заголовка ни для `Accept` (`application/json;profile="a,b"`), ни для `Accept-Language` (`en;format="a,b",fr;q=0.8`).
+4. Покрыты 4 мутационные порчи задания (по строке `Tests` на каждую):
+   - В новом модуле `Number.isFinite` → `Number.isNaN`: падают проверки обоих заголовков (`en;q=-Infinity` и `application/json;q=-Infinity`).
+   - Убрать повторный `.trim()`: падают проверки обоих заголовков (`en;q="   "` и `application/json;q="   "`).
+   - В `splitRespectingQuotes` перестать учитывать кавычки: падают проверки обоих заголовков (`en;note="comma,inside",ru;q=0.9` и `application/json;profile="a,b"`).
+   - Вернуть копию `parseQValue` в `json-accept.ts`: падает сторож повторов (`tests/guard-against-repeats.test.ts`).
+5. Сторож повторов и инвентарь:
+   - `parseQValue` и `splitRespectingQuotes` внесены в `CONSOLIDATED_REGISTRY` в `tests/repeat-guard.ts` с домом в `apps/api/src/header-params.ts` и областью `apps/api/src`.
+   - Добавлены проверки канонического расположения и мутационные тесты на возврат дубликатов в `tests/guard-against-repeats.test.ts`.
+   - `header-params.ts` внесён в `LIVE_MODULES` в `apps/api/tests/sort-orphans.test.ts`.
+   - Написан отдельный набор юнит-тестов для `header-params.ts` в `apps/api/tests/header-params.test.ts` (10 тестов).
+
+### Результаты прогона гейта
+- `npm run lint` — **ОК** (0 ошибок по всему хранилищу).
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок во всех 15 пакетах).
+- `npm test` (`vitest run`) — **ОК** (334 test files passed, 1 skipped, 14094 passed, **0 failed**).
+- `npm run build` (`turbo run build`) — **ОК** (все 15 пакетов собраны).
+
+### Статус
+Всё зелёное (0 фейлов, реальный прогон гейта подтверждён, заглушек нет). Файл задачи перенесён в `agents/pair3/done/`.
+
