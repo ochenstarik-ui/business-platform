@@ -73,6 +73,7 @@ export const LIVE_MODULES = [
   'entity-types.ts',
   'field-definitions.ts',
   'forwarded-for.ts',
+  'header-params.ts',
   'history.ts',
   'index.ts',
   'invites.ts',
@@ -229,7 +230,7 @@ export function collectExternalImportsFromApi(repoRoot: string): {
 
 describe('FND-API-83: Восемь сирот в сервере — разобрать по кучам (apps/api)', () => {
   describe('К1. Ничего живого не удалено', () => {
-    it('все 55 живых модулей присутствуют на диске и не пустые', () => {
+    it('все 56 живых модулей присутствуют на диске и не пустые', () => {
       for (const mod of LIVE_MODULES) {
         const filePath = path.join(API_SRC_DIR, mod);
         expect(

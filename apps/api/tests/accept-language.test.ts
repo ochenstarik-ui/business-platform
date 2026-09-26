@@ -612,5 +612,89 @@ describe('parseAcceptLanguage unit tests (API-16)', () => {
       }
     });
   });
+
+  describe('FND-API-95: Единый модуль разбора параметров заголовка (Accept-Language)', () => {
+    describe('1. Значения q=Infinity и q="  0.5 " (кавычки с пробелами внутри)', () => {
+      it('отвергает q=Infinity как нечисловой вес и применяет значение по умолчанию 1', () => {
+        const result = parseAcceptLanguage('en;q=Infinity');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([{ tag: 'en', q: 1 }]);
+        }
+      });
+
+      it('отвергает q=-Infinity как нечисловой вес и применяет значение по умолчанию 1', () => {
+        const result = parseAcceptLanguage('en;q=-Infinity');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([{ tag: 'en', q: 1 }]);
+        }
+      });
+
+      it('пробелы внутри кавычек q="  0.5 " не мешают корректному разбору веса', () => {
+        const result = parseAcceptLanguage('en;q="  0.5 "');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([{ tag: 'en', q: 0.5 }]);
+        }
+      });
+
+      it('пробелы внутри кавычек q="  0  " дают q=0 и исключают элемент из результата', () => {
+        const result = parseAcceptLanguage('en;q="  0  ", ru;q="  0.9  "');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([{ tag: 'ru', q: 0.9 }]);
+        }
+      });
+    });
+
+    describe('2. Разделение с кавычками: запятая внутри кавычек не режет элемент', () => {
+      it('параметр в кавычках с запятой не разделяет языковой элемент', () => {
+        const result = parseAcceptLanguage('en;format="a,b", fr;q=0.8');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([
+            { tag: 'en', q: 1 },
+            { tag: 'fr', q: 0.8 },
+          ]);
+        }
+      });
+    });
+
+    describe('3. Чувствительность к порчам', () => {
+      it('Tests: в новом модуле Number.isFinite -> Number.isNaN — падает проверка Accept-Language', () => {
+        // При Number.isFinite: -Infinity не конечно -> fallback q=1 -> язык остаётся в списке
+        // При Number.isNaN: -Infinity не NaN -> попадает в клампинг Math.max(0, -Infinity) = 0 -> q=0 -> язык выкидывается!
+        const result = parseAcceptLanguage('en;q=-Infinity');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([{ tag: 'en', q: 1 }]);
+        }
+      });
+
+      it('Tests: убрать повторный .trim() — падает проверка Accept-Language', () => {
+        // При повторном trim(): '"   "' после снятия кавычек тримится в '' -> пустой вес -> fallback q=1
+        // Без повторного trim(): Number('   ') === 0 в JS -> вычисляется как q=0 -> язык выкидывается!
+        const result = parseAcceptLanguage('en;q="   "');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([{ tag: 'en', q: 1 }]);
+        }
+      });
+
+      it('Tests: в splitRespectingQuotes перестать учитывать кавычки — падает проверка Accept-Language', () => {
+        // При учёте кавычек: запятая внутри "note,detail" не создаёт ложный элемент
+        const result = parseAcceptLanguage('en;note="comma,inside", ru;q=0.9');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toEqual([
+            { tag: 'en', q: 1 },
+            { tag: 'ru', q: 0.9 },
+          ]);
+        }
+      });
+    });
+  });
 });
+
 
