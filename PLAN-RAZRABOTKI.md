@@ -143,6 +143,7 @@
 - [ ] У-40. Проверка строк даты и даты-времени полей в ядре: `isValidDateString`, `isValidDateTimeString` дважды, `DATE_RE`/`DATETIME_RE` в четырёх файлах (FND-CORE-86).
 - [ ] У-41. Настройки модуля принимают модуль под пятью именами и арендатора под двумя; вызывающий один и передаёт `moduleId`/`tenantId` (FND-DB-41).
 - [ ] У-42. `hasOwn` шесть раз и `compareKeys` три раза в `packages/config/src/settings-*.ts`.
+- [ ] У-43. Построитель условий отбора в списках сервера: `appendFilter` пять раз, `sortExpression` три раза в `apps/api/src` (FND-API-96).
 
 ## Раздел 8. Эксплуатация
 

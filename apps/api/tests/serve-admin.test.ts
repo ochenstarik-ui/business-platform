@@ -40,7 +40,7 @@ function runCaddyValidate(filePath: string): { success: boolean; output: string 
       {
         encoding: 'utf8',
         stdio: 'pipe',
-        timeout: 15000,
+        timeout: 30000,
       },
     );
     return { success: true, output: res };
@@ -73,7 +73,7 @@ function runCaddyAdapt(filePath: string): { success: boolean; output: string } {
       {
         encoding: 'utf8',
         stdio: 'pipe',
-        timeout: 15000,
+        timeout: 30000,
       },
     );
     return { success: true, output: res };
