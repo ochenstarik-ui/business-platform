@@ -14,9 +14,6 @@ export interface SettingsDiff {
 
 export type SettingsValue = string | boolean | readonly string[];
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
 
 function isStringArray(val: unknown): val is readonly string[] {
   if (!Array.isArray(val)) {
@@ -79,7 +76,7 @@ export function diffSettingsValues(
     }
 
     const prevKeys = Object.keys(previous)
-      .filter((k) => hasOwn(previous, k))
+      .filter((k) => Object.hasOwn(previous, k))
       .sort(compareKeys);
 
     for (const key of prevKeys) {
@@ -90,7 +87,7 @@ export function diffSettingsValues(
     }
 
     const nextKeys = Object.keys(next)
-      .filter((k) => hasOwn(next, k))
+      .filter((k) => Object.hasOwn(next, k))
       .sort(compareKeys);
 
     for (const key of nextKeys) {
@@ -112,8 +109,8 @@ export function diffSettingsValues(
     const changes: SettingsChange[] = [];
 
     for (const key of sortedAllKeys) {
-      const inPrev = hasOwn(previous, key);
-      const inNext = hasOwn(next, key);
+      const inPrev = Object.hasOwn(previous, key);
+      const inNext = Object.hasOwn(next, key);
 
       if (!inPrev && inNext) {
         changes.push(

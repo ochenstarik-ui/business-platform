@@ -25,12 +25,9 @@ export interface SettingsMigration {
   readonly conflicts: readonly SettingsMigrationConflict[];
 }
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
 
 function getDefaultValue(field: SettingsField, defaults: Record<string, unknown>): unknown {
-  if (hasOwn(defaults, field.key)) {
+  if (Object.hasOwn(defaults, field.key)) {
     return defaults[field.key];
   }
   return undefined;
@@ -134,7 +131,7 @@ export function migrateSettingsValues(
         const newOptions = new Set<string>((nextField.options ?? []).map((o) => o.value));
 
         if (nextField.type === 'select') {
-          if (hasOwn(previousValues, key)) {
+          if (Object.hasOwn(previousValues, key)) {
             const oldVal = (previousValues as Record<string, unknown>)[key];
             if (oldVal !== undefined && oldVal !== null && oldVal !== '') {
               if (typeof oldVal !== 'string' || !newOptions.has(oldVal)) {
@@ -148,7 +145,7 @@ export function migrateSettingsValues(
           }
         } else {
           // multiselect
-          if (hasOwn(previousValues, key)) {
+          if (Object.hasOwn(previousValues, key)) {
             const oldVal = (previousValues as Record<string, unknown>)[key];
             if (oldVal !== undefined && oldVal !== null) {
               if (!Array.isArray(oldVal)) {
@@ -176,7 +173,7 @@ export function migrateSettingsValues(
       // Check 3: now_required
       // Requirement 8: Field became required: true, and old value is missing or empty string
       if (nextField.required) {
-        const hasOldVal = hasOwn(previousValues, key);
+        const hasOldVal = Object.hasOwn(previousValues, key);
         const oldVal = hasOldVal ? (previousValues as Record<string, unknown>)[key] : undefined;
         const isMissingOrEmpty =
           !hasOldVal || oldVal === undefined || oldVal === null || oldVal === '';
@@ -191,7 +188,7 @@ export function migrateSettingsValues(
       }
 
       // Value resolution: carried or defaulted
-      if (hasOwn(previousValues, key)) {
+      if (Object.hasOwn(previousValues, key)) {
         carried.push(key);
         const val = (previousValues as Record<string, unknown>)[key];
         nextValues[key] = Array.isArray(val) ? [...val] : val;

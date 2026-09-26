@@ -5,9 +5,6 @@ import { isUnsafeKey } from './unsafe-key.js';
 
 export type SettingsValue = string | boolean | readonly string[];
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
 
 
 function isStringArray(val: unknown): val is readonly string[] {
@@ -57,7 +54,7 @@ export function serializeSettingsValues(
     }
 
     const sortedKeys = Object.keys(values)
-      .filter((k) => hasOwn(values, k))
+      .filter((k) => Object.hasOwn(values, k))
       .sort(compareKeys);
 
     for (const key of sortedKeys) {

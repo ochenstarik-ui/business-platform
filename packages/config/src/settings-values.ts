@@ -7,9 +7,6 @@ export interface ValidatedSettingsValues {
   values: Record<string, string | boolean | string[]>;
 }
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
 
 
 const INTEGER_REGEX = /^-?\d+$/;
@@ -70,7 +67,7 @@ export function validateSettingsValues(
 
     // 2. Validate fields according to schema
     for (const field of fieldMap.values()) {
-      if (!hasOwn(input, field.key)) {
+      if (!Object.hasOwn(input, field.key)) {
         if (field.required) {
           return err(new ValidationError({ field: field.key, reason: 'required' }));
         }

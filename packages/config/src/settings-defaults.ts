@@ -8,9 +8,6 @@ export { isUnsafeKey };
 
 export type SettingsValue = string | boolean | readonly string[];
 
-function hasOwn(_obj: object, _prop: string): boolean {
-  throw new Error('не реализовано');
-}
 
 
 function compareKeys(a: string, b: string): number {
@@ -163,7 +160,7 @@ export function applySettingsDefaults(
       }
     }
 
-    if (hasOwn(provided, '__proto__')) {
+    if (Object.hasOwn(provided, '__proto__')) {
       return err(new ValidationError({ field: '__proto__', reason: 'unknown_key' }));
     }
 
@@ -176,10 +173,10 @@ export function applySettingsDefaults(
 
     const combined: Record<string, SettingsValue> = {};
     for (const key of fieldMap.keys()) {
-      if (hasOwn(provided, key)) {
+      if (Object.hasOwn(provided, key)) {
         const val = (provided as Record<string, unknown>)[key];
         combined[key] = Array.isArray(val) ? Object.freeze([...val]) : (val as SettingsValue);
-      } else if (hasOwn(defaults, key)) {
+      } else if (Object.hasOwn(defaults, key)) {
         const defVal = defaults[key];
         if (defVal !== undefined) {
           combined[key] = defVal;
