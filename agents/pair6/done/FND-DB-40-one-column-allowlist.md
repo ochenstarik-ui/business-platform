@@ -81,3 +81,67 @@
 
 ### Что спорно / замечания
 - Спорных моментов нет: поведение обоих построителей полностью сохранено и унифицировано.
+
+---
+
+## Отчёт тестировщика (agy6-test)
+
+### Результаты приёмки и критерии
+
+1. **К1. Единственное определение в `column-allowlist.ts`:**
+   - Во всём `packages/db/src` ровно по одному определению `parseAllowedSet` и `validateReturning` — в `packages/db/src/column-allowlist.ts`.
+   - В обоих файлах-построителях (`packages/db/src/delete-query.ts` и `packages/db/src/write-query.ts`) локальные копии удалены, подключен импорт `import { parseAllowedSet, validateReturning } from './column-allowlist.js'`.
+   - Проверено статическим AST-анализом через TypeScript Compiler API (`packages/db/tests/one-column-allowlist.test.ts`).
+
+2. **К2. Реестр сторожа повторов (`CONSOLIDATED_REGISTRY`):**
+   - Обе функции зарегистрированы в `tests/repeat-guard.ts`:
+     - `parseAllowedSet`: canonical `packages/db/src/column-allowlist.ts`, scope `packages/db/src`;
+     - `validateReturning`: canonical `packages/db/src/column-allowlist.ts`, scope `packages/db/src`.
+   - `tests/guard-against-repeats.test.ts` полностью зелёный (36 passed, 0 failures).
+
+3. **К3 (Требование 1). Поведение `RETURNING` для ОБОИХ построителей:**
+   - Построитель удаления (`buildDeleteQuery`):
+     - столбец вне разрешённого списка в `RETURNING` отвергается с причиной `field_not_allowed` (`field: 'returning'`);
+     - не-строка в списке (`[123]`, `[null]`, `[true]`, `[{}]`) отвергается с ошибкой валидации;
+     - допустимый столбец проходит в `RETURNING` (включая многоколоночный `RETURNING`).
+   - Построители записи (`buildInsertQuery`, `buildUpdateQuery`, `buildUpsertQuery`):
+     - столбец вне разрешённого списка отвергается с причиной `field_not_allowed`;
+     - не-строка в списке отвергается во всех трёх построителях;
+     - допустимый столбец проходит во всех трёх построителях. При отсутствии `allowedColumns` в `buildUpsertQuery` опциональный `allowedSet` разрешает динамические столбцы, при наличии — строго валидирует.
+
+4. **К4 (Требование 2). Поведение `parseAllowedSet`:**
+   - Напрямую: не-массив (`null`, `undefined`, `42`, строка, объект) возвращает пустые `allowedSet` (size 0) и `allowedList` (`[]`).
+   - Массив с не-строками (`['id', 123, null, 'email']`) отфильтровывает не-строки, оставляя только строки (`'id'`, `'email'`).
+   - Проверено через оба построителя: в `delete-query` и в `write-query` не-строки отфильтровываются и не попадают в итоговый набор разрешённых столбцов, а не-массив `allowedColumns` блокирует любые поля с `field_not_allowed`.
+
+5. **К5 (Требование 3). Порчи (мутационная проверка), по строке `Tests` на каждую:**
+   - **Порча 1:** в новом модуле перестать сверять столбец с набором — падают проверки **обоих** построителей:
+     - Строка `Tests` в `one-column-allowlist.test.ts`:
+       `Tests  7 failed | 21 passed (28)`
+     - Строка `Tests` по комплексу построителей (`one-column-allowlist.test.ts`, `delete-query.test.ts`, `write-query.test.ts`):
+       `Tests  11 failed | 154 passed (165)`
+       (падают тесты в `delete-query.test.ts`, `write-query.test.ts` и `one-column-allowlist.test.ts`).
+   - **Порча 2:** в `parseAllowedSet` пропускать не-строки — падают проверки обоих:
+     - Строка `Tests` в `one-column-allowlist.test.ts`:
+       `Tests  4 failed | 24 passed (28)`
+       (падают проверки для построителя удаления, построителя записи, прямой unit-тест и тест мутационного доказательства).
+   - **Порча 3:** вернуть копию `validateReturning` в `write-query.ts` — падает сторож повторов:
+     - Строка `Tests` в `tests/guard-against-repeats.test.ts`:
+       `Tests  1 failed | 35 passed (36)`
+       (падающий тест фиксирует ошибку: `Второе определение 'validateReturning' в packages/db/src/write-query.ts, единственное место — packages/db/src/column-allowlist.ts`).
+
+### Прогон гейта качества
+
+- `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+- `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+- `npm test` (`vitest run`) — 334 passed, 1 skipped, 14 093 passed, 0 failures (код 0).
+- `npm run build` (`turbo run build`) — 15 successful, 0 failed (код 0).
+
+### Дисциплина ролей (PAIRED-TESTING.md) и правила
+
+- Тестировщик изменял только файлы тестов (`tests/repeat-guard.ts`, `packages/db/tests/one-column-allowlist.test.ts`) и документацию полосы (`agents/pair6/**`).
+- Исходный код `src/**` не модифицировался (`git diff origin/main -- packages/db/src` чистый).
+- Правило 5: Пути нормализованы через `toPosix` (`replace(/\\/g, '/')`).
+- Правило 6: Внутрипроцессные быстрые проверки, выполнение пакета тестов ~300 мс при лимите 20 с.
+- Ветка синхронизирована с `origin/main`.
+- Задача полностью принята и перенесена в `done/`.
