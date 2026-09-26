@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import * as core from '@krona/core';
 import {
@@ -141,6 +141,18 @@ afterEach(async () => {
       return new Promise<void>((resolve) => server.close(() => resolve()));
     }),
   );
+});
+
+// Сроки приглашений в образцах ниже записаны датами (создано 17.09, истекает 24.09), а сервис
+// берёт текущее время сам. Без закреплённых часов проверки начинают падать по календарю.
+// Подменяется только Date: таймеры и сокеты проверок маршрутов работают как обычно.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-17T12:00:00.000Z'));
+});
+
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 describe('parseInviteListOptions', () => {
