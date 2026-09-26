@@ -238,6 +238,20 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/db/src',
   ),
+  makeConsolidatedItem(
+    'parseAllowedSet',
+    'packages/db/src/column-allowlist.ts',
+    'разбор набора разрешённых столбцов в базе',
+    undefined,
+    'packages/db/src',
+  ),
+  makeConsolidatedItem(
+    'validateReturning',
+    'packages/db/src/column-allowlist.ts',
+    'валидация предложения RETURNING в базе',
+    undefined,
+    'packages/db/src',
+  ),
 ]);
 
 /**
