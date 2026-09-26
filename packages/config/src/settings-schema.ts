@@ -58,9 +58,6 @@ export interface NormalizedSettingsSchema {
   groups: SettingsGroup[];
 }
 
-function hasOwn(obj: object, prop: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, prop);
-}
 
 function isNonEmptyString(val: unknown): val is string {
   return typeof val === 'string' && val.trim().length > 0;
@@ -87,7 +84,7 @@ export function normalizeSettingsSchema(
       return err(new ValidationError({ field: 'settings_schema', reason: 'invalid_type' }));
     }
 
-    if (!hasOwn(input, 'groups') || !Array.isArray(input.groups)) {
+    if (!Object.hasOwn(input, 'groups') || !Array.isArray(input.groups)) {
       return err(new ValidationError({ field: 'settings_schema', reason: 'invalid_type' }));
     }
 
@@ -101,11 +98,11 @@ export function normalizeSettingsSchema(
       }
 
       if (
-        !hasOwn(rawGroup, 'key') ||
+        !Object.hasOwn(rawGroup, 'key') ||
         !isNonEmptyString(rawGroup.key) ||
-        !hasOwn(rawGroup, 'label') ||
+        !Object.hasOwn(rawGroup, 'label') ||
         !isNonEmptyString(rawGroup.label) ||
-        !hasOwn(rawGroup, 'fields') ||
+        !Object.hasOwn(rawGroup, 'fields') ||
         !Array.isArray(rawGroup.fields)
       ) {
         return err(new ValidationError({ field: 'groups', reason: 'invalid_group' }));
@@ -132,7 +129,7 @@ export function normalizeSettingsSchema(
           return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
         }
 
-        if (!hasOwn(rawField, 'key') || !isNonEmptyString(rawField.key)) {
+        if (!Object.hasOwn(rawField, 'key') || !isNonEmptyString(rawField.key)) {
           return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
         }
 
@@ -142,12 +139,12 @@ export function normalizeSettingsSchema(
           return err(new ValidationError({ field: 'fields', reason: 'reserved_field_key' }));
         }
 
-        if (!hasOwn(rawField, 'label') || !isNonEmptyString(rawField.label)) {
+        if (!Object.hasOwn(rawField, 'label') || !isNonEmptyString(rawField.label)) {
           return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
         }
 
         if (
-          !hasOwn(rawField, 'type') ||
+          !Object.hasOwn(rawField, 'type') ||
           typeof rawField.type !== 'string' ||
           !FIELD_TYPE_SET.has(rawField.type)
         ) {
@@ -163,7 +160,7 @@ export function normalizeSettingsSchema(
         seenFieldKeys.add(fieldKey);
 
         let required = false;
-        if (hasOwn(rawField, 'required') && rawField.required !== undefined) {
+        if (Object.hasOwn(rawField, 'required') && rawField.required !== undefined) {
           if (typeof rawField.required !== 'boolean') {
             return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
           }
@@ -171,7 +168,7 @@ export function normalizeSettingsSchema(
         }
 
         let description: string | undefined = undefined;
-        if (hasOwn(rawField, 'description') && rawField.description !== undefined) {
+        if (Object.hasOwn(rawField, 'description') && rawField.description !== undefined) {
           if (typeof rawField.description !== 'string') {
             return err(new ValidationError({ field: 'fields', reason: 'invalid_field' }));
           }
@@ -182,7 +179,7 @@ export function normalizeSettingsSchema(
 
         if (fieldType === 'select' || fieldType === 'multiselect') {
           if (
-            !hasOwn(rawField, 'options') ||
+            !Object.hasOwn(rawField, 'options') ||
             !Array.isArray(rawField.options) ||
             rawField.options.length === 0
           ) {
@@ -193,9 +190,9 @@ export function normalizeSettingsSchema(
           for (const rawOpt of rawField.options) {
             if (
               !isPlainObject(rawOpt) ||
-              !hasOwn(rawOpt, 'value') ||
+              !Object.hasOwn(rawOpt, 'value') ||
               !isNonEmptyString(rawOpt.value) ||
-              !hasOwn(rawOpt, 'label') ||
+              !Object.hasOwn(rawOpt, 'label') ||
               !isNonEmptyString(rawOpt.label)
             ) {
               return err(new ValidationError({ field: 'options', reason: 'missing_options' }));
