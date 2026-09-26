@@ -114,6 +114,14 @@ function expectError<T>(result: Result<T, ValidationError>): ValidationError {
   return result.error;
 }
 
+function expectOk<T>(result: Result<T, ValidationError>): T {
+  if (isErr(result)) {
+    throw new Error(`Expected ok result, got error: ${JSON.stringify(result.error)}`);
+  }
+  expect(isOk(result)).toBe(true);
+  return result.value;
+}
+
 function getDetails(err: ValidationError): Record<string, unknown> {
   const errRecord = err as unknown as Record<string, unknown>;
   const details = (err.details ?? errRecord) as Record<string, unknown>;
@@ -531,6 +539,34 @@ describe('FND-CFG-43 — девять копий isPlainObject: свести к 
     });
 
     describe('5. settings-defaults: схема со строгой проверкой отвергает не-простые объекты', () => {
+      class ClassSchema {
+        public groups = [
+          {
+            key: 'gen',
+            label: 'General',
+            fields: [
+              { key: 'site_title', type: 'text' as const, label: 'Title', required: false, default: 'Default Title' },
+            ],
+          },
+        ];
+      }
+
+      class ClassGroup {
+        public key = 'class_grp';
+        public label = 'Class Group';
+        public fields = [
+          { key: 'class_grp_field', type: 'text' as const, label: 'Field', required: false, default: 'from_class_group' },
+        ];
+      }
+
+      class ClassField {
+        public key = 'class_field_key';
+        public type = 'text' as const;
+        public label = 'Class Field';
+        public required = false;
+        public default = 'class_field_default';
+      }
+
       it('applySettingsDefaults и extractSettingsDefaults отвергают схему вида Date', () => {
         const errApply = expectError(
           applySettingsDefaults(new Date() as unknown as NormalizedSettingsSchema, {}),
@@ -542,14 +578,302 @@ describe('FND-CFG-43 — девять копий isPlainObject: свести к 
         );
         expect(getDetails(errExtract).reason).toBe('invalid_type');
       });
+
+      it('схема как образец класса с корректным полем groups отвергается с reason invalid_type (отличие от слабой проверки)', () => {
+        const classSchema = new ClassSchema() as unknown as NormalizedSettingsSchema;
+
+        const errExtract = expectError(extractSettingsDefaults(classSchema));
+        expect(getDetails(errExtract).field).toBe('schema');
+        expect(getDetails(errExtract).reason).toBe('invalid_type');
+
+        const errApply = expectError(applySettingsDefaults(classSchema, {}));
+        expect(getDetails(errApply).field).toBe('schema');
+        expect(getDetails(errApply).reason).toBe('invalid_type');
+      });
+
+      it('схема с прототипом (Object.create) с корректным полем groups отвергается с reason invalid_type', () => {
+        const protoSchema = Object.assign(Object.create({ customProto: true }), {
+          groups: [
+            {
+              key: 'gen',
+              label: 'General',
+              fields: [
+                { key: 'proto_field', type: 'text' as const, label: 'Field', required: false, default: 'val' },
+              ],
+            },
+          ],
+        }) as NormalizedSettingsSchema;
+
+        const errExtract = expectError(extractSettingsDefaults(protoSchema));
+        expect(getDetails(errExtract).field).toBe('schema');
+        expect(getDetails(errExtract).reason).toBe('invalid_type');
+
+        const errApply = expectError(applySettingsDefaults(protoSchema, {}));
+        expect(getDetails(errApply).field).toBe('schema');
+        expect(getDetails(errApply).reason).toBe('invalid_type');
+      });
+
+      it('группа как образец класса или Object.create отбрасывается: поля пропускаются в extract и считаются неизвестными в apply', () => {
+        const schemaWithClassGroup = {
+          groups: [
+            new ClassGroup(),
+            {
+              key: 'plain_grp',
+              label: 'Plain Group',
+              fields: [
+                { key: 'plain_field', type: 'text' as const, label: 'Plain Field', required: false },
+              ],
+            },
+          ],
+        } as unknown as NormalizedSettingsSchema;
+
+        // В extractSettingsDefaults поле из class group отброшено (пропущено), а plain_field присутствует
+        const defaults = expectOk(extractSettingsDefaults(schemaWithClassGroup));
+        expect(defaults.plain_field).toBe('');
+        expect('class_grp_field' in defaults).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(defaults, 'class_grp_field')).toBe(false);
+
+        // В applySettingsDefaults поле из class group считается неизвестным (не попало в knownKeys)
+        const errApply = expectError(
+          applySettingsDefaults(schemaWithClassGroup, { class_grp_field: 'user_val' }),
+        );
+        expect(getDetails(errApply).field).toBe('class_grp_field');
+        expect(getDetails(errApply).reason).toBe('unknown_key');
+
+        // Проверка с Object.create для группы
+        const protoGroup = Object.assign(Object.create({ proto: true }), {
+          key: 'proto_grp',
+          label: 'Proto Group',
+          fields: [
+            { key: 'proto_grp_field', type: 'text' as const, label: 'P Field', required: false },
+          ],
+        });
+        const schemaWithProtoGroup = {
+          groups: [protoGroup],
+        } as unknown as NormalizedSettingsSchema;
+
+        const defaultsProto = expectOk(extractSettingsDefaults(schemaWithProtoGroup));
+        expect('proto_grp_field' in defaultsProto).toBe(false);
+
+        const errApplyProto = expectError(
+          applySettingsDefaults(schemaWithProtoGroup, { proto_grp_field: 'user_val' }),
+        );
+        expect(getDetails(errApplyProto).field).toBe('proto_grp_field');
+        expect(getDetails(errApplyProto).reason).toBe('unknown_key');
+      });
+
+      it('поле как образец класса или Object.create отбрасывается: пропускается в extract и считается неизвестным в apply', () => {
+        const schemaWithClassField = {
+          groups: [
+            {
+              key: 'plain_grp',
+              label: 'Plain Group',
+              fields: [
+                new ClassField(),
+                { key: 'plain_field', type: 'text' as const, label: 'Plain Field', required: false },
+              ],
+            },
+          ],
+        } as unknown as NormalizedSettingsSchema;
+
+        // В extractSettingsDefaults поле-класс отброшено (пропущено), а plain_field присутствует
+        const defaults = expectOk(extractSettingsDefaults(schemaWithClassField));
+        expect(defaults.plain_field).toBe('');
+        expect('class_field_key' in defaults).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(defaults, 'class_field_key')).toBe(false);
+
+        // В applySettingsDefaults поле-класс считается неизвестным
+        const errApply = expectError(
+          applySettingsDefaults(schemaWithClassField, { class_field_key: 'user_val' }),
+        );
+        expect(getDetails(errApply).field).toBe('class_field_key');
+        expect(getDetails(errApply).reason).toBe('unknown_key');
+
+        // Проверка с Object.create для поля
+        const protoField = Object.assign(Object.create({ proto: true }), {
+          key: 'proto_field_key',
+          type: 'text' as const,
+          label: 'Proto Field',
+          required: false,
+        });
+        const schemaWithProtoField = {
+          groups: [
+            {
+              key: 'plain_grp',
+              label: 'Plain Group',
+              fields: [protoField],
+            },
+          ],
+        } as unknown as NormalizedSettingsSchema;
+
+        const defaultsProto = expectOk(extractSettingsDefaults(schemaWithProtoField));
+        expect('proto_field_key' in defaultsProto).toBe(false);
+
+        const errApplyProto = expectError(
+          applySettingsDefaults(schemaWithProtoField, { proto_field_key: 'user_val' }),
+        );
+        expect(getDetails(errApplyProto).field).toBe('proto_field_key');
+        expect(getDetails(errApplyProto).reason).toBe('unknown_key');
+      });
     });
 
     describe('6. settings-values: валидация схемы в validateSettingsValues отвергает не-простые объекты', () => {
-      it('validateSettingsValues отвергает схему вида Date или образец класса', () => {
+      class ClassSchema {
+        public groups = [
+          {
+            key: 'gen',
+            label: 'General',
+            fields: [
+              { key: 'site_title', type: 'text' as const, label: 'Title', required: false },
+            ],
+          },
+        ];
+      }
+
+      class ClassGroup {
+        public key = 'class_grp';
+        public label = 'Class Group';
+        public fields = [
+          { key: 'in_class_grp', type: 'text' as const, label: 'F', required: false },
+        ];
+      }
+
+      class ClassField {
+        public key = 'in_class_field';
+        public type = 'text' as const;
+        public label = 'Field';
+        public required = false;
+      }
+
+      it('validateSettingsValues отвергает схему вида Date', () => {
         const errSchema = expectError(
           validateSettingsValues(new Date() as unknown as NormalizedSettingsSchema, {}),
         );
         expect(getDetails(errSchema).reason).toBe('invalid_type');
+        expect(getDetails(errSchema).field).toBe('values');
+      });
+
+      it('схема как образец класса с корректным полем groups отвергается с reason invalid_type (отличие от слабой проверки)', () => {
+        const classSchema = new ClassSchema() as unknown as NormalizedSettingsSchema;
+
+        // При пустом вводе {}
+        const errEmpty = expectError(validateSettingsValues(classSchema, {}));
+        expect(getDetails(errEmpty).reason).toBe('invalid_type');
+        expect(getDetails(errEmpty).field).toBe('values');
+
+        // При валидном вводе { site_title: 'Krona' }
+        const errWithInput = expectError(validateSettingsValues(classSchema, { site_title: 'Krona' }));
+        expect(getDetails(errWithInput).reason).toBe('invalid_type');
+        expect(getDetails(errWithInput).field).toBe('values');
+      });
+
+      it('схема с прототипом (Object.create) с корректным полем groups отвергается с reason invalid_type', () => {
+        const protoSchema = Object.assign(Object.create({ customProto: true }), {
+          groups: [
+            {
+              key: 'gen',
+              label: 'General',
+              fields: [
+                { key: 'proto_field', type: 'text' as const, label: 'Field', required: false },
+              ],
+            },
+          ],
+        }) as NormalizedSettingsSchema;
+
+        const errProto = expectError(validateSettingsValues(protoSchema, { proto_field: 'test' }));
+        expect(getDetails(errProto).reason).toBe('invalid_type');
+        expect(getDetails(errProto).field).toBe('values');
+      });
+
+      it('группа как образец класса или Object.create отбрасывается: её поля не попадают в карту и отвергаются как unknown_key', () => {
+        const schemaWithClassGroup = {
+          groups: [
+            new ClassGroup(),
+            {
+              key: 'plain_grp',
+              label: 'Plain Group',
+              fields: [
+                { key: 'plain_field', type: 'text' as const, label: 'Plain Field', required: false },
+              ],
+            },
+          ],
+        } as unknown as NormalizedSettingsSchema;
+
+        // Поле из plain_grp валидируется успешно
+        const okPlain = expectOk(
+          validateSettingsValues(schemaWithClassGroup, { plain_field: 'valid_val' }),
+        );
+        expect(okPlain.values.plain_field).toBe('valid_val');
+
+        // Ввод поля из class group отвергается как неизвестный (группа не попала в fieldMap)
+        const errClassGrp = expectError(
+          validateSettingsValues(schemaWithClassGroup, { in_class_grp: 'some_val' }),
+        );
+        expect(getDetails(errClassGrp).field).toBe('in_class_grp');
+        expect(getDetails(errClassGrp).reason).toBe('unknown_key');
+
+        // Проверка с Object.create для группы
+        const protoGroup = Object.assign(Object.create({ proto: true }), {
+          key: 'proto_grp',
+          label: 'Proto Group',
+          fields: [
+            { key: 'in_proto_grp', type: 'text' as const, label: 'Field', required: false },
+          ],
+        });
+        const schemaWithProtoGroup = {
+          groups: [protoGroup],
+        } as unknown as NormalizedSettingsSchema;
+
+        const errProtoGrp = expectError(
+          validateSettingsValues(schemaWithProtoGroup, { in_proto_grp: 'some_val' }),
+        );
+        expect(getDetails(errProtoGrp).field).toBe('in_proto_grp');
+        expect(getDetails(errProtoGrp).reason).toBe('unknown_key');
+      });
+
+      it('поле как образец класса или Object.create отбрасывается: не попадает в карту и отвергается как unknown_key', () => {
+        const schemaWithClassField = {
+          groups: [
+            {
+              key: 'plain_grp',
+              label: 'Plain Group',
+              fields: [
+                new ClassField(),
+                { key: 'plain_field', type: 'text' as const, label: 'Plain Field', required: false },
+              ],
+            },
+          ],
+        } as unknown as NormalizedSettingsSchema;
+
+        // Ввод поля-класса отвергается как unknown_key
+        const errClassField = expectError(
+          validateSettingsValues(schemaWithClassField, { in_class_field: 'some_val' }),
+        );
+        expect(getDetails(errClassField).field).toBe('in_class_field');
+        expect(getDetails(errClassField).reason).toBe('unknown_key');
+
+        // Проверка с Object.create для поля
+        const protoField = Object.assign(Object.create({ proto: true }), {
+          key: 'in_proto_field',
+          type: 'text' as const,
+          label: 'Field',
+          required: false,
+        });
+        const schemaWithProtoField = {
+          groups: [
+            {
+              key: 'plain_grp',
+              label: 'Plain Group',
+              fields: [protoField],
+            },
+          ],
+        } as unknown as NormalizedSettingsSchema;
+
+        const errProtoField = expectError(
+          validateSettingsValues(schemaWithProtoField, { in_proto_field: 'some_val' }),
+        );
+        expect(getDetails(errProtoField).field).toBe('in_proto_field');
+        expect(getDetails(errProtoField).reason).toBe('unknown_key');
       });
     });
 
