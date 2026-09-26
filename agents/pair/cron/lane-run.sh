@@ -26,7 +26,8 @@ TIMEOUT="${KRONA_AGY_TIMEOUT:-40m}"
 # Аккаунты, которые можно занимать. null закреплён за владельцем — его здесь нет и быть не должно.
 # victor, family, semya переданы третьей сессии (secretary-ai) и закреплены за ней —
 # здесь их быть не должно, иначе две сессии возьмут один аккаунт.
-POOL="${KRONA_ACCOUNT_POOL:-one two tree four five six seven eight sushigedza asushigedza a010}"
+# seven, eight, a010 отданы той же сессии 2026-09-26 под вторую пару Секретаря — тоже не брать.
+POOL="${KRONA_ACCOUNT_POOL:-one two tree four five six sushigedza asushigedza}"
 
 # Каталог замков занятости аккаунтов. Замок держится ровно столько, сколько идёт прогон.
 LOCKDIR="${KRONA_ACCOUNT_LOCKDIR:-/srv/projects/krona-acct-locks}"

@@ -21,6 +21,8 @@ export interface DefinitionOccurrence {
 }
 
 export interface ConsolidatedItem {
+  /** Задача, в которой вещь была сведена. */
+  readonly taskId: string;
   /** Имя символа / идентификатора (например, 'positiveLimit') */
   readonly symbol: string;
   /** Относительный POSIX-путь к файлу с единственным определением */
@@ -31,6 +33,51 @@ export interface ConsolidatedItem {
   readonly patterns?: readonly RegExp[];
   /** Ограничение области проверки (префикс пути), если сведение ограничено пакетом */
   readonly scope?: string;
+}
+
+/** Модуль одной записи реестра из tests/registry. */
+export interface ConsolidatedRegistryModule {
+  readonly default: ConsolidatedItem;
+}
+
+/** Нижняя граница записей, защищающая обход каталога от молчаливой потери файлов. */
+export const CONSOLIDATED_REGISTRY_MINIMUM = 29;
+
+/** Собирает и проверяет реестр из отдельных модулей записей. */
+export function loadConsolidatedRegistry(
+  modules: Readonly<Record<string, ConsolidatedRegistryModule>>,
+  minimum: number = CONSOLIDATED_REGISTRY_MINIMUM,
+): readonly ConsolidatedItem[] {
+  const moduleEntries = Object.entries(modules).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  if (moduleEntries.length < minimum) {
+    throw new Error(
+      `Реестр сведённого: ожидалось не менее ${minimum} файлов записей, найдено ${moduleEntries.length}`,
+    );
+  }
+
+  const seenSymbols = new Map<string, string>();
+  const items = moduleEntries.map(([modulePath, module]) => {
+    const item = module.default;
+    const previousPath = seenSymbols.get(item.symbol);
+    if (previousPath) {
+      throw new Error(
+        `Запись \`${item.symbol}\` повторяется в \`${previousPath}\` и \`${modulePath}\``,
+      );
+    }
+    seenSymbols.set(item.symbol, modulePath);
+    return makeConsolidatedItem(
+      item.symbol,
+      item.canonicalFile,
+      item.description,
+      item.patterns,
+      item.scope,
+      item.taskId,
+    );
+  });
+
+  return Object.freeze(items);
 }
 
 export interface RepeatViolation {
@@ -112,6 +159,7 @@ export function makeConsolidatedItem(
   description: string,
   patterns?: readonly RegExp[],
   scope?: string,
+  taskId: string = 'FND-CORE-79',
 ): ConsolidatedItem {
   const canonical = normalizeRepoPath(canonicalFile);
   const pats = patterns ?? createDefinitionPatterns(symbol);
@@ -121,138 +169,15 @@ export function makeConsolidatedItem(
     description,
     patterns: pats,
     ...(scope ? { scope: normalizeRepoPath(scope) } : {}),
+    taskId,
   };
 }
 
-export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze([
-  makeConsolidatedItem('positiveLimit', 'apps/api/src/pagination.ts', 'ограничение размера страницы'),
-  makeConsolidatedItem('CURRENCY_MINOR_UNITS', 'packages/core/src/currency-registry.ts', 'шкала знаков валюты'),
-  makeConsolidatedItem('isUniqueViolation', 'apps/api/src/db-errors.ts', 'опознание ошибки уникальности'),
-  makeConsolidatedItem('parseQueryRows', 'apps/worker/src/db-rows.ts', 'разбор ответа базы у работника'),
-  makeConsolidatedItem('BUILTIN_ROUTE_ROOTS', 'apps/api/src/caddy.ts', 'список встроенных маршрутов'),
-  makeConsolidatedItem('findTenantLoginPrincipal', 'apps/api/src/login-principal.ts', 'запрос о входе'),
-  makeConsolidatedItem('getRepoFiles', 'tests/repo-walk.ts', 'обход хранилища для сторожей'),
-  makeConsolidatedItem('CONSOLIDATED_REGISTRY', 'tests/repeat-guard.ts', 'реестр сведённых определений'),
-  makeConsolidatedItem('generateUlid', 'packages/core/src/ulid.ts', 'генератор ULID'),
-  makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
-  makeConsolidatedItem(
-    'deepFreeze',
-    'packages/core/src/deep-freeze.ts',
-    'глубокая заморозка объектов в ядре',
-    undefined,
-    'packages/core/src',
-  ),
-  makeConsolidatedItem(
-    'isValidDate',
-    'packages/core/src/valid-date.ts',
-    'проверка валидности даты в ядре',
-    undefined,
-    'packages/core/src',
-  ),
-  makeConsolidatedItem(
-    'validation',
-    'apps/api/src/validation-error.ts',
-    'функция создания ValidationError',
-    undefined,
-    'apps/api/src',
-  ),
-  makeConsolidatedItem(
-    'timestamp',
-    'apps/api/src/iso-timestamp.ts',
-    'преобразование даты в ISO-строку',
-    undefined,
-    'apps/api/src',
-  ),
-  makeConsolidatedItem(
-    'errorMessage',
-    'apps/worker/src/error-message.ts',
-    'извлечение текста ошибки в работнике',
-    undefined,
-    'apps/worker/src',
-  ),
-  makeConsolidatedItem(
-    'isRecord',
-    'packages/core/src/is-record.ts',
-    'проверка объекта-записи в ядре',
-    undefined,
-    'packages/core/src',
-  ),
-  makeConsolidatedItem(
-    'parseStrictInt',
-    'packages/config/src/strict-int.ts',
-    'разбор целого из окружения в пакете настроек',
-  ),
-  makeConsolidatedItem(
-    'requiredText',
-    'apps/api/src/required-text.ts',
-    'проверка обязательного текстового поля в api',
-    undefined,
-    'apps/api/src',
-  ),
-  makeConsolidatedItem(
-    'compareAsc',
-    'apps/api/src/compare-asc.ts',
-    'сравнение строк по возрастанию без localeCompare',
-    undefined,
-    'apps/api/src',
-  ),
-  makeConsolidatedItem(
-    'fail',
-    'packages/core/src/fail.ts',
-    'функция создания ошибки валидации в ядре',
-    undefined,
-    'packages/core/src',
-  ),
-  makeConsolidatedItem(
-    'isUnsafeKey',
-    'packages/config/src/unsafe-key.ts',
-    'отсев опасных ключей в пакете настроек',
-    undefined,
-    'packages/config/src',
-  ),
-  makeConsolidatedItem(
-    'isValidFieldType',
-    'packages/core/src/valid-field-type.ts',
-    'проверка допустимости вида поля в ядре',
-    undefined,
-    'packages/core/src',
-  ),
-  makeConsolidatedItem(
-    'isPlainObject',
-    'packages/config/src/plain-object.ts',
-    'проверка простого объекта в пакете настроек',
-    undefined,
-    'packages/config/src',
-  ),
-  makeConsolidatedItem(
-    'snakeToCamel',
-    'packages/db/src/name-case.ts',
-    'преобразование змеиного регистра в верблюжий в базе',
-    undefined,
-    'packages/db/src',
-  ),
-  makeConsolidatedItem(
-    'camelToSnake',
-    'packages/db/src/name-case.ts',
-    'преобразование верблюжьего регистра в змеиный в базе',
-    undefined,
-    'packages/db/src',
-  ),
-  makeConsolidatedItem(
-    'parseAllowedSet',
-    'packages/db/src/column-allowlist.ts',
-    'разбор набора разрешённых столбцов в базе',
-    undefined,
-    'packages/db/src',
-  ),
-  makeConsolidatedItem(
-    'validateReturning',
-    'packages/db/src/column-allowlist.ts',
-    'валидация предложения RETURNING в базе',
-    undefined,
-    'packages/db/src',
-  ),
-]);
+const registryModules = import.meta.glob<ConsolidatedRegistryModule>('./registry/*.ts', {
+  eager: true,
+});
+
+export const CONSOLIDATED_REGISTRY = loadConsolidatedRegistry(registryModules);
 
 /**
  * Проверяет, является ли файл боевым исходником, исключая тесты и артефакты сборки.
@@ -298,12 +223,7 @@ export function findDefinitionsInFile(
 
   let sf: ts.SourceFile | null = null;
   try {
-    sf = ts.createSourceFile(
-      relPath,
-      content,
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, true);
   } catch {
     sf = null;
   }
@@ -343,8 +263,11 @@ export function findDefinitionsInFile(
       // 3. VariableDeclaration (только на уровне модуля или если значение — функция)
       else if (ts.isVariableDeclaration(node)) {
         const stmt = node.parent?.parent;
-        const isTopLevel = stmt?.parent && (ts.isSourceFile(stmt.parent) || ts.isModuleBlock(stmt.parent));
-        const isFnInit = node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer));
+        const isTopLevel =
+          stmt?.parent && (ts.isSourceFile(stmt.parent) || ts.isModuleBlock(stmt.parent));
+        const isFnInit =
+          node.initializer &&
+          (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer));
         if (!isTopLevel && !isFnInit) {
           // Игнорируем локальные нефункциональные переменные внутри тел функций (например, const timestamp = now())
           ts.forEachChild(node, visit);
@@ -364,7 +287,11 @@ export function findDefinitionsInFile(
           }
         } else if (ts.isObjectBindingPattern(node.name) || ts.isArrayBindingPattern(node.name)) {
           for (const elem of node.name.elements) {
-            if (ts.isBindingElement(elem) && ts.isIdentifier(elem.name) && elem.name.text === symbol) {
+            if (
+              ts.isBindingElement(elem) &&
+              ts.isIdentifier(elem.name) &&
+              elem.name.text === symbol
+            ) {
               const line = sf.getLineAndCharacterOfPosition(elem.getStart(sf)).line + 1;
               if (!seenLines.has(line)) {
                 seenLines.add(line);
