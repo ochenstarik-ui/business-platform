@@ -226,9 +226,13 @@ describe('FND-CFG-45: замена hasOwn на нативный Object.hasOwn в
     });
   });
 
-  describe('К1: В целевых 6 файлах packages/config/src используется нативный Object.hasOwn', () => {
-    it('все 6 целевых файлов используют нативный Object.hasOwn', () => {
-      for (const targetName of TARGET_SIX_FILES) {
+  describe('К1: В целевых файлах packages/config/src используется нативный Object.hasOwn', () => {
+    // В FND-CFG-46 избыточный фильтр .filter((k) => Object.hasOwn(values, k)) в settings-storage.ts
+    // был снят (Object.keys и так возвращает только собственные ключи), поэтому файлов с Object.hasOwn — 5.
+    const FILES_USING_HASOWN = TARGET_SIX_FILES.filter((f) => f !== 'settings-storage.ts');
+
+    it('целевые файлы используют нативный Object.hasOwn', () => {
+      for (const targetName of FILES_USING_HASOWN) {
         const targetPath = normalizePath(path.join(CONFIG_SRC_DIR, targetName));
         const content = fs.readFileSync(targetPath, 'utf8');
         expect(

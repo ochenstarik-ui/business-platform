@@ -48,3 +48,4 @@ export * from './module-call-limits.js';
 export { isUnsafeKey } from './unsafe-key.js';
 export { isPlainObject } from './plain-object.js';
 export { isSettingsRecord } from './settings-record.js';
+export { compareKeys } from './key-order.js';

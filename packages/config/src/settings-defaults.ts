@@ -1,4 +1,5 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
+import { compareKeys } from './key-order.js';
 import { isPlainObject } from './plain-object.js';
 import { isSettingsRecord } from './settings-record.js';
 import { isUnsafeKey } from './unsafe-key.js';
@@ -7,14 +8,6 @@ export { isUnsafeKey };
 
 
 export type SettingsValue = string | boolean | readonly string[];
-
-
-
-function compareKeys(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
 
 function createSortedFrozenRecord(
   entries: Record<string, SettingsValue>,
