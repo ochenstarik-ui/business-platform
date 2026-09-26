@@ -80,3 +80,36 @@
 
 ### 4. Что спорно
 - Расхождений по регулярным выражениям `DATE_RE` и `DATETIME_RE` между четырьмя файлами не было (во всех файлах использовались в точности одинаковые шаблоны).
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Прогон гейта на ветке `pair/one-date-string-check`
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test` — 337 passed | 1 skipped (338 test files), 14174 passed | 1 skipped (14175 tests), 0 failed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно turbo (зелёный).
+
+### 2. Проверка требований задания
+1. **Требование 1: В `packages/core/src` нет определений `isValidDateString`, `isValidDateTimeString`, `DATE_RE`, `DATETIME_RE` вне `field-date-string.ts`:**
+   - Проверено обходом TypeScript AST по всем файлам `packages/core/src`: ни одной функции/переменной/константы с такими именами вне `field-date-string.ts` не обнаружено.
+   - Все 4 файла-потребителя (`field-validation-rules.ts`, `field-value-storage.ts`, `field-coerce.ts`, `field-format.ts`) импортируют функции и регулярные выражения из `./field-date-string.js`.
+   - Обе функции (`isValidDateString`, `isValidDateTimeString`) внесены в реестр сторожа на повторы `CONSOLIDATED_REGISTRY` в `tests/repeat-guard.ts`, и для них добавлены мутационные проверки в `tests/guard-against-repeats.test.ts`.
+2. **Требование 2: Поведенческие проверки через каждого потребителя:**
+   - Все 4 потребителя (`field-validation-rules`, `field-value-storage`, `field-coerce`, `field-format`) протестированы на невалидные календарные даты (30 февраля, 31 апреля, 29 февраля невисокосного года 2023) и `24:00:00` в дате-времени.
+   - Проверены точные причины и структуры отказа (код ошибки / поле / fallback), а не голый отказ.
+   - 29 февраля високосного года (2024, 2000, 0000) успешно принимается всеми потребителями.
+3. **Требование 3: Мутационные порчи (`Tests`):**
+   - Порча 1 (в `field-date-string.ts` снять проверку дня месяца — Date.UTC пробу):
+     `Tests  14 failed | 16 passed (30)` (падают проверки всех 4 потребителей: `field-validation-rules`, `field-value-storage`, `field-coerce`, `field-format`).
+   - Порча 2 (в `isValidDateTimeString` снять проверку часов `h > 23`):
+     `Tests  5 failed | 25 passed (30)` (падают проверки `24:00:00` у потребителей даты-времени: правила валидации, хранение, приведение, форматирование).
+   - Порча 3 (вернуть определение `isValidDateString` в `field-value-storage.ts`):
+     - В `tests/guard-against-repeats.test.ts`: `Tests  1 failed | 38 skipped (39)` (сторож ловит дубликат).
+     - В `packages/core/tests/one-date-string-check.test.ts`: `Tests  1 failed | 29 skipped (30)` (AST-проверка ловит дубликат).
+4. **Правила 5 и 6:**
+   - Все пути приводятся к POSIX-формату через хелпер `toPosix`.
+   - Тесты выполняются in-process без запуска дочерних процессов, время выполнения набора `one-date-string-check.test.ts` ~70 мс (бюджет < 20 с).
+
+### 3. Вердикт
+Все требования выполнены, гейт полностью зелёный (0 фейлов). Задача перенесена в `agents/pair/done/`.
+
