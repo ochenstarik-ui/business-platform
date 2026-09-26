@@ -98,9 +98,7 @@ const SPEC_CONTROL_FIELDS = new Set([
 ]);
 
 function extractTenantId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const tenantId = Object.hasOwn(s, 'tenantId')
-    ? s.tenantId
-    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
+  const tenantId = Object.hasOwn(s, 'tenantId') ? s.tenantId : undefined;
 
   if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
     return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
@@ -110,17 +108,7 @@ function extractTenantId(s: Record<string, unknown>): Result<string, ValidationE
 }
 
 function extractModuleId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawModuleId = Object.hasOwn(s, 'moduleId')
-    ? s.moduleId
-    : Object.hasOwn(s, 'module_id')
-      ? s.module_id
-      : Object.hasOwn(s, 'module')
-        ? s.module
-        : Object.hasOwn(s, 'moduleName')
-          ? s.moduleName
-          : Object.hasOwn(s, 'module_name')
-            ? s.module_name
-            : undefined;
+  const rawModuleId = Object.hasOwn(s, 'moduleId') ? s.moduleId : undefined;
 
   if (
     rawModuleId === undefined ||
