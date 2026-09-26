@@ -30,6 +30,7 @@ import { positiveLimit } from './pagination.js';
 import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
 import { timestamp } from './iso-timestamp.js';
+import { appendFilter } from './list-filter-sql.js';
 
 import {
   ALL_API_PERMISSIONS,
@@ -200,34 +201,6 @@ function roleFromRow(row: RoleDbRow, usage?: RoleUsage): Role {
   };
 }
 
-function appendFilter(
-  clauses: string[],
-  parameters: unknown[],
-  filter: FilterSpec<RoleField>,
-): void {
-  const column = SQL_FIELDS[filter.field];
-  const add = (value: unknown): string => {
-    parameters.push(value);
-    return `$${parameters.length}`;
-  };
-  if (filter.op === 'in') {
-    const values = String(filter.value)
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    if (values.length === 0) throw validation('filter_value', 'invalid_list');
-    clauses.push(`${column}::text = ANY(${add(values)}::text[])`);
-    return;
-  }
-  if (filter.op === 'contains') {
-    const escaped = String(filter.value).replace(/[\\%_]/g, '\\$&');
-    clauses.push(`${column} ILIKE ${add(`%${escaped}%`)} ESCAPE '\\'`);
-    return;
-  }
-  const operators = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
-  clauses.push(`${column}::text ${operators[filter.op]} ${add(String(filter.value))}`);
-}
-
 export function parseRoleListOptions(parameters: URLSearchParams): RoleListOptions {
   const cursorValue = parameters.get('cursor');
   const sortField = parameters.get('sort') ?? 'name';
@@ -334,7 +307,7 @@ export class RolesService {
       }
 
       if (options.filter !== undefined) {
-        appendFilter(clauses, parameters, options.filter);
+        appendFilter(clauses, parameters, options.filter, SQL_FIELDS);
       }
 
       const expression = SQL_FIELDS[options.sort.field];
