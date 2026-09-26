@@ -15,6 +15,7 @@ import {
 import { type EntityRecordWrite, validatePlaceholders } from './entity-record-write.js';
 import { type SortSpec } from './order-by.js';
 import { snakeToCamel, camelToSnake } from './name-case.js';
+import { COMMON_SPEC_CONTROL_FIELDS } from './spec-control-fields.js';
 
 export const ENTITY_TYPES_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -156,6 +157,7 @@ function isValidCoreFieldType(type: unknown): boolean {
 }
 
 const SPEC_CONTROL_FIELDS = new Set([
+  ...COMMON_SPEC_CONTROL_FIELDS,
   'tenantId',
   'tenant_id',
   'entityTypeId',
@@ -176,20 +178,9 @@ const SPEC_CONTROL_FIELDS = new Set([
   'createdAt',
   'updated_at',
   'updatedAt',
-  'allowedColumns',
   'allowedSystemColumns',
-  'systemColumns',
-  'customFieldKeys',
   'fieldKeys',
-  'columns',
-  'setColumns',
-  'whereEquals',
-  'returning',
-  'orderBy',
-  'limit',
-  'offset',
   'values',
-  'table',
   'tenantColumn',
   'data',
   'fields',

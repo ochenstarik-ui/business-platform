@@ -10,6 +10,7 @@ import { extractTenantId, extractModuleId } from './spec-identifiers.js';
 import { buildSelectQuery } from './select-query.js';
 import { buildScopedUpsertQuery, buildScopedDeleteQuery } from './scoped-write.js';
 import { snakeToCamel, camelToSnake } from './name-case.js';
+import { COMMON_SPEC_CONTROL_FIELDS } from './spec-control-fields.js';
 
 export const MODULE_SETTINGS_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -61,13 +62,11 @@ export interface ModuleSettingsDeleteSpec {
 }
 
 const SPEC_CONTROL_FIELDS = new Set([
+  ...COMMON_SPEC_CONTROL_FIELDS,
   'tenantId',
   'tenant_id',
   'moduleId',
   'module_id',
-  'module',
-  'moduleName',
-  'module_name',
   'values',
   'settings',
   'settingsValues',
@@ -78,18 +77,6 @@ const SPEC_CONTROL_FIELDS = new Set([
   'created_at',
   'updatedAt',
   'updated_at',
-  'table',
-  'columns',
-  'allowedColumns',
-  'allowedSystemColumns',
-  'systemColumns',
-  'customFieldKeys',
-  'fieldKeys',
-  'conflictColumns',
-  'updateColumns',
-  'whereEquals',
-  'returning',
-  'limit',
 ]);
 
 

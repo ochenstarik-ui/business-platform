@@ -12,6 +12,7 @@ import { quoteIdentifier } from './quote-identifier.js';
 import { quoteQualifiedIdentifier } from './quote-qualified.js';
 import { buildOrderByClause, type SortSpec } from './order-by.js';
 import { snakeToCamel, camelToSnake } from './name-case.js';
+import { COMMON_SPEC_CONTROL_FIELDS } from './spec-control-fields.js';
 
 export const OUTBOX_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -96,6 +97,7 @@ export interface OutboxUpdateSpec {
 }
 
 const SPEC_CONTROL_FIELDS = new Set([
+  ...COMMON_SPEC_CONTROL_FIELDS,
   'tenantId',
   'tenant_id',
   'id',
@@ -129,21 +131,10 @@ const SPEC_CONTROL_FIELDS = new Set([
   'created_at',
   'updatedAt',
   'updated_at',
-  'table',
-  'columns',
-  'allowedColumns',
   'allowedSystemColumns',
-  'systemColumns',
-  'customFieldKeys',
   'fieldKeys',
-  'whereEquals',
-  'setColumns',
-  'returning',
-  'orderBy',
-  'limit',
   'batchSize',
   'batch_size',
-  'offset',
   'now',
   'nowMs',
   'currentTime',

@@ -40,6 +40,9 @@ export {
   extractTenantId,
   extractModuleId,
 } from './spec-identifiers.js';
+export {
+  COMMON_SPEC_CONTROL_FIELDS,
+} from './spec-control-fields.js';
 
 export {
   buildCountQuery,

@@ -9,6 +9,7 @@ import { resolveAllowedColumns } from './column-allowlist.js';
 import { extractTenantId, extractModuleId } from './spec-identifiers.js';
 import { buildSelectQuery } from './select-query.js';
 import { buildScopedUpsertQuery, buildScopedDeleteQuery } from './scoped-write.js';
+import { COMMON_SPEC_CONTROL_FIELDS } from './spec-control-fields.js';
 
 export const INSTALLED_MODULES_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -91,6 +92,7 @@ export interface InstalledModuleDeleteSpec {
 }
 
 const SPEC_CONTROL_FIELDS = new Set([
+  ...COMMON_SPEC_CONTROL_FIELDS,
   'tenant_id',
   'module_id',
   'service_url',
@@ -101,17 +103,6 @@ const SPEC_CONTROL_FIELDS = new Set([
   'id',
   'created_at',
   'updated_at',
-  'table',
-  'columns',
-  'allowedColumns',
-  'systemColumns',
-  'customFieldKeys',
-  'conflictColumns',
-  'updateColumns',
-  'whereEquals',
-  'returning',
-  'limit',
-  'offset',
 ]);
 
 

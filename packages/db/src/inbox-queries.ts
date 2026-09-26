@@ -9,6 +9,7 @@ import { buildCustomFieldColumns } from './custom-field-columns.js';
 import { buildScopedUpsertQuery } from './scoped-write.js';
 import { buildSelectQuery } from './select-query.js';
 import { snakeToCamel, camelToSnake } from './name-case.js';
+import { COMMON_SPEC_CONTROL_FIELDS } from './spec-control-fields.js';
 
 export const INBOX_SYSTEM_COLUMNS = Object.freeze([
   'id',
@@ -54,6 +55,7 @@ export interface InboxLookupSpec {
 }
 
 const SPEC_CONTROL_FIELDS = new Set([
+  ...COMMON_SPEC_CONTROL_FIELDS,
   'tenantId',
   'tenant_id',
   'consumer',
@@ -75,16 +77,8 @@ const SPEC_CONTROL_FIELDS = new Set([
   'processed_at',
   'createdAt',
   'created_at',
-  'table',
-  'columns',
-  'allowedColumns',
   'allowedSystemColumns',
-  'systemColumns',
-  'customFieldKeys',
   'fieldKeys',
-  'whereEquals',
-  'returning',
-  'limit',
 ]);
 
 export function buildInboxClaim(
