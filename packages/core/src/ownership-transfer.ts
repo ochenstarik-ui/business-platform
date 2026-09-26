@@ -4,6 +4,7 @@
  */
 
 import { ValidationError } from './errors.js';
+import { isRecord } from './is-record.js';
 import { err, ok, type Result } from './result.js';
 import { type OrganizationRole, isOrganizationRole } from './role-assignment.js';
 import { isValidDate } from './valid-date.js';
@@ -27,12 +28,8 @@ export type OwnershipTransfer = Readonly<{
 
 export type OwnershipTransferState = 'pending' | 'confirmed' | 'cancelled' | 'expired';
 
-function isObj(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isValidOrganizationMember(value: unknown): value is OrganizationMember {
-  if (!isObj(value)) return false;
+  if (!isRecord(value)) return false;
   const { userId, role, active, mfaEnabled } = value;
   if (typeof userId !== 'string' || userId === '') return false;
   if (!isOrganizationRole(role)) return false;
@@ -42,7 +39,7 @@ function isValidOrganizationMember(value: unknown): value is OrganizationMember 
 }
 
 function isValidOwnershipTransfer(value: unknown): value is OwnershipTransfer {
-  if (!isObj(value)) return false;
+  if (!isRecord(value)) return false;
   const { fromUserId, toUserId, requestedAt, confirmedAt, cancelledAt } = value;
   if (typeof fromUserId !== 'string' || fromUserId === '') return false;
   if (typeof toUserId !== 'string' || toUserId === '') return false;
@@ -61,7 +58,7 @@ export function requestOwnershipTransfer(input: {
   readonly toUserId: unknown;
   readonly now: unknown;
 }): Result<OwnershipTransfer, ValidationError> {
-  if (!isObj(input)) {
+  if (!isRecord(input)) {
     return err(new ValidationError({ field: 'members', reason: 'invalid_type' }));
   }
 
@@ -145,7 +142,7 @@ export function resolveOwnershipTransferState(input: {
   readonly transfer: unknown;
   readonly now: unknown;
 }): Result<OwnershipTransferState, ValidationError> {
-  if (!isObj(input)) {
+  if (!isRecord(input)) {
     return err(new ValidationError({ field: 'transfer', reason: 'invalid_type' }));
   }
 
@@ -186,7 +183,7 @@ export function applyOwnershipTransfer(input: {
   readonly transfer: unknown;
   readonly now: unknown;
 }): Result<readonly OrganizationMember[], ValidationError> {
-  if (!isObj(input)) {
+  if (!isRecord(input)) {
     return err(new ValidationError({ field: 'members', reason: 'invalid_type' }));
   }
 
