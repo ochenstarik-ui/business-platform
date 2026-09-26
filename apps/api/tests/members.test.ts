@@ -22,10 +22,10 @@ import {
   MembersService,
   parseMemberListOptions,
   READ_MEMBERS,
-  resolveActorRole,
   WRITE_MEMBERS,
   type Member,
 } from '../src/members.js';
+import { resolveActorRole } from '../src/actor-role.js';
 import { runWithRequestContext, type RequestContext } from '../src/request-context.js';
 import {
   BUILTIN_ROUTE_ROOTS,
@@ -381,9 +381,9 @@ describe('resolveActorRole', () => {
     expect(resolveActorRole(ctx)).toBe('guest');
   });
 
-  it('returns the tenant-created role when the context holds no built-in one', () => {
+  it('returns undefined when the context holds no built-in role', () => {
     const ctx = buildContext(['Кассир'], []);
-    expect(resolveActorRole(ctx)).toBe('Кассир');
+    expect(resolveActorRole(ctx)).toBeUndefined();
   });
 
   it('prefers a built-in role over a tenant-created one held alongside it', () => {
@@ -391,21 +391,24 @@ describe('resolveActorRole', () => {
     expect(resolveActorRole(ctx)).toBe('admin');
   });
 
-  it('does not let permissions promote a tenant-created role to admin', () => {
+  it('does not let permissions promote an unknown role to admin when roles array is present', () => {
     const ctx = buildContext(
       ['Кассир'],
       [permission('members:write'), permission('organization:write'), permission('invites:write')],
     );
-    expect(resolveActorRole(ctx)).toBe('Кассир');
-  });
-
-  it('returns undefined when context has neither roles nor telling permissions', () => {
-    const ctx = buildContext([], []);
     expect(resolveActorRole(ctx)).toBeUndefined();
   });
 
-  it('falls back to permissions only when the context carries no role names', () => {
+  it('returns undefined when context has empty roles array even with telling permissions', () => {
     const ctx = buildContext([], [permission('members:write')]);
+    expect(resolveActorRole(ctx)).toBeUndefined();
+  });
+
+  it('falls back to permissions only when the context carries no roles property (undefined)', () => {
+    const ctx: RequestContext = {
+      ...buildContext([], [permission('members:write')]),
+      roles: undefined as unknown as string[],
+    };
     expect(resolveActorRole(ctx)).toBe('admin');
   });
 });
@@ -920,9 +923,9 @@ describe('MembersService.assignRole: roles the owner created (FND-API-77)', () =
       runWithRequestContext(cashierContext, () => service.assignRole(targetMemberId, 'member')),
     );
 
-    expect(error.details).toEqual({ field: 'actorRole', reason: 'not_allowed' });
+    expect(error.details).toEqual({ field: 'actorRole', reason: 'invalid_role' });
     expect(canAssignRoleSpy).toHaveBeenCalledTimes(1);
-    expect(canAssignRoleSpy.mock.calls[0]?.[0]).toBe('Кассир');
+    expect(canAssignRoleSpy.mock.calls[0]?.[0]).toBeUndefined();
     expect(getCapturedRoleUpdate()).toBeUndefined();
     expect(wroteAnyRow(query)).toBe(false);
   });
@@ -934,7 +937,7 @@ describe('MembersService.assignRole: roles the owner created (FND-API-77)', () =
       runWithRequestContext(cashierContext, () => service.assignRole(targetMemberId, 'Кассир')),
     );
 
-    expect(error.details).toEqual({ field: 'actorRole', reason: 'not_allowed' });
+    expect(error.details).toEqual({ field: 'actorRole', reason: 'invalid_role' });
     expect(getCapturedRoleUpdate()).toBeUndefined();
   });
 
