@@ -28,6 +28,7 @@ import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
 import { timestamp } from './iso-timestamp.js';
 import { requiredText } from './required-text.js';
+import { optionalText } from './optional-text.js';
 import { appendFilter, sortExpression } from './list-filter-sql.js';
 
 const READ_CONTACTS = PERMISSION_CONTACTS_READ;
@@ -129,16 +130,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
 
 function isContactField(value: string): value is ContactField {
   return (CONTACT_FIELDS as readonly string[]).includes(value);
-}
-
-function optionalText(value: unknown, field: string, maximum: number): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== 'string') throw validation(field, 'invalid_type');
-  const normalized = value.trim();
-  if (normalized.length === 0) return null;
-  if (normalized.length > maximum) throw validation(field, 'invalid_length');
-  return normalized;
 }
 
 function contactWriteFrom(value: unknown): ContactWrite {

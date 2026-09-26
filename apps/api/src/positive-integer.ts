@@ -1,7 +1,10 @@
 export function positiveInteger(
-  _value: string | undefined,
-  _fallback: number,
-  _name: string,
+  value: string | undefined,
+  fallback: number,
+  name: string,
 ): number {
-  throw new Error('не реализовано');
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error(`${name} must be positive`);
+  return parsed;
 }

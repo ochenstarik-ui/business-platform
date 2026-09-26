@@ -15,6 +15,7 @@ import type { SessionService, SessionTokens } from './session.js';
 import type { SqlClient, SqlPool } from './transaction.js';
 import { rowsFrom } from './row-mapper.js';
 import { findTenantLoginPrincipal, type LoginPrincipalRow } from './login-principal.js';
+import { positiveInteger } from './positive-integer.js';
 
 const PASSWORD_HASH_PATTERN =
   /^\$scrypt\$N=(\d+),r=(\d+),p=(\d+),l=(\d+)\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/;
@@ -91,13 +92,6 @@ export class InvalidCredentialsError extends Error {
     super('Invalid email or password');
     this.name = 'InvalidCredentialsError';
   }
-}
-
-function positiveInteger(value: string | undefined, fallback: number, name: string): number {
-  if (value === undefined || value === '') return fallback;
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error(`${name} must be positive`);
-  return parsed;
 }
 
 function assertHashOptions(options: PasswordHashOptions): void {

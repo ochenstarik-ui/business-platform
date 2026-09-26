@@ -5,6 +5,7 @@ import { normalizeTenantDomain } from '@krona/core';
 
 import type { SqlClient, SqlPool } from './transaction.js';
 import { rowsFrom } from './row-mapper.js';
+import { positiveInteger } from './positive-integer.js';
 
 export type TenantDomainLookupOptions = Readonly<{
   rateLimitSecret: string;
@@ -66,13 +67,6 @@ function parseDateMs(value: Date | string | number | null | undefined): number |
     return Number.isNaN(time) ? null : time;
   }
   return null;
-}
-
-function positiveInteger(value: string | undefined, fallback: number, name: string): number {
-  if (value === undefined || value === '') return fallback;
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error(`${name} must be positive`);
-  return parsed;
 }
 
 export function tenantDomainLookupOptionsFromEnvironment(

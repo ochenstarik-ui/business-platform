@@ -1,7 +1,15 @@
+import { validation } from './validation-error.js';
+
 export function optionalText(
-  _value: unknown,
-  _field: string,
-  _maximum: number,
+  value: unknown,
+  field: string,
+  maximum: number,
 ): string | null | undefined {
-  throw new Error('не реализовано');
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'string') throw validation(field, 'invalid_type');
+  const normalized = value.trim();
+  if (normalized.length === 0) return null;
+  if (normalized.length > maximum) throw validation(field, 'invalid_length');
+  return normalized;
 }
