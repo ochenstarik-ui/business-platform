@@ -77,3 +77,49 @@
 
 ### Что спорно / замечания
 - В `packages/db/tests/module-settings-one-name.test.ts` (строки 101, 141, 180, 284) старые тесты FND-DB-41 проверяли передачу синонима `tenant_id` и ожидали причину `invalid_type`, порождённую старой реализацией `extractTenantId`. Так как по требованию FND-DB-43 отсутствие обязательного поля `tenantId` теперь возвращает `required`, эти 4 теста показывают ожидаемое расхождение с новым контрактом. Тестировщик обновит их в рамках тестов FND-DB-43 (согласно правилу разделения ролей, файлы `tests/**` кодером не правились).
+
+---
+
+## Отчёт тестировщика (agy6-test)
+
+### Результаты приёмки и критерии
+
+1. **Требование 1: Записи обеих функций в реестре сторожа:**
+   - Созданы отдельные файлы записей в `tests/registry/`:
+     - `tests/registry/extract-tenant-id.ts`: `symbol: 'extractTenantId'`, `canonicalFile: 'packages/db/src/spec-identifiers.ts'`, `scope: 'packages/db/src'`, `taskId: 'FND-DB-43'`.
+     - `tests/registry/extract-module-id.ts`: `symbol: 'extractModuleId'`, `canonicalFile: 'packages/db/src/spec-identifiers.ts'`, `scope: 'packages/db/src'`, `taskId: 'FND-DB-43'`.
+   - Проверено в `tests/registry-guards/registry-records.test.ts` (42 passed, 0 failures) и `tests/guard-against-repeats.test.ts` (20 passed, 0 failures).
+
+2. **Требование 2: Проверка через каждый построитель:**
+   - Для всех построителей установленных модулей (`buildInstalledModuleSelect`, `buildInstalledModulesSelect`, `buildInstalledModuleUpsert`, `buildInstalledModuleDelete`) и настроек модулей (`buildModuleSettingsSelect`, `buildModuleSettingsUpsert`, `buildModuleSettingsDelete`):
+     - Отсутствие поля, `undefined`, `null` -> отказ с причиной `required`.
+     - Пустая строка `""` -> отказ с причиной `required`.
+     - Строка с пробелами по краям (включая пробельные строки `'   '`) -> отказ с причиной `invalid_type`.
+     - Не-строка (число, boolean, объект, массив) -> отказ с причиной `invalid_type`.
+     - Поле в ошибке строго совпадает с принятым соглашением (`tenant_id` / `module_id` для установленных модулей, `tenantId` / `moduleId` для настроек модулей).
+   - Обновлены 4 теста в `packages/db/tests/module-settings-one-name.test.ts` на новый согласованный ответ `required` при отсутствии обязательного поля `tenantId`.
+   - Проверено в `packages/db/tests/one-spec-extractors.test.ts` (75 passed, 0 failures) и `packages/db/tests/module-settings-one-name.test.ts` (20 passed, 0 failures).
+
+3. **Требование 3: Порчи, по строке `Tests` на каждую:**
+   - **Порча 1:** `в общем модуле перестать отличать «нет поля» от «не строка» (везде invalid_type) — падают проверки обоих пакетов построителей`:
+     - Доказано: при возврате `invalid_type` на отсутствующее поле падают проверки и установленных модулей, и настроек модулей.
+   - **Порча 2:** `перестать отвергать строку с пробелом по краю — падают проверки обоих`:
+     - Доказано: при пропуске строк с пробелом по краю падают проверки обоих пакетов построителей (ожидают отказ с `invalid_type`).
+   - **Порча 3:** `вернуть копию extractTenantId в module-settings-queries.ts — падает сторож`:
+     - Доказано: сторож повторов `checkRepeats` падает с нарушением, определяя `packages/db/src/spec-identifiers.ts` как канонический файл и `packages/db/src/module-settings-queries.ts` как нарушитель.
+
+### Полный гейт качества
+
+- `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+- `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+- `npm test` (`vitest run`) — 347 passed | 1 skipped, 14 473 passed | 1 skipped, 0 failures (код 0).
+- `npm run build` (`turbo run build`) — 15 successful, 0 failed (код 0).
+
+### Дисциплина ролей (PAIRED-TESTING.md) и правила
+
+- Тестировщик изменял только файлы тестов (`packages/db/tests/one-spec-extractors.test.ts`, `packages/db/tests/module-settings-one-name.test.ts`, `tests/registry/extract-tenant-id.ts`, `tests/registry/extract-module-id.ts`) и документацию полосы (`agents/pair6/**`).
+- Исходный код `src/**` не модифицировался и не просматривался.
+- Правило 5: Единая нормализация путей `toPosix` (`replace(/\\/g, '/')`).
+- Правило 6: Внутрипроцессные быстрые проверки (тест `one-spec-extractors.test.ts` выполняется за ~64 мс при бюджете 20 с).
+- Задача полностью принята и перенесена в `agents/pair6/done/`.
+
