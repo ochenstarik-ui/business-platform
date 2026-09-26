@@ -412,6 +412,13 @@ export {
   applyFieldValidationRules,
 } from './field-validation-rules.js';
 
+export {
+  DATE_RE,
+  DATETIME_RE,
+  isValidDateString,
+  isValidDateTimeString,
+} from './field-date-string.js';
+
 
 export {
   validateFieldDefinition,
