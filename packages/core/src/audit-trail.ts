@@ -4,6 +4,7 @@
  * Pure — no DB, network, or clocks. Events arrive as a ready list.
  */
 
+import { canonicalize } from './canonical-value.js';
 import type { UtcInstant } from './datetime.js';
 import { ValidationError } from './errors.js';
 import type { DomainEvent } from './events.js';
@@ -61,18 +62,6 @@ function stableEqual(a: unknown, b: unknown): boolean {
   } catch {
     return false;
   }
-}
-
-function canonicalize(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(canonicalize);
-  const obj = value as Record<string, unknown>;
-  const keys = Object.keys(obj).sort();
-  const out: Record<string, unknown> = {};
-  for (const k of keys) {
-    out[k] = canonicalize(obj[k]);
-  }
-  return out;
 }
 
 // ============================================================================
