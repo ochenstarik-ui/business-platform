@@ -102,7 +102,7 @@ function inviteDbRow(
     state: options?.state ?? 'pending',
     token_hash: options?.token_hash ?? hash,
     expires_at: options?.expires_at ?? new Date(Date.now() + INVITE_TTL_MS),
-    created_at: options?.created_at ?? new Date(),
+    created_at: options?.created_at ?? new Date('2026-09-17T00:00:00.000Z'),
     accepted_at: options?.accepted_at ?? null,
   };
 }
