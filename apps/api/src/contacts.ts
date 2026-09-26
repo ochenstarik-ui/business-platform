@@ -28,6 +28,7 @@ import { isUniqueViolation } from './db-errors.js';
 import { validation } from './validation-error.js';
 import { timestamp } from './iso-timestamp.js';
 import { requiredText } from './required-text.js';
+import { appendFilter, sortExpression } from './list-filter-sql.js';
 
 const READ_CONTACTS = PERMISSION_CONTACTS_READ;
 const WRITE_CONTACTS = PERMISSION_CONTACTS_WRITE;
@@ -234,39 +235,6 @@ export function parseContactListOptions(parameters: URLSearchParams): ContactLis
   };
 }
 
-function sortExpression(field: ContactField): string {
-  const column = SQL_FIELDS[field];
-  return NULLABLE_FIELDS.has(field) ? `COALESCE(${column}, '')` : column;
-}
-
-function appendFilter(
-  clauses: string[],
-  parameters: unknown[],
-  filter: FilterSpec<ContactField>,
-): void {
-  const column = SQL_FIELDS[filter.field];
-  const add = (value: unknown): string => {
-    parameters.push(value);
-    return `$${parameters.length}`;
-  };
-  if (filter.op === 'in') {
-    const values = String(filter.value)
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    if (values.length === 0) throw validation('filter_value', 'invalid_list');
-    clauses.push(`${column}::text = ANY(${add(values)}::text[])`);
-    return;
-  }
-  if (filter.op === 'contains') {
-    const escaped = String(filter.value).replace(/[\\%_]/g, '\\$&');
-    clauses.push(`${column} ILIKE ${add(`%${escaped}%`)} ESCAPE '\\'`);
-    return;
-  }
-  const operators = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' } as const;
-  clauses.push(`${column}::text ${operators[filter.op]} ${add(String(filter.value))}`);
-}
-
 function isForeignKeyViolation(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23503'
@@ -326,8 +294,10 @@ export class ContactsService {
           `(first_name ILIKE $${parameters.length} ESCAPE '\\' OR last_name ILIKE $${parameters.length} ESCAPE '\\' OR email ILIKE $${parameters.length} ESCAPE '\\' OR phone ILIKE $${parameters.length} ESCAPE '\\')`,
         );
       }
-      if (options.filter !== undefined) appendFilter(clauses, parameters, options.filter);
-      const expression = sortExpression(options.sort.field);
+      if (options.filter !== undefined) {
+        appendFilter(clauses, parameters, options.filter, SQL_FIELDS);
+      }
+      const expression = sortExpression(options.sort.field, SQL_FIELDS, NULLABLE_FIELDS);
       if (cursorId !== undefined) {
         const anchorParameters: unknown[] = [cursorId];
         const companyClause =
