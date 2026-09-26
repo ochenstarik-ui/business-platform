@@ -49,3 +49,19 @@
 Готово — `npm test` без падений, `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+## Отчёт Codex
+
+- Сделано: четыре экрана переведены на общую `ErrorBanner`; исходные ошибки сохраняются до рендера, поэтому полоса показывает заголовок, человеческий текст и код; дубли компонента и стиля удалены. Добавлен guard единственного определения и сквозные проверки кода и retry для каждого экрана.
+- Ветка: `codex/one-error-banner`.
+- Порчи: скрытие `details.code` уронило проверки Directories, Fields, Module Settings и Records; замена `onClick={onRetry}` пустым обработчиком уронила те же четыре проверки; локальная `ErrorBanner` в `RecordsScreen.tsx` уронила `ErrorBannerConsolidation.test.ts` с указанием обоих файлов.
+- Проверки после синхронизации с `origin/main`: `npm test` — 345 файлов и 14355 тестов прошли, 1 файл/1 тест штатно пропущены; `npx eslint .` — чисто.
+- Спорное: прежние экранные тексты для части ошибок заменены результатом общего `getHumanError`; это устраняет экранные копии разбора, но некоторые формулировки стали общими. Новых локалей не добавлялось.
+
+## Дополнение после возврата ревьюера
+
+- Сделано: в `apps/admin/tests/ErrorBannerConsolidation.test.ts` результат `relative()` нормализуется к прямой косой через `split(sep).join('/')`; сравнение и диагностика сторожа больше не зависят от разделителя путей ОС.
+- Ветка: `codex/one-error-banner`.
+- Tests (чистый прогон): `npx vitest run apps/admin/tests/ErrorBannerConsolidation.test.ts` — 1 тест прошёл; `npm test` — 347 файлов и 14397 тестов прошли, 1 файл/1 тест штатно пропущены; `npx eslint .` — чисто.
+- Tests (порча): вернул локальную `function ErrorBanner()` в `apps/admin/src/records/RecordsScreen.tsx`; `ErrorBannerConsolidation.test.ts` упал и назвал оба файла: `apps/admin/src/errors/ErrorBanner.tsx` и `apps/admin/src/records/RecordsScreen.tsx`. Порча удалена до полного прогона.
+- Спорное: отсутствует.
