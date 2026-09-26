@@ -43,6 +43,7 @@ export {
   type ModuleDispatchRequest,
   type ModuleDispatchResponse,
 } from './module-dispatch.js';
+export { cleanPrefix } from './module-prefix.js';
 export { requireJsonAccept } from './json-accept.js';
 export {
   negotiateLocale,
