@@ -143,12 +143,14 @@
 - [x] У-39. Пять местных `isSettingsRecord` в `packages/config/src/settings-*.ts` — одна вещь в пяти местах, осталась после У-14 (FND-CFG-44). Сделано 2026-09-26 (FND-CFG-44, #869): `packages/config/src/settings-record.ts`.
 - [x] У-40. Проверка строк даты и даты-времени полей в ядре: `isValidDateString`, `isValidDateTimeString` дважды, `DATE_RE`/`DATETIME_RE` в четырёх файлах (FND-CORE-86). Сделано 2026-09-26 (#868): `packages/core/src/field-date-string.ts`.
 - [x] У-41. Настройки модуля принимают модуль под пятью именами и арендатора под двумя; вызывающий один и передаёт `moduleId`/`tenantId` (FND-DB-41). Сделано 2026-09-26 (FND-DB-41, #870).
-- [ ] У-42. `hasOwn` шесть раз в `packages/config/src/settings-*.ts` — на штатный `Object.hasOwn` (FND-CFG-45).
+- [x] У-42. `hasOwn` шесть раз в `packages/config/src/settings-*.ts` — на штатный `Object.hasOwn` (FND-CFG-45). Сделано 2026-09-26 (FND-CFG-45, #877).
 - [ ] У-44. `compareKeys` три раза в `packages/config/src/settings-*.ts`.
-- [ ] У-45. Каноническая форма значения (`canonicalize`) дважды в ядре: журнал аудита и события считают «одинаковое» каждый своей копией (FND-CORE-87).
-- [ ] У-46. Столбцы запросов модулей в `packages/db`: системные столбцы под тремя именами, ключи полей под двумя, `resolveAllowedColumns` дважды (FND-DB-42).
+- [x] У-45. Каноническая форма значения (`canonicalize`) дважды в ядре: журнал аудита и события считают «одинаковое» каждый своей копией (FND-CORE-87). Сделано 2026-09-26 (FND-CORE-87, #876): `packages/core/src/canonical-value.ts`.
+- [x] У-46. Столбцы запросов модулей в `packages/db`: системные столбцы под тремя именами, ключи полей под двумя, `resolveAllowedColumns` дважды (FND-DB-42). Сделано 2026-09-26 (FND-DB-42, #878): `resolveAllowedColumns` в `packages/db/src/column-allowlist.ts`.
 - [ ] У-47. Полоса ошибки в кабинете: общая `ErrorBanner` есть, но четыре экрана держат свою урезанную копию под тем же именем, `ERROR_BANNER_STYLE` повторён пять раз (FND-ADM-11).
-- [ ] У-48. Нормализация префикса модуля `cleanPrefix` написана дважды и копии расходятся: пустой префикс — «нет префикса» для плана установки и «корень» для маршрутизатора (FND-API-97).
+- [x] У-48. Нормализация префикса модуля `cleanPrefix` написана дважды и копии расходятся: пустой префикс — «нет префикса» для плана установки и «корень» для маршрутизатора (FND-API-97). Сделано 2026-09-26 (FND-API-97, #879): `apps/api/src/module-prefix.ts`, пустой префикс = отсутствие префикса.
+- [ ] У-49. Роль действующего лица `resolveActorRole` дважды в `apps/api/src` и копии расходятся: набор прав и выдача неизвестного имени роли наружу (FND-API-98).
+- [ ] У-50. Арендатор и модуль из спецификации: `extractTenantId` и `extractModuleId` остались в двух построителях `packages/db/src` с разными причинами отказа (FND-DB-43).
 - [x] У-43. Построитель условий отбора в списках сервера: `appendFilter` пять раз, `sortExpression` три раза в `apps/api/src` (FND-API-96). Сделано 2026-09-26 (FND-API-96, #872): `apps/api/src/list-filter-sql.ts`.
 
 ## Раздел 8. Эксплуатация
