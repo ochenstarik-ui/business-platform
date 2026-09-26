@@ -2,6 +2,7 @@ import { err, ok, type Result, ValidationError } from '@krona/core';
 import { validateBlockManifest } from '@krona/contracts';
 import { type ModuleMountTable } from './module-mount.js';
 import { MODULE_ID_RE, type ModulePermissionRegistry } from './module-permissions.js';
+import { cleanPrefix } from './module-prefix.js';
 
 export interface InstallConflict {
   /** 'duplicate_module_id' | 'duplicate_short_name' | 'api_prefix_conflict' | 'permission_taken' */
@@ -21,19 +22,6 @@ export interface ModuleInstallPlan {
   readonly installable: boolean;
 }
 
-function cleanPrefix(p: string): string {
-  let trimmed = p.trim();
-  if (trimmed === '') {
-    return '';
-  }
-  if (!trimmed.startsWith('/')) {
-    trimmed = '/' + trimmed;
-  }
-  if (trimmed === '/') {
-    return '/';
-  }
-  return trimmed.replace(/\/+$/, '');
-}
 
 function isPrefixConflict(p1: string, p2: string): boolean {
   const norm1 = cleanPrefix(p1);

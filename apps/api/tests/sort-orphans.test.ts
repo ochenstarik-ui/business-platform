@@ -95,6 +95,7 @@ export const LIVE_MODULES = [
   'module-lifecycle.ts',
   'module-mount.ts',
   'module-permissions.ts',
+  'module-prefix.ts',
   'module-request.ts',
   'module-route.ts',
   'module-settings.ts',

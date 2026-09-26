@@ -34,6 +34,10 @@ export {
   type CustomFieldColumns,
 } from './custom-field-columns.js';
 export {
+  resolveAllowedColumns,
+} from './column-allowlist.js';
+
+export {
   buildCountQuery,
   type CountQuerySpec,
 } from './count-query.js';

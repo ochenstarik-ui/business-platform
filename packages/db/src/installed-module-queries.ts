@@ -5,7 +5,7 @@ import {
   ValidationError,
 } from '@krona/core';
 import { type EntityRecordWrite, validatePlaceholders } from './entity-record-write.js';
-import { buildCustomFieldColumns } from './custom-field-columns.js';
+import { resolveAllowedColumns } from './column-allowlist.js';
 import { buildSelectQuery } from './select-query.js';
 import { buildScopedUpsertQuery, buildScopedDeleteQuery } from './scoped-write.js';
 
@@ -37,7 +37,6 @@ export interface InstalledModuleSelectSpec {
   readonly module_id: string;
   readonly table?: string;
   readonly columns?: readonly string[];
-  readonly allowedColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
   readonly customFieldKeys?: readonly string[];
   readonly whereEquals?: readonly string[];
@@ -50,7 +49,6 @@ export interface InstalledModulesSelectSpec {
   readonly state?: InstalledModuleState | string;
   readonly table?: string;
   readonly columns?: readonly string[];
-  readonly allowedColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
   readonly customFieldKeys?: readonly string[];
   readonly whereEquals?: readonly string[];
@@ -72,7 +70,6 @@ export interface InstalledModuleUpsertSpec {
   readonly updated_at?: string | Date | number;
   readonly table?: string;
   readonly columns?: readonly string[];
-  readonly allowedColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
   readonly customFieldKeys?: readonly string[];
   readonly conflictColumns?: readonly string[];
@@ -85,7 +82,6 @@ export interface InstalledModuleDeleteSpec {
   readonly tenant_id: string;
   readonly module_id: string;
   readonly table?: string;
-  readonly allowedColumns?: readonly string[];
   readonly systemColumns?: readonly string[];
   readonly customFieldKeys?: readonly string[];
   readonly whereEquals?: readonly string[];
@@ -241,37 +237,6 @@ function extractManifest(
   return ok(Object.freeze(cleanValues));
 }
 
-function resolveAllowedColumns(
-  s: Record<string, unknown>,
-): Result<readonly string[], ValidationError> {
-  if (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined && !Array.isArray(s.allowedColumns)) {
-    return err(new ValidationError({ field: 'allowedColumns', reason: 'invalid_type' }));
-  }
-  if (Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined && !Array.isArray(s.systemColumns)) {
-    return err(new ValidationError({ field: 'systemColumns', reason: 'invalid_type' }));
-  }
-  if (Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined && !Array.isArray(s.customFieldKeys)) {
-    return err(new ValidationError({ field: 'customFieldKeys', reason: 'invalid_type' }));
-  }
-
-  const rawSystemCols = Object.hasOwn(s, 'systemColumns') && s.systemColumns !== undefined
-    ? s.systemColumns
-    : (Object.hasOwn(s, 'allowedColumns') && s.allowedColumns !== undefined
-        ? s.allowedColumns
-        : INSTALLED_MODULES_SYSTEM_COLUMNS);
-
-  const rawFieldKeys = Object.hasOwn(s, 'customFieldKeys') && s.customFieldKeys !== undefined
-    ? s.customFieldKeys
-    : [];
-
-  const customColsRes = buildCustomFieldColumns(rawSystemCols, rawFieldKeys);
-  if (!customColsRes.ok) {
-    return customColsRes;
-  }
-
-  return ok(customColsRes.value.allowedColumns);
-}
-
 export function buildInstalledModuleSelect(
   spec: unknown,
 ): Result<EntityRecordWrite, ValidationError> {
@@ -298,7 +263,7 @@ export function buildInstalledModuleSelect(
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
 
-  const allowedColsRes = resolveAllowedColumns(s);
+  const allowedColsRes = resolveAllowedColumns(s, INSTALLED_MODULES_SYSTEM_COLUMNS);
   if (!allowedColsRes.ok) {
     return allowedColsRes;
   }
@@ -396,7 +361,7 @@ export function buildInstalledModulesSelect(
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
 
-  const allowedColsRes = resolveAllowedColumns(s);
+  const allowedColsRes = resolveAllowedColumns(s, INSTALLED_MODULES_SYSTEM_COLUMNS);
   if (!allowedColsRes.ok) {
     return allowedColsRes;
   }
@@ -552,7 +517,7 @@ export function buildInstalledModuleUpsert(
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
 
-  const allowedColsRes = resolveAllowedColumns(s);
+  const allowedColsRes = resolveAllowedColumns(s, INSTALLED_MODULES_SYSTEM_COLUMNS);
   if (!allowedColsRes.ok) {
     return allowedColsRes;
   }
@@ -725,7 +690,7 @@ export function buildInstalledModuleDelete(
   }
   const table = typeof s.table === 'string' ? s.table : 'installed_modules';
 
-  const allowedColsRes = resolveAllowedColumns(s);
+  const allowedColsRes = resolveAllowedColumns(s, INSTALLED_MODULES_SYSTEM_COLUMNS);
   if (!allowedColsRes.ok) {
     return allowedColsRes;
   }
