@@ -41,7 +41,7 @@ export interface ConsolidatedRegistryModule {
 }
 
 /** Нижняя граница записей, защищающая обход каталога от молчаливой потери файлов. */
-export const CONSOLIDATED_REGISTRY_MINIMUM = 27;
+export const CONSOLIDATED_REGISTRY_MINIMUM = 29;
 
 /** Собирает и проверяет реестр из отдельных модулей записей. */
 export function loadConsolidatedRegistry(
