@@ -58,3 +58,10 @@ export function validateReturning(
 
   return ok(quotedReturning);
 }
+
+export function resolveAllowedColumns(
+  _spec: unknown,
+  _defaultSystemColumns: readonly string[],
+): Result<readonly string[], ValidationError> {
+  throw new Error('не реализовано');
+}
