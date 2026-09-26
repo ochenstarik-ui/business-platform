@@ -68,3 +68,47 @@
 
 ### Что спорно / замечания
 - Спорных моментов нет: синонимы `tenant_id`, `module_id`, `module`, `moduleName`, `module_name` успешно отсекаются с ожидаемыми причинами ошибок валидации, вызывающий код в `apps/api` уже использует исключительно канонические имена.
+
+---
+
+## Отчёт тестировщика (agy6-test)
+
+### Результаты приёмки и критерии
+
+1. **Требование 1: Проверка каждого из трёх построителей (`buildModuleSettingsSelect`, `buildModuleSettingsUpsert`, `buildModuleSettingsDelete`):**
+   - Для **каждого** из трёх построителей спецификация с `module_id`, `module`, `moduleName`, `module_name` вместо `moduleId` отвергается с ожидаемой причиной (`{ field: 'moduleId', reason: 'required' }`).
+   - Для **каждого** из трёх построителей спецификация с `tenant_id` вместо `tenantId` отвергается с ожидаемой причиной (`{ field: 'tenantId', reason: 'invalid_type' }`).
+   - Спецификация со строго каноническими именами (`tenantId`, `moduleId`, `values`) успешно проходит во всех трёх построителях, формирует корректный SQL и включает параметры в `values`.
+   - Проверено в `packages/db/tests/module-settings-one-name.test.ts` (18 тестов на построители: 3 построителя × (4 синонима moduleId + 1 синоним tenantId + 1 канонический успешный проход)).
+
+2. **Требование 2: Перевод существующих проверок на канонические имена `moduleId`/`tenantId`:**
+   - В `packages/db/tests/module-settings-queries.test.ts` (строки 200, 224, 328, 352, 491, 508) проверки отказов переведены с допускающих синонимы регулярных выражений (`toMatch(/tenantId|tenant_id/)`, `toMatch(/moduleId|module_id/)`) на строгое точное совпадение: `expect(res.error.details?.field).toBe('tenantId')` и `expect(res.error.details?.field).toBe('moduleId')`.
+   - Все 47 тестов в `packages/db/tests/module-settings-queries.test.ts` выполняются успешно.
+
+3. **Требование 3: Порчи, по строке `Tests` на каждую:**
+   - **Порча 1:** вернуть в `extractModuleId` синоним `module` — падают проверки всех трёх построителей:
+     - Строка `Tests` в `packages/db/tests/module-settings-one-name.test.ts`:
+       `Tests  3 failed | 17 passed (20)`
+       (падают тесты отсечения синонима `module` в `buildModuleSettingsSelect`, `buildModuleSettingsUpsert` и `buildModuleSettingsDelete`).
+     - Прямая мутационная проверка `вернуть в extractModuleId синоним module — падают проверки всех трёх построителей` встроена в тест и доказывает, что при возврате синонима проверки на отказ выбрасывают исключение.
+   - **Порча 2:** вернуть в `extractTenantId` синоним `tenant_id` — падают проверки всех трёх построителей:
+     - Строка `Tests` в `packages/db/tests/module-settings-one-name.test.ts`:
+       `Tests  3 failed | 17 passed (20)`
+       (падают тесты отсечения синонима `tenant_id` в `buildModuleSettingsSelect`, `buildModuleSettingsUpsert` и `buildModuleSettingsDelete`).
+     - Прямая мутационная проверка `вернуть в extractTenantId синоним tenant_id — падают проверки всех трёх построителей` встроена в тест и доказывает, что при возврате синонима проверки на отказ выбрасывают исключение.
+
+### Прогон гейта качества
+
+- `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+- `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+- `npm test` (`vitest run`) — 337 passed, 1 skipped, 14 162 passed, 0 failures (код 0).
+- `npx vitest run packages/db` — 35 passed, 1869 passed, 0 failures (код 0).
+- `npm run build` (`turbo run build`) — 15 successful, 0 failed (код 0).
+
+### Дисциплина ролей (PAIRED-TESTING.md) и правила
+
+- Тестировщик изменял только файлы тестов (`packages/db/tests/module-settings-one-name.test.ts`, `packages/db/tests/module-settings-queries.test.ts`) и документацию полосы (`agents/pair6/**`).
+- Исходный код `src/**` не модифицировался и не просматривался.
+- Правило 5: Единая нормализация путей `_toPosix` (`replace(/\\/g, '/')`).
+- Правило 6: Внутрипроцессные быстрые проверки (тест `module-settings-one-name.test.ts` выполняется за ~40 мс при бюджете 20 с).
+- Задача полностью принята и перенесена в `agents/pair6/done/`.
