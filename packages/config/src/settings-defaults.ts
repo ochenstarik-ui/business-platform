@@ -1,4 +1,5 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
+import { isPlainObject } from './plain-object.js';
 import { isUnsafeKey } from './unsafe-key.js';
 export type { NormalizedSettingsSchema } from './settings-schema.js';
 export { isUnsafeKey };
@@ -10,7 +11,7 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
+function isSettingsRecord(val: unknown): val is Record<string, unknown> {
   return (
     typeof val === 'object' &&
     val !== null &&
@@ -141,7 +142,7 @@ export function applySettingsDefaults(
       return err(new ValidationError({ field: 'schema', reason: 'invalid_type' }));
     }
 
-    if (!isPlainObject(provided)) {
+    if (!isSettingsRecord(provided)) {
       return err(new ValidationError({ field: 'provided', reason: 'invalid_type' }));
     }
 

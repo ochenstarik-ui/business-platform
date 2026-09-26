@@ -28,7 +28,7 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
+function isSettingsRecord(val: unknown): val is Record<string, unknown> {
   return (
     typeof val === 'object' &&
     val !== null &&
@@ -80,7 +80,7 @@ export function migrateSettingsValues(
   previousSchema: NormalizedSettingsSchema,
   nextSchema: NormalizedSettingsSchema,
 ): Result<SettingsMigration, ValidationError> {
-  if (!isPlainObject(previousValues)) {
+  if (!isSettingsRecord(previousValues)) {
     return err(new ValidationError({ field: 'values', reason: 'invalid_type' }));
   }
 

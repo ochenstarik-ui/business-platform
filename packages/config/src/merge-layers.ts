@@ -1,24 +1,5 @@
+import { isPlainObject } from './plain-object.js';
 import { isUnsafeKey } from './unsafe-key.js';
-
-/**
- * Checks if a value is a plain JavaScript object.
- * Returns true for objects with Object.prototype or null prototype,
- * and false for arrays, dates, regexes, class instances, primitives, etc.
- * Robust across realms and execution contexts.
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  if (Object.prototype.toString.call(value) !== '[object Object]') {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  if (proto === null) {
-    return true;
-  }
-  return Object.getPrototypeOf(proto) === null;
-}
 
 /**
  * Deep clones a config value according to CFG-12 rules:
