@@ -157,6 +157,8 @@
 - [ ] У-54. `isStringArray` и `isValidSettingsValue` по два раза в `packages/config/src` — разница настроек и запись в хранилище считают допустимое значение каждая своей копией (FND-CFG-47).
 - [ ] У-55. `optionalText` и `positiveInteger` по два раза в `apps/api/src` (FND-API-99).
 - [ ] У-56. `isUnavailable` шесть раз и `formatSafeDate` трижды в `apps/admin/src` (FND-ADM-12).
+- [ ] У-57. Общая часть списка служебных полей спецификации повторена пятью наборами `SPEC_CONTROL_FIELDS` в `packages/db/src`; там же висят имена, убранные в FND-DB-41 и FND-DB-42 (FND-DB-44).
+- [ ] У-58. `MAX_SAFE_INTEGER_BIGINT` объявлен четырежды в `packages/db/src` (`in-clause`, `set-clause`, `values-placeholders`, `where-equals`).
 - [x] У-43. Построитель условий отбора в списках сервера: `appendFilter` пять раз, `sortExpression` три раза в `apps/api/src` (FND-API-96). Сделано 2026-09-26 (FND-API-96, #872): `apps/api/src/list-filter-sql.ts`.
 
 ## Раздел 8. Эксплуатация
