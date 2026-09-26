@@ -53,3 +53,30 @@
 Готово — `npm test` без падений, `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- Создан модуль `packages/core/src/field-date-string.ts` с едиными экспортами:
+  - `DATE_RE` (`/^(\d{4})-(\d{2})-(\d{2})$/`)
+  - `DATETIME_RE` (`/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/`)
+  - `isValidDateString(val: unknown): val is string`
+  - `isValidDateTimeString(val: unknown): val is string`
+- Обе функции отсекают не-строки через guard `if (typeof val !== 'string') return false;`.
+- `isValidDateTimeString` проверяет дату делегированием в `isValidDateString(val.slice(0, 10))`, дублирование логики календарной проверки устранено.
+- Из четырёх файлов (`field-validation-rules.ts`, `field-value-storage.ts`, `field-coerce.ts`, `field-format.ts`) удалены локальные копии `DATE_RE`, `DATETIME_RE`, `isValidDateString`, `isValidDateTimeString`. Все они теперь импортируют функции из единого модуля `field-date-string.js`.
+- В `packages/core/src/index.ts` добавлен `export * from './field-date-string.js';`.
+- Двухмодельная оркестрация: первый проход реализации выполнен Flash (high), второй проход проведён Gemini Pro (high). По результатам аудита Gemini Pro исправлен краевой случай для года `0000` (високосный по ISO-8601): инициализация UTC-пробы скорректирована на `new Date(Date.UTC(2000, 0, 1, 12, 0, 0))` с последующим `probe.setUTCFullYear(year, month - 1, day)`, что исключает артефакт V8 с интерпретацией года 0 как 1900.
+- Все инварианты соблюдены: операции с деньгами/количествами только через `bigint`/целые минорные единицы, независимость от часового пояса и локали хоста (строго UTC), боевой код не знает о тестах.
+
+### 2. Ветка
+`pair/one-date-string-check`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно (зелёный).
+- `packages/core` tests: 78 файлов, 4158 тестов пройдено (включая все 30 тестов `one-date-string-check.test.ts`), 0 падений.
+
+### 4. Что спорно
+- Расхождений по регулярным выражениям `DATE_RE` и `DATETIME_RE` между четырьмя файлами не было (во всех файлах использовались в точности одинаковые шаблоны).
