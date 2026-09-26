@@ -134,15 +134,18 @@
 - [x] У-31. Десять копий `hasOwn` в `packages/db/src` заменить встроенным `Object.hasOwn`. Сделано 2026-09-23 (FND-DB-1, #852).
 - [x] У-32. Три копии `compareAsc` в `apps/api/src` свести к одной. Сделано 2026-09-23 (FND-API-94, #853): `apps/api/src/compare-asc.ts`, без localeCompare, в реестре сторожа.
 - [x] У-33. Три копии `isValidFieldType` в `packages/core/src` свести к одной. Сделано 2026-09-23 (FND-CORE-84, #851): `packages/core/src/valid-field-type.ts`, в реестре сторожа.
-- [ ] У-34. Реестр сторожа на повторы — по записи на файл: две полосы, сводящие разные вещи, не должны править общих строк (за сегодня четыре конфликта подряд).
+- [x] У-34. Реестр сторожа на повторы — по записи на файл: две полосы, сводящие разные вещи, не должны править общих строк (за сегодня четыре конфликта подряд). Сделано 2026-09-26 (FND-TEST-2, #865; нижняя граница поправлена в #866): `tests/registry/*.ts`.
 - [x] У-35. Восемь определений перевода имён столбцов в `packages/db/src` свести в один модуль. Сделано 2026-09-23 (FND-DB-2, #856): `packages/db/src/name-case.ts`, в реестре сторожа.
 - [x] У-36. Проверка «объект-запись» в ядре под вторым именем: `isObj` в `membership-removal.ts` и `ownership-transfer.ts` повторяет `isRecord` (FND-CORE-85). Сделано 2026-09-26 (#860).
 - [ ] У-37. Разбор параметров заголовков `Accept` и `Accept-Language` — две копии `parseQValue` (разошлись: одна пропускает `q=Infinity`) и `splitRespectingQuotes` в `apps/api/src` (FND-API-95).
 - [ ] У-38. `parseAllowedSet` и `validateReturning` дважды в построителях записи и удаления `packages/db/src`; во второй копии набор разрешённых столбцов необязателен (FND-DB-40).
 - [ ] У-39. Пять местных `isSettingsRecord` в `packages/config/src/settings-*.ts` — одна вещь в пяти местах, осталась после У-14 (FND-CFG-44).
-- [ ] У-40. Проверка строк даты и даты-времени полей в ядре: `isValidDateString`, `isValidDateTimeString` дважды, `DATE_RE`/`DATETIME_RE` в четырёх файлах (FND-CORE-86).
+- [x] У-40. Проверка строк даты и даты-времени полей в ядре: `isValidDateString`, `isValidDateTimeString` дважды, `DATE_RE`/`DATETIME_RE` в четырёх файлах (FND-CORE-86). Сделано 2026-09-26 (#868): `packages/core/src/field-date-string.ts`.
 - [ ] У-41. Настройки модуля принимают модуль под пятью именами и арендатора под двумя; вызывающий один и передаёт `moduleId`/`tenantId` (FND-DB-41).
-- [ ] У-42. `hasOwn` шесть раз и `compareKeys` три раза в `packages/config/src/settings-*.ts`.
+- [ ] У-42. `hasOwn` шесть раз в `packages/config/src/settings-*.ts` — на штатный `Object.hasOwn` (FND-CFG-45).
+- [ ] У-44. `compareKeys` три раза в `packages/config/src/settings-*.ts`.
+- [ ] У-45. Каноническая форма значения (`canonicalize`) дважды в ядре: журнал аудита и события считают «одинаковое» каждый своей копией (FND-CORE-87).
+- [ ] У-46. Столбцы запросов модулей в `packages/db`: системные столбцы под тремя именами, ключи полей под двумя, `resolveAllowedColumns` дважды (FND-DB-42).
 - [ ] У-43. Построитель условий отбора в списках сервера: `appendFilter` пять раз, `sortExpression` три раза в `apps/api/src` (FND-API-96).
 
 ## Раздел 8. Эксплуатация

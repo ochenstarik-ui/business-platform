@@ -197,7 +197,7 @@ describe('FND-DB-28 — Module Settings Storage Query Builders & Migration', () 
         const res = buildModuleSettingsSelect(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenantId');
         }
       });
 
@@ -221,7 +221,7 @@ describe('FND-DB-28 — Module Settings Storage Query Builders & Migration', () 
         const res = buildModuleSettingsSelect(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/moduleId|module_id/);
+          expect(res.error.details?.field).toBe('moduleId');
         }
       });
 
@@ -325,7 +325,7 @@ describe('FND-DB-28 — Module Settings Storage Query Builders & Migration', () 
         const res = buildModuleSettingsUpsert(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenantId');
         }
       });
 
@@ -349,7 +349,7 @@ describe('FND-DB-28 — Module Settings Storage Query Builders & Migration', () 
         const res = buildModuleSettingsUpsert(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/moduleId|module_id/);
+          expect(res.error.details?.field).toBe('moduleId');
         }
       });
 
@@ -488,7 +488,7 @@ describe('FND-DB-28 — Module Settings Storage Query Builders & Migration', () 
         const res = buildModuleSettingsDelete(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/tenantId|tenant_id/);
+          expect(res.error.details?.field).toBe('tenantId');
         }
       });
 
@@ -505,7 +505,7 @@ describe('FND-DB-28 — Module Settings Storage Query Builders & Migration', () 
         const res = buildModuleSettingsDelete(spec);
         expect(isErr(res)).toBe(true);
         if (isErr(res)) {
-          expect(res.error.details?.field).toMatch(/moduleId|module_id/);
+          expect(res.error.details?.field).toBe('moduleId');
         }
       });
 

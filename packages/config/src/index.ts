@@ -44,3 +44,4 @@ export * from './module-service-url.js';
 export * from './module-call-limits.js';
 export { isUnsafeKey } from './unsafe-key.js';
 export { isPlainObject } from './plain-object.js';
+export { isSettingsRecord } from './settings-record.js';
