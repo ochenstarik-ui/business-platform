@@ -59,3 +59,32 @@
 
 ### 4. Что спорно
 - Спорных моментов нет: канонический `isRecord` полностью эквивалентен удалённым `isObj`. Все инварианты и типы сохранены.
+
+## Отчёт тестировщика (agy-test)
+
+### 1. Прогон гейта на ветке `pair/one-record-check`
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test` — 334 passed | 1 skipped (335 test files), 14075 passed | 1 skipped (14076 tests), 0 failed (зелёный).
+- `npm run build` — 15/15 пакетов собрано успешно turbo (зелёный).
+
+### 2. Проверка требований задания
+1. **Требование 1: В `packages/core/src` нет ни одного определения `isObj`, оба файла импортируют `isRecord` из `./is-record.js`:**
+   - Проверено обходом TypeScript AST по всем файлам `packages/core/src`: ни одного определения `isObj` (функции, переменные, классы, алиасы) не обнаружено.
+   - `packages/core/src/membership-removal.ts` и `packages/core/src/ownership-transfer.ts` импортируют канонический `isRecord` из `./is-record.js` и не содержат упоминаний устаревшего имени `isObj`.
+2. **Требование 2: Поведенческие проверки:**
+   - В `membership-removal.ts`: вход-массив и `null` на месте участника организации отвергаются с точной причиной (`ValidationError { field: 'members', reason: 'invalid_type' }`) в `planMembershipRemoval` и `canRemoveMember`.
+   - В `ownership-transfer.ts`: вход-массив и `null` на месте передачи владения или участника отвергаются с точной причиной (`ValidationError { field: 'transfer', reason: 'invalid_type' }` или `{ field: 'members', reason: 'invalid_type' }`) в `resolveOwnershipTransferState`, `applyOwnershipTransfer` и `requestOwnershipTransfer`.
+3. **Требование 3: Мутационные порчи (`Tests`):**
+   - Порча 1 (в `membership-removal.ts` заменить `isRecord` местной проверкой без `!Array.isArray(...)`):
+     `Tests 2 failed | 8 passed (10)` (`planMembershipRemoval отвергает вход-массив`, `canRemoveMember отвергает null и массив`).
+   - Порча 2 (в `ownership-transfer.ts` заменить `isRecord` местной проверкой без `!Array.isArray(...)`):
+     `Tests 3 failed | 7 passed (10)` (`resolveOwnershipTransferState отвергает вход-массив`, `applyOwnershipTransfer отвергает вход-массив`, `requestOwnershipTransfer отвергает null и вход-массив`).
+   - Порча 3 (вернуть в любой из файлов определение `isObj`):
+     `Tests 2 failed | 8 passed (10)` (`во всём packages/core/src нет ни одного определения isObj`, `оба файла импортируют isRecord из ./is-record.js`).
+4. **Правила 5 и 6:**
+   - Пути приводятся к POSIX-формату через `toPosix` единым местом на файл.
+   - Тесты в `packages/core/tests/one-record-check.test.ts` выполняются за ~40 мс без запуска внешних процессов, полностью укладываясь в бюджет vitest (< 20 с).
+
+### 3. Вердикт
+Все требования выполнены, гейт полностью зелёный (0 фейлов). Задача перенесена в `agents/pair/done/`.
