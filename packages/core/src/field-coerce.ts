@@ -6,6 +6,7 @@
 
 import { ValidationError } from './errors.js';
 import { fail } from './fail.js';
+import { isValidDateString, isValidDateTimeString } from './field-date-string.js';
 import { ok, type Result } from './result.js';
 
 /**
@@ -58,50 +59,22 @@ export const KNOWN_TYPES: ReadonlySet<CoreFieldType> = new Set<CoreFieldType>(CO
 
 const INTEGER_RE = /^[+-]?\d+$/;
 const MONEY_RE = /^[+-]?\d+$/;
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** ISO-8601 / RFC-3339 absolute instant with timezone (Z or ±HH:MM). */
-const DATETIME_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 const TRUE_SET = new Set(['true', '1', 'yes', 'on']);
 const FALSE_SET = new Set(['false', '0', 'no', 'off']);
 
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-function normalizeDate(year: number, month: number, day: number): string {
-  return `${String(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}`;
-}
-
 function coerceDate(raw: string): Result<string | bigint | boolean, ValidationError> {
-  const m = DATE_RE.exec(raw);
-  if (!m) {
+  if (!isValidDateString(raw)) {
     return fail('value', 'invalid_date');
   }
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-  if (
-    probe.getUTCFullYear() !== year ||
-    probe.getUTCMonth() !== month - 1 ||
-    probe.getUTCDate() !== day
-  ) {
-    return fail('value', 'invalid_date');
-  }
-  return ok(normalizeDate(year, month, day));
+  return ok(raw);
 }
 
 function coerceDateTime(raw: string): Result<string | bigint | boolean, ValidationError> {
-  if (!DATETIME_RE.test(raw)) {
+  if (!isValidDateTimeString(raw)) {
     return fail('value', 'invalid_datetime');
   }
   const ms = Date.parse(raw);
-  if (Number.isNaN(ms)) {
-    return fail('value', 'invalid_datetime');
-  }
   return ok(new Date(ms).toISOString());
 }
 
