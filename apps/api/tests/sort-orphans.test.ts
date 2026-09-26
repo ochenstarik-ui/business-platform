@@ -79,6 +79,7 @@ export const LIVE_MODULES = [
   'invites.ts',
   'iso-timestamp.ts',
   'json-accept.ts',
+  'list-filter-sql.ts',
   'login-challenge.ts',
   'login-principal.ts',
   'members.ts',

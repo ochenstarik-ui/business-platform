@@ -81,3 +81,45 @@
 ### Что спорно / замечания
 - Сторож повторов (`tests/repeat-guard.ts`, `tests/guard-against-repeats.test.ts`), инвентарь файлов (`apps/api/tests/sort-orphans.test.ts`), а также проверочный ассерт в `apps/api/tests/one-required-text.test.ts` (где проверялось, что `appendFilter` в `roles.ts` не был затронут в рамках FND-API-93) находятся в тестовой зоне (`tests/**`, `apps/api/tests/**`) и актуализируются тестировщиком согласно разделению зон ответственности.
 
+---
+
+## Отчёт тестировщика (agy3-test)
+
+### Что сделано
+1. Тесты написаны строго по тексту задания в тестовой зоне `tests/**` (`apps/api/tests/one-list-filter.test.ts`, `tests/registry/append-filter.ts`, `tests/registry/sort-expression.ts`, `apps/api/tests/sort-orphans.test.ts`, `apps/api/tests/one-required-text.test.ts`). Файлы реализации `src/**` не читались и не изменялись в рамках поставки (дисциплина `PAIRED-TESTING.md` соблюдена).
+2. Через службы каждого из пяти маршрутов (`companies`, `contacts`, `invites`, `members`, `roles`):
+   - Отбор `contains` со значением `50%_a\b` проверен: уходит в параметр запроса экранированным (`%50\%\_a\\b%`), в SQL генерируется `ILIKE $N ESCAPE '\\'`, неэкранированное значение `50%_a\b` отсутствует в параметрах.
+   - Оператор `in` с пустым списком (`''`, `'   '`, `'  ,  '`): отвергается с выбросом `ValidationError` с `field: 'filter_value'`, `reason: 'invalid_list'`.
+   - Оператор `eq`: передаёт значение параметром в `$N`, значение не вклеивается в текст запроса, SQL использует параметризованное условие `${column}::text = $N`.
+3. Сортировка по необязательным полям проверена через службы трёх маршрутов, использующих `sortExpression`:
+   - `companies`: сортировка по необязательному полю `tax_number` оборачивается в `COALESCE(tax_number, '')`. Обязательное поле `name` не оборачивается.
+   - `contacts`: сортировка по необязательному полю `email` оборачивается в `COALESCE(email, '')`. Обязательное поле `id` не оборачивается.
+   - `invites`: сортировка по необязательному полю `accepted_at` оборачивается в `COALESCE(accepted_at, '')`. Обязательное поле `id` не оборачивается.
+4. Добавлены модульные проверки функций `appendFilter` и `sortExpression` (`contains`, `in`, `eq`, `ne` со знаком `<>`, `gt`, `gte`, `lt`, `lte`, `sortExpression` с `COALESCE`).
+5. Проверено сведение и чистота структуры:
+   - Во всём `apps/api/src` ровно по одному определению `appendFilter` и `sortExpression` — в `list-filter-sql.ts`.
+   - Все 5 потребителей импортируют `appendFilter` из `./list-filter-sql.js`, локальные копии удалены.
+   - Все 3 потребителя импортируют `sortExpression` из `./list-filter-sql.js`, локальные копии удалены.
+   - Функции не экспортируются наружу в `apps/api/src/index.ts`.
+6. Сторож повторов (FND-TEST-2):
+   - Добавлены модули записей реестра `tests/registry/append-filter.ts` и `tests/registry/sort-expression.ts`.
+   - Проверено включение в `CONSOLIDATED_REGISTRY` с областью `apps/api/src` и домом `apps/api/src/list-filter-sql.ts`.
+   - Актуализирован инвентарь `LIVE_MODULES` в `apps/api/tests/sort-orphans.test.ts` (добавлен `list-filter-sql.ts`).
+   - Удалён устаревший проверочный ассерт в `apps/api/tests/one-required-text.test.ts`, где ожидалось наличие нетронутых копий `appendFilter` до реализации FND-API-96.
+7. Проверены все 4 мутационные порчи задания (по строке `Tests` на каждую):
+   - Порча (1): в общем модуле снять экранирование для `contains`: падают проверки всех 5 маршрутов и юнит-тест (`Tests  6 failed | 27 passed (33)`).
+   - Порча (2): в общем модуле убрать отказ на пустой список `in`: падают проверки всех 5 маршрутов и юнит-тест (`Tests  6 failed | 27 passed (33)`).
+   - Порча (3): в `sortExpression` убрать `COALESCE`: падают проверки всех 3 маршрутов и юнит-тест (`Tests  4 failed | 29 passed (33)`).
+   - Порча (4): вернуть копию `appendFilter` в `roles.ts`: падает сторож повторов (`Tests  1 failed | 19 passed (20)` в `guard-against-repeats.test.ts`).
+   *(После фиксации результатов мутационных проверок рабочая копия `src/**` полностью восстановлена без единого изменения).*
+
+### Результаты прогона гейта
+- `npm run lint` (`eslint .`) — **ОК** (0 ошибок по всему хранилищу).
+- `npm run typecheck` (`tsc --build`) — **ОК** (0 ошибок во всех 15 пакетах).
+- `npm test` (`vitest run`) — **ОК** (340 test files passed, 1 skipped, 14251 passed, **0 failed**).
+- `npm run build` (`turbo run build`) — **ОК** (15 пакетов собраны успешно).
+
+### Статус
+Всё зелёное: 0 фейлов, полный гейт подтверждён, заглушек нет. Файл задачи перенесён в `agents/pair3/done/`.
+
+
