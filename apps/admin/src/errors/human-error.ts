@@ -201,6 +201,10 @@ export function getHumanError(err: unknown, contextAction?: string): HumanErrorD
   if (status !== undefined) {
     candidates.push(`HTTP_${status}`);
   }
+  if (isUnavailable(err)) {
+    candidates.push('unavailable');
+  }
+
   let foundTemplate: string | undefined;
   let matchedReason: string | undefined;
 
