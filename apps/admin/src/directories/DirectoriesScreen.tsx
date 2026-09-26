@@ -5,7 +5,7 @@ import { Button, Card, Input, useNotifications } from '@krona/ui';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
-  describeHumanError,
+  ErrorBanner,
   extractSkippedInfo,
   formatSkippedNotice,
   type SkippedRowInfo,
@@ -62,7 +62,7 @@ interface DirectoriesState {
   // Field counts by directory id; null when the count could not be fetched.
   counts: Readonly<Record<string, number | null>>;
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
   skippedCount: number;
   skippedReasons: readonly SkippedRowInfo[];
 }
@@ -79,18 +79,6 @@ const EMPTY_DIRECTORIES: DirectoriesState = {
 function readDirectoryHash(): ParsedDirectoryHash {
   return typeof window === 'undefined' ? DIRECTORY_LIST : parseDirectoryHash(window.location.hash);
 }
-
-const ERROR_BANNER_STYLE: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: '6px',
-  backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
-  border: '1px solid var(--krona-border-error, #F8B4B4)',
-  color: 'var(--krona-text-error, #9B1C1C)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
-};
 
 const SECTION_TITLE_STYLE: React.CSSProperties = {
   margin: '0 0 12px',
@@ -159,28 +147,6 @@ const PAGE_TITLE_STYLE: React.CSSProperties = {
   fontWeight: 600,
   color: 'var(--krona-text-primary, #252824)',
 };
-
-interface ErrorBannerProps {
-  testId: string;
-  title: string;
-  text: string;
-  retryLabel: string;
-  onRetry: () => void;
-}
-
-function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerProps): React.JSX.Element {
-  return (
-    <div data-testid={testId} role="alert" style={ERROR_BANNER_STYLE}>
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>{title}</strong>
-        <span style={{ fontSize: '13px' }}>{text}</span>
-      </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    </div>
-  );
-}
 
 interface BackButtonProps {
   onBack: () => void;
@@ -398,14 +364,6 @@ export function DirectoriesScreen({
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
 
-  const describeListError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('directoriesUnavailable');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   // A refusal names its reason: a known one in the user's words, any other as the API put it.
   const describeAddError = useCallback(
     (err: unknown): string => {
@@ -452,12 +410,12 @@ export function DirectoriesScreen({
         items: [],
         counts: {},
         isLoading: false,
-        error: describeListError(err),
+        error: err,
         skippedCount: 0,
         skippedReasons: [],
       });
     }
-  }, [service, describeListError]);
+  }, [service]);
 
   useEffect(() => {
     void loadDirectories();
@@ -525,7 +483,7 @@ export function DirectoriesScreen({
             <ErrorBanner
               testId="directories-error-banner"
               title={t('errorTitle')}
-              text={directories.error}
+              error={directories.error}
               retryLabel={t('retry')}
               onRetry={() => void loadDirectories()}
             />
@@ -591,7 +549,7 @@ export function DirectoriesScreen({
           <ErrorBanner
             testId="directories-error-banner"
             title={t('errorTitle')}
-            text={directories.error}
+            error={directories.error}
             retryLabel={t('retry')}
             onRetry={() => void loadDirectories()}
           />
