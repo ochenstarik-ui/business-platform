@@ -1054,6 +1054,94 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
         });
       }).toThrow(/isPlainObject/);
     });
+
+    it('Порча (FND-CORE-86): второе определение isValidDateString в packages/core/src/field-value-storage.ts обязано ронять сторож (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/field-value-storage.ts',
+        'export function isValidDateString(val: unknown): boolean { return false; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isValidDateString',
+            'packages/core/src/field-date-string.ts',
+            'проверка строки календарной даты в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isValidDateString')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/field-value-storage.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isValidDateString',
+              'packages/core/src/field-date-string.ts',
+              'проверка строки календарной даты в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isValidDateString/);
+    });
+
+    it('Порча (FND-CORE-86): второе определение isValidDateTimeString в packages/core/src/field-value-storage.ts обязано ронять сторож (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/core/src/field-value-storage.ts',
+        'export function isValidDateTimeString(val: unknown): boolean { return false; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isValidDateTimeString',
+            'packages/core/src/field-date-string.ts',
+            'проверка строки даты-времени в ядре',
+            undefined,
+            'packages/core/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isValidDateTimeString')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/core/src/field-value-storage.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isValidDateTimeString',
+              'packages/core/src/field-date-string.ts',
+              'проверка строки даты-времени в ядре',
+              undefined,
+              'packages/core/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isValidDateTimeString/);
+    });
   });
 
   describe('Проверка живого состояния хранилища (боевой прогон сторожа)', () => {

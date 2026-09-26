@@ -252,6 +252,20 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     undefined,
     'packages/db/src',
   ),
+  makeConsolidatedItem(
+    'isValidDateString',
+    'packages/core/src/field-date-string.ts',
+    'проверка строки календарной даты в ядре',
+    undefined,
+    'packages/core/src',
+  ),
+  makeConsolidatedItem(
+    'isValidDateTimeString',
+    'packages/core/src/field-date-string.ts',
+    'проверка строки даты-времени в ядре',
+    undefined,
+    'packages/core/src',
+  ),
 ]);
 
 /**
