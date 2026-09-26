@@ -76,3 +76,48 @@
 
 ### 4. Что спорно
 - Спорных моментов нет: все пять копий совпали полностью, инварианты поведения потребителей строго сохранены.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+- **Ветка:** `pair2/one-settings-record`
+- **Прогон гейта:** `npm run lint && npm run typecheck && npm test && npm run build` — ВСЁ ЗЕЛЁНОЕ (0 фейлов).
+  - `npm run lint` (`eslint .`): 0 ошибок, 0 предупреждений (код 0).
+  - `npm run typecheck` (`tsc --build`): 0 ошибок (код 0).
+  - `npm test` (`vitest run`): 337 passed | 1 skipped (338), 14177 passed | 1 skipped (14178), 0 failures (код 0).
+  - `npm run build` (`turbo run build`): 15/15 пакетов собраны успешно (код 0).
+
+- **Выполнение требований задания и критериев:**
+  - **К1: Единственное определение `isSettingsRecord`:**
+    - Во всём `packages/config/src` ровно одно определение `isSettingsRecord` — в модуле `packages/config/src/settings-record.ts`.
+    - Все 5 потребителей (`settings-defaults.ts`, `settings-diff.ts`, `settings-migrate.ts`, `settings-storage.ts`, `settings-values.ts`) очищены от локальных копий и импортируют `isSettingsRecord` из `./settings-record.js`.
+    - Модули `index.ts` и `server.ts` экспортируют `isSettingsRecord`.
+  - **К2: Регистрация в стороже на повторы:**
+    - `isSettingsRecord` внесён в `CONSOLIDATED_REGISTRY` (`tests/repeat-guard.ts`) с каноническим модулем `packages/config/src/settings-record.ts` и областью действия `packages/config/src`.
+    - В `tests/guard-against-repeats.test.ts` проверено наличие в `canonicalMap`, боевой сторож проходит чисто (0 нарушений).
+    - Добавлена мутационная проверка: появление дубликата `isSettingsRecord` где-либо в `packages/config/src` роняет сторож повторов.
+  - **К3: Поведение `isSettingsRecord`:**
+    - Принимает (`true`): чистый объект `{}`, объекты со свойствами, словари с прототипным наследованием (`Object.create(parent)`), объекты без прототипа (`Object.create(null)`).
+    - Отвергает (`false`): `null`, `undefined`, массивы `[]`, `Date`, `Error`, `TypeError`, `RegExp`, примитивы (числа, строки, булевы, bigint, symbol), функции.
+  - **К4: Поведенческие проверки через каждого из пяти потребителей:**
+    - Все 5 потребителей проверены на `[]`, `new Date()`, `null` и `Object.create(parent)`:
+      1. `applySettingsDefaults`: `[]`, `new Date()`, `null` отвергаются с `field: 'provided'`, `reason: 'invalid_type'`; `Object.create(parent)` принимается с сохранением собственных значений и заполнением дефолтов.
+      2. `diffSettingsValues`: `[]`, `new Date()`, `null` в `previous` и в `next` отвергаются с `reason: 'invalid_type'`; `Object.create(parent)` принимается и корректно сравнивается.
+      3. `migrateSettingsValues`: `[]`, `new Date()`, `null` отвергаются с `field: 'values'`, `reason: 'invalid_type'`; `Object.create(parent)` принимается и мигрируется.
+      4. `serializeSettingsValues`: `[]`, `new Date()`, `null` отвергаются с `field: 'values'`, `reason: 'invalid_type'`; `Object.create(parent)` принимается и сериализуется.
+      5. `validateSettingsValues`: `[]`, `new Date()`, `null` отвергаются с `field: 'values'`, `reason: 'invalid_type'`; `Object.create(parent)` принимается и валидируется.
+  - **К5: Порчи (мутационные проверки чувствительности тестов):**
+    - **Порча 1 (снятие отсечения массива):**
+      - *Находка:* в канонической функции `isSettingsRecord` снятие только `!Array.isArray(val)` для чистого массива `[]` не приводит к падению проверок потребителей на `[]`, так как `Object.prototype.toString.call([])` возвращает `[object Array]`, что не равно `[object Object]` (защита дублируется строковым тегом).
+      - Однако для массивов с переопределённым тегом `[Symbol.toStringTag]: 'Object'` именно `!Array.isArray(val)` выступает единственной защитой: при снятии `!Array.isArray(val)` такой массив ошибочно признаётся словарём настроек, и проверки **всех пяти** потребителей падают (возвращают `ok` вместо `invalid_type`).
+    - **Порча 2 (снятие отсечения `Date` / `toString`-проверки):**
+      - Снятие `Object.prototype.toString.call(val) === '[object Object]'` приводит к тому, что `new Date()` ошибочно считается словарём настроек (`typeof === 'object'`, `!== null`, `!Array.isArray`).
+      - Это роняет проверки **всех пяти** потребителей на объекте `new Date()`: все 5 потребителей возвращают `ok` вместо ожидаемой ошибки `invalid_type`.
+    - **Порча 3 (возврат копии в `settings-diff.ts`):**
+      - Добавление копии `isSettingsRecord` в `settings-diff.ts` роняет сторож повторов `guardAgainstRepeats` с обнаружением нарушения.
+
+- **Дисциплина ролей (PAIRED-TESTING.md) и правила:**
+  - Тестировщик изменял только файлы тестов (`tests/repeat-guard.ts`, `tests/guard-against-repeats.test.ts`, `packages/config/tests/one-settings-record.test.ts`) и документацию полосы (`agents/pair2/**`). Файлы реализации `packages/config/src/**` не просматривались и не изменялись.
+  - Правило 5: все пути в тестах нормализованы через единую функцию `toPosix` (`replace(/\\/g, "/")`).
+  - Правило 6: полный набор тестов `one-settings-record.test.ts` выполняется за ~1.8 с (бюджет vitest соблюдён).
