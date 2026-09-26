@@ -326,6 +326,9 @@ export {
   type Pagination,
   parsePagination,
 } from './pagination.js';
+export { optionalText } from './optional-text.js';
+export { positiveInteger } from './positive-integer.js';
+
 
 export const API_APP_NAME = 'krona-api';
 export * from './permissions.js';
