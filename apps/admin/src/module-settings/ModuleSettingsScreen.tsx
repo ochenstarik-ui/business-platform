@@ -4,7 +4,7 @@ import { Button, Card, ConfirmDialog, Input, Switch, Textarea, useNotifications 
 import type { Cursor } from '@krona/contracts';
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
-import { describeHumanError } from '../errors/index.js';
+import { describeHumanError, ErrorBanner } from '../errors/index.js';
 import { ModulesApiClient, type ModuleDto } from '../modules/modules-api-client.js';
 import {
   ModuleSettingsApiClient,
@@ -156,18 +156,6 @@ export function collectDraft(
   return { ok: true, values: collected };
 }
 
-const ERROR_BANNER_STYLE: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: '6px',
-  backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
-  border: '1px solid var(--krona-border-error, #F8B4B4)',
-  color: 'var(--krona-text-error, #9B1C1C)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
-};
-
 const SECTION_TITLE_STYLE: React.CSSProperties = {
   margin: '0 0 12px',
   fontSize: '16px',
@@ -187,28 +175,6 @@ const INLINE_ERROR_STYLE: React.CSSProperties = {
   fontSize: '13px',
   color: 'var(--krona-text-error, #9B1C1C)',
 };
-
-interface ErrorBannerProps {
-  testId: string;
-  title: string;
-  text: string;
-  retryLabel: string;
-  onRetry: () => void;
-}
-
-function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerProps): React.JSX.Element {
-  return (
-    <div data-testid={testId} role="alert" style={ERROR_BANNER_STYLE}>
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>{title}</strong>
-        <span style={{ fontSize: '13px' }}>{text}</span>
-      </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    </div>
-  );
-}
 
 interface SettingInputProps {
   field: SettingFieldDto;
@@ -551,7 +517,7 @@ export function ModuleSettingsScreen({
             <ErrorBanner
               testId="modules-error-banner"
               title={t('errorTitle')}
-              text={modules.error}
+              error={modules.error}
               retryLabel={t('retry')}
               onRetry={() => void loadModules()}
             />
@@ -648,7 +614,7 @@ export function ModuleSettingsScreen({
             <ErrorBanner
               testId="settings-error-banner"
               title={t('errorTitle')}
-              text={settings.error}
+              error={settings.error}
               retryLabel={t('retry')}
               onRetry={() => void loadSettings(selectedId)}
             />
