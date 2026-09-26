@@ -7,9 +7,7 @@ import {
   canAssignRole,
   filterBy,
   generateUlid,
-  isOrganizationRole,
   NotFoundError,
-  ORGANIZATION_ROLES,
   planMembershipRemoval,
   sortBy,
   type Cursor,
@@ -24,10 +22,11 @@ import {
   type Ulid,
 } from '@krona/core';
 
+import { resolveActorRole } from './actor-role.js';
 import { AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
-import { getRequestContext, type RequestContext } from './request-context.js';
+import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { positiveLimit } from './pagination.js';
@@ -153,44 +152,7 @@ function memberFromRow(row: {
   };
 }
 
-/**
- * The actor's role as the tenant's roles table names it: the most senior built-in role held, or
- * else the tenant-created role held. Permissions are consulted only when the context carries no
- * role names at all.
- */
-export function resolveActorRole(context: RequestContext): string | undefined {
-  if (Array.isArray(context.roles) && context.roles.length > 0) {
-    const orgRoles = context.roles.filter(isOrganizationRole);
-    for (const role of ORGANIZATION_ROLES) {
-      if (orgRoles.includes(role)) {
-        return role;
-      }
-    }
-    return context.roles[0];
-  }
-  if (Array.isArray(context.permissions)) {
-    if (context.permissions.some((p) => p === 'role:owner' || p === 'owner')) {
-      return 'owner';
-    }
-    if (context.permissions.some((p) => p === 'role:admin' || p === 'admin')) {
-      return 'admin';
-    }
-    if (
-      context.permissions.some(
-        (p) => p === 'organization:write' || p === 'invites:write' || p === 'members:write',
-      )
-    ) {
-      return 'admin';
-    }
-    if (context.permissions.some((p) => p === 'role:member' || p === 'member')) {
-      return 'member';
-    }
-    if (context.permissions.some((p) => p === 'role:guest' || p === 'guest')) {
-      return 'guest';
-    }
-  }
-  return undefined;
-}
+
 
 export function parseMemberListOptions(parameters: URLSearchParams): MemberListOptions {
   const cursorValue = parameters.get('cursor');
