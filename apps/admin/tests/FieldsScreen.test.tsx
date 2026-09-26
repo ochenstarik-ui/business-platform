@@ -757,9 +757,9 @@ describe('ADM-3 Fields screen', () => {
     expect((screen.getByTestId('add-field-type-select') as HTMLSelectElement).disabled).toBe(false);
   });
 
-  it('7. a 503 from the entity types list shows the unavailability text, not an empty list', async () => {
+  it('7. an unavailable response from entity types shows the unavailability text, not an empty list', async () => {
     const { fetchFn } = createStubFetch({
-      'GET /entity-types': () => jsonResponse(503, { status: 'entity_types_unavailable' }),
+      'GET /entity-types': () => jsonResponse(500, { status: 'catalog_unavailable' }),
     });
     renderScreen(createClient(fetchFn));
 
@@ -768,7 +768,7 @@ describe('ADM-3 Fields screen', () => {
     });
 
     expect(screen.getByTestId('entity-types-error-banner').textContent).toContain(
-      errorsRu.reasons.entity_types_unavailable,
+      errorsRu.reasons.unavailable,
     );
     expect(screen.getByTestId('entity-types-error-banner').textContent).toContain(fieldsRu.errorTitle);
     expect(screen.queryByTestId('entity-types-empty')).toBeNull();

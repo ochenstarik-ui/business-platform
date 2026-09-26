@@ -217,6 +217,16 @@ describe('KRONA-DEV-49 Companies Screen (W-49)', () => {
       expect(html).toContain('Actions');
     });
 
+    it('keeps an unreadable company date visible without crashing', async () => {
+      await changeLanguage('ru');
+      const invalidDate = 'not-a-company-date';
+      const html = renderCompaniesScreen({
+        initialCompanies: [{ ...mockCompanies[0]!, created_at: invalidDate }],
+      });
+
+      expect(html).toContain(invalidDate);
+    });
+
     it('renders empty state when companies list is empty', async () => {
       await changeLanguage('ru');
       const html = renderCompaniesScreen({
@@ -361,4 +371,3 @@ describe('KRONA-DEV-49 Companies Screen (W-49)', () => {
     });
   });
 });
-

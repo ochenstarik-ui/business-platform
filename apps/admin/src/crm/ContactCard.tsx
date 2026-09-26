@@ -20,9 +20,9 @@ import {
   type TimelineEntry,
 } from '@krona/ui';
 import type { ContactDto, CRMService, Cursor } from '@krona/contracts';
-import { formatDate } from '@krona/config/i18n';
 import { ContactsApiClient, type ContactDto as ApiContactDto } from './contacts-api-client.js';
 import { CompaniesApiClient, type CompanyDto } from './companies-api-client.js';
+import { formatSafeDate } from './format-safe-date.js';
 import { useAuthSafe } from '../auth/index.js';
 import { describeHumanError } from '../errors/index.js';
 
@@ -64,15 +64,6 @@ export interface ContactFormValues extends Record<string, unknown> {
   email: string;
   phone: string;
   company: string;
-}
-
-function formatSafeDate(dateString: string): string {
-  try {
-    const d = new Date(dateString);
-    return isNaN(d.getTime()) ? dateString : formatDate(d);
-  } catch {
-    return dateString;
-  }
 }
 
 function useSafeNotifications() {
