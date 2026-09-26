@@ -61,8 +61,10 @@ export type StateMachine<S extends string, E extends string, C = unknown> = {
   readonly events: ReadonlySet<E>;
 };
 
-function transitionKey(from: string, event: string): string {
-  return `${from}\0${event}`;
+export function transitionKey(from: string, event: string): string {
+  void from;
+  void event;
+  throw new Error('не реализовано');
 }
 
 function asStringList(values: readonly string[], field: string): Result<readonly string[], ValidationError> {
