@@ -54,8 +54,10 @@ describe('FND-TEST-2: независимые записи реестра', () =>
   );
 
   it('удаление файла записи нарушает нижнюю границу обхода', () => {
+    // Берётся ровно столько записей, сколько требует нижняя граница: проверка не должна
+    // зависеть от того, сколько записей добавили полосы после последнего подъёма границы.
     const modules = Object.fromEntries(
-      CONSOLIDATED_REGISTRY.map((item, index) => [
+      CONSOLIDATED_REGISTRY.slice(0, CONSOLIDATED_REGISTRY_MINIMUM).map((item, index) => [
         `./registry/entry-${index}.ts`,
         { default: item } satisfies ConsolidatedRegistryModule,
       ]),
