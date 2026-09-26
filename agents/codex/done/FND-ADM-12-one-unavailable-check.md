@@ -46,3 +46,11 @@
 Готово — `npm test` без падений, `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+## Отчёт Codex
+
+- Сделано: `isUnavailable` сведён в `apps/admin/src/errors/is-unavailable.ts` и подключён к шести экранам и общей полосе ошибок; `formatSafeDate` сведён в `apps/admin/src/crm/format-safe-date.ts` и подключён к трём CRM-представлениям. Формат даты использует язык интерфейса `ru`/`en` и явный `UTC`, нечитаемая строка сохраняется без падения.
+- Ветка: `codex/one-unavailable-check`.
+- Tests: при `isUnavailable => false` упали проверки всех шести экранов (Directories, Fields, ModuleSettings, Modules, Records, Members); при `isUnavailable => true` упали проверки обычных ошибок тех же шести экранов; без обработки нечитаемой даты упали CompaniesScreen, CompanyCard и ContactCard; копия `isUnavailable` в `records/RecordsScreen.tsx` уронила проверку единственности с именами обоих файлов.
+- Проверено: `npm test` — 352 файла прошли, 1 пропущен; 14556 тестов прошли, 1 пропущен. Первый полный прогон дал два таймаута в `apps/api` (Docker/Caddy), их отдельный повтор прошёл 26/26, затем повторный полный `npm test` прошёл. `npx eslint .` — чисто.
+- Спорное: `DateValue`/`toIsoDate` из `packages/ui` не использованы, потому что `DateValue` возвращает React-элемент, а эти ячейки ожидают строку; `toIsoDate` даёт машинный ISO-день, а здесь нужен локализованный человеческий вид. Исходный `formatDate(d)` зависел от часового пояса процесса; это исправлено явным `timeZone: 'UTC'`.
