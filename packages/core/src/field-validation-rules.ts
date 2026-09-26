@@ -1,83 +1,15 @@
 import { ValidationError } from './errors.js';
 import { fail } from './fail.js';
+import { isValidDateString, isValidDateTimeString } from './field-date-string.js';
 import { isValidFieldType } from './valid-field-type.js';
 import { ok, type Result } from './result.js';
 
 /** Maximum allowed regular expression pattern length to protect against ReDoS / AST attacks. */
 export const MAX_PATTERN_LENGTH = 500;
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DATETIME_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-
 const TEXT_ALLOWED_RULES = new Set(['min_length', 'max_length', 'pattern']);
 const NUMERIC_ALLOWED_RULES = new Set(['min', 'max']);
 const TEMPORAL_ALLOWED_RULES = new Set(['min', 'max']);
-
-function isValidDateString(val: unknown): val is string {
-  if (typeof val !== 'string') {
-    return false;
-  }
-  const m = DATE_RE.exec(val);
-  if (!m) {
-    return false;
-  }
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return false;
-  }
-  const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-  probe.setUTCFullYear(year);
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
-}
-
-function isValidDateTimeString(val: unknown): val is string {
-  if (typeof val !== 'string') {
-    return false;
-  }
-  if (!DATETIME_RE.test(val)) {
-    return false;
-  }
-  const ms = Date.parse(val);
-  if (Number.isNaN(ms)) {
-    return false;
-  }
-  const datePart = val.slice(0, 10);
-  const timePart = val.slice(11, 19);
-
-  const h = Number(timePart.slice(0, 2));
-  const m = Number(timePart.slice(3, 5));
-  const s = Number(timePart.slice(6, 8));
-  if (h > 23 || m > 59 || s > 59) {
-    return false;
-  }
-
-  const dm = DATE_RE.exec(datePart);
-  if (dm) {
-    const year = Number(dm[1]);
-    const month = Number(dm[2]);
-    const day = Number(dm[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) {
-      return false;
-    }
-    const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-    probe.setUTCFullYear(year);
-    if (
-      probe.getUTCFullYear() !== year ||
-      probe.getUTCMonth() !== month - 1 ||
-      probe.getUTCDate() !== day
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 function parseBigIntBoundary(ruleVal: unknown): { ok: true; val: bigint } | { ok: false } {
   if (typeof ruleVal === 'bigint') {

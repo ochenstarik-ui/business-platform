@@ -8,75 +8,13 @@
 
 import { ValidationError } from './errors.js';
 import { fail } from './fail.js';
-
+import { isValidDateString, isValidDateTimeString } from './field-date-string.js';
 import { isValidFieldType } from './valid-field-type.js';
 import { ok, type Result } from './result.js';
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DATETIME_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 const MONEY_STORAGE_RE = /^(?:0|-?[1-9]\d*)$/;
 const MIN_SAFE_INTEGER_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
 const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
-
-function isValidDateString(val: string): boolean {
-  const m = DATE_RE.exec(val);
-  if (!m) {
-    return false;
-  }
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return false;
-  }
-  const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-  probe.setUTCFullYear(year);
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
-}
-
-function isValidDateTimeString(val: string): boolean {
-  if (!DATETIME_RE.test(val)) {
-    return false;
-  }
-  const ms = Date.parse(val);
-  if (Number.isNaN(ms)) {
-    return false;
-  }
-  const datePart = val.slice(0, 10);
-  const timePart = val.slice(11, 19);
-
-  const h = Number(timePart.slice(0, 2));
-  const m = Number(timePart.slice(3, 5));
-  const s = Number(timePart.slice(6, 8));
-  if (h > 23 || m > 59 || s > 59) {
-    return false;
-  }
-
-  const dm = DATE_RE.exec(datePart);
-  if (dm) {
-    const year = Number(dm[1]);
-    const month = Number(dm[2]);
-    const day = Number(dm[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) {
-      return false;
-    }
-    const probe = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-    probe.setUTCFullYear(year);
-    if (
-      probe.getUTCFullYear() !== year ||
-      probe.getUTCMonth() !== month - 1 ||
-      probe.getUTCDate() !== day
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 /**
  * Converts an in-memory entity field value to its storage representation.
