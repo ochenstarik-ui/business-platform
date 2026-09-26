@@ -8,7 +8,6 @@ import { describeHumanError, ErrorBanner } from '../errors/index.js';
 import { ModulesApiClient, type ModuleDto } from '../modules/modules-api-client.js';
 import {
   ModuleSettingsApiClient,
-  SCHEMA_INVALID,
   type SettingFieldDto,
   type SettingsValues,
 } from './module-settings-api-client.js';
@@ -35,7 +34,7 @@ interface ModulesState {
   hasMore: boolean;
   isLoading: boolean;
   isFetchingNextPage: boolean;
-  error: string | null;
+  error: unknown | null;
 }
 
 // `hasNone` is the 404 answer: the module is installed but declares no settings.
@@ -45,7 +44,7 @@ interface SettingsState {
   values: SettingsValues;
   isLoading: boolean;
   hasNone: boolean;
-  error: string | null;
+  error: unknown | null;
 }
 
 // What the form holds per setting key: switch state for booleans, raw text for the rest.
@@ -315,15 +314,6 @@ export function ModuleSettingsScreen({
     [t],
   );
 
-  const describeSettingsError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('settingsUnavailable');
-      if (err instanceof ApiError && err.code === SCHEMA_INVALID) return t('schemaInvalid');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   const loadModules = useCallback(async () => {
     setModules((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
@@ -337,7 +327,7 @@ export function ModuleSettingsScreen({
         error: null,
       });
     } catch (err) {
-      setModules({ ...EMPTY_MODULES, isLoading: false, error: describeModulesError(err) });
+      setModules({ ...EMPTY_MODULES, isLoading: false, error: err });
     }
   }, [modulesClient, describeModulesError]);
 
@@ -389,13 +379,12 @@ export function ModuleSettingsScreen({
           );
           return;
         }
-        const text = describeSettingsError(err);
         setSettings((prev) =>
-          prev.moduleId === moduleId ? { ...EMPTY_SETTINGS, moduleId, error: text } : prev,
+          prev.moduleId === moduleId ? { ...EMPTY_SETTINGS, moduleId, error: err } : prev,
         );
       }
     },
-    [settingsClient, describeSettingsError],
+    [settingsClient],
   );
 
   const handleSelect = useCallback(

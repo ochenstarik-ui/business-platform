@@ -14,6 +14,7 @@ import {
   type FieldDefinitionDto,
 } from '../src/records/records-api-client.js';
 import { recordsRu } from '../src/records/i18n.js';
+import { errorsRu } from '../src/errors/i18n.js';
 import { NAV_ITEMS, parseDirectoryHash, parseRouteFromHash } from '../src/types/navigation.js';
 
 const BASE_URL = 'http://api.test';
@@ -603,13 +604,18 @@ describe('ADM-4 Records screen', () => {
       expect(screen.getByTestId('records-error-banner')).toBeDefined();
     });
 
-    expect(screen.getByTestId('records-error-banner').textContent).toContain(recordsRu.recordsUnavailable);
+    expect(screen.getByTestId('records-error-banner').textContent).toContain(errorsRu.reasons.unavailable);
     expect(screen.getByTestId('records-error-banner').textContent).toContain(recordsRu.errorTitle);
+    expect(screen.getByTestId('error-code').textContent).toContain('entity_records_unavailable');
+    fireEvent.click(screen.getByRole('button', { name: recordsRu.retry }));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
+    });
     expect(screen.queryByTestId('records-empty')).toBeNull();
     expect(screen.queryByTestId('records-table')).toBeNull();
     expect(screen.queryByTestId('add-record-form')).toBeNull();
     expect(screen.queryByText(recordsRu.records.empty)).toBeNull();
-    expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(1);
+    expect(findCall(calls, 'GET', '/entity-records')).toHaveLength(2);
   });
 
   it('7a. a 503 from the entity types list shows the unavailability text', async () => {
@@ -622,7 +628,7 @@ describe('ADM-4 Records screen', () => {
       expect(screen.getByTestId('entity-types-error-banner')).toBeDefined();
     });
     expect(screen.getByTestId('entity-types-error-banner').textContent).toContain(
-      recordsRu.entityTypesUnavailable,
+      errorsRu.reasons.entity_types_unavailable,
     );
     expect(screen.queryByTestId('records-type-select')).toBeNull();
     expect(screen.queryByTestId('entity-types-empty')).toBeNull();

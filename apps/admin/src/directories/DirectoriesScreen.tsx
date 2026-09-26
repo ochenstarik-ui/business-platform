@@ -6,7 +6,6 @@ import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
   ErrorBanner,
-  describeHumanError,
   extractSkippedInfo,
   formatSkippedNotice,
   type SkippedRowInfo,
@@ -63,7 +62,7 @@ interface DirectoriesState {
   // Field counts by directory id; null when the count could not be fetched.
   counts: Readonly<Record<string, number | null>>;
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
   skippedCount: number;
   skippedReasons: readonly SkippedRowInfo[];
 }
@@ -365,14 +364,6 @@ export function DirectoriesScreen({
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
 
-  const describeListError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('directoriesUnavailable');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   // A refusal names its reason: a known one in the user's words, any other as the API put it.
   const describeAddError = useCallback(
     (err: unknown): string => {
@@ -419,12 +410,12 @@ export function DirectoriesScreen({
         items: [],
         counts: {},
         isLoading: false,
-        error: describeListError(err),
+        error: err,
         skippedCount: 0,
         skippedReasons: [],
       });
     }
-  }, [service, describeListError]);
+  }, [service]);
 
   useEffect(() => {
     void loadDirectories();
