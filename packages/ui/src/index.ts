@@ -160,6 +160,7 @@ export { MoneyValue } from './components/MoneyValue.js';
 export { DateValue } from './components/DateValue.js';
 export { DateTimeValue } from './components/DateTimeValue.js';
 export { RelativeTime } from './components/RelativeTime.js';
+export { toIsoDate, toIsoInstant } from './value/iso-string.js';
 export { StatusBadge } from './components/StatusBadge.js';
 export { DescriptionList } from './components/DescriptionList.js';
 export {
@@ -171,10 +172,7 @@ export {
   formatRelativeTime,
   getStatusVariant,
 } from './value/formatters.js';
-export type {
-  MoneyErrorHandler,
-  FormatMoneyTransportOptions,
-} from './value/formatters.js';
+export type { MoneyErrorHandler, FormatMoneyTransportOptions } from './value/formatters.js';
 export type {
   EmptyValueProps,
   MoneyValueProps,

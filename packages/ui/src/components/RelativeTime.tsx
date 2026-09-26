@@ -1,16 +1,8 @@
 import React from 'react';
 import { formatRelativeTime, formatValueDateTime } from '../value/formatters.js';
+import { toIsoInstant } from '../value/iso-string.js';
 import type { RelativeTimeProps } from '../value/types.js';
 import { EmptyValue } from './EmptyValue.js';
-
-function toIsoString(value: Date | string): string | undefined {
-  try {
-    const d = value instanceof Date ? value : new Date(value);
-    return isNaN(d.getTime()) ? undefined : d.toISOString();
-  } catch {
-    return undefined;
-  }
-}
 
 export function RelativeTime({
   value,
@@ -27,7 +19,7 @@ export function RelativeTime({
 
   const relativeText = formatRelativeTime(value, baseDate, locale);
   const fullText = formatValueDateTime(value, timeZone, undefined, locale);
-  const isoString = toIsoString(value);
+  const isoString = toIsoInstant(value);
   const classes = ['krona-relative-time', className].filter(Boolean).join(' ');
 
   return (
