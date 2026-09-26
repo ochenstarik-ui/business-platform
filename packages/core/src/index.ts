@@ -412,6 +412,8 @@ export {
   applyFieldValidationRules,
 } from './field-validation-rules.js';
 
+export * from './field-date-string.js';
+
 
 export {
   validateFieldDefinition,
