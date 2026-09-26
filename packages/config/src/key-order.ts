@@ -3,7 +3,7 @@
  * Порядок обязан не зависеть от локали хоста (localeCompare не используется).
  */
 export function compareKeys(a: string, b: string): number {
-  void a;
-  void b;
-  throw new Error('не реализовано');
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }

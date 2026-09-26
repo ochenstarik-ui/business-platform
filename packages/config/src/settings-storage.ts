@@ -1,4 +1,5 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
+import { compareKeys } from './key-order.js';
 import { isPlainObject } from './plain-object.js';
 import { isSettingsRecord } from './settings-record.js';
 import { isUnsafeKey } from './unsafe-key.js';
@@ -26,12 +27,6 @@ function isValidSettingsValue(val: unknown): val is SettingsValue {
   return isStringArray(val);
 }
 
-function compareKeys(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
-
 /**
  * Serializes a tenant settings values map into a canonical, deterministic JSON string.
  *
@@ -53,9 +48,7 @@ export function serializeSettingsValues(
       return err(new ValidationError({ field: 'values', reason: 'invalid_type' }));
     }
 
-    const sortedKeys = Object.keys(values)
-      .filter((k) => Object.hasOwn(values, k))
-      .sort(compareKeys);
+    const sortedKeys = Object.keys(values).sort(compareKeys);
 
     for (const key of sortedKeys) {
       if (isUnsafeKey(key)) {

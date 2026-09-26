@@ -1,4 +1,5 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
+import { compareKeys } from './key-order.js';
 import { isSettingsRecord } from './settings-record.js';
 
 export type SettingsChangeKind = 'added' | 'removed' | 'changed';
@@ -13,7 +14,6 @@ export interface SettingsDiff {
 }
 
 export type SettingsValue = string | boolean | readonly string[];
-
 
 function isStringArray(val: unknown): val is readonly string[] {
   if (!Array.isArray(val)) {
@@ -32,12 +32,6 @@ function isValidSettingsValue(val: unknown): val is SettingsValue {
     return true;
   }
   return isStringArray(val);
-}
-
-function compareKeys(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
 }
 
 function areValuesEqual(a: SettingsValue, b: SettingsValue): boolean {
