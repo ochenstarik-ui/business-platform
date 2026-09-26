@@ -137,17 +137,18 @@
 - [x] У-34. Реестр сторожа на повторы — по записи на файл: две полосы, сводящие разные вещи, не должны править общих строк (за сегодня четыре конфликта подряд). Сделано 2026-09-26 (FND-TEST-2, #865; нижняя граница поправлена в #866): `tests/registry/*.ts`.
 - [x] У-35. Восемь определений перевода имён столбцов в `packages/db/src` свести в один модуль. Сделано 2026-09-23 (FND-DB-2, #856): `packages/db/src/name-case.ts`, в реестре сторожа.
 - [x] У-36. Проверка «объект-запись» в ядре под вторым именем: `isObj` в `membership-removal.ts` и `ownership-transfer.ts` повторяет `isRecord` (FND-CORE-85). Сделано 2026-09-26 (#860).
-- [ ] У-37. Разбор параметров заголовков `Accept` и `Accept-Language` — две копии `parseQValue` (разошлись: одна пропускает `q=Infinity`) и `splitRespectingQuotes` в `apps/api/src` (FND-API-95).
+- [x] У-37. Разбор параметров заголовков `Accept` и `Accept-Language` — две копии `parseQValue` (разошлись: одна пропускает `q=Infinity`) и `splitRespectingQuotes` в `apps/api/src` (FND-API-95). Сделано 2026-09-26 (FND-API-95, #863): `apps/api/src/header-params.ts`.
 - [ ] У-38. `parseAllowedSet` и `validateReturning` дважды в построителях записи и удаления `packages/db/src`; во второй копии набор разрешённых столбцов необязателен (FND-DB-40).
-- [ ] У-39. Пять местных `isSettingsRecord` в `packages/config/src/settings-*.ts` — одна вещь в пяти местах, осталась после У-14 (FND-CFG-44).
+- [x] У-39. Пять местных `isSettingsRecord` в `packages/config/src/settings-*.ts` — одна вещь в пяти местах, осталась после У-14 (FND-CFG-44). Сделано 2026-09-26 (FND-CFG-44, #869): `packages/config/src/settings-record.ts`.
 - [x] У-40. Проверка строк даты и даты-времени полей в ядре: `isValidDateString`, `isValidDateTimeString` дважды, `DATE_RE`/`DATETIME_RE` в четырёх файлах (FND-CORE-86). Сделано 2026-09-26 (#868): `packages/core/src/field-date-string.ts`.
-- [ ] У-41. Настройки модуля принимают модуль под пятью именами и арендатора под двумя; вызывающий один и передаёт `moduleId`/`tenantId` (FND-DB-41).
+- [x] У-41. Настройки модуля принимают модуль под пятью именами и арендатора под двумя; вызывающий один и передаёт `moduleId`/`tenantId` (FND-DB-41). Сделано 2026-09-26 (FND-DB-41, #870).
 - [ ] У-42. `hasOwn` шесть раз в `packages/config/src/settings-*.ts` — на штатный `Object.hasOwn` (FND-CFG-45).
 - [ ] У-44. `compareKeys` три раза в `packages/config/src/settings-*.ts`.
 - [ ] У-45. Каноническая форма значения (`canonicalize`) дважды в ядре: журнал аудита и события считают «одинаковое» каждый своей копией (FND-CORE-87).
 - [ ] У-46. Столбцы запросов модулей в `packages/db`: системные столбцы под тремя именами, ключи полей под двумя, `resolveAllowedColumns` дважды (FND-DB-42).
 - [ ] У-47. Полоса ошибки в кабинете: общая `ErrorBanner` есть, но четыре экрана держат свою урезанную копию под тем же именем, `ERROR_BANNER_STYLE` повторён пять раз (FND-ADM-11).
-- [ ] У-43. Построитель условий отбора в списках сервера: `appendFilter` пять раз, `sortExpression` три раза в `apps/api/src` (FND-API-96).
+- [ ] У-48. Нормализация префикса модуля `cleanPrefix` написана дважды и копии расходятся: пустой префикс — «нет префикса» для плана установки и «корень» для маршрутизатора (FND-API-97).
+- [x] У-43. Построитель условий отбора в списках сервера: `appendFilter` пять раз, `sortExpression` три раза в `apps/api/src` (FND-API-96). Сделано 2026-09-26 (FND-API-96, #872): `apps/api/src/list-filter-sql.ts`.
 
 ## Раздел 8. Эксплуатация
 
