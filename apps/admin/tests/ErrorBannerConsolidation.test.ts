@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SOURCE_ROOT = join(process.cwd(), 'apps/admin/src');
@@ -15,7 +15,8 @@ function sourceFiles(directory: string): string[] {
 function definitions(pattern: RegExp): string[] {
   return sourceFiles(SOURCE_ROOT).flatMap((path) => {
     const source = readFileSync(path, 'utf8');
-    return pattern.test(source) ? [relative(process.cwd(), path)] : [];
+    const repoPath = relative(process.cwd(), path).split(sep).join('/');
+    return pattern.test(source) ? [repoPath] : [];
   });
 }
 
