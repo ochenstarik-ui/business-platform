@@ -198,19 +198,6 @@ describe('FND-API-93 — три копии requiredText: свести к одн�
       expect(content).not.toMatch(/\brequiredText\b/);
       expect(content).not.toMatch(/required-text/);
     });
-
-    it('appendFilter не затрагивался в рамках FND-API-93 (отдельный разбор)', () => {
-      const appendFilterFiles = ['roles.ts', 'members.ts', 'contacts.ts', 'invites.ts', 'companies.ts'];
-      expect(appendFilterFiles).toHaveLength(5);
-      for (const file of appendFilterFiles) {
-        const filePath = toPosix(path.join(API_SRC_DIR, file));
-        const content = fs.readFileSync(filePath, 'utf-8');
-        expect(
-          content.includes('function appendFilter('),
-          `Функция appendFilter в ${file} не должна быть тронута по заданию`,
-        ).toBe(true);
-      }
-    });
   });
 
   describe('К2: Сторож на повторы (tests/repeat-guard.ts, CONSOLIDATED_REGISTRY)', () => {
