@@ -1,20 +1,16 @@
 /**
  * FND-CORE-86 — проверка строк даты и даты-времени полей: один модуль.
+ * FND-CORE-88 — покрыть край календаря: годы 0000–0099 и 29 февраля нулевого года.
  *
- * Требования задания:
- * 1. Проверка, что в packages/core/src нет определений isValidDateString,
- *    isValidDateTimeString, DATE_RE, DATETIME_RE вне нового модуля; внести обе функции
- *    в реестр сторожа на повторы.
- * 2. Поведенческие проверки через каждого потребителя (правила проверки полей,
- *    хранение значений полей, приведение, форматирование): 30 февраля, 31 апреля, 29 февраля
- *    невисокосного года, 24:00:00 в дате-времени отвергаются; 29 февраля високосного года
- *    принимается. Сверять причину отказа, а не голый отказ.
- * 3. Порчи, по строке Tests на каждую:
- *    - в новом модуле снять проверку дня месяца (Date.UTC-пробу) — падают проверки
- *      каждого из четырёх потребителей;
- *    - в isValidDateTimeString снять проверку часов (h > 23) — падают проверки
- *      потребителей даты-времени;
- *    - вернуть копию isValidDateString в field-value-storage.ts — падает сторож.
+ * Требования FND-CORE-88:
+ * 1. Проверки края в one-date-string-check.test.ts:
+ *    - 0099-06-15, 0001-01-01, 0099-12-31 — принимаются;
+ *    - 0000-02-29 — принимается; 0001-02-29, 0100-02-29, 1900-02-29 — отвергаются;
+ *    - 0000-01-01 — принимается.
+ * 2. Те же входы через каждого из четырёх потребителей (правила проверки полей, хранение
+ *    значений, приведение, форматирование), со сверкой причины отказа, а не голого отказа.
+ *    Для даты-времени — 0099-06-15T12:00:00Z и 0000-02-29T00:00:00Z.
+ * 3. Порча, которой надо проверить себя: в field-date-string.ts заменить пробу на прежнюю.
  *
  * Правило 5: Единая нормализация путей к POSIX-формату одним местом на файл.
  * Правило 6: Быстрые проверки в процессе, соблюдение общего бюджета 20 сек.
@@ -447,6 +443,231 @@ describe('FND-CORE-86 — проверка строк даты и даты-вр�
         const res = formatFieldValue('2024-02-29T12:00:00Z', 'datetime');
         expect(isOk(res)).toBe(true);
         if (isOk(res)) expect(res.value).toBe('2024-02-29T12:00:00Z');
+      });
+    });
+  });
+
+  describe('FND-CORE-88: Край календаря: годы 0000–0099 и 29 февраля нулевого года', () => {
+    const VALID_EDGE_DATES = [
+      '0099-06-15',
+      '0001-01-01',
+      '0099-12-31',
+      '0000-02-29',
+      '0000-01-01',
+    ] as const;
+
+    const INVALID_EDGE_DATES = [
+      '0001-02-29',
+      '0100-02-29',
+      '1900-02-29',
+    ] as const;
+
+    const VALID_EDGE_DATETIMES = [
+      '0099-06-15T12:00:00Z',
+      '0000-02-29T00:00:00Z',
+    ] as const;
+
+    const INVALID_EDGE_DATETIMES = [
+      '0001-02-29T00:00:00Z',
+      '0100-02-29T00:00:00Z',
+      '1900-02-29T00:00:00Z',
+    ] as const;
+
+    describe('1. Прямые проверки края в isValidDateString и isValidDateTimeString', () => {
+      it('isValidDateString: 0099-06-15, 0001-01-01, 0099-12-31, 0000-01-01 и 0000-02-29 принимаются', () => {
+        for (const dateStr of VALID_EDGE_DATES) {
+          expect(isValidDateString(dateStr), `Дата ${dateStr} обязана приниматься`).toBe(true);
+        }
+      });
+
+      it('isValidDateString: 0001-02-29, 0100-02-29, 1900-02-29 отвергаются (невисокосные годы)', () => {
+        for (const dateStr of INVALID_EDGE_DATES) {
+          expect(isValidDateString(dateStr), `Дата ${dateStr} обязана отвергаться`).toBe(false);
+        }
+      });
+
+      it('isValidDateTimeString: 0099-06-15T12:00:00Z и 0000-02-29T00:00:00Z принимаются', () => {
+        for (const dtStr of VALID_EDGE_DATETIMES) {
+          expect(isValidDateTimeString(dtStr), `Дата-время ${dtStr} обязана приниматься`).toBe(true);
+        }
+      });
+
+      it('isValidDateTimeString: 0001-02-29T00:00:00Z, 0100-02-29T00:00:00Z, 1900-02-29T00:00:00Z отвергаются', () => {
+        for (const dtStr of INVALID_EDGE_DATETIMES) {
+          expect(isValidDateTimeString(dtStr), `Дата-время ${dtStr} обязана отвергаться`).toBe(false);
+        }
+      });
+    });
+
+    describe('2. Проверки края через потребителя 1: applyFieldValidationRules', () => {
+      it('для date: действительные дни 0000–0099 и 0000-02-29 принимаются в значении и правилах min/max', () => {
+        for (const dateStr of VALID_EDGE_DATES) {
+          const resVal = applyFieldValidationRules(dateStr, 'date', {});
+          expect(isOk(resVal), `Ожидался успех для значения ${dateStr}`).toBe(true);
+          if (isOk(resVal)) expect(resVal.value).toBe(true);
+
+          const resMin = applyFieldValidationRules('2024-06-15', 'date', { min: dateStr });
+          expect(isOk(resMin), `Ожидался успех для правила min=${dateStr}`).toBe(true);
+          if (isOk(resMin)) expect(resMin.value).toBe(true);
+
+          const resMax = applyFieldValidationRules('0000-01-01', 'date', { max: dateStr });
+          expect(isOk(resMax), `Ожидался успех для правила max=${dateStr}`).toBe(true);
+          if (isOk(resMax)) expect(resMax.value).toBe(true);
+        }
+      });
+
+      it('для date: 0001-02-29, 0100-02-29, 1900-02-29 отвергаются со сверкой причины (rules/invalid_rule и value/invalid_value)', () => {
+        for (const dateStr of INVALID_EDGE_DATES) {
+          expectValError(
+            applyFieldValidationRules('2024-06-15', 'date', { min: dateStr }),
+            'rules',
+            'invalid_rule',
+          );
+          expectValError(
+            applyFieldValidationRules('2024-06-15', 'date', { max: dateStr }),
+            'rules',
+            'invalid_rule',
+          );
+          expectValError(
+            applyFieldValidationRules(dateStr, 'date', { min: '0000-01-01' }),
+            'value',
+            'invalid_value',
+          );
+        }
+      });
+
+      it('для datetime: 0099-06-15T12:00:00Z и 0000-02-29T00:00:00Z принимаются в значении и правилах', () => {
+        for (const dtStr of VALID_EDGE_DATETIMES) {
+          const resVal = applyFieldValidationRules(dtStr, 'datetime', {});
+          expect(isOk(resVal), `Ожидался успех для datetime значения ${dtStr}`).toBe(true);
+          if (isOk(resVal)) expect(resVal.value).toBe(true);
+
+          const resMin = applyFieldValidationRules('2024-06-15T12:00:00Z', 'datetime', { min: dtStr });
+          expect(isOk(resMin), `Ожидался успех для datetime min=${dtStr}`).toBe(true);
+          if (isOk(resMin)) expect(resMin.value).toBe(true);
+        }
+      });
+
+      it('для datetime: 0001-02-29T00:00:00Z, 0100-02-29T00:00:00Z, 1900-02-29T00:00:00Z отвергаются со сверкой причины', () => {
+        for (const dtStr of INVALID_EDGE_DATETIMES) {
+          expectValError(
+            applyFieldValidationRules('2024-06-15T12:00:00Z', 'datetime', { min: dtStr }),
+            'rules',
+            'invalid_rule',
+          );
+          expectValError(
+            applyFieldValidationRules('2024-06-15T12:00:00Z', 'datetime', { max: dtStr }),
+            'rules',
+            'invalid_rule',
+          );
+          expectValError(
+            applyFieldValidationRules(dtStr, 'datetime', { min: '0000-01-01T00:00:00Z' }),
+            'value',
+            'invalid_value',
+          );
+        }
+      });
+    });
+
+    describe('2. Проверки края через потребителя 2: fieldValueToStorage и fieldValueFromStorage', () => {
+      it('для date: действительные дни 0000–0099 и 0000-02-29 принимаются в хранение и читаются обратно', () => {
+        for (const dateStr of VALID_EDGE_DATES) {
+          const toRes = fieldValueToStorage(dateStr, 'date');
+          expect(isOk(toRes), `fieldValueToStorage обязан принять ${dateStr}`).toBe(true);
+          if (isOk(toRes)) expect(toRes.value).toBe(dateStr);
+
+          const fromRes = fieldValueFromStorage(dateStr, 'date');
+          expect(isOk(fromRes), `fieldValueFromStorage обязан принять ${dateStr}`).toBe(true);
+          if (isOk(fromRes)) expect(fromRes.value).toBe(dateStr);
+        }
+      });
+
+      it('для date: 0001-02-29, 0100-02-29, 1900-02-29 отвергаются со сверкой причины value/invalid_value', () => {
+        for (const dateStr of INVALID_EDGE_DATES) {
+          expectValError(fieldValueToStorage(dateStr, 'date'), 'value', 'invalid_value');
+          expectValError(fieldValueFromStorage(dateStr, 'date'), 'value', 'invalid_value');
+        }
+      });
+
+      it('для datetime: 0099-06-15T12:00:00Z и 0000-02-29T00:00:00Z принимаются в хранение и читаются обратно', () => {
+        for (const dtStr of VALID_EDGE_DATETIMES) {
+          const toRes = fieldValueToStorage(dtStr, 'datetime');
+          expect(isOk(toRes), `fieldValueToStorage обязан принять ${dtStr}`).toBe(true);
+          if (isOk(toRes)) expect(toRes.value).toBe(dtStr);
+
+          const fromRes = fieldValueFromStorage(dtStr, 'datetime');
+          expect(isOk(fromRes), `fieldValueFromStorage обязан принять ${dtStr}`).toBe(true);
+          if (isOk(fromRes)) expect(fromRes.value).toBe(dtStr);
+        }
+      });
+
+      it('для datetime: 0001-02-29T00:00:00Z, 0100-02-29T00:00:00Z, 1900-02-29T00:00:00Z отвергаются со сверкой причины value/invalid_value', () => {
+        for (const dtStr of INVALID_EDGE_DATETIMES) {
+          expectValError(fieldValueToStorage(dtStr, 'datetime'), 'value', 'invalid_value');
+          expectValError(fieldValueFromStorage(dtStr, 'datetime'), 'value', 'invalid_value');
+        }
+      });
+    });
+
+    describe('2. Проверки края через потребителя 3: coerceFieldValue', () => {
+      it('для date: действительные дни 0000–0099 и 0000-02-29 принимаются без искажений', () => {
+        for (const dateStr of VALID_EDGE_DATES) {
+          const res = coerceFieldValue(dateStr, 'date');
+          expect(isOk(res), `coerceFieldValue обязан принять ${dateStr}`).toBe(true);
+          if (isOk(res)) expect(res.value).toBe(dateStr);
+        }
+      });
+
+      it('для date: 0001-02-29, 0100-02-29, 1900-02-29 отвергаются со сверкой причины value/invalid_date', () => {
+        for (const dateStr of INVALID_EDGE_DATES) {
+          expectValError(coerceFieldValue(dateStr, 'date'), 'value', 'invalid_date');
+        }
+      });
+
+      it('для datetime: 0099-06-15T12:00:00Z и 0000-02-29T00:00:00Z принимаются и нормализуются к ISO-строке', () => {
+        const res1 = coerceFieldValue('0099-06-15T12:00:00Z', 'datetime');
+        expect(isOk(res1)).toBe(true);
+        if (isOk(res1)) expect(res1.value).toBe('0099-06-15T12:00:00.000Z');
+
+        const res2 = coerceFieldValue('0000-02-29T00:00:00Z', 'datetime');
+        expect(isOk(res2)).toBe(true);
+        if (isOk(res2)) expect(res2.value).toBe('0000-02-29T00:00:00.000Z');
+      });
+
+      it('для datetime: 0001-02-29T00:00:00Z, 0100-02-29T00:00:00Z, 1900-02-29T00:00:00Z отвергаются со сверкой причины value/invalid_datetime', () => {
+        for (const dtStr of INVALID_EDGE_DATETIMES) {
+          expectValError(coerceFieldValue(dtStr, 'datetime'), 'value', 'invalid_datetime');
+        }
+      });
+    });
+
+    describe('2. Проверки края через потребителя 4: formatFieldValue', () => {
+      it('для date: действительные дни 0000–0099 и 0000-02-29 форматируются успешно', () => {
+        for (const dateStr of VALID_EDGE_DATES) {
+          const res = formatFieldValue(dateStr, 'date');
+          expect(isOk(res), `formatFieldValue обязан принять ${dateStr}`).toBe(true);
+          if (isOk(res)) expect(res.value).toBe(dateStr);
+        }
+      });
+
+      it('для date: 0001-02-29, 0100-02-29, 1900-02-29 отвергаются со сверкой причины value/invalid_date', () => {
+        for (const dateStr of INVALID_EDGE_DATES) {
+          expectValError(formatFieldValue(dateStr, 'date'), 'value', 'invalid_date');
+        }
+      });
+
+      it('для datetime: 0099-06-15T12:00:00Z и 0000-02-29T00:00:00Z форматируются успешно', () => {
+        for (const dtStr of VALID_EDGE_DATETIMES) {
+          const res = formatFieldValue(dtStr, 'datetime');
+          expect(isOk(res), `formatFieldValue обязан принять ${dtStr}`).toBe(true);
+          if (isOk(res)) expect(res.value).toBe(dtStr);
+        }
+      });
+
+      it('для datetime: 0001-02-29T00:00:00Z, 0100-02-29T00:00:00Z, 1900-02-29T00:00:00Z отвергаются со сверкой причины value/invalid_datetime', () => {
+        for (const dtStr of INVALID_EDGE_DATETIMES) {
+          expectValError(formatFieldValue(dtStr, 'datetime'), 'value', 'invalid_datetime');
+        }
       });
     });
   });
