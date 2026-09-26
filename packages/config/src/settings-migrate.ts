@@ -3,6 +3,7 @@ import { type NormalizedSettingsSchema, type SettingsField } from './settings-sc
 import { extractSettingsDefaults } from './settings-defaults.js';
 import { isUnsafeKey } from './unsafe-key.js';
 import { freezeDeep } from './freeze-deep.js';
+import { isSettingsRecord } from './settings-record.js';
 
 export interface SettingsMigrationConflict {
   /** Ключ поля — плоский `field.key`, как в settings-values/settings-defaults. */
@@ -26,15 +27,6 @@ export interface SettingsMigration {
 
 function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
-}
-
-function isSettingsRecord(val: unknown): val is Record<string, unknown> {
-  return (
-    typeof val === 'object' &&
-    val !== null &&
-    !Array.isArray(val) &&
-    Object.prototype.toString.call(val) === '[object Object]'
-  );
 }
 
 function getDefaultValue(field: SettingsField, defaults: Record<string, unknown>): unknown {

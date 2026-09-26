@@ -1,5 +1,6 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
 import { isPlainObject } from './plain-object.js';
+import { isSettingsRecord } from './settings-record.js';
 import { type NormalizedSettingsSchema, type SettingsField } from './settings-schema.js';
 
 export interface ValidatedSettingsValues {
@@ -10,14 +11,6 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function isSettingsRecord(val: unknown): val is Record<string, unknown> {
-  return (
-    typeof val === 'object' &&
-    val !== null &&
-    !Array.isArray(val) &&
-    Object.prototype.toString.call(val) === '[object Object]'
-  );
-}
 
 const INTEGER_REGEX = /^-?\d+$/;
 const MONEY_REGEX = /^\d+$/;

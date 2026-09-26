@@ -1,5 +1,6 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
 import { isPlainObject } from './plain-object.js';
+import { isSettingsRecord } from './settings-record.js';
 import { isUnsafeKey } from './unsafe-key.js';
 
 export type SettingsValue = string | boolean | readonly string[];
@@ -8,14 +9,6 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function isSettingsRecord(val: unknown): val is Record<string, unknown> {
-  return (
-    typeof val === 'object' &&
-    val !== null &&
-    !Array.isArray(val) &&
-    Object.prototype.toString.call(val) === '[object Object]'
-  );
-}
 
 function isStringArray(val: unknown): val is readonly string[] {
   if (!Array.isArray(val)) {
