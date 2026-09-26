@@ -239,6 +239,20 @@ export const CONSOLIDATED_REGISTRY: readonly ConsolidatedItem[] = Object.freeze(
     'packages/db/src',
   ),
   makeConsolidatedItem(
+    'parseQValue',
+    'apps/api/src/header-params.ts',
+    'разбор q-значений в заголовках',
+    undefined,
+    'apps/api/src',
+  ),
+  makeConsolidatedItem(
+    'splitRespectingQuotes',
+    'apps/api/src/header-params.ts',
+    'разделение параметров заголовков с учётом кавычек',
+    undefined,
+    'apps/api/src',
+  ),
+  makeConsolidatedItem(
     'parseAllowedSet',
     'packages/db/src/column-allowlist.ts',
     'разбор набора разрешённых столбцов в базе',

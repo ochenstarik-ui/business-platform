@@ -561,4 +561,101 @@ describe('requireJsonAccept guard unit tests (API-11)', () => {
       }
     });
   });
+
+  describe('FND-API-95: Единый модуль разбора параметров заголовка (Accept)', () => {
+    describe('1. Значения q=Infinity и q="  0.5 " (кавычки с пробелами внутри)', () => {
+      it('отвергает q=Infinity как нечисловой вес и применяет значение по умолчанию 1', () => {
+        const result = requireJsonAccept('application/json;q=Infinity');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBeUndefined();
+        }
+      });
+
+      it('отвергает q=-Infinity как нечисловой вес и применяет значение по умолчанию 1', () => {
+        const result = requireJsonAccept('application/json;q=-Infinity');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBeUndefined();
+        }
+      });
+
+      it('пробелы внутри кавычек q="  0.5 " не мешают корректному разбору веса', () => {
+        const result = requireJsonAccept('application/json;q="  0.5 "');
+        expect(isOk(result)).toBe(true);
+        if (result.ok) {
+          expect(result.value).toBeUndefined();
+        }
+      });
+
+      it('пробелы внутри кавычек q="  0  " дают q=0 и явно отвергают запрос (сверка причины отказа)', () => {
+        const result = requireJsonAccept('application/json;q="  0  "');
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.code).toBe('VALIDATION_ERROR');
+          expect(result.error.details).toEqual({
+            field: 'accept',
+            reason: 'not_acceptable',
+          });
+        }
+      });
+    });
+
+    describe('2. Разделение с кавычками: запятая внутри кавычек не режет элемент', () => {
+      it('параметр в кавычках с запятой не ломает media range application/json', () => {
+        const result = requireJsonAccept('application/json;profile="a,b"');
+        expect(isOk(result)).toBe(true);
+      });
+
+      it('параметр в кавычках с запятой у не-json типа не раскрывает ложный application/json (отказ not_acceptable)', () => {
+        const result = requireJsonAccept('text/html;foo="x, application/json;q=1"');
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.code).toBe('VALIDATION_ERROR');
+          expect(result.error.details).toEqual({
+            field: 'accept',
+            reason: 'not_acceptable',
+          });
+        }
+      });
+
+      it('параметр в кавычках с запятой у другого типа не ломает поиск application/json', () => {
+        const result = requireJsonAccept('text/html;profile="a,b", application/json');
+        expect(isOk(result)).toBe(true);
+      });
+    });
+
+    describe('3. Чувствительность к порчам', () => {
+      it('Tests: в новом модуле Number.isFinite -> Number.isNaN — падает проверка Accept', () => {
+        // При Number.isFinite: -Infinity не конечно -> fallback q=1 -> application/json принимается
+        // При Number.isNaN: -Infinity не NaN -> попадает в клампинг Math.max(0, -Infinity) = 0 -> q=0 -> отказ not_acceptable!
+        const result = requireJsonAccept('application/json;q=-Infinity');
+        expect(isOk(result)).toBe(true);
+      });
+
+      it('Tests: убрать повторный .trim() — падает проверка Accept', () => {
+        // При повторном trim(): '"   "' после снятия кавычек тримится в '' -> пустой вес -> fallback q=1 -> принимается
+        // Без повторного trim(): Number('   ') === 0 в JS -> вычисляется как q=0 -> явный отказ not_acceptable!
+        const result = requireJsonAccept('application/json;q="   "');
+        expect(isOk(result)).toBe(true);
+      });
+
+      it('Tests: в splitRespectingQuotes перестать учитывать кавычки — падает проверка Accept', () => {
+        // При учёте кавычек: text/html;foo="x, application/json;q=1" разбирается как единый элемент text/html -> отказ not_acceptable
+        // Если кавычки игнорируются (например inQuotes = false): строка режется по запятой внутри кавычек, появляется элемент application/json;q=1", и ответ ошибочно становится "принять" -> проверка падает!
+        const result = requireJsonAccept('text/html;foo="x, application/json;q=1"');
+        expect(isErr(result)).toBe(true);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(ValidationError);
+          expect(result.error.code).toBe('VALIDATION_ERROR');
+          expect(result.error.details).toEqual({
+            field: 'accept',
+            reason: 'not_acceptable',
+          });
+        }
+      });
+    });
+  });
 });

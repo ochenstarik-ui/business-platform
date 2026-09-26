@@ -115,6 +115,8 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('requiredText')).toBe('apps/api/src/required-text.ts');
       expect(canonicalMap.get('compareAsc')).toBe('apps/api/src/compare-asc.ts');
       expect(canonicalMap.get('isValidFieldType')).toBe('packages/core/src/valid-field-type.ts');
+      expect(canonicalMap.get('parseQValue')).toBe('apps/api/src/header-params.ts');
+      expect(canonicalMap.get('splitRespectingQuotes')).toBe('apps/api/src/header-params.ts');
       expect(canonicalMap.get('isPlainObject')).toBe('packages/config/src/plain-object.ts');
     });
 
@@ -1009,6 +1011,112 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...repoFiles, duplicate],
         });
       }).toThrow(/compareAsc/);
+    });
+
+    it('Порча (FND-API-95): возврат копии parseQValue в json-accept.ts роняет сторож повторов', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/json-accept.ts',
+        'export function parseQValue(raw: string): number { return 1; }\n',
+      );
+      const canonical = createMockFile(
+        'apps/api/src/header-params.ts',
+        'export function parseQValue(raw: string): number { return 1; }\n',
+      );
+
+      const otherFiles = repoFiles.filter((f) => {
+        const norm = toPosix(f.relativePath);
+        return norm !== 'apps/api/src/json-accept.ts' && norm !== 'apps/api/src/header-params.ts';
+      });
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'parseQValue',
+            'apps/api/src/header-params.ts',
+            'разбор q-значений в заголовках',
+            undefined,
+            'apps/api/src',
+          ),
+        ],
+        files: [...otherFiles, canonical, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'parseQValue')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/json-accept.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'parseQValue',
+              'apps/api/src/header-params.ts',
+              'разбор q-значений в заголовках',
+              undefined,
+              'apps/api/src',
+            ),
+          ],
+          files: [...otherFiles, canonical, duplicate],
+        });
+      }).toThrow(/parseQValue/);
+    });
+
+    it('Порча (FND-API-95): возврат копии splitRespectingQuotes в accept-language.ts роняет сторож повторов', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'apps/api/src/accept-language.ts',
+        'export function splitRespectingQuotes(input: string, delimiter: string): string[] { return []; }\n',
+      );
+      const canonical = createMockFile(
+        'apps/api/src/header-params.ts',
+        'export function splitRespectingQuotes(input: string, delimiter: string): string[] { return []; }\n',
+      );
+
+      const otherFiles = repoFiles.filter((f) => {
+        const norm = toPosix(f.relativePath);
+        return norm !== 'apps/api/src/accept-language.ts' && norm !== 'apps/api/src/header-params.ts';
+      });
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'splitRespectingQuotes',
+            'apps/api/src/header-params.ts',
+            'разделение параметров заголовков с учётом кавычек',
+            undefined,
+            'apps/api/src',
+          ),
+        ],
+        files: [...otherFiles, canonical, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'splitRespectingQuotes')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'apps/api/src/accept-language.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'splitRespectingQuotes',
+              'apps/api/src/header-params.ts',
+              'разделение параметров заголовков с учётом кавычек',
+              undefined,
+              'apps/api/src',
+            ),
+          ],
+          files: [...otherFiles, canonical, duplicate],
+        });
+      }).toThrow(/splitRespectingQuotes/);
     });
 
     it('Порча (FND-CFG-43): второе определение isPlainObject где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
