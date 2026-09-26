@@ -57,6 +57,7 @@ export const PILE_A_MODULES = [
  */
 export const LIVE_MODULES = [
   'accept-language.ts',
+  'actor-role.ts',
   'audit.ts',
   'authorization.ts',
   'base-directories.ts',

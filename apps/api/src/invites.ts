@@ -11,11 +11,9 @@ import {
   hashOneTimeSecret,
   INVITE_TTL_MS,
   isErr,
-  isOrganizationRole,
   issueInvite,
   issueOneTimeSecret,
   NotFoundError,
-  ORGANIZATION_ROLES,
   resolveInviteState,
   revokeInvite,
   sortBy,
@@ -25,7 +23,6 @@ import {
   type InviteRecord,
   type InviteRole,
   type InviteState,
-  type OrganizationRole,
   type Page,
   type RandomBytes,
   type SortDirection,
@@ -33,10 +30,11 @@ import {
   type Ulid,
 } from '@krona/core';
 
+import { resolveActorRole } from './actor-role.js';
 import { auditFieldChanges, AuthorizedActionExecutor } from './audit.js';
 import { requirePermission } from './authorization.js';
 import { decodeCursor, unwrapPage } from './paging-unwrap.js';
-import { getRequestContext, type RequestContext } from './request-context.js';
+import { getRequestContext } from './request-context.js';
 import { mapRow, mapRows, rowsFrom } from './row-mapper.js';
 import { ApplicationTransaction } from './transaction.js';
 import { positiveLimit } from './pagination.js';
@@ -163,35 +161,6 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
 
 function isInviteField(value: string): value is InviteField {
   return (INVITE_FIELDS as readonly string[]).includes(value);
-}
-
-function resolveActorRole(context: RequestContext): OrganizationRole | undefined {
-  if (Array.isArray(context.roles)) {
-    const orgRoles = context.roles.filter(isOrganizationRole);
-    for (const role of ORGANIZATION_ROLES) {
-      if (orgRoles.includes(role)) {
-        return role;
-      }
-    }
-  }
-  if (Array.isArray(context.permissions)) {
-    if (context.permissions.some((p) => p === 'role:owner' || p === 'owner')) {
-      return 'owner';
-    }
-    if (context.permissions.some((p) => p === 'role:admin' || p === 'admin')) {
-      return 'admin';
-    }
-    if (context.permissions.some((p) => p === 'organization:write' || p === 'invites:write')) {
-      return 'admin';
-    }
-    if (context.permissions.some((p) => p === 'role:member' || p === 'member')) {
-      return 'member';
-    }
-    if (context.permissions.some((p) => p === 'role:guest' || p === 'guest')) {
-      return 'guest';
-    }
-  }
-  return undefined;
 }
 
 function inviteFromRow(
