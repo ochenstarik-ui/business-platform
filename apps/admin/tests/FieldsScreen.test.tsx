@@ -14,6 +14,7 @@ import {
   type FieldDefinitionDto,
 } from '../src/fields/fields-api-client.js';
 import { fieldsRu } from '../src/fields/i18n.js';
+import { errorsRu } from '../src/errors/i18n.js';
 import { NAV_ITEMS, parseDirectoryHash, parseRouteFromHash } from '../src/types/navigation.js';
 
 const BASE_URL = 'http://api.test';
@@ -767,7 +768,7 @@ describe('ADM-3 Fields screen', () => {
     });
 
     expect(screen.getByTestId('entity-types-error-banner').textContent).toContain(
-      fieldsRu.entityTypesUnavailable,
+      errorsRu.reasons.entity_types_unavailable,
     );
     expect(screen.getByTestId('entity-types-error-banner').textContent).toContain(fieldsRu.errorTitle);
     expect(screen.queryByTestId('entity-types-empty')).toBeNull();
@@ -790,12 +791,17 @@ describe('ADM-3 Fields screen', () => {
       expect(screen.getByTestId('fields-error-banner')).toBeDefined();
     });
 
-    expect(screen.getByTestId('fields-error-banner').textContent).toContain(fieldsRu.fieldsUnavailable);
+    expect(screen.getByTestId('fields-error-banner').textContent).toContain(errorsRu.reasons.unavailable);
+    expect(screen.getByTestId('error-code').textContent).toContain('field_definitions_unavailable');
+    fireEvent.click(screen.getByRole('button', { name: fieldsRu.retry }));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/field-definitions')).toHaveLength(2);
+    });
     expect(screen.queryByTestId('fields-empty')).toBeNull();
     expect(screen.queryByTestId('fields-table')).toBeNull();
     expect(screen.queryByTestId('add-field-form')).toBeNull();
     expect(screen.queryByText(fieldsRu.fields.empty)).toBeNull();
-    expect(findCall(calls, 'GET', '/field-definitions')).toHaveLength(1);
+    expect(findCall(calls, 'GET', '/field-definitions')).toHaveLength(2);
     expect(screen.getByTestId(`entity-type-${CONTACT_ID}`)).toBeDefined();
   });
 

@@ -13,6 +13,7 @@ import { FieldsApiClient, type FieldDefinitionDto } from '../src/fields/fields-a
 import { fieldsRu } from '../src/fields/i18n.js';
 import { RecordsApiClient, type EntityRecordDto } from '../src/records/records-api-client.js';
 import { recordsRu } from '../src/records/i18n.js';
+import { errorsRu } from '../src/errors/i18n.js';
 import {
   NAV_ITEMS,
   buildDirectoryHash,
@@ -646,11 +647,16 @@ describe('ADM-5 Directories screen', () => {
     });
 
     expect(screen.getByTestId('directories-error-banner').textContent).toContain(
-      directoriesRu.directoriesUnavailable,
+      errorsRu.reasons.entity_types_unavailable,
     );
     expect(screen.getByTestId('directories-error-banner').textContent).toContain(
       directoriesRu.errorTitle,
     );
+    expect(screen.getByTestId('error-code').textContent).toContain('entity_types_unavailable');
+    fireEvent.click(screen.getByRole('button', { name: directoriesRu.retry }));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', '/entity-types')).toHaveLength(2);
+    });
     expect(screen.queryByTestId('directories-empty')).toBeNull();
     expect(screen.queryByTestId('directories-table')).toBeNull();
     expect(screen.queryByText(directoriesRu.list.empty)).toBeNull();

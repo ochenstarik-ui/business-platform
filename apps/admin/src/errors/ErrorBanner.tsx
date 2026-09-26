@@ -50,10 +50,8 @@ export function ErrorBanner({
   const details = typeof error === 'string'
     ? { message: error, code: undefined, suggestion: undefined }
     : getHumanError(error);
-
   const displayTitle = title || t('errorTitle');
   const displayRetry = retryLabel || t('retry');
-  const codeLabel = t('codeLabel');
 
   return (
     <div
@@ -77,7 +75,7 @@ export function ErrorBanner({
               color: 'var(--krona-text-muted, #8A8D86)',
             }}
           >
-            ({codeLabel} {details.code})
+            ({t('codeLabel')} {details.code})
           </span>
         )}
         {details.suggestion && (

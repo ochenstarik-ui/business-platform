@@ -5,7 +5,7 @@ import { Badge, Button, Card, Checkbox, Input, Select, useNotifications } from '
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
-  describeHumanError,
+  ErrorBanner,
   extractSkippedInfo,
   formatSkippedNotice,
   type SkippedRowInfo,
@@ -54,14 +54,14 @@ const PREVIEW_VALUE_STYLE: React.CSSProperties = {
 interface EntityTypesState {
   items: readonly EntityTypeDto[];
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
 }
 
 interface FieldsState {
   entityTypeId: string | null;
   items: readonly FieldDefinitionDto[];
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
   skippedCount: number;
   skippedReasons: readonly SkippedRowInfo[];
 }
@@ -74,18 +74,6 @@ const EMPTY_FIELDS: FieldsState = {
   error: null,
   skippedCount: 0,
   skippedReasons: [],
-};
-
-const ERROR_BANNER_STYLE: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: '6px',
-  backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
-  border: '1px solid var(--krona-border-error, #F8B4B4)',
-  color: 'var(--krona-text-error, #9B1C1C)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
 };
 
 const SECTION_TITLE_STYLE: React.CSSProperties = {
@@ -115,28 +103,6 @@ const HEAD_CELL_STYLE: React.CSSProperties = {
   fontWeight: 600,
   color: 'var(--krona-text-muted, #8A8D86)',
 };
-
-interface ErrorBannerProps {
-  testId: string;
-  title: string;
-  text: string;
-  retryLabel: string;
-  onRetry: () => void;
-}
-
-function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerProps): React.JSX.Element {
-  return (
-    <div data-testid={testId} role="alert" style={ERROR_BANNER_STYLE}>
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>{title}</strong>
-        <span style={{ fontSize: '13px' }}>{text}</span>
-      </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    </div>
-  );
-}
 
 interface FieldRowProps {
   field: FieldDefinitionDto;
@@ -276,32 +242,15 @@ export function FieldsScreen({
     [t],
   );
 
-  const describeEntityTypesError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('entityTypesUnavailable');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
-  const describeFieldsError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('fieldsUnavailable');
-      if (err instanceof ApiError && err.status === 404) return t('entityTypes.notFound');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   const loadEntityTypes = useCallback(async () => {
     setEntityTypes((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const result = await service.listEntityTypes();
       setEntityTypes({ items: result.items, isLoading: false, error: null });
     } catch (err) {
-      setEntityTypes({ items: [], isLoading: false, error: describeEntityTypesError(err) });
+      setEntityTypes({ items: [], isLoading: false, error: err });
     }
-  }, [service, describeEntityTypesError]);
+  }, [service]);
 
   useEffect(() => {
     if (fixedTypeId !== null) return;
@@ -335,14 +284,13 @@ export function FieldsScreen({
             : prev,
         );
       } catch (err) {
-        const text = describeFieldsError(err);
         setFields((prev) =>
           prev.entityTypeId === entityTypeId
             ? {
                 entityTypeId,
                 items: [],
                 isLoading: false,
-                error: text,
+                error: err,
                 skippedCount: 0,
                 skippedReasons: [],
               }
@@ -350,7 +298,7 @@ export function FieldsScreen({
         );
       }
     },
-    [service, describeFieldsError],
+    [service],
   );
 
   const handleSelect = useCallback(
@@ -520,7 +468,7 @@ export function FieldsScreen({
               <ErrorBanner
                 testId="entity-types-error-banner"
                 title={t('errorTitle')}
-                text={entityTypes.error}
+                error={entityTypes.error}
                 retryLabel={t('retry')}
                 onRetry={() => void loadEntityTypes()}
               />
@@ -614,7 +562,7 @@ export function FieldsScreen({
             <ErrorBanner
               testId="fields-error-banner"
               title={t('errorTitle')}
-              text={fields.error}
+              error={fields.error}
               retryLabel={t('retry')}
               onRetry={() => void loadFields(selectedId)}
             />

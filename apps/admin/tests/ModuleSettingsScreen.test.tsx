@@ -15,6 +15,7 @@ import {
 } from '../src/module-settings/module-settings-api-client.js';
 import { ApiError } from '../src/crm/contacts-api-client.js';
 import { moduleSettingsRu } from '../src/module-settings/i18n.js';
+import { errorsRu } from '../src/errors/i18n.js';
 import { ModulesApiClient, type ModuleDto } from '../src/modules/modules-api-client.js';
 import { NAV_ITEMS, parseRouteFromHash } from '../src/types/navigation.js';
 import {
@@ -451,7 +452,7 @@ describe('ADM-7 Module settings screen', () => {
   });
 
   it('7. a 503 answer shows the unavailability text', async () => {
-    const { fetchFn } = createStubFetch({
+    const { fetchFn, calls } = createStubFetch({
       'GET /modules': () => listResponse(mockModules),
       [`GET /module-settings/${STAFF_ID}/schema`]: () =>
         jsonResponse(503, { status: 'module_settings_unavailable' }),
@@ -467,9 +468,14 @@ describe('ADM-7 Module settings screen', () => {
     });
 
     expect(screen.getByTestId('settings-error-banner').textContent).toContain(
-      moduleSettingsRu.settingsUnavailable,
+      errorsRu.reasons.unavailable,
     );
     expect(screen.getByTestId('settings-error-banner').textContent).toContain(moduleSettingsRu.errorTitle);
+    expect(screen.getByTestId('error-code').textContent).toContain('module_settings_unavailable');
+    fireEvent.click(screen.getByRole('button', { name: moduleSettingsRu.retry }));
+    await vi.waitFor(() => {
+      expect(findCall(calls, 'GET', `/module-settings/${STAFF_ID}/schema`)).toHaveLength(2);
+    });
     expect(screen.queryByTestId('settings-form')).toBeNull();
     expect(screen.queryByTestId('settings-none')).toBeNull();
     expect(screen.queryByText(moduleSettingsRu.settings.noSettings)).toBeNull();
@@ -489,7 +495,7 @@ describe('ADM-7 Module settings screen', () => {
       expect(screen.getByTestId('settings-error-banner')).toBeDefined();
     });
 
-    expect(screen.getByTestId('settings-error-banner').textContent).toContain(moduleSettingsRu.schemaInvalid);
+    expect(screen.getByTestId('settings-error-banner').textContent).toContain(errorsRu.reasons.HTTP_502);
     expect(screen.queryByTestId('settings-form')).toBeNull();
     expect(screen.queryByTestId('settings-none')).toBeNull();
     expect(screen.queryByTestId('settings-save-btn')).toBeNull();
