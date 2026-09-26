@@ -38,3 +38,24 @@
 Готово — `npm test` без падений, `npx eslint .` чисто по всему хранилищу.
 
 — ревьюер
+
+## Отчёт кодера (agy-codex)
+
+### 1. Что сделано
+- В `packages/core/src/membership-removal.ts` удалена локальная функция `isObj`, добавлен импорт `import { isRecord } from './is-record.js'`, и все вызовы `isObj` заменены на `isRecord`.
+- В `packages/core/src/ownership-transfer.ts` удалена локальная функция `isObj`, добавлен импорт `import { isRecord } from './is-record.js'`, и все вызовы `isObj` заменены на `isRecord`.
+- Проверено по всему `packages/core/src`: не осталось ни одного определения или вызова `isObj`.
+- Поведение полностью сохранено: `isRecord` из `./is-record.js` реализует идентичную семантику (`val !== null && typeof val === 'object' && !Array.isArray(val)`).
+- Пройдена двухмодельная оркестрация: первый проход реализации выполнен Flash (high), второй проход (аудит краевых случаев, инвариантов и чистоты кода) проведён Gemini Pro (high), замечаний нет («чисто»).
+
+### 2. Ветка
+`pair/one-record-check`
+
+### 3. Гейт
+- `npm run lint` — 0 ошибок (зелёный).
+- `npm run typecheck` — 0 ошибок (зелёный).
+- `npm test -- packages/core` — 76 passed, 4118 passed (0 failed, 100% зелёный).
+- `npm run build` — 15/15 пакетов успешно собрано (зелёный).
+
+### 4. Что спорно
+- Спорных моментов нет: канонический `isRecord` полностью эквивалентен удалённым `isObj`. Все инварианты и типы сохранены.
