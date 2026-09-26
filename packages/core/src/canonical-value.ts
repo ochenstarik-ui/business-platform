@@ -3,6 +3,17 @@
  * FND-CORE-87
  */
 export function canonicalize(value: unknown): unknown {
-  void value;
-  throw new Error('не реализовано');
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    out[k] = canonicalize(obj[k]);
+  }
+  return out;
 }

@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 
+import { canonicalize } from './canonical-value.js';
 import type { UtcInstant } from './datetime.js';
 import { ConflictError, ValidationError } from './errors.js';
 import { err, ok, type Result } from './result.js';
@@ -172,23 +173,6 @@ export function readDomainEvent<TPayload extends Readonly<Record<string, unknown
     );
   }
   return ok(event);
-}
-
-/** Canonical JSON for stable content fingerprints (sorted object keys). */
-function canonicalize(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map(canonicalize);
-  }
-  const obj = value as Record<string, unknown>;
-  const keys = Object.keys(obj).sort();
-  const out: Record<string, unknown> = {};
-  for (const k of keys) {
-    out[k] = canonicalize(obj[k]);
-  }
-  return out;
 }
 
 /**
