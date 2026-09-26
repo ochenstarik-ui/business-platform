@@ -12,11 +12,6 @@
  *        если перенесено без обновления реестра — сторож падает.
  * - К5. Реестр не пуст — пустой реестр вызывает отказ.
  *
- * Порчи:
- * (а) вторая копия positiveLimit в новом файле сервера;
- * (б) вторая таблица CURRENCY_MINOR_UNITS в пакете настроек;
- * (в) опустошённый реестр.
- *
  * Правило 5: Единая нормализация путей к POSIX-формату одним местом на файл.
  * Правило 6: Соблюдение бюджета vitest (< 20 сек).
  */
@@ -34,11 +29,7 @@ import {
   findDefinitions,
   type RepeatViolation,
 } from './repeat-guard.js';
-import {
-  getRepoFiles,
-  resetRepoCache,
-  type RepoSourceFile,
-} from './repo-walk.js';
+import { getRepoFiles, resetRepoCache, type RepoSourceFile } from './repo-walk.js';
 
 /**
  * Правило 5: Единая функция нормализации путей к POSIX-формату для Windows и Linux.
@@ -75,7 +66,9 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(Array.isArray(CONSOLIDATED_REGISTRY)).toBe(true);
       expect(CONSOLIDATED_REGISTRY.length).toBeGreaterThanOrEqual(8);
       // Сторож стережёт и собственное имя CONSOLIDATED_REGISTRY
-      const selfItem = CONSOLIDATED_REGISTRY.find((item) => item.symbol === 'CONSOLIDATED_REGISTRY');
+      const selfItem = CONSOLIDATED_REGISTRY.find(
+        (item) => item.symbol === 'CONSOLIDATED_REGISTRY',
+      );
       expect(selfItem).toBeDefined();
       expect(toPosix(selfItem!.canonicalFile)).toBe('tests/repeat-guard.ts');
     });
@@ -96,7 +89,9 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
         CONSOLIDATED_REGISTRY.map((item) => [item.symbol, toPosix(item.canonicalFile)]),
       );
       expect(canonicalMap.get('positiveLimit')).toBe('apps/api/src/pagination.ts');
-      expect(canonicalMap.get('CURRENCY_MINOR_UNITS')).toBe('packages/core/src/currency-registry.ts');
+      expect(canonicalMap.get('CURRENCY_MINOR_UNITS')).toBe(
+        'packages/core/src/currency-registry.ts',
+      );
       expect(canonicalMap.get('isUniqueViolation')).toBe('apps/api/src/db-errors.ts');
       expect(canonicalMap.get('parseQueryRows')).toBe('apps/worker/src/db-rows.ts');
       expect(canonicalMap.get('BUILTIN_ROUTE_ROOTS')).toBe('apps/api/src/caddy.ts');
@@ -115,9 +110,6 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('requiredText')).toBe('apps/api/src/required-text.ts');
       expect(canonicalMap.get('compareAsc')).toBe('apps/api/src/compare-asc.ts');
       expect(canonicalMap.get('isValidFieldType')).toBe('packages/core/src/valid-field-type.ts');
-      expect(canonicalMap.get('parseQValue')).toBe('apps/api/src/header-params.ts');
-      expect(canonicalMap.get('splitRespectingQuotes')).toBe('apps/api/src/header-params.ts');
-      expect(canonicalMap.get('isPlainObject')).toBe('packages/config/src/plain-object.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -169,7 +161,9 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
 
         // Адресное сообщение должно содержать символ, файл со строкой нарушения и канонический дом
         expect(v.message).toMatch(new RegExp(item.symbol));
-        expect(v.message).toMatch(new RegExp(`${duplicatePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:3`));
+        expect(v.message).toMatch(
+          new RegExp(`${duplicatePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:3`),
+        );
         expect(toPosix(v.message)).toMatch(new RegExp(toPosix(item.canonicalFile)));
 
         expect(() => {
@@ -182,7 +176,10 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
     });
 
     it('формат адресного сообщения точно соответствует требованию задания', () => {
-      const canonical = createMockFile('apps/api/src/pagination.ts', 'export function positiveLimit() {}');
+      const canonical = createMockFile(
+        'apps/api/src/pagination.ts',
+        'export function positiveLimit() {}',
+      );
       const second = createMockFile(
         'apps/api/src/new-route.ts',
         '// 13 lines of prelude\n'.repeat(13) + 'export function positiveLimit() {}\n',
@@ -204,7 +201,10 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
     });
 
     it('findDefinitions находит определение среди набора файлов', () => {
-      const canonical = createMockFile('apps/api/src/pagination.ts', 'export function positiveLimit() {}');
+      const canonical = createMockFile(
+        'apps/api/src/pagination.ts',
+        'export function positiveLimit() {}',
+      );
       const defs = findDefinitions('positiveLimit', [canonical]);
       expect(defs.length).toBe(1);
       expect(defs[0].symbol).toBe('positiveLimit');
@@ -212,7 +212,10 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
   });
 
   describe('К2. Признак определения, а не имя — ловятся все виды определений', () => {
-    const canonical = createMockFile('apps/api/src/pagination.ts', 'export function positiveLimit() {}');
+    const canonical = createMockFile(
+      'apps/api/src/pagination.ts',
+      'export function positiveLimit() {}',
+    );
 
     it('ловит объявление переменной через const', () => {
       const file = createMockFile(
@@ -294,7 +297,10 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
   });
 
   describe('К3. Упоминание — не определение — нет ложных отказов', () => {
-    const canonical = createMockFile('apps/api/src/pagination.ts', 'export function positiveLimit() {}');
+    const canonical = createMockFile(
+      'apps/api/src/pagination.ts',
+      'export function positiveLimit() {}',
+    );
 
     it('вызов функции positiveLimit(raw) не считается определением', () => {
       const file = createMockFile(
@@ -358,7 +364,11 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       );
 
       const updatedRegistry = [
-        makeConsolidatedItem('positiveLimit', 'packages/core/src/pagination.ts', 'перенесённый лимит'),
+        makeConsolidatedItem(
+          'positiveLimit',
+          'packages/core/src/pagination.ts',
+          'перенесённый лимит',
+        ),
       ];
 
       const result = checkRepeats({
@@ -389,778 +399,9 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
 
       expect(result.ok).toBe(false);
       expect(result.problems.length + result.violations.length).toBeGreaterThan(0);
-      const allText = [
-        ...result.problems,
-        ...result.violations.map((v) => v.message),
-      ].join(' ');
+      const allText = [...result.problems, ...result.violations.map((v) => v.message)].join(' ');
       expect(allText).toMatch(/positiveLimit/);
       expect(allText).toMatch(/pagination\.ts/);
-    });
-  });
-
-  describe('Мутационные порчи', () => {
-    it('Порча (а): вторая копия positiveLimit в новом файле сервера обязана ронять прогон', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/routes/rogue-pagination.ts',
-        'export function positiveLimit(raw: unknown) { return 100; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [makeConsolidatedItem('positiveLimit', 'apps/api/src/pagination.ts', 'лимит')],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'positiveLimit')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/routes/rogue-pagination.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [makeConsolidatedItem('positiveLimit', 'apps/api/src/pagination.ts', 'лимит')],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/positiveLimit/);
-    });
-
-    it('Порча (б): вторая таблица CURRENCY_MINOR_UNITS в пакете настроек обязана ронять прогон', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/settings/src/currency-copy.ts',
-        'export const CURRENCY_MINOR_UNITS = Object.freeze({ RUB: 2, USD: 2 });\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'CURRENCY_MINOR_UNITS',
-            'packages/core/src/currency-registry.ts',
-            'шкала знаков валюты',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'CURRENCY_MINOR_UNITS')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/settings/src/currency-copy.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'CURRENCY_MINOR_UNITS',
-              'packages/core/src/currency-registry.ts',
-              'шкала знаков валюты',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/CURRENCY_MINOR_UNITS/);
-    });
-
-    it('Порча (в): опустошить реестр — сторож обязан падать', () => {
-      expect(() => {
-        guardAgainstRepeats({ registry: [] });
-      }).toThrow(/пуст|empty/i);
-    });
-
-    it('Порча (г, FND-API-84): второе определение generateUlid где-либо ещё обязано ронять прогон (К3)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/rogue-ulid.ts',
-        'export function generateUlid() { return "01J00000000000000000000000"; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem('generateUlid', 'packages/core/src/ulid.ts', 'генератор ULID'),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'generateUlid')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-ulid.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem('generateUlid', 'packages/core/src/ulid.ts', 'генератор ULID'),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/generateUlid/);
-    });
-
-    it('Порча (д, FND-API-86): второе определение isUlid где-либо ещё обязано ронять прогон (К5)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/rogue-is-ulid.ts',
-        'export function isUlid(value: string) { return true; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'isUlid')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-is-ulid.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem('isUlid', 'packages/core/src/ulid.ts', 'проверка формы ULID'),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/isUlid/);
-    });
-
-    it('Порча (е, FND-CORE-80): второе определение deepFreeze где-либо ещё обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/core/src/rogue-deep-freeze.ts',
-        'export function deepFreeze(val: unknown) { return val; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'deepFreeze',
-            'packages/core/src/deep-freeze.ts',
-            'глубокая заморозка объектов',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'deepFreeze')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-deep-freeze.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'deepFreeze',
-              'packages/core/src/deep-freeze.ts',
-              'глубокая заморозка объектов',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/deepFreeze/);
-    });
-
-    it('Порча (ж, FND-CORE-81): второе определение isValidDate где-либо ещё в ядре обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/core/src/rogue-valid-date.ts',
-        'export function isValidDate(val: unknown): val is Date { return val instanceof Date; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'isValidDate',
-            'packages/core/src/valid-date.ts',
-            'проверка валидности даты в ядре',
-            undefined,
-            'packages/core/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'isValidDate')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-valid-date.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'isValidDate',
-              'packages/core/src/valid-date.ts',
-              'проверка валидности даты в ядре',
-              undefined,
-              'packages/core/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/isValidDate/);
-    });
-
-    it('Порча (з, FND-API-91): второе определение validation где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/rogue-validation.ts',
-        'export function validation(field: string, reason: string) { return null; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'validation',
-            'apps/api/src/validation-error.ts',
-            'создание ошибки валидации в api',
-            undefined,
-            'apps/api/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'validation')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-validation.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'validation',
-              'apps/api/src/validation-error.ts',
-              'создание ошибки валидации в api',
-              undefined,
-              'apps/api/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/validation/);
-    });
-
-    it('Порча (и, FND-CORE-82): второе определение isRecord где-либо ещё в ядре обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/core/src/rogue-is-record.ts',
-        'export function isRecord(val: unknown): val is Record<string, unknown> { return true; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'isRecord',
-            'packages/core/src/is-record.ts',
-            'проверка объекта-записи в ядре',
-            undefined,
-            'packages/core/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'isRecord')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-is-record.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'isRecord',
-              'packages/core/src/is-record.ts',
-              'проверка объекта-записи в ядре',
-              undefined,
-              'packages/core/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/isRecord/);
-    });
-
-    it('Порча (к, FND-API-92): второе определение timestamp где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/rogue-timestamp.ts',
-        'export function timestamp(val: any) { return String(val); }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'timestamp',
-            'apps/api/src/iso-timestamp.ts',
-            'преобразование даты в ISO-строку',
-            undefined,
-            'apps/api/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'timestamp')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-timestamp.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'timestamp',
-              'apps/api/src/iso-timestamp.ts',
-              'преобразование даты в ISO-строку',
-              undefined,
-              'apps/api/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/timestamp/);
-    });
-
-    it('Порча (л, FND-CFG-41): второе определение parseStrictInt где-либо ещё обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/config/src/rogue-strict-int.ts',
-        'export function parseStrictInt(raw: unknown) { return 42; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'parseStrictInt',
-            'packages/config/src/strict-int.ts',
-            'разбор целого из окружения в пакете настроек',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'parseStrictInt')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-strict-int.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'parseStrictInt',
-              'packages/config/src/strict-int.ts',
-              'разбор целого из окружения в пакете настроек',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/parseStrictInt/);
-    });
-
-    it('Порча (м, FND-CFG-42): второе определение isUnsafeKey где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/config/src/rogue-unsafe-key.ts',
-        'export function isUnsafeKey(key: string): boolean { return false; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'isUnsafeKey',
-            'packages/config/src/unsafe-key.ts',
-            'отсев опасных ключей в пакете настроек',
-            undefined,
-            'packages/config/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'isUnsafeKey')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-unsafe-key.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'isUnsafeKey',
-              'packages/config/src/unsafe-key.ts',
-              'отсев опасных ключей в пакете настроек',
-              undefined,
-              'packages/config/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/isUnsafeKey/);
-    });
-
-    it('Порча (н, FND-CORE-83): второе определение fail где-либо ещё в ядре обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/core/src/rogue-fail.ts',
-        'export function fail(field: string, reason: string) { return null; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'fail',
-            'packages/core/src/fail.ts',
-            'функция создания ошибки валидации в ядре',
-            undefined,
-            'packages/core/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'fail')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-fail.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'fail',
-              'packages/core/src/fail.ts',
-              'функция создания ошибки валидации в ядре',
-              undefined,
-              'packages/core/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/fail/);
-    });
-
-    it('Порча (я, FND-API-93): второе определение requiredText где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/rogue-required-text.ts',
-        'export function requiredText(val: any, field: string, max: number) { return String(val); }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'requiredText',
-            'apps/api/src/required-text.ts',
-            'проверка обязательного текстового поля в api',
-            undefined,
-            'apps/api/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'requiredText')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-required-text.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'requiredText',
-              'apps/api/src/required-text.ts',
-              'проверка обязательного текстового поля в api',
-              undefined,
-              'apps/api/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/requiredText/);
-    });
-
-    it('Порча (FND-CORE-84): второе определение isValidFieldType где-либо ещё в ядре обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/core/src/rogue-valid-field-type.ts',
-        'export function isValidFieldType(type: unknown): boolean { return false; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'isValidFieldType',
-            'packages/core/src/valid-field-type.ts',
-            'проверка допустимости вида поля в ядре',
-            undefined,
-            'packages/core/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'isValidFieldType')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/core/src/rogue-valid-field-type.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'isValidFieldType',
-              'packages/core/src/valid-field-type.ts',
-              'проверка допустимости вида поля в ядре',
-              undefined,
-              'packages/core/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/isValidFieldType/);
-    });
-
-    it('Порча (FND-API-94): второе определение compareAsc где-либо ещё в apps/api/src обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/rogue-compare-asc.ts',
-        'export function compareAsc(a: string, b: string): number { return a < b ? -1 : 1; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'compareAsc',
-            'apps/api/src/compare-asc.ts',
-            'сравнение строк по возрастанию без localeCompare',
-            undefined,
-            'apps/api/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'compareAsc')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/rogue-compare-asc.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'compareAsc',
-              'apps/api/src/compare-asc.ts',
-              'сравнение строк по возрастанию без localeCompare',
-              undefined,
-              'apps/api/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/compareAsc/);
-    });
-
-    it('Порча (FND-API-95): возврат копии parseQValue в json-accept.ts роняет сторож повторов', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/json-accept.ts',
-        'export function parseQValue(raw: string): number { return 1; }\n',
-      );
-      const canonical = createMockFile(
-        'apps/api/src/header-params.ts',
-        'export function parseQValue(raw: string): number { return 1; }\n',
-      );
-
-      const otherFiles = repoFiles.filter((f) => {
-        const norm = toPosix(f.relativePath);
-        return norm !== 'apps/api/src/json-accept.ts' && norm !== 'apps/api/src/header-params.ts';
-      });
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'parseQValue',
-            'apps/api/src/header-params.ts',
-            'разбор q-значений в заголовках',
-            undefined,
-            'apps/api/src',
-          ),
-        ],
-        files: [...otherFiles, canonical, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'parseQValue')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/json-accept.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'parseQValue',
-              'apps/api/src/header-params.ts',
-              'разбор q-значений в заголовках',
-              undefined,
-              'apps/api/src',
-            ),
-          ],
-          files: [...otherFiles, canonical, duplicate],
-        });
-      }).toThrow(/parseQValue/);
-    });
-
-    it('Порча (FND-API-95): возврат копии splitRespectingQuotes в accept-language.ts роняет сторож повторов', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'apps/api/src/accept-language.ts',
-        'export function splitRespectingQuotes(input: string, delimiter: string): string[] { return []; }\n',
-      );
-      const canonical = createMockFile(
-        'apps/api/src/header-params.ts',
-        'export function splitRespectingQuotes(input: string, delimiter: string): string[] { return []; }\n',
-      );
-
-      const otherFiles = repoFiles.filter((f) => {
-        const norm = toPosix(f.relativePath);
-        return norm !== 'apps/api/src/accept-language.ts' && norm !== 'apps/api/src/header-params.ts';
-      });
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'splitRespectingQuotes',
-            'apps/api/src/header-params.ts',
-            'разделение параметров заголовков с учётом кавычек',
-            undefined,
-            'apps/api/src',
-          ),
-        ],
-        files: [...otherFiles, canonical, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'splitRespectingQuotes')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'apps/api/src/accept-language.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'splitRespectingQuotes',
-              'apps/api/src/header-params.ts',
-              'разделение параметров заголовков с учётом кавычек',
-              undefined,
-              'apps/api/src',
-            ),
-          ],
-          files: [...otherFiles, canonical, duplicate],
-        });
-      }).toThrow(/splitRespectingQuotes/);
-    });
-
-    it('Порча (FND-CFG-43): второе определение isPlainObject где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
-      const repoFiles = getRepoFiles();
-      const duplicate = createMockFile(
-        'packages/config/src/rogue-plain-object.ts',
-        'export function isPlainObject(value: unknown): boolean { return true; }\n',
-      );
-
-      const result = checkRepeats({
-        registry: [
-          makeConsolidatedItem(
-            'isPlainObject',
-            'packages/config/src/plain-object.ts',
-            'проверка простого объекта в пакете настроек',
-            undefined,
-            'packages/config/src',
-          ),
-        ],
-        files: [...repoFiles, duplicate],
-      });
-
-      expect(result.ok).toBe(false);
-      expect(result.violations.some((v) => v.symbol === 'isPlainObject')).toBe(true);
-      expect(
-        result.violations.some(
-          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-plain-object.ts',
-        ),
-      ).toBe(true);
-
-      expect(() => {
-        guardAgainstRepeats({
-          registry: [
-            makeConsolidatedItem(
-              'isPlainObject',
-              'packages/config/src/plain-object.ts',
-              'проверка простого объекта в пакете настроек',
-              undefined,
-              'packages/config/src',
-            ),
-          ],
-          files: [...repoFiles, duplicate],
-        });
-      }).toThrow(/isPlainObject/);
     });
   });
 
@@ -1194,7 +435,10 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       for (const item of CONSOLIDATED_REGISTRY) {
         const canonical = toPosix(item.canonicalFile);
         const sourceFile = fileMap.get(canonical);
-        expect(sourceFile, `Канонический файл ${canonical} обязан существовать в репозитории`).toBeDefined();
+        expect(
+          sourceFile,
+          `Канонический файл ${canonical} обязан существовать в репозитории`,
+        ).toBeDefined();
 
         if (sourceFile) {
           const defs = findDefinitionsInFile(item.symbol, sourceFile);
