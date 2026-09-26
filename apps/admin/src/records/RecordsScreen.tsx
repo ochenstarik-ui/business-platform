@@ -4,6 +4,7 @@ import { Button, Card, Checkbox, Input, Select, useNotifications } from '@krona/
 import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
+  ErrorBanner,
   describeHumanError,
   extractSkippedInfo,
   formatSkippedNotice,
@@ -36,7 +37,7 @@ function isUnavailable(err: unknown): boolean {
 interface EntityTypesState {
   items: readonly EntityTypeDto[];
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
 }
 
 interface RecordsState {
@@ -46,7 +47,7 @@ interface RecordsState {
   nextCursor: string | null;
   hasMore: boolean;
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
   skippedCount: number;
   skippedReasons: readonly SkippedRowInfo[];
 }
@@ -183,18 +184,6 @@ function inputTypeFor(fieldType: string): string {
   return 'text';
 }
 
-const ERROR_BANNER_STYLE: React.CSSProperties = {
-  padding: '12px 16px',
-  borderRadius: '6px',
-  backgroundColor: 'var(--krona-bg-error, #FDF2F2)',
-  border: '1px solid var(--krona-border-error, #F8B4B4)',
-  color: 'var(--krona-text-error, #9B1C1C)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '12px',
-};
-
 const SECTION_TITLE_STYLE: React.CSSProperties = {
   margin: '0 0 12px',
   fontSize: '16px',
@@ -248,28 +237,6 @@ const INLINE_ERROR_STYLE: React.CSSProperties = {
   fontSize: '13px',
   color: 'var(--krona-text-error, #9B1C1C)',
 };
-
-interface ErrorBannerProps {
-  testId: string;
-  title: string;
-  text: string;
-  retryLabel: string;
-  onRetry: () => void;
-}
-
-function ErrorBanner({ testId, title, text, retryLabel, onRetry }: ErrorBannerProps): React.JSX.Element {
-  return (
-    <div data-testid={testId} role="alert" style={ERROR_BANNER_STYLE}>
-      <div>
-        <strong style={{ display: 'block', fontSize: '14px', marginBottom: '2px' }}>{title}</strong>
-        <span style={{ fontSize: '13px' }}>{text}</span>
-      </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    </div>
-  );
-}
 
 interface RecordRowProps {
   record: EntityRecordDto;
@@ -399,14 +366,6 @@ export function RecordsScreen({
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
 
-  const describeEntityTypesError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('entityTypesUnavailable');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   const describeRecordsError = useCallback(
     (err: unknown): string => {
       if (err instanceof ApiError && err.code === 'field_definitions_unavailable') {
@@ -425,9 +384,9 @@ export function RecordsScreen({
       const result = await service.listEntityTypes();
       setEntityTypes({ items: result.items, isLoading: false, error: null });
     } catch (err) {
-      setEntityTypes({ items: [], isLoading: false, error: describeEntityTypesError(err) });
+      setEntityTypes({ items: [], isLoading: false, error: err });
     }
-  }, [service, describeEntityTypesError]);
+  }, [service]);
 
   useEffect(() => {
     if (fixedTypeId !== null) return;
@@ -462,15 +421,14 @@ export function RecordsScreen({
             : prev,
         );
       } catch (err) {
-        const text = describeRecordsError(err);
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
-            ? { ...EMPTY_RECORDS, entityTypeId, error: text }
+            ? { ...EMPTY_RECORDS, entityTypeId, error: err }
             : prev,
         );
       }
     },
-    [service, describeRecordsError],
+    [service],
   );
 
   // Re-reads the list from its first page with a new order or filter; fields stay as they are.
@@ -508,15 +466,14 @@ export function RecordsScreen({
           );
           return;
         }
-        const text = describeRecordsError(err);
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
-            ? { ...prev, items: [], nextCursor: null, hasMore: false, isLoading: false, error: text }
+            ? { ...prev, items: [], nextCursor: null, hasMore: false, isLoading: false, error: err }
             : prev,
         );
       }
     },
-    [service, describeRecordsError, t],
+    [service, t],
   );
 
   const handleSelect = useCallback(
@@ -730,7 +687,7 @@ export function RecordsScreen({
             <ErrorBanner
               testId="entity-types-error-banner"
               title={t('errorTitle')}
-              text={entityTypes.error}
+              error={entityTypes.error}
               retryLabel={t('retry')}
               onRetry={() => void loadEntityTypes()}
             />
@@ -839,7 +796,7 @@ export function RecordsScreen({
           <ErrorBanner
             testId="records-error-banner"
             title={t('errorTitle')}
-            text={records.error}
+            error={records.error}
             retryLabel={t('retry')}
             onRetry={() => void loadRecords(selectedId)}
           />
