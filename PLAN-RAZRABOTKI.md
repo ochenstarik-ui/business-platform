@@ -135,7 +135,11 @@
 - [x] У-32. Три копии `compareAsc` в `apps/api/src` свести к одной. Сделано 2026-09-23 (FND-API-94, #853): `apps/api/src/compare-asc.ts`, без localeCompare, в реестре сторожа.
 - [x] У-33. Три копии `isValidFieldType` в `packages/core/src` свести к одной. Сделано 2026-09-23 (FND-CORE-84, #851): `packages/core/src/valid-field-type.ts`, в реестре сторожа.
 - [ ] У-34. Реестр сторожа на повторы — по записи на файл: две полосы, сводящие разные вещи, не должны править общих строк (за сегодня четыре конфликта подряд).
-- [ ] У-35. Восемь определений перевода имён столбцов в `packages/db/src` свести в один модуль.
+- [x] У-35. Восемь определений перевода имён столбцов в `packages/db/src` свести в один модуль. Сделано 2026-09-23 (FND-DB-2, #856): `packages/db/src/name-case.ts`, в реестре сторожа.
+- [ ] У-36. Проверка «объект-запись» в ядре под вторым именем: `isObj` в `membership-removal.ts` и `ownership-transfer.ts` повторяет `isRecord` (FND-CORE-85).
+- [ ] У-37. Разбор параметров заголовков `Accept` и `Accept-Language` — две копии `parseQValue` (разошлись: одна пропускает `q=Infinity`) и `splitRespectingQuotes` в `apps/api/src` (FND-API-95).
+- [ ] У-38. `parseAllowedSet` и `validateReturning` дважды в построителях записи и удаления `packages/db/src`; во второй копии набор разрешённых столбцов необязателен (FND-DB-40).
+- [ ] У-39. Пять местных `isSettingsRecord` в `packages/config/src/settings-*.ts` — одна вещь в пяти местах, осталась после У-14.
 
 ## Раздел 8. Эксплуатация
 
