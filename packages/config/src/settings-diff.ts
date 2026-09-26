@@ -1,6 +1,7 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
 import { compareKeys } from './key-order.js';
 import { isSettingsRecord } from './settings-record.js';
+import { isValidSettingsValue, type SettingsValue } from './settings-value-check.js';
 
 export type SettingsChangeKind = 'added' | 'removed' | 'changed';
 
@@ -13,26 +14,9 @@ export interface SettingsDiff {
   readonly changes: readonly SettingsChange[];
 }
 
-export type SettingsValue = string | boolean | readonly string[];
+export type { SettingsValue };
 
-function isStringArray(val: unknown): val is readonly string[] {
-  if (!Array.isArray(val)) {
-    return false;
-  }
-  for (let i = 0; i < val.length; i++) {
-    if (typeof val[i] !== 'string') {
-      return false;
-    }
-  }
-  return true;
-}
 
-function isValidSettingsValue(val: unknown): val is SettingsValue {
-  if (typeof val === 'string' || typeof val === 'boolean') {
-    return true;
-  }
-  return isStringArray(val);
-}
 
 function areValuesEqual(a: SettingsValue, b: SettingsValue): boolean {
   if (typeof a !== typeof b) {

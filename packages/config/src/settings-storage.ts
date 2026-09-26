@@ -3,29 +3,10 @@ import { compareKeys } from './key-order.js';
 import { isPlainObject } from './plain-object.js';
 import { isSettingsRecord } from './settings-record.js';
 import { isUnsafeKey } from './unsafe-key.js';
+import { isValidSettingsValue, type SettingsValue } from './settings-value-check.js';
 
-export type SettingsValue = string | boolean | readonly string[];
+export type { SettingsValue };
 
-
-
-function isStringArray(val: unknown): val is readonly string[] {
-  if (!Array.isArray(val)) {
-    return false;
-  }
-  for (let i = 0; i < val.length; i++) {
-    if (typeof val[i] !== 'string') {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isValidSettingsValue(val: unknown): val is SettingsValue {
-  if (typeof val === 'string' || typeof val === 'boolean') {
-    return true;
-  }
-  return isStringArray(val);
-}
 
 /**
  * Serializes a tenant settings values map into a canonical, deterministic JSON string.
