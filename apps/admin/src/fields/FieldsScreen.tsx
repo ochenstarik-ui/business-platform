@@ -6,7 +6,6 @@ import { useAuthSafe } from '../auth/index.js';
 import { ApiError } from '../crm/contacts-api-client.js';
 import {
   ErrorBanner,
-  describeHumanError,
   extractSkippedInfo,
   formatSkippedNotice,
   type SkippedRowInfo,
@@ -55,14 +54,14 @@ const PREVIEW_VALUE_STYLE: React.CSSProperties = {
 interface EntityTypesState {
   items: readonly EntityTypeDto[];
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
 }
 
 interface FieldsState {
   entityTypeId: string | null;
   items: readonly FieldDefinitionDto[];
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
   skippedCount: number;
   skippedReasons: readonly SkippedRowInfo[];
 }
@@ -243,32 +242,15 @@ export function FieldsScreen({
     [t],
   );
 
-  const describeEntityTypesError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('entityTypesUnavailable');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
-  const describeFieldsError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('fieldsUnavailable');
-      if (err instanceof ApiError && err.status === 404) return t('entityTypes.notFound');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   const loadEntityTypes = useCallback(async () => {
     setEntityTypes((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const result = await service.listEntityTypes();
       setEntityTypes({ items: result.items, isLoading: false, error: null });
     } catch (err) {
-      setEntityTypes({ items: [], isLoading: false, error: describeEntityTypesError(err) });
+      setEntityTypes({ items: [], isLoading: false, error: err });
     }
-  }, [service, describeEntityTypesError]);
+  }, [service]);
 
   useEffect(() => {
     if (fixedTypeId !== null) return;
@@ -302,14 +284,13 @@ export function FieldsScreen({
             : prev,
         );
       } catch (err) {
-        const text = describeFieldsError(err);
         setFields((prev) =>
           prev.entityTypeId === entityTypeId
             ? {
                 entityTypeId,
                 items: [],
                 isLoading: false,
-                error: text,
+                error: err,
                 skippedCount: 0,
                 skippedReasons: [],
               }
@@ -317,7 +298,7 @@ export function FieldsScreen({
         );
       }
     },
-    [service, describeFieldsError],
+    [service],
   );
 
   const handleSelect = useCallback(

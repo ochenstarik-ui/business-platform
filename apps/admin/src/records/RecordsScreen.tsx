@@ -37,7 +37,7 @@ function isUnavailable(err: unknown): boolean {
 interface EntityTypesState {
   items: readonly EntityTypeDto[];
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
 }
 
 interface RecordsState {
@@ -47,7 +47,7 @@ interface RecordsState {
   nextCursor: string | null;
   hasMore: boolean;
   isLoading: boolean;
-  error: string | null;
+  error: unknown | null;
   skippedCount: number;
   skippedReasons: readonly SkippedRowInfo[];
 }
@@ -366,14 +366,6 @@ export function RecordsScreen({
   const [isAdding, setIsAdding] = useState<boolean>(false);
   const [addError, setAddError] = useState<string | null>(null);
 
-  const describeEntityTypesError = useCallback(
-    (err: unknown): string => {
-      if (isUnavailable(err)) return t('entityTypesUnavailable');
-      return describeHumanError(err);
-    },
-    [t],
-  );
-
   const describeRecordsError = useCallback(
     (err: unknown): string => {
       if (err instanceof ApiError && err.code === 'field_definitions_unavailable') {
@@ -392,9 +384,9 @@ export function RecordsScreen({
       const result = await service.listEntityTypes();
       setEntityTypes({ items: result.items, isLoading: false, error: null });
     } catch (err) {
-      setEntityTypes({ items: [], isLoading: false, error: describeEntityTypesError(err) });
+      setEntityTypes({ items: [], isLoading: false, error: err });
     }
-  }, [service, describeEntityTypesError]);
+  }, [service]);
 
   useEffect(() => {
     if (fixedTypeId !== null) return;
@@ -429,15 +421,14 @@ export function RecordsScreen({
             : prev,
         );
       } catch (err) {
-        const text = describeRecordsError(err);
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
-            ? { ...EMPTY_RECORDS, entityTypeId, error: text }
+            ? { ...EMPTY_RECORDS, entityTypeId, error: err }
             : prev,
         );
       }
     },
-    [service, describeRecordsError],
+    [service],
   );
 
   // Re-reads the list from its first page with a new order or filter; fields stay as they are.
@@ -475,15 +466,14 @@ export function RecordsScreen({
           );
           return;
         }
-        const text = describeRecordsError(err);
         setRecords((prev) =>
           prev.entityTypeId === entityTypeId
-            ? { ...prev, items: [], nextCursor: null, hasMore: false, isLoading: false, error: text }
+            ? { ...prev, items: [], nextCursor: null, hasMore: false, isLoading: false, error: err }
             : prev,
         );
       }
     },
-    [service, describeRecordsError, t],
+    [service, t],
   );
 
   const handleSelect = useCallback(
