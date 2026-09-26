@@ -98,43 +98,13 @@ const SPEC_CONTROL_FIELDS = new Set([
 ]);
 
 function extractTenantId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const tenantId = Object.hasOwn(s, 'tenantId')
-    ? s.tenantId
-    : (Object.hasOwn(s, 'tenant_id') ? s.tenant_id : undefined);
-
-  if (typeof tenantId !== 'string' || tenantId.length === 0 || tenantId !== tenantId.trim()) {
-    return err(new ValidationError({ field: 'tenantId', reason: 'invalid_type' }));
-  }
-
-  return ok(tenantId);
+  void s;
+  throw new Error('не реализовано');
 }
 
 function extractModuleId(s: Record<string, unknown>): Result<string, ValidationError> {
-  const rawModuleId = Object.hasOwn(s, 'moduleId')
-    ? s.moduleId
-    : Object.hasOwn(s, 'module_id')
-      ? s.module_id
-      : Object.hasOwn(s, 'module')
-        ? s.module
-        : Object.hasOwn(s, 'moduleName')
-          ? s.moduleName
-          : Object.hasOwn(s, 'module_name')
-            ? s.module_name
-            : undefined;
-
-  if (
-    rawModuleId === undefined ||
-    rawModuleId === null ||
-    (typeof rawModuleId === 'string' && rawModuleId.trim() === '')
-  ) {
-    return err(new ValidationError({ field: 'moduleId', reason: 'required' }));
-  }
-
-  if (typeof rawModuleId !== 'string' || rawModuleId !== rawModuleId.trim()) {
-    return err(new ValidationError({ field: 'moduleId', reason: 'invalid_type' }));
-  }
-
-  return ok(rawModuleId);
+  void s;
+  throw new Error('не реализовано');
 }
 
 function resolveAllowedColumns(
