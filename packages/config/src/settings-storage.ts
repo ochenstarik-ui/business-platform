@@ -1,4 +1,5 @@
 import { type Result, ValidationError, err, ok } from '@krona/core';
+import { isPlainObject } from './plain-object.js';
 import { isUnsafeKey } from './unsafe-key.js';
 
 export type SettingsValue = string | boolean | readonly string[];
@@ -7,7 +8,7 @@ function hasOwn(obj: object, prop: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, prop);
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
+function isSettingsRecord(val: unknown): val is Record<string, unknown> {
   return (
     typeof val === 'object' &&
     val !== null &&
@@ -58,7 +59,7 @@ export function serializeSettingsValues(
   values: unknown,
 ): Result<string, ValidationError> {
   try {
-    if (!isPlainObject(values)) {
+    if (!isSettingsRecord(values)) {
       return err(new ValidationError({ field: 'values', reason: 'invalid_type' }));
     }
 

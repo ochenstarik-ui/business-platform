@@ -117,6 +117,7 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
       expect(canonicalMap.get('isValidFieldType')).toBe('packages/core/src/valid-field-type.ts');
       expect(canonicalMap.get('parseQValue')).toBe('apps/api/src/header-params.ts');
       expect(canonicalMap.get('splitRespectingQuotes')).toBe('apps/api/src/header-params.ts');
+      expect(canonicalMap.get('isPlainObject')).toBe('packages/config/src/plain-object.ts');
     });
 
     it('пустой реестр вызывает отказ (К5)', () => {
@@ -1116,6 +1117,50 @@ describe('FND-CORE-79: Сторож на повторы сведённого к�
           files: [...otherFiles, canonical, duplicate],
         });
       }).toThrow(/splitRespectingQuotes/);
+    });
+
+    it('Порча (FND-CFG-43): второе определение isPlainObject где-либо ещё в packages/config/src обязано ронять прогон (К2)', () => {
+      const repoFiles = getRepoFiles();
+      const duplicate = createMockFile(
+        'packages/config/src/rogue-plain-object.ts',
+        'export function isPlainObject(value: unknown): boolean { return true; }\n',
+      );
+
+      const result = checkRepeats({
+        registry: [
+          makeConsolidatedItem(
+            'isPlainObject',
+            'packages/config/src/plain-object.ts',
+            'проверка простого объекта в пакете настроек',
+            undefined,
+            'packages/config/src',
+          ),
+        ],
+        files: [...repoFiles, duplicate],
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.violations.some((v) => v.symbol === 'isPlainObject')).toBe(true);
+      expect(
+        result.violations.some(
+          (v) => toPosix(v.violatingFile) === 'packages/config/src/rogue-plain-object.ts',
+        ),
+      ).toBe(true);
+
+      expect(() => {
+        guardAgainstRepeats({
+          registry: [
+            makeConsolidatedItem(
+              'isPlainObject',
+              'packages/config/src/plain-object.ts',
+              'проверка простого объекта в пакете настроек',
+              undefined,
+              'packages/config/src',
+            ),
+          ],
+          files: [...repoFiles, duplicate],
+        });
+      }).toThrow(/isPlainObject/);
     });
   });
 
