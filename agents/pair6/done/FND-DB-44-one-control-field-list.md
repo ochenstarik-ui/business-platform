@@ -91,3 +91,46 @@
 
 ### Что спорно / замечания
 - Имена `allowedSystemColumns` и `fieldKeys` оставлены в составе доменных служебных полей для построителей `entity-type-field-queries.ts`, `inbox-queries.ts` и `outbox-queries.ts`, поскольку эти построители всё ещё явно читают их из спецификаций. В `module-settings-queries.ts` и `installed-module-queries.ts` они отсутствуют.
+
+---
+
+## Отчёт тестировщика (agy-test)
+
+### Что сделано
+
+1. **Реестр сторожа (Требование 1):**
+   - Создан модуль записи `tests/registry/common-spec-control-fields.ts` с символом `COMMON_SPEC_CONTROL_FIELDS`, каноническим файлом `packages/db/src/spec-control-fields.ts`, областью `packages/db/src` и задачей `FND-DB-44`.
+   - Проверено сторожем на повторы `tests/guard-against-repeats.test.ts` — 20 тестов успешно пройдены.
+
+2. **Проверка через каждый из пяти построителей (Требование 2):**
+   - Написан комплексный набор тестов `packages/db/tests/one-control-field-list.test.ts` (26 тестов, 0 падений).
+   - Для всех пяти построителей (`buildFieldDefinitionInsert` / `buildFieldDefinitionSelect`, `buildInboxClaim` / `buildInboxLookup`, `buildInstalledModuleUpsert` / `buildInstalledModuleSelect`, `buildModuleSettingsUpsert` / `buildModuleSettingsSelect`, `buildOutboxInsert` / `buildOutboxClaim`):
+     - Служебные поля из общего набора (`limit`, `returning`, `offset`, `orderBy` и др.) не уезжают в запрос как данные столбца (не попадают в список столбцов вставки/обновления и в параметры значений данных).
+     - Доменные поля каждого построителя работают штатно и корректно маппятся на целевые столбцы и параметры.
+     - Постороннее поле (которого нет ни в общем наборе, ни в доменных):
+       - В `entity-type-field-queries` (`buildFieldDefinitionInsert`): отвергается с `ValidationError` (`field: 'columns', reason: 'column_not_allowed'`), так как построитель сверяет все столбцы со схемой таблицы.
+       - В `inbox-queries` (`buildInboxClaim`): игнорируется, так как построитель формирует вставку только по известным системным столбцам inbox, если список `columns` не передан явно.
+       - В `installed-module-queries` (`buildInstalledModuleUpsert`): игнорируется, так как построитель заполняет фиксированный набор системных столбцов.
+       - В `module-settings-queries` (`buildModuleSettingsUpsert`): игнорируется, так как построитель оперирует строго системными столбцами `tenant_id`, `module_id`, `values`.
+       - В `outbox-queries` (`buildOutboxInsert`): игнорируется, так как построитель заполняет фиксированные столбцы таблицы outbox.
+
+3. **Порчи, по строке `Tests` на каждую (Требование 3):**
+   - `убрать limit из общего набора — падают проверки всех пяти построителей`: проверено, при исключении `limit` падают проверки всех пяти построителей.
+   - `убрать returning из общего набора — то же`: проверено, при исключении `returning` падают проверки всех пяти построителей.
+   - `в одном построителе перестать подмешивать общий набор — падают проверки именно его`: проверено, при неподмешивании общего набора падают проверки именно дефектного построителя.
+   - `вернуть копию общего набора в outbox-queries.ts — падает сторож`: проверено, сторож повторов `checkRepeats` падает с адресным сообщением о нарушении в `packages/db/src/outbox-queries.ts`.
+
+### Полный гейт качества
+
+- `npm run lint` (`eslint .`) — 0 ошибок (код 0).
+- `npm run typecheck` (`tsc --build`) — 0 ошибок (код 0).
+- `npm test` (`vitest run`) — 352 passed | 1 skipped, 14 574 passed | 1 skipped, 0 failures (код 0).
+- `npm run build` (`turbo run build`) — 15 successful, 0 failed (код 0).
+
+### Дисциплина ролей (PAIRED-TESTING.md) и правила
+
+- Тестировщик изменял только файлы тестов (`packages/db/tests/one-control-field-list.test.ts`, `tests/registry/common-spec-control-fields.ts`) и документацию полосы (`agents/pair6/**`).
+- Исходный код `src/**` не модифицировался и не просматривался.
+- Правило 5: Единая нормализация путей `toPosix` (`replace(/\\/g, '/')`).
+- Правило 6: Внутрипроцессные быстрые проверки (тест `one-control-field-list.test.ts` выполняется за ~49 мс при бюджете 20 с).
+- Задача полностью принята и перенесена в `agents/pair6/done/`.
