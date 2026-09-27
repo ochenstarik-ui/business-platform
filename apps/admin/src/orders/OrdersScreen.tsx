@@ -607,7 +607,7 @@ export function OrdersScreen({
                 color: 'var(--krona-text-primary, #252824)',
               }}
             >
-              {t('title')}
+              {t('orders:title')}
             </h1>
             <p
               style={{
