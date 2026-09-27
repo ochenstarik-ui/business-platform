@@ -85,3 +85,12 @@
   пропущено) и `npx eslint .` прошли.
 - Свежий контроль перед сдачей: рабочая копия чистая; `npm test` снова прошёл (352 файла,
   14556 тестов; по одному пропущено), `npx eslint .` завершился с кодом 0.
+- Контроль текущего хода на `origin/main` `62444837`: порчи `isUnavailable => false` и
+  `isUnavailable => true` уронили проверки каждого из шести экранов; снятие защиты
+  нечитаемой даты уронило CompaniesScreen, CompanyCard и ContactCard; копия функции в
+  Records уронила сторож с путями `apps/admin/src/errors/is-unavailable.ts` и
+  `apps/admin/src/records/RecordsScreen.tsx`. После восстановления целевые 10 файлов и
+  159 тестов прошли, `npx eslint .` завершился с кодом 0. Полный `npm test` имеет один
+  посторонний отказ: отсутствует русский ключ `orders:title`, запрошенный в
+  `apps/admin/src/orders/OrdersScreen.tsx:610` (351 файл прошёл, 1 упал, 1 пропущен;
+  14555 тестов прошли, 1 упал, 1 пропущен). Orders не относится к FND-ADM-12 и не менялся.
