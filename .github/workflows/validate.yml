@@ -68,28 +68,25 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Check code changes (skip if docs-only PR)
+      - name: Test docs-only classifier
+        run: node --test scripts/docs-only.test.mjs
+
+      - name: Classify the checked-out change
         id: filter
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            if ! git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -E '^(apps|packages|tests|turbo\.json|tsconfig.*|\.prettier.*|eslint.*|package.*)'; then
-              echo "Docs-only PR detected. Skipping App CI."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          echo "skip=false" >> "$GITHUB_OUTPUT"
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/docs-only.mjs >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm ci --no-audit --no-fund
 
       - name: Production dependency audit
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm audit --omit=dev --audit-level=low
 
       - name: Turborepo cache
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         uses: actions/cache@v4
         with:
           path: .turbo
@@ -98,22 +95,22 @@ jobs:
             ${{ runner.os }}-turbo-
 
       - name: Lint and boundaries
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm run lint
 
       - name: Test boundaries
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm run test:boundaries
 
       - name: Typecheck
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm run typecheck
 
       - name: Build
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm run build
 
       - name: Unit tests
-        if: steps.filter.outputs.skip != 'true'
+        if: steps.filter.outputs.docs_only != 'true'
         run: npm run test
 
